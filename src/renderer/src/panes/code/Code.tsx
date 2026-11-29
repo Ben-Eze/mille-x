@@ -8,6 +8,7 @@ import { api, shortLabel, useData } from '@/state/data'
 import { pretty } from '@/state/env'
 import { Seg } from '@/components/ui'
 import { ptyWrite } from '@/components/Terminal'
+import { run } from '@/commands/registry'
 
 interface TreeNode {
   name: string
@@ -56,6 +57,13 @@ export function Code(): ReactNode {
   const [draft, setDraft] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
+  const [vs, setVs] = useState<{ workspace: string; relative?: string; at: string } | null>(null)
+  useEffect(() => {
+    if (!window.millex) return
+    void api<typeof vs>('vscode:status').then(setVs)
+    return window.millex.on<typeof vs>('vscode:active', setVs)
+  }, [])
+  const vsLive = vs && Date.now() - Date.parse(vs.at) < 60_000
 
   const loadTrees = async (): Promise<void> => {
     if (!window.millex) return
@@ -197,7 +205,13 @@ export function Code(): ReactNode {
             </div>
           )}
           <div data-spec-id="P6.5" className="row-flex muted" style={{ borderTop: '1px solid var(--line)', padding: '6px 12px', fontSize: 12, flexShrink: 0 }}>
-            {data && <>Project: {data.project.name}{data.items.length ? ` · cites ${data.items.filter((i) => i.key).slice(0, 2).map((i) => shortLabel(i).split(' · ')[0]).join(', ')}…` : ''}</>}
+            {data && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Project: {data.project.name}{!ctx.narrow && data.items.length ? ` · cites ${data.items.filter((i) => i.key).slice(0, 2).map((i) => shortLabel(i).split(' · ')[0]).join(', ')}…` : ''}</span>}
+            <span className="grow" />
+            {vsLive ? (
+              <span title={vs!.workspace} style={{ whiteSpace: 'nowrap' }}>VS Code: {vs!.relative ?? vs!.workspace.split(/[\\/]/).pop()} <span className="dot" style={{ background: 'var(--green)' }} /></span>
+            ) : (
+              <button className="btn sm ghost" onClick={() => run('vscode.install')} title="Clip from VS Code to the shelf (Ctrl+Alt+Shift+C there) and see your active file here">VS Code extension: not connected · Install</button>
+            )}
           </div>
         </div>
       </div>

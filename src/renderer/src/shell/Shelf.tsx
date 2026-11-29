@@ -161,6 +161,9 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
           {(close) => (
             <>
               <div className="grp">Send to</div>
+              {c.locator && /:\d+$/.test(c.locator) && c.srcPane === 'code' && (
+                <div className="menu-item" onClick={() => { const m = c.locator!.match(/^(.*):(\d+)$/)!; void window.millex?.invoke('code:openVSCode', m[1], Number(m[2])); close() }}>Open in VS Code at the line</div>
+              )}
               {['Note', 'Map', 'Claude Code', 'claude.ai', 'iPad', 'Phone'].map((t) => (
                 <div key={t} className="menu-item" onClick={() => { send(t); close() }}>{t}</div>
               ))}

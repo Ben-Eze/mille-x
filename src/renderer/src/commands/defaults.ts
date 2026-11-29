@@ -201,6 +201,17 @@ export function registerDefaults(): void {
         S().toast('Reply caught to the shelf', 'ok')
       }
     },
+    {
+      id: 'vscode.install', title: 'Install the VS Code extension', group: 'Claude', spec: 'P6.5',
+      run: async () => {
+        try {
+          await api('vscode:install')
+          S().toast('VS Code extension installed · in VS Code run “Developer: Reload Window” (or restart it)', 'ok')
+        } catch (e) {
+          S().toast(`Couldn't install: ${(e as Error).message}`, 'warn')
+        }
+      }
+    },
     { id: 'claude.newSession', title: 'New Claude Code session', group: 'Claude', spec: 'P8.2', run: placeholder('New Claude Code session') }
   )
 

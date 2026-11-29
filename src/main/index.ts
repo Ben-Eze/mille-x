@@ -196,6 +196,7 @@ app.whenReady().then(() => {
   startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
+  if (sandbox) return // the sandbox never grabs global shortcuts from the app you're using
   const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {
     if (!win) return
     if (win.isMinimized()) win.restore()
