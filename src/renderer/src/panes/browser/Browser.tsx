@@ -1,322 +1,299 @@
-// P3 · Browser: tab groups (TG), address bar, mille-X bar (P3.3), opened-from row, page mocks, YouTube video mode (P3.5).
-// Phase 5 replaces the page mocks with a real WebContentsView in the persistent partition.
-import { useState, type ReactNode } from 'react'
-import { PaneHeader, Placeholder, usePaneCtx } from '../PaneFrame'
+// P3 · Browser: real Chromium tabs (persistent sign-ins), tab groups (TG), address bar (P3.2), mille-X bar with page
+// detection, Save and Clip (P3.3), opened-from row, download catch (P3.4) and video moments (P3.5).
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { DownloadEvent, Item, ViewState } from '@shared/types'
+import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
+import { api, itemById, shortLabel, useData } from '@/state/data'
+import { openItem } from '@/state/open'
+import { host, rootOf, useTabs, type Tab } from '@/state/browser'
+import { WebView, viewSend } from '@/components/WebView'
 import { run, tooltip } from '@/commands/registry'
-import { Menu, Seg } from '@/components/ui'
-import { BLOG, SRC, YT } from '@/mock/world'
-import { BROWSER_GROUPS, SEARCH_RESULTS, type Tab } from './data'
+import { Menu } from '@/components/ui'
+
+const GROUP_COLOURS = ['#7FB8FF', '#F2A541', '#B59CFF', '#5FD39A', '#E58B6B', '#FF7AC6']
+const START = 'https://scholar.google.com'
+
+function toUrl(s: string): string {
+  const t = s.trim()
+  if (/^https?:\/\//i.test(t)) return t
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t)) return `https://${t}`
+  return `https://scholar.google.com/scholar?q=${encodeURIComponent(t)}`
+}
+
+/** Library item matching a page (saved before, or same arXiv id / DOI). */
+function itemForUrl(items: Item[], t: Tab): Item | undefined {
+  if (t.itemId) return items.find((i) => i.id === t.itemId)
+  const ax = t.url.match(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/)?.[1] ?? t.detected?.arxiv
+  const doi = t.detected?.doi?.toLowerCase()
+  return items.find((i) => i.url === t.url || (ax && i.arxiv === ax) || (doi && i.doi?.toLowerCase() === doi))
+}
 
 export function Browser(): ReactNode {
   const st = useStore((s) => s.panes.browser)
   const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('browser', patch)
+  const { tabs, active, open, close, activate, update } = useTabs()
+  const data = useData((s) => s.data)
   const ctx = usePaneCtx()
-  const group = BROWSER_GROUPS[st.group]
-  const tab = group.tabs[st.tab] ?? group.tabs[0]
-  const saved = st.saved.includes(`${st.group}:${st.tab}`) || tab.status.tone === 'ok'
-  const [fromCleared, setFromCleared] = useState<string[]>([])
-  const from = fromCleared.includes(tab.url) ? null : tab.from
-  const maxTabs = ctx.width < 700 ? 3 : 6
-  const visible = group.tabs.slice(0, maxTabs)
-  const folded = group.tabs.length - visible.length
+  const toast = useStore.getState().toast
+  const [addr, setAddr] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [dl, setDl] = useState<DownloadEvent | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const tab = tabs.find((t) => t.id === active) ?? tabs[0]
+  const item = tab && data ? itemForUrl(data.allItems, tab) : undefined
+
+  // Groups: by trail (root of the opener chain), site or detected type (TG.3).
+  const groups = useMemo(() => {
+    const key = (t: Tab): string => (st.groupBy === 'Site' ? host(t.url) : st.groupBy === 'Type' ? t.detected?.kind ?? 'web' : rootOf(tabs, t).id)
+    const m = new Map<string, Tab[]>()
+    for (const t of tabs) m.set(key(t), [...(m.get(key(t)) ?? []), t])
+    return [...m.entries()].map(([k, list], i) => ({
+      key: k,
+      name: st.groupBy === 'Trail' ? (list[0].title || host(list[0].url)).slice(0, 22) : st.groupBy === 'Type' ? ({ paper: 'Papers', video: 'Videos', repo: 'Repos', web: 'Web' } as Record<string, string>)[k] ?? k : k,
+      colour: GROUP_COLOURS[i % GROUP_COLOURS.length],
+      tabs: list
+    }))
+  }, [tabs, st.groupBy])
+  const group = groups.find((g) => g.tabs.some((t) => t.id === tab?.id)) ?? groups[0]
+
+  // Events from main: new-window links become tabs opened from this tab; downloads; requests from other panes.
+  useEffect(() => {
+    const offOpen = window.millex?.on<{ from: string; url: string }>('view:open', ({ from, url }) => {
+      const src = useTabs.getState().tabs.find((t) => t.id === from)
+      const srcItem = src ? itemForUrl(useData.getState().data?.allItems ?? [], src) : undefined
+      useTabs.getState().open(url, { opener: from, from: srcItem?.id ?? src?.from })
+    })
+    const offDl = window.millex?.on<DownloadEvent>('download:done', (e) => setDl(e))
+    const onOpen = (e: Event): void => {
+      const d = (e as CustomEvent<{ url: string; from?: string; itemId?: string }>).detail
+      const cur = useTabs.getState()
+      const existing = cur.tabs.find((t) => t.url === d.url)
+      if (existing) cur.activate(existing.id)
+      else cur.open(d.url, { from: d.from, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
+    }
+    window.addEventListener('millex:browser-open', onOpen)
+    return () => {
+      offOpen?.()
+      offDl?.()
+      window.removeEventListener('millex:browser-open', onOpen)
+    }
+  }, [])
+
+  const save = async (): Promise<Item | undefined> => {
+    if (!tab || busy) return
+    if (item) {
+      toast(`Already in library · ${shortLabel(item)}`, 'info')
+      return item
+    }
+    setBusy(true)
+    try {
+      const page = (await window.millex?.invoke<{ meta: Record<string, string[]> } | undefined>('view:meta', tab.id))?.meta
+      const it = await api<Item>('ingest:save', tab.url, { openedFrom: tab.from, meta: page, how: tab.from ? 'link' : 'open' })
+      update(tab.id, { itemId: it.id })
+      useData.getState().setCurrent(it.id)
+      toast(`Saved · ${shortLabel(it)}${it.file ? ' · PDF in papers\\' : ''}`, 'ok')
+      return it
+    } catch (e) {
+      toast(`Couldn't save: ${(e as Error).message}`, 'warn')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const clip = async (): Promise<void> => {
+    if (!tab) return
+    if (tab.detected?.kind === 'video') {
+      const t = Math.floor(Number(await window.millex?.invoke('view:exec', tab.id, 'document.querySelector("video")?.currentTime ?? 0')) || 0)
+      const u = new URL(tab.url)
+      u.searchParams.set('t', `${t}s`)
+      useStore.getState().addClip({ tag: 'VIDEO', text: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · ${tab.title}`, src: host(tab.url), url: u.toString(), locator: String(t), srcPane: 'browser', srcItem: item?.id })
+      return toast('Moment clipped to the shelf (timestamped link)', 'ok')
+    }
+    const sel = String((await window.millex?.invoke('view:exec', tab.id, 'window.getSelection().toString()')) ?? '').trim()
+    if (!sel) return toast('Select some text on the page first', 'info')
+    useStore.getState().addClip({ tag: 'TEXT', text: sel.slice(0, 4000), src: item ? shortLabel(item) : host(tab.url), url: tab.url, srcPane: 'browser', srcItem: item?.id })
+    toast('Clipped to the shelf', 'ok')
+  }
+
+  // Commands routed here (Ctrl+S, Ctrl+Shift+C, Ctrl+T, Ctrl+Shift+G).
+  useEffect(() => {
+    const onCmd = (e: Event): void => {
+      const c = (e as CustomEvent<string>).detail
+      if (c === 'save') void save()
+      if (c === 'clip') void clip()
+      if (c === 'newTab') {
+        open(START, { from: useData.getState().current ?? undefined })
+        setEditing(true)
+        setAddr('')
+      }
+      if (c === 'nextGroup' && groups.length > 1) {
+        const i = groups.findIndex((g) => g.key === group?.key)
+        activate(groups[(i + 1) % groups.length].tabs[0].id)
+      }
+    }
+    window.addEventListener('millex:browser-cmd', onCmd)
+    return () => window.removeEventListener('millex:browser-cmd', onCmd)
+  })
+
+  // The page you're looking at is the current item (default "opened from" for captures).
+  useEffect(() => {
+    if (item && useData.getState().current !== item.id) useData.getState().setCurrent(item.id)
+  }, [item?.id, active])
+
+  const onState = (s: ViewState): void => {
+    const t = useTabs.getState().tabs.find((x) => x.id === s.id)
+    if (!t) return
+    const urlChanged = !!s.url && s.url !== t.url
+    update(s.id, { url: s.url || t.url, title: s.title || t.title, loading: s.loading, canBack: s.canBack, canForward: s.canForward, ...(s.detected ? { detected: s.detected } : {}), ...(urlChanged ? { itemId: undefined } : {}) })
+  }
+
+  const maxTabs = ctx.width < 700 ? 3 : 7
+  const gTabs = group?.tabs ?? []
+  const shownTabs = gTabs.length > maxTabs ? [...gTabs.slice(0, 1), ...gTabs.slice(-(maxTabs - 1))] : gTabs
+  const folded = gTabs.length - shownTabs.length
+  const status = !tab ? null : item ? { text: `In library · ${item.status}`, ok: true } : tab.detected?.kind === 'paper' ? { text: `Paper detected${tab.detected.arxiv ? ' (arXiv)' : tab.detected.doi ? ' (DOI)' : ''}`, ok: false } : tab.detected?.kind === 'video' ? { text: 'Video detected', ok: false } : tab.detected?.kind === 'repo' ? { text: 'Repository detected', ok: false } : { text: 'Not saved', ok: false }
+  const fromItem = itemById(tab?.from)
 
   return (
     <>
-      <PaneHeader title="Browser" chip={tab.site} research={!ctx.narrow} spec="P3" />
-      <div className="toolbar" data-spec-id="TG.1" style={{ background: 'var(--bg-canvas)', borderBottom: '1px solid var(--line-soft)' }}>
-        {BROWSER_GROUPS.map((g, i) => (
-          <button key={g.name} className={`btn${i === st.group ? ' on' : ''}`} style={i === st.group ? undefined : { color: 'var(--text-2)' }} onClick={() => set({ group: i, tab: 0 })} title={`Tab group · ${tooltip('group.next')}`}>
-            <span className="dot" style={{ background: g.c }} />
-            {g.name} · {g.tabs.length}
-          </button>
-        ))}
-        <button className="btn ghost">+ Group</button>
-        <span className="grow" />
-        {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>Group by</span>}
-        <Menu
-          align="right"
-          width={160}
-          trigger={(open) => (
-            <button className="btn" data-spec-id="TG.3" onClick={open}>
-              {st.groupBy} ▾
+      <PaneHeader title="Browser" chip={tab ? host(tab.url) : undefined} research={false} spec="P3" />
+      {groups.length > 0 && (
+        <div className="toolbar" data-spec-id="TG.1" style={{ background: 'var(--bg-canvas)', borderBottom: '1px solid var(--line-soft)' }}>
+          {groups.slice(0, ctx.narrow ? 3 : 6).map((g) => (
+            <button key={g.key} className={`btn${g.key === group?.key ? ' on' : ''}`} style={g.key === group?.key ? undefined : { color: 'var(--text-2)' }} onClick={() => activate(g.tabs[g.tabs.length - 1].id)} title={`${g.name} · ${tooltip('group.next')}`}>
+              <span className="dot" style={{ background: g.colour }} />
+              <span style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</span> · {g.tabs.length}
             </button>
-          )}
-        >
-          {(close) =>
-            (['Trail', 'Type', 'Site', 'Manual'] as const).map((g) => (
-              <div key={g} className={`menu-item${g === st.groupBy ? ' sel' : ''}`} onClick={() => { set({ groupBy: g }); close() }}>
-                {g}
-              </div>
-            ))
-          }
-        </Menu>
-        <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" onClick={() => run('group.tree')}>
-          Tree
-        </button>
-      </div>
+          ))}
+          {groups.length > (ctx.narrow ? 3 : 6) && <span className="muted">+{groups.length - (ctx.narrow ? 3 : 6)}</span>}
+          <span className="grow" />
+          {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>Group by</span>}
+          <Menu align="right" width={160} trigger={(o) => <button className="btn" data-spec-id="TG.3" onClick={o}>{st.groupBy} ▾</button>}>
+            {(close2) => (['Trail', 'Site', 'Type'] as const).map((g) => <div key={g} className={`menu-item${g === st.groupBy ? ' sel' : ''}`} onClick={() => { set({ groupBy: g }); close2() }}>{g}</div>)}
+          </Menu>
+          <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" onClick={() => run('group.tree')}>Tree</button>
+        </div>
+      )}
       <div data-spec-id="TG.2" style={{ display: 'flex', gap: 3, padding: '5px 8px 0', background: 'var(--bg-canvas)', flexShrink: 0, overflow: 'hidden' }}>
-        {visible.map((t, i) => (
-          <div
-            key={t.url}
-            onClick={() => set({ tab: i })}
-            style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, padding: '6px 10px', borderRadius: '8px 8px 0 0', flex: '0 1 220px', minWidth: 80, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', ...(i === st.tab ? { background: 'var(--bg-pane)', color: 'var(--text)' } : { color: 'var(--muted)' }) }}
-            title={`${t.t}${t.from ? ` · opened from ${t.from}` : ''}`}
-          >
-            <span className="dot" style={{ background: t.kind === 'youtube' ? '#FF5C5C' : t.status.tone === 'ok' ? '#5FD39A' : '#7D8794' }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.t}</span>
+        {shownTabs.map((t, i) => (
+          <div key={t.id} onClick={() => activate(t.id)} onAuxClick={(e) => e.button === 1 && close(t.id)} title={`${t.title}\n${t.url}`}
+            style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, padding: '5px 6px 5px 10px', borderRadius: '8px 8px 0 0', flex: '0 1 220px', minWidth: 90, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', ...(t.id === tab?.id ? { background: 'var(--bg-pane)', color: 'var(--text)' } : { color: 'var(--muted)' }) }}>
+            {i === 1 && folded > 0 && <span className="muted" title="Older tabs fold into +N">+{folded}</span>}
+            <span className="dot" style={{ background: t.loading ? 'var(--accent)' : t.detected?.kind === 'video' ? '#FF5C5C' : itemForUrl(data?.allItems ?? [], t) ? '#5FD39A' : '#7D8794' }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>{t.title || host(t.url)}</span>
+            <span className="muted" style={{ padding: '0 3px', borderRadius: 4 }} onClick={(e) => { e.stopPropagation(); close(t.id) }}>×</span>
           </div>
         ))}
-        {folded > 0 && <div className="muted" style={{ padding: '6px 10px', fontSize: 12 }} title="Older tabs fold into +N (TG rules)">+{folded}</div>}
-        <div className="muted" style={{ padding: '6px 10px', cursor: 'pointer' }} title={tooltip('tab.new')} onClick={() => run('tab.new')}>
-          +
-        </div>
+        <div className="muted" style={{ padding: '5px 10px', cursor: 'pointer' }} title={tooltip('tab.new')} onClick={() => run('tab.new')}>+</div>
       </div>
       <div className="toolbar" data-spec-id="P3.2">
-        <button className="btn icon">←</button>
-        <button className="btn icon">→</button>
-        <button className="btn icon">↻</button>
-        <div className="grow" style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 7, padding: '5px 10px', fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tab.url}</div>
-        <div className="row-flex" data-spec-id="P3.3" style={{ gap: 6, paddingLeft: 8, borderLeft: '1px solid var(--line)' }}>
-          {!ctx.tiny && (
-            <span className="chip" style={{ color: saved ? 'var(--green)' : 'var(--accent)', borderColor: saved ? '#24533A' : '#5A4520' }}>
-              ● {saved && tab.status.tone !== 'ok' ? 'In library' : tab.status.text}
-            </span>
-          )}
-          <button className="btn pri" title={tooltip('item.save')} onClick={() => run('item.save')}>
-            {saved ? '✓ Saved' : 'Save'}
-          </button>
-          <button className="btn" title={tooltip('clip')} onClick={() => run('clip')}>
-            {tab.kind === 'youtube' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'}
-          </button>
-          {!ctx.narrow && <button className="btn">Highlight</button>}
-        </div>
+        <button className="btn icon" disabled={!tab?.canBack} onClick={() => tab && viewSend('view:back', tab.id)}>←</button>
+        <button className="btn icon" disabled={!tab?.canForward} onClick={() => tab && viewSend('view:forward', tab.id)}>→</button>
+        <button className="btn icon" onClick={() => tab && viewSend('view:reload', tab.id)}>{tab?.loading ? '×' : '↻'}</button>
+        <input
+          className="fld grow"
+          style={{ padding: '4px 10px', fontSize: 12.5 }}
+          value={editing ? addr : tab?.url ?? ''}
+          placeholder="Search or enter address"
+          onFocus={(e) => { setEditing(true); setAddr(tab?.url ?? ''); const el = e.target; requestAnimationFrame(() => el.select()) }}
+          onBlur={() => setEditing(false)}
+          onChange={(e) => setAddr(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const url = toUrl(addr)
+              if (tab) {
+                update(tab.id, { url, itemId: undefined })
+                viewSend('view:navigate', tab.id, url)
+              } else open(url, { from: useData.getState().current ?? undefined })
+              ;(e.target as HTMLInputElement).blur()
+            }
+            if (e.key === 'Escape') (e.target as HTMLInputElement).blur()
+          }}
+        />
+        {tab && (
+          <div className="row-flex" data-spec-id="P3.3" style={{ gap: 6, paddingLeft: 8, borderLeft: '1px solid var(--line)' }}>
+            {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? '#24533A' : '#5A4520', maxWidth: 170 }}>● {status.text}</span>}
+            <button className="btn pri" disabled={busy} title={tooltip('item.save')} onClick={() => (item ? openItem(item) : save())}>{busy ? 'Saving…' : item ? (item.file ? 'Read PDF' : '✓ Saved') : 'Save'}</button>
+            <button className="btn" title={tooltip('clip')} onClick={clip}>{tab.detected?.kind === 'video' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'}</button>
+          </div>
+        )}
       </div>
-      {from && (
-        <div className="row-flex muted" style={{ padding: '5px 12px', borderBottom: '1px solid var(--line)', fontSize: 11, flexShrink: 0 }}>
+      {tab && fromItem && (
+        <div className="row-flex muted" style={{ padding: '4px 12px', borderBottom: '1px solid var(--line)', fontSize: 11, flexShrink: 0 }}>
           Opened from:
-          <span className="chip" style={{ color: 'var(--text)', cursor: 'pointer' }} onClick={() => setFromCleared([...fromCleared, tab.url])} title="Clear for a fresh trail">
-            {from} ×
-          </span>
-          {!ctx.narrow && 'New tabs from this page inherit it.'}
+          <span className="chip" style={{ color: 'var(--text)', cursor: 'pointer' }} onClick={() => update(tab.id, { from: undefined })} title="Clear for a fresh trail">{shortLabel(fromItem)} ×</span>
+          {!ctx.narrow && 'Links you follow from here inherit it.'}
+        </div>
+      )}
+      {dl && (
+        <div data-spec-id="P3.4" className="row-flex fadein" style={{ padding: '7px 12px', borderBottom: '1px solid var(--line)', background: 'var(--bg-raised)', fontSize: 12.5, flexShrink: 0 }}>
+          <span className="tag" style={{ color: '#E58B6B' }}>{dl.pdf ? 'PDF' : 'FILE'}</span>
+          <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dl.name} downloaded</span>
+          {dl.pdf && (
+            <>
+              <button className="btn" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { openedFrom: item?.id ?? tab?.from }); setDl(null); toast(`Added · ${shortLabel(it)} (left in Downloads)`, 'ok') }}>Add from Downloads</button>
+              <button className="btn pri" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item?.id ?? tab?.from }); setDl(null); toast('Moved to papers\\ and added', 'ok'); openItem(it) }}>Move to papers &amp; add</button>
+            </>
+          )}
+          <button className="btn icon ghost" onClick={() => setDl(null)}>×</button>
         </div>
       )}
       <div className="pane-body" style={{ flexDirection: 'row' }}>
-        {st.tree && <TabTree />}
-        <div className="grow" style={{ position: 'relative', overflow: 'auto', background: tab.kind === 'youtube' ? '#0F0F0F' : '#FFFFFF' }}>
-          <Page tab={tab} />
-        </div>
+        {st.tree && <TabTree tabs={tabs} active={tab?.id} onPick={activate} />}
+        {tab ? <WebView key={tab.id} id={tab.id} url={tab.url} onState={onState} /> : <Start onGo={(u) => open(toUrl(u), { from: useData.getState().current ?? undefined })} />}
       </div>
-      <DownloadCatch />
     </>
   )
 }
 
-function TabTree(): ReactNode {
+function TabTree({ tabs, active, onPick }: { tabs: Tab[]; active?: string; onPick: (id: string) => void }): ReactNode {
+  const depth = (t: Tab): number => {
+    let d = 0
+    let cur = t
+    while (cur.opener && d < 8) {
+      const p = tabs.find((x) => x.id === cur.opener)
+      if (!p) break
+      cur = p
+      d++
+    }
+    return d
+  }
+  const ordered: Tab[] = []
+  const walk = (parent?: string): void => tabs.filter((t) => t.opener === parent && !ordered.includes(t)).forEach((t) => { ordered.push(t); walk(t.id) })
+  walk(undefined)
+  tabs.forEach((t) => !ordered.includes(t) && ordered.push(t))
   return (
     <div data-spec-id="TG.4" style={{ width: 230, borderRight: '1px solid var(--line)', padding: 10, fontSize: 12, overflow: 'auto', flexShrink: 0 }}>
       <div className="label" style={{ marginBottom: 8 }}>Opened-from tree</div>
-      {[
-        ['Lam 2023 · GraphCast (PDF)', 0],
-        ['arXiv · GraphCast', 1],
-        ['DeepMind blog · GraphCast', 2],
-        ['CMCC lecture · Remi Lam', 2],
-        ['google-deepmind/graphcast', 1],
-        ['Rasp 2024 · WeatherBench 2', 1],
-        ['arXiv · Aardvark Weather', 2],
-        ['Scholar · end-to-end weather', 3],
-        ['Claude chat · toy test', 0],
-        ['Lorenz 96 model · Wikipedia', 1]
-      ].map(([t, d], i) => (
-        <div key={i} className="list-row" style={{ paddingLeft: 6 + (d as number) * 14, fontSize: 12, padding: '4px 6px 4px ' + (6 + (d as number) * 14) + 'px' }}>
-          {(d as number) > 0 && <span className="muted">└</span>}
-          {t}
+      {ordered.map((t) => (
+        <div key={t.id} className={`list-row${t.id === active ? ' sel' : ''}`} style={{ fontSize: 12, padding: `4px 6px 4px ${6 + depth(t) * 14}px` }} onClick={() => onPick(t.id)}>
+          {depth(t) > 0 && <span className="muted">└</span>}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title || host(t.url)}</span>
         </div>
       ))}
     </div>
   )
 }
 
-function DownloadCatch(): ReactNode {
-  const [show, setShow] = useState(false)
-  if (!show)
-    return (
-      <div style={{ position: 'absolute', right: 12, bottom: 10, zIndex: 3 }}>
-        <button className="btn sm ghost" onClick={() => setShow(true)} title="Simulate a PDF download (P3.4)">
-          simulate download ↓
-        </button>
-      </div>
-    )
+function Start({ onGo }: { onGo: (u: string) => void }): ReactNode {
+  const [q, setQ] = useState('')
+  const sites = [
+    ['Google Scholar', 'https://scholar.google.com'],
+    ['arXiv', 'https://arxiv.org'],
+    ['Semantic Scholar', 'https://www.semanticscholar.org'],
+    ['Connected Papers', 'https://www.connectedpapers.com'],
+    ['YouTube', 'https://www.youtube.com'],
+    ['GitHub', 'https://github.com']
+  ]
   return (
-    <div data-spec-id="P3.4" className="fadein" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, zIndex: 3, display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-raised)', border: '1px solid var(--line-strong)', borderRadius: 10, padding: '9px 12px', fontSize: 13, boxShadow: '0 10px 30px rgba(0,0,0,.4)' }}>
-      <span className="tag" style={{ color: '#E58B6B' }}>PDF</span>
-      <span className="grow">hersbach2020era5.pdf downloaded · ERA5 global reanalysis (DOI detected)</span>
-      <button className="btn" onClick={() => { setShow(false); useStore.getState().toast('Added from Downloads · file stays in Downloads', 'ok') }}>Add from Downloads</button>
-      <button className="btn pri" onClick={() => { setShow(false); useStore.getState().toast('Moved to …\\papers\\hersbach2020era5.pdf and added', 'ok') }}>Move to papers &amp; add</button>
-      <button className="btn icon ghost" onClick={() => setShow(false)}>×</button>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 30 }}>
+      <input className="fld" autoFocus style={{ maxWidth: 520, fontSize: 15, padding: '10px 14px' }} placeholder="Search Google Scholar or enter an address" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && onGo(q)} />
+      <div className="row-flex" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+        {sites.map(([n, u]) => <button key={u} className="btn" onClick={() => onGo(u)}>{n}</button>)}
+      </div>
+      <span className="muted" style={{ fontSize: 12, maxWidth: 480, textAlign: 'center', lineHeight: 1.5 }}>Sign in once (university SSO, Overleaf, LinkedIn): the session is kept. Links you open become tabs grouped by the trail they came from.</span>
     </div>
   )
 }
-
-const grey = { background: '#E3E5E8' }
-const GreyLines = ({ n, w }: { n: number; w?: number[] }): ReactNode => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-    {Array.from({ length: n }, (_, i) => (
-      <div key={i} className="pl" style={{ ...grey, width: `${(w && w[i % w.length]) || 100}%` }} />
-    ))}
-  </div>
-)
-
-function Page({ tab }: { tab: Tab }): ReactNode {
-  const ctx = usePaneCtx()
-  if (tab.kind === 'arxiv') {
-    const s = SRC[tab.src ?? 'graphcast']
-    return (
-      <div style={{ padding: '30px 44px', color: '#222', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ font: '600 12px var(--font)', color: '#B31B1B' }}>arXiv:{s.arxiv} · {s.cat}</div>
-        <div style={{ font: '700 26px/1.25 var(--serif)', color: '#111' }}>{s.t}</div>
-        <div style={{ font: '14px var(--font)', color: '#2B5DA8' }}>{s.authors}</div>
-        <div style={{ display: 'flex', gap: 30, marginTop: 8 }}>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11 }}>
-            <div style={{ font: '600 14px var(--font)' }}>Abstract</div>
-            <GreyLines n={7} w={[100, 97, 100, 94, 100, 98, 55]} />
-          </div>
-          {!ctx.narrow && (
-            <div style={{ width: 180, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ background: '#B31B1B', color: '#fff', font: '600 13px var(--font)', padding: 8, borderRadius: 4, textAlign: 'center' }}>View PDF</div>
-              <div style={{ font: '12px var(--font)', color: '#555' }}>HTML (experimental)</div>
-              <div style={{ font: '12px var(--font)', color: '#555' }}>TeX source</div>
-            </div>
-          )}
-        </div>
-        <Placeholder style={{ color: '#666', borderColor: '#ccc', background: '#fafafa' }}>Phase 5: a real Chromium view (persistent sign-ins) replaces this mock page.</Placeholder>
-      </div>
-    )
-  }
-  if (tab.kind === 'blog')
-    return (
-      <div style={{ padding: '28px 56px', color: '#222', display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 900 }}>
-        <div style={{ font: '600 12px var(--font)', color: '#666' }}>{BLOG.site} · {BLOG.date}</div>
-        <div style={{ font: '700 28px/1.25 var(--font)', color: '#111' }}>{BLOG.title}</div>
-        <div style={{ font: '13px var(--font)', color: '#666' }}>{BLOG.by}</div>
-        <div style={{ height: 180, borderRadius: 10, background: 'linear-gradient(135deg,#3B2D8F,#1E6091 50%,#2A9D8F)', flexShrink: 0 }} />
-        <GreyLines n={3} w={[100, 96, 90]} />
-        <div style={{ background: 'rgba(127,184,255,.35)', padding: '3px 5px', borderRadius: 2, font: '15px/1.5 var(--font)', userSelect: 'text' }}>{BLOG.quote}</div>
-        <GreyLines n={5} w={[100, 88, 100, 70, 94]} />
-      </div>
-    )
-  if (tab.kind === 'youtube') return <VideoMode />
-  if (tab.kind === 'github')
-    return (
-      <div style={{ padding: '22px 36px', color: '#1F2328', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ font: '600 20px var(--font)' }}>
-          <span style={{ color: '#0969DA' }}>google-deepmind</span> / <b>graphcast</b>
-        </div>
-        <div style={{ font: '13px var(--font)', color: '#59636E' }}>GraphCast and GenCast: weather forecasting models</div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn pri" onClick={() => useStore.getState().toast('Clone into D:\\mille-x\\phd-thesis\\graphcast · placeholder', 'info')}>Clone to code folder</button>
-          <button className="btn" onClick={() => useStore.getState().openPane('code')}>Browse in Code pane</button>
-        </div>
-        <div style={{ border: '1px solid #D1D9E0', borderRadius: 8 }}>
-          {['/graphcast', '/docs', 'README.md', 'setup.py', 'graphcast_demo.ipynb'].map((f) => (
-            <div key={f} style={{ padding: '8px 14px', borderBottom: '1px solid #D1D9E0', font: '13px var(--font)', display: 'flex', gap: 10 }}>
-              <span>{f[0] === '/' ? '📁' : '📄'}</span>
-              {f.replace('/', '')}
-            </div>
-          ))}
-        </div>
-        <div style={{ font: '600 15px var(--font)' }}>README.md</div>
-        <GreyLines n={4} w={[100, 90, 80, 60]} />
-      </div>
-    )
-  if (tab.kind === 'search')
-    return (
-      <div style={{ padding: '24px 40px', color: '#222', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ font: '600 18px var(--font)' }}>Search results for “end-to-end data-driven weather”</div>
-        {SEARCH_RESULTS.map((r) => (
-          <div key={r.t} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, border: `1px solid ${r.hot ? '#F2A541' : '#E3E5E8'}`, borderRadius: 8 }}>
-            <span style={{ font: '600 15px var(--font)', color: '#1A0DAB' }}>{r.t}</span>
-            <span style={{ font: '12px var(--font)', color: '#006621' }}>{r.u}</span>
-            <span style={{ font: '13px var(--font)', color: '#555' }}>{r.d}</span>
-          </div>
-        ))}
-      </div>
-    )
-  return (
-    <div style={{ padding: '28px 48px', color: '#222', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ font: '700 26px var(--font)' }}>{tab.t}</div>
-      <div style={{ font: '13px var(--font)', color: '#666' }}>{tab.url}</div>
-      <GreyLines n={10} w={[100, 92, 97, 85, 100, 70]} />
-    </div>
-  )
-}
-
-function VideoMode(): ReactNode {
-  const ctx = usePaneCtx()
-  const [t, setT] = useState(1122)
-  const [speed, setSpeed] = useState('1×')
-  const [marks, setMarks] = useState([42])
-  const dur = 2700
-  const fmt = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-  const lines = Array.from({ length: 14 }, (_, i) => 1020 + i * 17)
-  const cur = lines.findLastIndex((x) => x <= t)
-  return (
-    <div data-spec-id="P3.5" style={{ display: 'flex', height: '100%', color: '#F1F1F1' }}>
-      <div style={{ flex: 1, padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-        <div style={{ aspectRatio: '16/9', maxHeight: 420, background: '#1B1B1B', borderRadius: 12, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ width: 64, height: 46, borderRadius: 12, background: '#FF0000', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>▶</div>
-          <div
-            style={{ position: 'absolute', left: 16, right: 16, bottom: 14, height: 5, background: '#444', borderRadius: 3, cursor: 'pointer' }}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              setT(Math.round(((e.clientX - r.left) / r.width) * dur))
-            }}
-          >
-            <div style={{ width: `${(t / dur) * 100}%`, height: '100%', background: '#FF0000', borderRadius: 3 }} />
-            {marks.map((m) => (
-              <div key={m} title="Clip / note mark" style={{ position: 'absolute', left: `${m}%`, top: -5, width: 4, height: 15, background: '#F2A541', borderRadius: 2 }} />
-            ))}
-          </div>
-          <span style={{ position: 'absolute', left: 16, bottom: 26, font: '12px var(--font)', color: '#ddd' }}>{fmt(t)} / {fmt(dur)}</span>
-        </div>
-        <div className="row-flex" style={{ flexWrap: 'wrap' }}>
-          <button
-            className="btn pri"
-            onClick={() => {
-              setMarks([...marks, (t / dur) * 100])
-              useStore.getState().addClip({ tag: 'VIDEO', text: `${fmt(t)} · ${YT.title.slice(0, 30)}…`, src: `CMCC lecture · ${YT.url}&t=${t}s`, srcPane: 'browser' })
-            }}
-          >
-            Clip moment
-          </button>
-          <button className="btn" onClick={() => useStore.getState().toast(`Note anchored at ${fmt(t)} · clicking it seeks the video`, 'ok')}>
-            Note at time <span className="k">N</span>
-          </button>
-          <span className="keys muted" style={{ fontSize: 11 }}>
-            <span className="k">J</span>
-            <span className="k">K</span>
-            <span className="k">L</span> back / pause / forward
-          </span>
-          <Seg options={['0.75×', '1×', '1.25×', '1.5×', '2×'] as const} value={speed as '1×'} onChange={setSpeed} />
-        </div>
-        <div style={{ font: '700 18px var(--font)' }}>{YT.title}</div>
-        <div style={{ font: '13px var(--font)', color: '#AAA' }}>{YT.channel}</div>
-        <div style={{ font: '12px var(--font)', color: '#AAA' }}>Cite as: CMCC Lectures (2024) “GraphCast…”, YouTube, youtu.be/lZlm1YSdQ9E</div>
-      </div>
-      {!ctx.narrow && (
-        <div style={{ width: 300, borderLeft: '1px solid #272727', padding: 14, display: 'flex', flexDirection: 'column', gap: 8, background: '#121212', overflow: 'auto' }}>
-          <div style={{ font: '600 13px var(--font)' }}>
-            Transcript <span style={{ fontWeight: 400, color: '#AAA' }}>· follows playback</span>
-          </div>
-          {lines.map((x, i) => (
-            <div key={x} onClick={() => setT(x)} style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', padding: 4, borderRadius: 6, ...(i === cur ? { background: '#2A2A2A' } : {}) }}>
-              <span className="mono" style={{ fontSize: 12, color: '#3EA6FF' }}>{fmt(x)}</span>
-              <div style={{ height: 7, flex: 1, borderRadius: 3, background: i === cur ? '#777' : '#333' }} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-

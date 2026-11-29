@@ -3,6 +3,7 @@
 import { DEFAULT_LAYOUT, DEFAULT_PANES, useStore, type State } from '@/state/store'
 import type { Layout } from '@/state/layout'
 import type { PaneType } from '@/panes/registry'
+import { useTabs } from '@/state/browser'
 
 export interface Scene {
   id: string
@@ -113,5 +114,6 @@ export const SCENES: Scene[] = [
   { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['map']), { overlay: { id: 'settings' } }) },
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
+  { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },
   { id: 'A20', title: 'First run: choose storage roots', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'firstRun' } }) }
 ]
