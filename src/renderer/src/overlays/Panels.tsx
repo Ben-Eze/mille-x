@@ -68,6 +68,7 @@ export function TrailPanel(): ReactNode {
 interface ServerInfo {
   url: string
   port: number
+  pairUrl: string
 }
 
 export function DevicesPanel(): ReactNode {
@@ -80,7 +81,7 @@ export function DevicesPanel(): ReactNode {
     if (window.millex) api<ServerInfo | null>('server:info').then(setInfo).catch(() => setInfo(null))
   }, [])
   useEffect(() => {
-    if (pair && info) QRCode.toDataURL(`${info.url}/companion.html`, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
+    if (pair && info) QRCode.toDataURL(info.pairUrl, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
   }, [pair, info])
   return (
     <Anchored anchor="T.5" width={460} align="right" spec="T.5">

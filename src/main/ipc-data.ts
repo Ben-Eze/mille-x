@@ -149,8 +149,6 @@ export const dataHandlers: Record<string, Handler> = {
   },
   'bib:text': () => toBibtex(D.projectData().items),
 
-  'devices:list': () => [],
-  'server:info': () => null,
   'clipboard:read': () => clipboard.readText(),
   'clipboard:write': (t: string) => clipboard.writeText(t),
   'shell:openPath': (p: string) => shell.openPath(p),

@@ -95,6 +95,14 @@ export function Reader(): ReactNode {
     [it?.id]
   )
 
+  // iPad ink arrives live (D1.3 → DS.2).
+  useEffect(() => {
+    if (!it || !window.millex) return
+    return window.millex.on<string>('ink:changed', (id) => {
+      if (id === it.id) void api<Annotations>('ann:get', it.id).then(setAnn)
+    })
+  }, [it?.id])
+
   // Remember the page you're on (P4.4 progress), throttled.
   useEffect(() => {
     if (!it || !doc) return

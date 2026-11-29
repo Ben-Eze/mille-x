@@ -1,74 +1,168 @@
-// Companion state (mock). Phase 9: IndexedDB queue + service worker + sync with the laptop (DS.1, DS.2).
+// Companion sync (DS.1/DS.2): talks to the laptop's server with the pairing token; captures and ink changes queue
+// locally (localStorage) and are sent when the laptop is reachable. The laptop is the master copy.
 import { create } from 'zustand'
-import { SHELF, SRC, type Clip } from '@/mock/world'
+import type { Clip, InkStroke } from '@shared/types'
 
 export interface Capture {
   id: string
   text: string
   attach: 'Inbox' | 'Current trail' | 'Pick item'
+  item?: string
   status: 'queued' | 'on laptop'
   time: string
 }
 
-export interface Stroke {
-  id: number
-  tool: 'pen' | 'highlighter'
-  colour: string
-  points: [number, number][]
-  page: string
+export interface ReadingItem {
+  id: string
+  title: string
+  short: string
+  page?: number
+  pages?: number
+  sent: boolean
+}
+
+interface Remote {
+  project: string
+  current: string | null
+  reading: ReadingItem[]
+  shelf: Clip[]
+  trail: string | null
+  items: { id: string; title: string }[]
+}
+
+interface InkOp {
+  item: string
+  add?: InkStroke[]
+  erase?: string[]
 }
 
 interface CmpState {
   online: boolean
+  paired: boolean
+  remote: Remote | null
   captures: Capture[]
-  shelf: Clip[]
+  inkQueue: InkOp[]
   follow: boolean
-  doc: string
-  strokes: Stroke[]
-  savedAt: number
   toast: string | null
-  setOnline(v: boolean): void
-  capture(text: string, attach: Capture['attach']): void
+  capture(text: string, attach: Capture['attach'], item?: string): void
+  queueInk(op: InkOp): void
   say(t: string): void
-  addStroke(s: Omit<Stroke, 'id'>): void
-  erase(id: number): void
-  undo(): void
   set(p: Partial<CmpState>): void
 }
 
-const now = (): string => new Date().toTimeString().slice(0, 5)
+const params = new URLSearchParams(location.search)
+if (params.get('t')) localStorage.setItem('millex.token', params.get('t')!)
+const token = (): string => localStorage.getItem('millex.token') ?? ''
+const deviceId = localStorage.getItem('millex.device') ?? `dev-${Math.random().toString(36).slice(2, 10)}`
+localStorage.setItem('millex.device', deviceId)
+export const isIPad = (): boolean => /iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document ? true : innerWidth >= 700
+const load = <T,>(k: string, d: T): T => {
+  try {
+    return JSON.parse(localStorage.getItem(k) ?? '') as T
+  } catch {
+    return d
+  }
+}
 
 export const useCmp = create<CmpState>((set, get) => ({
   online: false,
-  captures: [
-    { id: 'p1', text: 'Claude summary · ML weather, sparse obs', attach: 'Current trail', status: 'queued', time: '08:12' },
-    { id: 'p2', text: 'LinkedIn post · weather ML', attach: 'Inbox', status: 'on laptop', time: 'yesterday' }
-  ],
-  shelf: SHELF.filter((c) => !c.fromPhone).slice(0, 4),
+  paired: !!token(),
+  remote: load<Remote | null>('millex.remote', null),
+  captures: load<Capture[]>('millex.captures', []),
+  inkQueue: load<InkOp[]>('millex.inkQueue', []),
   follow: true,
-  doc: 'aardvark',
-  strokes: [],
-  savedAt: 0,
   toast: null,
-  setOnline: (v) => {
-    set({ online: v })
-    if (v) {
-      set((s) => ({ captures: s.captures.map((c) => ({ ...c, status: 'on laptop' })) }))
-      get().say('Synced · queue sent to the laptop')
-    }
+  capture: (text, attach, item) => {
+    const c: Capture = { id: `${deviceId}-${Date.now()}`, text, attach, item, status: 'queued', time: new Date().toTimeString().slice(0, 5) }
+    const captures = [c, ...get().captures].slice(0, 100)
+    set({ captures })
+    localStorage.setItem('millex.captures', JSON.stringify(captures))
+    void sync()
   },
-  capture: (text, attach) => {
-    const c: Capture = { id: String(Date.now()), text: text.slice(0, 80), attach, status: get().online ? 'on laptop' : 'queued', time: now() }
-    set((s) => ({ captures: [c, ...s.captures] }))
+  queueInk: (op) => {
+    const q = [...get().inkQueue, op]
+    set({ inkQueue: q })
+    localStorage.setItem('millex.inkQueue', JSON.stringify(q))
+    void sync()
   },
   say: (t) => {
     set({ toast: t })
-    setTimeout(() => get().toast === t && set({ toast: null }), 1800)
+    setTimeout(() => get().toast === t && set({ toast: null }), 1900)
   },
-  addStroke: (s) => set((st) => ({ strokes: [...st.strokes, { ...s, id: Date.now() + Math.random() }], savedAt: Date.now() })),
-  erase: (id) => set((st) => ({ strokes: st.strokes.filter((s) => s.id !== id), savedAt: Date.now() })),
-  undo: () => set((st) => ({ strokes: st.strokes.slice(0, -1), savedAt: Date.now() })),
   set: (p) => set(p)
 }))
 
-export const SENT = ['graphcast', 'wb2', 'lu'].map((k) => SRC[k])
+export function headers(): Record<string, string> {
+  const s = useCmp.getState()
+  return {
+    'Content-Type': 'application/json',
+    'X-Token': token(),
+    'X-Device-Id': deviceId,
+    'X-Device-Kind': isIPad() ? 'ipad' : 'phone',
+    'X-Device-Name': encodeURIComponent(isIPad() ? 'iPad' : 'iPhone'),
+    'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length)
+  }
+}
+
+export const pdfUrl = (id: string): string => `/api/pdf/${id}?t=${token()}`
+
+let syncing = false
+export async function sync(): Promise<void> {
+  if (syncing || !token()) return
+  syncing = true
+  try {
+    // Send queued captures first (idempotent on the laptop by capture id), then ink, then pull state.
+    for (const c of useCmp.getState().captures.filter((x) => x.status === 'queued').reverse()) {
+      const r = await fetch('/api/capture', { method: 'POST', headers: headers(), body: JSON.stringify(c) })
+      if (!r.ok) throw new Error(String(r.status))
+      const captures = useCmp.getState().captures.map((x) => (x.id === c.id ? { ...x, status: 'on laptop' as const } : x))
+      useCmp.setState({ captures })
+      localStorage.setItem('millex.captures', JSON.stringify(captures))
+    }
+    while (useCmp.getState().inkQueue.length) {
+      const op = useCmp.getState().inkQueue[0]
+      const r = await fetch(`/api/ink/${op.item}`, { method: 'POST', headers: headers(), body: JSON.stringify(op) })
+      if (!r.ok) throw new Error(String(r.status))
+      const q = useCmp.getState().inkQueue.slice(1)
+      useCmp.setState({ inkQueue: q })
+      localStorage.setItem('millex.inkQueue', JSON.stringify(q))
+    }
+    const r = await fetch('/api/state', { headers: headers() })
+    if (r.status === 401) {
+      useCmp.setState({ online: false, paired: false })
+      return
+    }
+    const remote = (await r.json()) as Remote
+    useCmp.setState({ online: true, paired: true, remote })
+    localStorage.setItem('millex.remote', JSON.stringify(remote))
+  } catch {
+    useCmp.setState({ online: false })
+  } finally {
+    syncing = false
+  }
+}
+
+export function startSync(): void {
+  void sync()
+  setInterval(() => void sync(), 4000)
+  addEventListener('online', () => void sync())
+}
+
+/** Copy on iOS over plain HTTP: navigator.clipboard needs HTTPS, so fall back to a hidden textarea. */
+export function copyText(t: string): boolean {
+  if (navigator.clipboard && window.isSecureContext) {
+    void navigator.clipboard.writeText(t)
+    return true
+  }
+  const ta = document.createElement('textarea')
+  ta.value = t
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  ta.setSelectionRange(0, t.length)
+  const ok = document.execCommand('copy')
+  ta.remove()
+  return ok
+}

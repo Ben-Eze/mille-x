@@ -1,0 +1,159 @@
+// D1/D2/DS · companion server: serves the iPad/phone web app and a small sync API on the local network.
+// Pairing: the QR code carries a random token; every API call must send it. The laptop is the master copy.
+// (HTTPS via Tailscale, needed for offline mode and iOS clipboard, is the next step; this is plain HTTP on your LAN.)
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { networkInterfaces } from 'node:os'
+import { extname, join, normalize } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { BrowserWindow, app, ipcMain } from 'electron'
+import type { DeviceInfo, InkStroke } from '@shared/types'
+import * as D from './data'
+import { readConfig, writeConfig, writeJsonAtomic } from './config'
+import { save } from './ingest'
+import { broadcast } from './ipc-data'
+import { log } from './logger'
+
+const PORT = 4321
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
+
+let current: string | null = null
+const devices = new Map<string, DeviceInfo>()
+let devicesFile = ''
+let started = false
+
+function token(): string {
+  const c = readConfig() as ReturnType<typeof readConfig> & { pairToken?: string }
+  if (c.pairToken) return c.pairToken
+  const t = randomBytes(12).toString('hex')
+  writeConfig({ ...c, pairToken: t } as never)
+  return t
+}
+
+export function lanAddress(): string {
+  for (const list of Object.values(networkInterfaces())) for (const n of list ?? []) if (n.family === 'IPv4' && !n.internal && !/^169\.254/.test(n.address)) return n.address
+  return '127.0.0.1'
+}
+
+function notifyDevices(): void {
+  const list = [...devices.values()]
+  writeJsonAtomic(devicesFile, list)
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('devices:changed', list)
+}
+
+function seen(req: IncomingMessage): string {
+  const id = String(req.headers['x-device-id'] ?? 'unknown')
+  const name = decodeURIComponent(String(req.headers['x-device-name'] ?? 'Device'))
+  const kind = (String(req.headers['x-device-kind'] ?? 'other') as DeviceInfo['kind'])
+  const queued = Number(req.headers['x-device-queued'] ?? 0)
+  const prev = devices.get(id)
+  devices.set(id, { id, name, kind, lastSeen: new Date().toISOString(), queued })
+  if (!prev || prev.queued !== queued || Date.now() - Date.parse(prev.lastSeen) > 30000) notifyDevices()
+  return id
+}
+
+async function body<T>(req: IncomingMessage): Promise<T> {
+  const chunks: Buffer[] = []
+  for await (const c of req) chunks.push(c as Buffer)
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as T
+}
+
+const json = (res: ServerResponse, code: number, v: unknown): void => {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(v))
+}
+
+function serveStatic(res: ServerResponse, rel: string): void {
+  const root = join(app.getAppPath(), 'out', 'renderer')
+  const p = normalize(join(root, rel === '/' ? 'companion.html' : rel))
+  if (!p.startsWith(root) || !existsSync(p) || statSync(p).isDirectory()) {
+    res.writeHead(404)
+    return void res.end(existsSync(root) ? 'Not found' : 'Run "npm run build" once so the companion app can be served.')
+  }
+  res.writeHead(200, { 'Content-Type': MIME[extname(p)] ?? 'application/octet-stream', 'Cache-Control': extname(p) === '.html' ? 'no-cache' : 'max-age=3600' })
+  createReadStream(p).pipe(res)
+}
+
+/** What a companion needs: reading list, shelf, current item, project. */
+function state(): unknown {
+  const d = D.projectData()
+  const reading = d.items.filter((i) => i.file && (i.tags.includes('ipad') || i.id === current || i.status === 'reading')).slice(0, 30)
+  return {
+    project: d.project.name,
+    current,
+    reading: reading.map((i) => ({ id: i.id, title: i.title, short: `${i.authors[0]?.split(/\s+/).pop() ?? ''} ${i.year ?? ''}`.trim(), page: i.page, pages: i.pages, sent: i.tags.includes('ipad') })),
+    shelf: d.shelf.slice(0, 40),
+    trail: (d.trails.slice(-1)[0]?.item && D.getItem(d.trails.slice(-1)[0].item)?.title) ?? null,
+    items: d.items.slice(0, 50).map((i) => ({ id: i.id, title: i.title }))
+  }
+}
+
+async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+  if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname)
+  if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
+  const device = seen(req)
+  try {
+    if (url.pathname === '/api/state') return json(res, 200, state())
+    if (url.pathname === '/api/capture' && req.method === 'POST') {
+      const b = await body<{ id: string; text: string; attach: string; item?: string }>(req)
+      const slug = D.currentProject().slug
+      if (D.shelf(slug).some((c) => c.locator === `capture:${b.id}`)) return json(res, 200, { ok: true, duplicate: true }) // idempotent replay
+      const isUrl = /^(https?:\/\/|10\.\d{4,}|arxiv:|\d{4}\.\d{4,5})/i.test(b.text.trim())
+      D.addClip(slug, { tag: isUrl ? 'LINK' : 'PHONE', text: b.text.slice(0, 4000), src: `From ${devices.get(device)?.name ?? 'phone'}`, device: devices.get(device)?.kind === 'ipad' ? 'ipad' : 'phone', locator: `capture:${b.id}`, srcItem: b.attach === 'Pick item' ? b.item : undefined })
+      if (isUrl) {
+        const trailFrom = b.attach === 'Current trail' ? D.trails(slug).slice(-1)[0]?.item : b.attach === 'Pick item' ? b.item : undefined
+        save(b.text.trim(), { openedFrom: trailFrom, how: 'phone', tags: ['phone', ...(b.attach === 'Inbox' ? ['inbox'] : [])] }).then(broadcast).catch((e) => log('warn', 'D2', `capture ingest failed: ${(e as Error).message}`))
+      }
+      log('info', 'D2', `capture from ${devices.get(device)?.name}: ${b.text.slice(0, 40)}`)
+      broadcast()
+      return json(res, 200, { ok: true })
+    }
+    if (url.pathname.startsWith('/api/pdf/')) {
+      const it = D.getItem(url.pathname.slice(9))
+      const f = it && D.itemFile(it)
+      if (!f || !existsSync(f)) return json(res, 404, { error: 'No PDF' })
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(f).size })
+      return void createReadStream(f).pipe(res)
+    }
+    if (url.pathname.startsWith('/api/ink/')) {
+      const id = url.pathname.slice(9)
+      if (req.method === 'GET') return json(res, 200, D.annotations(id).ink)
+      // DS.2: ink is a list of operations merged by id; erase removes, devices never overwrite each other.
+      const b = await body<{ add?: InkStroke[]; erase?: string[] }>(req)
+      const a = D.annotations(id)
+      const have = new Set(a.ink.map((s) => s.id))
+      const ink = [...a.ink.filter((s) => !b.erase?.includes(s.id)), ...(b.add ?? []).filter((s) => !have.has(s.id) && !b.erase?.includes(s.id))]
+      D.saveAnnotations(id, { ...a, ink })
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ink:changed', id)
+      return json(res, 200, { ok: true, count: ink.length })
+    }
+    return json(res, 404, { error: 'Unknown endpoint' })
+  } catch (e) {
+    log('error', 'DS', (e as Error).message)
+    return json(res, 500, { error: (e as Error).message })
+  }
+}
+
+export function serverInfo(): { url: string; port: number; pairUrl: string } | null {
+  return started ? { url: `http://${lanAddress()}:${PORT}`, port: PORT, pairUrl: `http://${lanAddress()}:${PORT}/companion.html?t=${token()}` } : null
+}
+
+export function startServer(listen = true): void {
+  devicesFile = join(app.getPath('userData'), 'devices.json')
+  try {
+    for (const d of JSON.parse(readFileSync(devicesFile, 'utf8')) as DeviceInfo[]) devices.set(d.id, d)
+  } catch {
+    /* none yet */
+  }
+  ipcMain.on('state:current', (_e, id: string | null) => (current = id))
+  ipcMain.handle('devices:list', () => [...devices.values()])
+  ipcMain.handle('server:info', () => serverInfo())
+  if (!listen) return
+  const srv = createServer((req, res) => void handle(req, res))
+  srv.on('error', (e) => log('warn', 'DS', `companion server not started: ${(e as Error).message}`))
+  srv.listen(PORT, '0.0.0.0', () => {
+    started = true
+    log('info', 'DS', `companion server on port ${PORT}`)
+  })
+}

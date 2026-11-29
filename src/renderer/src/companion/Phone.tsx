@@ -1,19 +1,17 @@
 // D2 · phone companion: Capture (D2.1–D2.5), Shelf (DS.5 shared shelf), Read.
 import { useState, type ReactNode } from 'react'
-import { TAG_COLOURS, SRC } from '@/mock/world'
-import { Lines } from '@/components/ui'
-import { SENT, useCmp } from './state'
+import { TAG_COLOURS } from '@/components/colours'
+import { copyText, pdfUrl, sync, useCmp } from './state'
 
 type Tab = 'Capture' | 'Shelf' | 'Read'
 
 export function Phone(): ReactNode {
   const [tab, setTab] = useState<Tab>('Capture')
   const toast = useCmp((s) => s.toast)
+  const paired = useCmp((s) => s.paired)
   return (
     <div className="cmp" data-spec-id="D2" style={{ position: 'relative' }}>
-      {tab === 'Capture' && <CaptureTab />}
-      {tab === 'Shelf' && <ShelfTab />}
-      {tab === 'Read' && <ReadTab />}
+      {!paired ? <Unpaired /> : tab === 'Capture' ? <CaptureTab /> : tab === 'Shelf' ? <ShelfTab /> : <ReadTab />}
       {toast && <div className="m-toast fadein">{toast}</div>}
       <div className="ph-tabs safe-bottom">
         {(['Capture', 'Shelf', 'Read'] as const).map((t) => (
@@ -27,26 +25,35 @@ export function Phone(): ReactNode {
   )
 }
 
+export function Unpaired(): ReactNode {
+  return (
+    <div className="ph-body safe-top" style={{ justifyContent: 'center', textAlign: 'center', gap: 14 }}>
+      <strong style={{ fontSize: 22 }}>Pair with your laptop</strong>
+      <span className="muted" style={{ lineHeight: 1.5 }}>In mille-X on the laptop open Devices (top bar) › Pair new device, then scan the QR code with this device's camera. Both must be on the same Wi-Fi.</span>
+    </div>
+  )
+}
+
 function Status(): ReactNode {
   const online = useCmp((s) => s.online)
-  const queued = useCmp((s) => s.captures.filter((c) => c.status === 'queued').length)
-  const setOnline = useCmp((s) => s.setOnline)
+  const queued = useCmp((s) => s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length)
   return (
-    <span className="status-pill" onClick={() => setOnline(!online)} title="Tap to simulate the laptop coming in/out of reach">
+    <span className="status-pill" onClick={() => void sync()} title="Tap to sync now">
       <span className="dot" style={{ background: online ? 'var(--green)' : 'var(--faint)' }} />
-      {online ? 'Laptop connected' : `Laptop away${queued ? ` · ${queued} queued` : ''}`}
+      {online ? `Laptop connected${queued ? ` · syncing ${queued}` : ''}` : `Laptop away${queued ? ` · ${queued} queued` : ''}`}
     </span>
   )
 }
 
 function CaptureTab(): ReactNode {
   const [text, setText] = useState('')
-  const [attach, setAttach] = useState<'Inbox' | 'Current trail' | 'Pick item'>('Current trail')
+  const [attach, setAttach] = useState<'Inbox' | 'Current trail' | 'Pick item'>('Inbox')
+  const [item, setItem] = useState('')
   const [saved, setSaved] = useState(false)
-  const { captures, capture, online, say } = useCmp()
+  const { captures, capture, online, say, remote } = useCmp()
   const save = (): void => {
     if (!text.trim()) return say('Paste or type something first')
-    capture(text, attach)
+    capture(text.trim(), attach, attach === 'Pick item' ? item : undefined)
     setText('')
     setSaved(true)
     setTimeout(() => setSaved(false), 1600)
@@ -58,12 +65,10 @@ function CaptureTab(): ReactNode {
         <Status />
       </div>
       <div className="ph-body">
-        <span className="muted" style={{ fontSize: 13 }}>Paste a link, text or Claude summary</span>
-        <textarea data-spec-id="D2.1" className="capture-box" value={text} onChange={(e) => setText(e.target.value)} placeholder="Most global ML models (GraphCast, Pangu-Weather) are trained on ERA5…" />
+        <span className="muted" style={{ fontSize: 13 }}>Paste a link, text or a Claude reply</span>
+        <textarea data-spec-id="D2.1" className="capture-box" value={text} onChange={(e) => setText(e.target.value)} placeholder="https://arxiv.org/abs/… or any text" />
         <div className="row-flex" style={{ gap: 10 }}>
-          <button className="btn big grow" data-spec-id="D2.2" onClick={async () => { const t = await navigator.clipboard?.readText?.().catch(() => ''); if (t) setText(t); else say('Clipboard is empty or blocked') }}>📋 Paste</button>
-          <button className="btn big grow" onClick={() => say('Voice notes: transcript arrives later')}>🎙 Voice</button>
-          <button className="btn big grow" data-spec-id="D2.3" onClick={() => say('Photo capture: placeholder')}>📷 Photo</button>
+          <button className="btn big grow" data-spec-id="D2.2" onClick={async () => { try { const t = await navigator.clipboard.readText(); if (t) setText(t) } catch { say('Long-press the box and choose Paste') } }}>📋 Paste</button>
         </div>
         <span className="muted" style={{ fontSize: 13 }}>Attach to</span>
         <div className="seg" data-spec-id="D2.4">
@@ -71,18 +76,21 @@ function CaptureTab(): ReactNode {
             <button key={a} className={a === attach ? 'on' : ''} onClick={() => setAttach(a)}>{a}</button>
           ))}
         </div>
-        <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{attach === 'Current trail' ? 'Lam 2023 › Rasp 2024 › Allen 2025' : attach === 'Inbox' ? 'Filed on the laptop later' : 'Allen 2025 · Aardvark Weather ▾'}</span>
-        <button className="btn pri big" onClick={save} style={{ fontSize: 16 }}>
-          {saved ? (online ? '✓ Saved · on laptop' : '✓ Saved · will sync') : 'Save'}
-        </button>
+        {attach === 'Current trail' && <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{remote?.trail ? `After: ${remote.trail}` : 'The laptop’s current trail'}</span>}
+        {attach === 'Pick item' && (
+          <select className="fld" value={item} onChange={(e) => setItem(e.target.value)}>
+            <option value="">Choose an item…</option>
+            {(remote?.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.title.slice(0, 60)}</option>)}
+          </select>
+        )}
+        <button className="btn pri big" onClick={save} style={{ fontSize: 16 }}>{saved ? (online ? '✓ Saved · on laptop' : '✓ Saved · will sync') : 'Save'}</button>
         <span className="muted" style={{ fontSize: 13 }}>Recent</span>
         <div data-spec-id="D2.5">
+          {captures.length === 0 && <span className="muted" style={{ fontSize: 12 }}>Nothing captured from this phone yet.</span>}
           {captures.map((c) => (
             <div key={c.id} className="recent">
-              <span>{c.text}</span>
-              <span style={{ fontSize: 11, color: c.status === 'queued' ? 'var(--accent)' : 'var(--green)' }}>
-                {c.status === 'queued' ? 'queued' : 'on laptop ✓'} · {c.attach} · {c.time}
-              </span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.text}</span>
+              <span style={{ fontSize: 11, color: c.status === 'queued' ? 'var(--accent)' : 'var(--green)' }}>{c.status === 'queued' ? 'queued' : 'on laptop ✓'} · {c.attach} · {c.time}</span>
             </div>
           ))}
         </div>
@@ -92,12 +100,8 @@ function CaptureTab(): ReactNode {
 }
 
 function ShelfTab(): ReactNode {
-  const { shelf, captures, say, online } = useCmp()
-  const queued = captures.filter((c) => c.status === 'queued')
-  const copy = (t: string): void => {
-    navigator.clipboard?.writeText(t).catch(() => undefined)
-    say('Copied to iPhone clipboard')
-  }
+  const { remote, say, online, capture } = useCmp()
+  const [manual, setManual] = useState('')
   return (
     <>
       <div className="ph-head safe-top">
@@ -105,13 +109,15 @@ function ShelfTab(): ReactNode {
         <Status />
       </div>
       <div className="ph-body" data-spec-id="DS.5">
-        {!online && <span style={{ fontSize: 12, color: 'var(--muted)' }}>● Offline · {queued.length} queued · syncs when the laptop is reachable</span>}
-        <button className="btn big" onClick={async () => { const t = await navigator.clipboard?.readText?.().catch(() => ''); if (t) { useCmp.getState().capture(t, 'Inbox'); say('Sent to the laptop shelf') } else say('iOS asks “Allow Paste” here') }}>
-          Paste from clipboard → shelf
-        </button>
+        {!online && <span style={{ fontSize: 12, color: 'var(--muted)' }}>● Showing the last synced shelf · new items sync when the laptop is reachable</span>}
+        <div className="row-flex">
+          <input className="fld" placeholder="Paste here to send to the laptop shelf" value={manual} onChange={(e) => setManual(e.target.value)} />
+          <button className="btn pri" onClick={() => { if (manual.trim()) { capture(manual.trim(), 'Inbox'); setManual(''); say('Sent to the laptop shelf') } }}>Send</button>
+        </div>
         <span className="label">From the laptop · tap a card to copy it</span>
-        {shelf.map((c) => (
-          <div key={c.id} className="m-card" onClick={() => copy(c.text)}>
+        {(remote?.shelf ?? []).length === 0 && <span className="muted" style={{ fontSize: 12 }}>The laptop's shelf is empty.</span>}
+        {(remote?.shelf ?? []).map((c) => (
+          <div key={c.id} className="m-card" onClick={() => say(copyText(c.url ?? c.text) ? 'Copied' : 'Select and copy manually')}>
             <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>
             <div className="txt">
               <span>{c.text}</span>
@@ -119,46 +125,13 @@ function ShelfTab(): ReactNode {
             </div>
           </div>
         ))}
-        {queued.length > 0 && <span className="label">From this phone · queued</span>}
-        {queued.map((c) => (
-          <div key={c.id} className="m-card">
-            <span className="tag" style={{ color: 'var(--accent)' }}>PHONE</span>
-            <div className="txt">
-              <span>{c.text}</span>
-              <span style={{ fontSize: 12, color: 'var(--accent)' }}>queued · {c.time}</span>
-            </div>
-          </div>
-        ))}
-        <div className="muted" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 6 }}>
-          From other apps: the optional “Send to mille-X” Shortcut in the share sheet or on Back Tap files anything you copy (web apps can't be iOS share targets).
-        </div>
       </div>
     </>
   )
 }
 
 function ReadTab(): ReactNode {
-  const [open, setOpen] = useState<string | null>(null)
-  if (open) {
-    const s = SRC[open]
-    return (
-      <>
-        <div className="ph-head safe-top">
-          <button className="btn" onClick={() => setOpen(null)}>‹ Back</button>
-          <span className="muted" style={{ fontSize: 12 }}>p.1 / 21</span>
-        </div>
-        <div className="ph-body" style={{ background: '#2A2F36' }}>
-          <div className="paper" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ font: '600 17px/1.3 var(--serif)' }}>{s.t}</div>
-            <div style={{ font: '12px var(--serif)', color: '#55524B' }}>{s.authors}</div>
-            <Lines n={8} paper />
-            <div className="hl" style={{ height: 18 }} />
-            <Lines n={10} paper />
-          </div>
-        </div>
-      </>
-    )
-  }
+  const remote = useCmp((s) => s.remote)
   return (
     <>
       <div className="ph-head safe-top">
@@ -166,15 +139,16 @@ function ReadTab(): ReactNode {
         <Status />
       </div>
       <div className="ph-body">
-        <span className="label">Stored on this phone</span>
-        {[SRC.aardvark, ...SENT].map((s) => (
-          <div key={s.id} className="m-card" onClick={() => setOpen(s.id)}>
+        <span className="label">Reading list from the laptop</span>
+        {(remote?.reading ?? []).length === 0 && <span className="muted" style={{ fontSize: 12 }}>Send papers with Ctrl+I on the laptop.</span>}
+        {(remote?.reading ?? []).map((r) => (
+          <a key={r.id} className="m-card" href={pdfUrl(r.id)} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
             <span className="tag" style={{ color: '#E58B6B' }}>PDF</span>
             <div className="txt">
-              <span>{s.short}</span>
-              <span className="muted" style={{ fontSize: 12 }}>{s.venue} · {s.year}</span>
+              <span>{r.title}</span>
+              <span className="muted" style={{ fontSize: 12 }}>{r.short}{r.page && r.pages ? ` · p.${r.page}/${r.pages}` : ''}</span>
             </div>
-          </div>
+          </a>
         ))}
       </div>
     </>

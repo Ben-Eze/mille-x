@@ -27,7 +27,10 @@ export const useData = create<DataState>((set) => ({
       set({ error: (e as Error).message })
     }
   },
-  setCurrent: (id) => set({ current: id })
+  setCurrent: (id) => {
+    set({ current: id })
+    window.millex?.send('state:current', id) // D1.5 Follow laptop
+  }
 }))
 
 export function installDataSync(): void {
