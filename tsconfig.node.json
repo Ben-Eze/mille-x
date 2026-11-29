@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true,
+    "esModuleInterop": true, "skipLibCheck": true, "resolveJsonModule": true, "noEmit": true,
+    "types": ["node"], "paths": { "@shared/*": ["./src/shared/*"] }
+  },
+  "include": ["electron.vite.config.ts", "vite.web.config.ts", "build/**/*", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
+}

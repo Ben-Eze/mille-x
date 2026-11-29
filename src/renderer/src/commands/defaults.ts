@@ -1,0 +1,198 @@
+// Default commands and keys, from docs/01-interface.md §4 K.1/K.2. Edit keys in-app (O8) rather than here.
+import { PANES, META, type PaneType } from '@/panes/registry'
+import { PRESETS } from '@/state/layout'
+import { useStore, activePane, type PaneStates } from '@/state/store'
+import { SCENES } from '@/mock/scenes'
+import { SRC } from '@/mock/world'
+import { register, type Command } from './registry'
+
+const S = useStore.getState
+const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o' }
+const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', twoThirds: '2', bigStack: 'b', cutoutStrip: 'e' }
+
+const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
+
+function ensureOpen(t: PaneType): void {
+  if (!S().layout.focus.slots.includes(t) && S().layout.focus.cutout?.pane !== t) S().openPane(t)
+}
+
+export function registerDefaults(): void {
+  const cmds: Command[] = []
+
+  // ---------------------------------------------------------------- panes
+  for (const p of PANES) {
+    cmds.push({ id: `pane.open.${p.type}`, title: `Open ${p.name}`, group: 'Panes', keys: [`Alt+${p.key}`], leader: `p ${LEADER_PANE[p.type]}`, spec: p.spec, run: () => S().openPane(p.type) })
+    cmds.push({ id: `pane.beside.${p.type}`, title: `Open ${p.name} beside`, group: 'Panes', keys: [`Alt+Shift+${p.key}`], spec: p.spec, run: () => S().openPane(p.type, 'beside') })
+  }
+  let lastClosed: PaneType[] = []
+  cmds.push(
+    { id: 'pane.cycleNext', title: 'Next pane into focus', group: 'Panes', keys: ['Ctrl+Right'], spec: 'ST', run: () => S().cycle(1) },
+    { id: 'pane.cyclePrev', title: 'Previous pane into focus', group: 'Panes', keys: ['Ctrl+Left'], spec: 'ST', run: () => S().cycle(-1) },
+    { id: 'zone.next', title: 'Move to next zone', group: 'Panes', keys: ['Ctrl+Shift+Right'], spec: 'ST.4', run: () => S().moveZone(1) },
+    { id: 'zone.prev', title: 'Move to previous zone', group: 'Panes', keys: ['Ctrl+Shift+Left'], spec: 'ST.4', run: () => S().moveZone(-1) },
+    { id: 'pane.toSide', title: 'Send pane to side column', group: 'Panes', keys: ['Ctrl+W'], spec: 'ST', run: () => S().sendToSide() },
+    {
+      id: 'pane.close', title: 'Close pane', group: 'Panes', keys: ['Ctrl+Shift+W'], spec: 'PH',
+      run: () => {
+        const a = activePane()
+        if (a) {
+          lastClosed = [a, ...lastClosed]
+          S().closePane(a)
+        }
+      }
+    },
+    {
+      id: 'pane.reopen', title: 'Reopen closed pane', group: 'Panes', keys: ['Ctrl+Shift+T'], spec: 'ST',
+      run: () => {
+        const p = lastClosed.shift()
+        if (p) S().openPane(p)
+      }
+    },
+    { id: 'pane.pin', title: 'Pin / unpin active pane', group: 'Panes', spec: 'PH', run: () => { const a = activePane(); if (a) S().pin(a) } },
+    {
+      id: 'side.mode', title: 'Side columns: cycle full / chips / strip / hidden', group: 'Panes', keys: ['Ctrl+\\'], spec: 'ST.2',
+      run: () => {
+        const order = ['auto', 'full', 'chips', 'strip', 'hidden'] as const
+        const m = order[(order.indexOf(S().sideMode) + 1) % order.length]
+        S().setSideMode(m)
+        S().toast(`Side columns: ${m}`, 'info')
+      }
+    }
+  )
+
+  // ---------------------------------------------------------------- layout
+  cmds.push(
+    { id: 'layout.picker', title: 'Layout presets…', group: 'Layout', keys: ['Ctrl+Alt+L'], spec: 'ST.4', run: () => S().open('layoutPicker') },
+    { id: 'layout.snapLeft', title: 'Snap pane to left half', group: 'Layout', keys: ['Ctrl+Alt+Left'], spec: 'ST.4', run: () => { const a = activePane(); if (a) S().snapTo(a, 'left') } },
+    { id: 'layout.snapRight', title: 'Snap pane to right half', group: 'Layout', keys: ['Ctrl+Alt+Right'], spec: 'ST.4', run: () => { const a = activePane(); if (a) S().snapTo(a, 'right') } },
+    { id: 'layout.snapUp', title: 'Maximise pane (single)', group: 'Layout', keys: ['Ctrl+Alt+Up'], spec: 'ST.4', run: () => { const a = activePane(); if (a) S().snapTo(a, 'top') } },
+    { id: 'layout.snapDown', title: 'Send pane to side column', group: 'Layout', keys: ['Ctrl+Alt+Down'], spec: 'ST.4', run: () => S().sendToSide() },
+    { id: 'layout.cutout', title: 'Cutout: dock / cycle corner', group: 'Layout', keys: ['Ctrl+Alt+C'], leader: 'l c', spec: 'ST.4', run: () => S().cutoutCorner() },
+    { id: 'layout.popOut', title: 'Pop cutout out into a split', group: 'Layout', spec: 'ST.4', run: () => S().popOut() },
+    { id: 'layout.save', title: 'Save layout…', group: 'Layout', keys: ['Ctrl+Alt+S'], leader: 'l s', spec: 'ST.4', run: () => S().open('saveLayout') },
+    { id: 'focusMode', title: 'Focus mode', group: 'Layout', keys: ['F11'], leader: 'f', spec: 'FM', run: () => S().toggleFocusMode() }
+  )
+  for (const p of PRESETS) {
+    if (p.id === 'cutoutCorner') continue
+    cmds.push({ id: `layout.preset.${p.id}`, title: `Layout: ${p.name}`, group: 'Layout', leader: `l ${PRESET_LEADER[p.id]}`, spec: 'ST.4', run: () => S().preset(p.id) })
+  }
+  for (let i = 0; i < 9; i++) {
+    cmds.push({
+      id: `layout.saved.${i + 1}`, title: `Saved layout ${i + 1}`, group: 'Layout', keys: [`Ctrl+${i + 1}`], spec: 'ST.4', hidden: true,
+      run: () => S().applySaved(i)
+    })
+  }
+
+  // ---------------------------------------------------------------- capture
+  cmds.push(
+    { id: 'capture.quick', title: 'Quick capture', group: 'Capture', keys: ['Ctrl+Shift+Space'], leader: 'c', spec: 'O2', run: () => S().open('capture') },
+    {
+      id: 'item.save', title: 'Save to library', group: 'Capture', keys: ['Ctrl+S'], spec: 'P3.3',
+      run: () => {
+        const a = activePane()
+        if (a === 'browser') {
+          const b = S().panes.browser
+          S().setPane('browser', { saved: [...b.saved, `${b.group}:${b.tab}`] })
+          S().toast('Saved to library · …\\papers · opened from Lam 2023', 'ok')
+        } else S().toast('Saved · already in library', 'ok')
+      }
+    },
+    {
+      id: 'clip', title: 'Clip selection → shelf', group: 'Capture', keys: ['Ctrl+Shift+C'], spec: 'SH',
+      run: () => {
+        const a = activePane() ?? 'notes'
+        const sel = window.getSelection()?.toString().trim()
+        S().addClip({ tag: a === 'code' ? 'CODE' : 'TEXT', text: sel || `Selection from ${META[a].name}`, src: META[a].name, srcPane: a })
+        S().toast('Clipped to the shelf', 'ok')
+      }
+    },
+    { id: 'shelf.paste', title: 'Paste from shelf (1–9 picks)', group: 'Capture', keys: ['Ctrl+Shift+V'], leader: 's v', spec: 'SH', run: () => useStore.setState({ shelfOpen: true }) },
+    { id: 'shelf.toggle', title: 'Open / close shelf', group: 'Capture', keys: ['Ctrl+Shift+B'], leader: 's s', spec: 'SH.4', run: () => useStore.setState((s) => ({ shelfOpen: !s.shelfOpen })) },
+    { id: 'send.ipad', title: 'Send to iPad', group: 'Capture', keys: ['Ctrl+I'], spec: 'D1', run: () => S().toast(`Sent to iPad · ${SRC[S().panes.reader.doc]?.short ?? 'current item'}`, 'ok') }
+  )
+
+  // ---------------------------------------------------------------- research
+  cmds.push(
+    { id: 'palette', title: 'Search or run a command', group: 'Research', keys: ['Ctrl+K'], spec: 'O1', run: () => S().open('palette') },
+    { id: 'trail.back', title: 'Trail: back', group: 'Research', keys: ['Ctrl+['], leader: 't b', spec: 'T.3', run: () => S().trailJump(Math.max(0, S().trailPos - 1)) },
+    { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => S().trailJump(Math.min(S().trail.length - 1, S().trailPos + 1)) },
+    { id: 'trail.open', title: 'Show current trail', group: 'Research', leader: 't t', spec: 'O3', run: () => S().open({ id: 'trail' }) },
+    { id: 'trail.name', title: 'Name this thread', group: 'Research', leader: 't n', spec: 'O3', run: () => S().open({ id: 'trail', props: { naming: true } }) },
+    { id: 'trail.map', title: 'Show trail on map', group: 'Research', leader: 't m', spec: 'O3', run: () => { ensureOpen('map'); S().setPane('map', { focusTrail: true, zoom: 'Threads' }) } },
+    { id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1', run: () => S().toast('Added to map · Threads › ML weather, sparse obs', 'ok') },
+    { id: 'cite.copy', title: 'Copy \\cite{key}', group: 'Research', keys: ['Ctrl+.'], spec: 'P9', run: () => { const k = SRC[S().panes.reader.doc]?.key ?? 'lam2023graphcast'; navigator.clipboard?.writeText(`\\cite{${k}}`); S().toast(`Copied \\cite{${k}}`, 'ok') } },
+    { id: 'note.new', title: 'New note', group: 'Research', keys: ['Ctrl+N'], spec: 'P5', run: () => { ensureOpen('notes'); S().setPane('notes', { note: 'free' }) } },
+    { id: 'note.onItem', title: 'Note on current item', group: 'Research', keys: ['Ctrl+Shift+N'], spec: 'P5', run: () => { S().openPane('notes', 'beside'); S().setPane('notes', { note: 'aard' }) } },
+    { id: 'tab.new', title: 'New browser tab', group: 'Research', keys: ['Ctrl+T'], spec: 'TG', run: () => { ensureOpen('browser'); S().toast('New tab · inherits “opened from” the current item', 'info') } },
+    { id: 'group.next', title: 'Next tab group', group: 'Research', keys: ['Ctrl+Shift+G'], leader: 'g n', spec: 'TG', run: () => S().setPane('browser', { group: (S().panes.browser.group + 1) % 3, tab: 0 }) },
+    { id: 'group.tree', title: 'Tab tree', group: 'Research', leader: 'g t', spec: 'TG.4', run: () => S().setPane('browser', { tree: !S().panes.browser.tree }) },
+    { id: 'library.inbox', title: 'Inbox · from phone', group: 'Research', spec: 'PR.6', run: () => S().open({ id: 'inbox' }) }
+  )
+
+  // ---------------------------------------------------------------- claude
+  cmds.push(
+    { id: 'claude.handover', title: 'Hand over context', group: 'Claude', keys: ['Ctrl+Shift+H'], leader: 'k h', spec: 'P8.4', run: () => { ensureOpen('claude'); S().setPane('claude', { ctxOpen: true, tab: 'code' }) } },
+    { id: 'claude.catch', title: 'Catch reply → shelf', group: 'Claude', keys: ['Ctrl+Shift+R'], leader: 'k r', spec: 'P8.4', run: () => { S().addClip({ tag: 'CLAUDE', text: 'Claude: GraphCast runs from an analysis; Aardvark…', src: 'claude.ai · ML weather', srcPane: 'claude' }); S().toast('Reply caught to the shelf, tagged with this chat', 'ok') } },
+    { id: 'claude.newSession', title: 'New Claude Code session', group: 'Claude', spec: 'P8.2', run: placeholder('New Claude Code session') }
+  )
+
+  // ---------------------------------------------------------------- help + settings
+  cmds.push(
+    { id: 'cheatsheet', title: 'Keyboard cheat sheet', group: 'Help', keys: ['Ctrl+/'], leader: '?', spec: 'O5', run: () => S().open('cheatsheet') },
+    { id: 'leader', title: 'Leader menu', group: 'Help', keys: ['Ctrl+Space'], spec: 'O6', hidden: true, run: () => S().open('leader') },
+    { id: 'keymap', title: 'Edit keymap', group: 'Help', spec: 'O8', run: () => S().open('keymap') },
+    { id: 'settings', title: 'Settings', group: 'Help', keys: ['Ctrl+,'], spec: 'T.6', run: () => S().open('settings') },
+    { id: 'devices', title: 'Devices and sync', group: 'Help', spec: 'T.5', run: () => S().open('devices') },
+    { id: 'project.switch', title: 'Switch project', group: 'Help', leader: 'o o', spec: 'PR.1', run: () => S().open('projects') },
+    { id: 'project.new', title: 'New project…', group: 'Help', leader: 'o n', spec: 'PR.2', run: () => S().open('newProject') },
+    { id: 'project.merge', title: 'Merge project into…', group: 'Help', leader: 'o m', spec: 'PR.5', run: () => S().open('merge') },
+    { id: 'roots', title: 'Choose storage roots…', group: 'Help', spec: 'PR', run: () => S().open('firstRun') }
+  )
+
+  // ---------------------------------------------------------------- dev
+  cmds.push(
+    { id: 'dev.panel', title: 'Developer panel', group: 'Dev', keys: ['Ctrl+Shift+D'], leader: 'd d', spec: 'DV', run: () => S().setDev(!S().devOpen) },
+    { id: 'dev.reportNow', title: 'Report this now', group: 'Dev', keys: ['Ctrl+Alt+R'], leader: 'd r', spec: 'DV.3', run: () => window.dispatchEvent(new CustomEvent('millex:report-now')) },
+    { id: 'dev.specIds', title: 'Show spec IDs', group: 'Dev', leader: 'd i', spec: 'DV.4', run: () => useStore.setState((s) => ({ specIds: !s.specIds })) },
+    { id: 'dev.pick', title: 'Pick element for a report', group: 'Dev', leader: 'd p', spec: 'DV.2', run: () => useStore.setState({ devOpen: true, picking: true }) },
+    { id: 'dev.companions', title: 'Preview iPad + phone companions', group: 'Dev', leader: 'd c', spec: 'D1', run: () => SCENES.find((s) => s.id === 'A9')!.apply() },
+    { id: 'dev.resetLayout', title: 'Reset layout to default', group: 'Dev', spec: 'ST.4', run: () => SCENES[0].apply() }
+  )
+
+  // ---------------------------------------------------------------- scenes (mock artboards)
+  for (const sc of SCENES) {
+    cmds.push({ id: `scene.${sc.id}`, title: `Scene ${sc.id} · ${sc.title}`, group: 'Scenes', spec: sc.id, run: () => { sc.apply(); useStore.setState({ scene: sc.id }) } })
+  }
+
+  // ---------------------------------------------------------------- pane keys (when not typing)
+  const map = (patch: Partial<PaneStates['map']>) => () => S().setPane('map', patch)
+  cmds.push(
+    { id: 'map.zoom1', title: 'Map: Themes', group: 'Pane keys', keys: ['1'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Themes' }) },
+    { id: 'map.zoom2', title: 'Map: Threads', group: 'Pane keys', keys: ['2'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Threads' }) },
+    { id: 'map.zoom3', title: 'Map: Items', group: 'Pane keys', keys: ['3'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Items' }) },
+    { id: 'map.zoom4', title: 'Map: Detail', group: 'Pane keys', keys: ['4'], scope: 'map', spec: 'P1.2', run: () => S().setPane('map', { zoom: 'Detail', detail: S().panes.map.detail ?? 'aa' }) },
+    { id: 'map.web', title: 'Map: Web view', group: 'Pane keys', keys: ['W'], scope: 'map', spec: 'P1.1', run: map({ view: 'web' }) },
+    { id: 'map.tree', title: 'Map: Tree view', group: 'Pane keys', keys: ['T'], scope: 'map', spec: 'P1.1', run: map({ view: 'tree' }) },
+    { id: 'map.list', title: 'Map: List view', group: 'Pane keys', keys: ['L'], scope: 'map', spec: 'P1.1', run: map({ view: 'list' }) },
+    { id: 'map.trail', title: 'Map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'map', spec: 'P1.4', run: () => S().setPane('map', { focusTrail: !S().panes.map.focusTrail }) },
+    {
+      id: 'map.accept', title: 'Map: accept suggestion', group: 'Pane keys', keys: ['A'], scope: 'map', spec: 'P1.5',
+      run: () => { const m = S().panes.map; const next = ['pathak', 'chatto'].find((x) => !m.accepted.includes(x) && !m.dismissed.includes(x)); if (next) S().setPane('map', { accepted: [...m.accepted, next] }) }
+    },
+    {
+      id: 'map.dismiss', title: 'Map: dismiss suggestion', group: 'Pane keys', keys: ['X'], scope: 'map', spec: 'P1.5',
+      run: () => { const m = S().panes.map; const next = ['pathak', 'chatto'].find((x) => !m.accepted.includes(x) && !m.dismissed.includes(x)); if (next) S().setPane('map', { dismissed: [...m.dismissed, next] }) }
+    },
+    { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => S().toast('Highlighted · saved to sidecar annotations (mock)', 'ok') },
+    { id: 'reader.note', title: 'Reader: note on selection', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes' }) },
+    { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs' }) },
+    {
+      id: 'reader.status', title: 'Reader: cycle status', group: 'Pane keys', keys: ['S'], scope: 'reader', spec: 'P4.4',
+      run: () => { const o = ['Unread', 'Reading', 'Read', 'Key'] as const; const s = S().panes.reader.status; S().setPane('reader', { status: o[(o.indexOf(s) + 1) % 4] }) }
+    },
+    { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: 500, behavior: 'smooth' }) },
+    { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: -500, behavior: 'smooth' }) }
+  )
+
+  register(cmds)
+}
