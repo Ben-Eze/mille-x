@@ -1,0 +1,9 @@
+{
+  "name": "mille-X",
+  "short_name": "mille-X",
+  "start_url": "./companion.html",
+  "display": "standalone",
+  "background_color": "#0E1013",
+  "theme_color": "#0E1013",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -5,9 +5,14 @@ Dec 2026). This file is your standing context. The full design is in `docs/`; re
 
 ## Status
 
-**Design approved for building.** Start at Phase 0 and Phase 1 in `docs/02-features-and-integrations.md`:
-the shell and every pane as **placeholders with mock data**, matching the mockup. Ben wants to hone the interface
-before real features. Pull in only things that are genuinely easy (e.g. quick capture of a URL).
+**Phases 0–1 built (UI prototype, 29 Nov 2026).** The shell, all ten panes, overlays, the developer panel and the
+iPad/phone companions exist with mock data (see README for layout of `src/`). Ben is honing the interface before
+real features; next is Phase 2+ in `docs/02-features-and-integrations.md`. Mock screens = scenes A1–A20
+(`src/renderer/src/mock/scenes.ts`, Ctrl+K → "scene"); `npm run shots` screenshots them for visual review.
+
+Defaults chosen for open questions so far: Q2 side columns auto (live ≥1600px, chips below, thin strip when split
+on small screens; Ben's laptop is 1280×800 CSS px); Q6 map opens at Items zoom; Q7 shelf "ask" for other apps;
+Q8 dark; Q11 tab groups by Trail. Leader `o` = project (the spec's `p` is already "pane…").
 
 ## Read first
 
