@@ -42,7 +42,7 @@ export interface PaneStates {
   map: { view: 'web' | 'tree' | 'list'; zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'; detail: string | null; accepted: string[]; dismissed: string[]; focusTrail: boolean; pulse: string | null; region: string | null }
   library: { filter: string; sel: string | null; scope: 'project' | 'all'; downloadToast: boolean }
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[] }
-  reader: { doc: string; tab: 'refs' | 'notes'; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
+  reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   notes: { note: string; preview: boolean; kind: string; atMenu: boolean }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean }
   write: { citeMenu: boolean; synced: string; cited: string[] }

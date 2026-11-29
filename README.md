@@ -57,8 +57,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 ## Not yet
 
 HTTPS (Tailscale) so the companions work offline and can use the iOS clipboard · phone voice/photo capture ·
-YouTube transcripts · merging projects · a search index (SQLite)
-for large libraries · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
+YouTube transcripts · merging projects · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
 
 ## Getting around
 

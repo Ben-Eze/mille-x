@@ -13,6 +13,7 @@ import { registerViews } from './views'
 import { registerTerminals } from './terminals'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
+import { registerSearch } from './search'
 
 const isDev = !app.isPackaged
 
@@ -195,6 +196,7 @@ app.whenReady().then(() => {
   if (selftest) {
     registerDataIpc()
     registerOutputs()
+    registerSearch()
     return runSelftest()
   }
   const cfg = ensureDefaultRoots()
@@ -203,6 +205,7 @@ app.whenReady().then(() => {
   registerDataIpc()
   registerTerminals()
   registerOutputs()
+  registerSearch()
   startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
@@ -250,9 +253,23 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
   console.log('deck:', deck)
   console.log('deck pdf:', await call('outputs:pdf', deck))
   console.log('outputs:', D2.listOutputs(d.project.slug).map((o) => o.name).join(', '))
+  const S = await import('./search')
+  S.indexDocs()
+  const t0 = Date.now()
+  while (Date.now() - t0 < 90000) {
+    await new Promise((r) => setTimeout(r, 1000))
+    const st = (ipc._invokeHandlers?.get('search:status')?.({}) ?? { pending: 0 }) as { pending: number; pdfs: number }
+    if (!st.pending) break
+  }
+  for (const q of ['reservoir', 'graph neural', 'ERA5 reanalysis', 'thinned']) {
+    const hits = S.search(q, 'all', 5)
+    console.log(`search "${q}": ${hits.length} hits · ${hits.slice(0, 3).map((h) => `${h.kind}${h.page ? ' p.' + h.page : ''}: ${h.snippet.slice(0, 60)}`).join(' | ')}`)
+  }
   app.quit()
 }
 
 process.on('uncaughtException', (err) => log('error', 'main', err.message, { stack: err.stack }))
 app.on('will-quit', () => globalShortcut.unregisterAll())
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => {
+  if (!selftest) app.quit()
+})

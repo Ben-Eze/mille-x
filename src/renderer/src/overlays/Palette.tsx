@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allCommands, primaryKey, run } from '@/commands/registry'
 import { useStore } from '@/state/store'
-import { authorsShort, useData } from '@/state/data'
+import { api, authorsShort, itemById, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { TYPE_LABEL } from '@/components/colours'
 import { Keys, Seg } from '@/components/ui'
@@ -10,6 +10,7 @@ import { Keys, Seg } from '@/components/ui'
 interface Row {
   group: string
   title: string
+  snippet?: string
   sub?: string
   keys?: string
   go: (beside: boolean) => void
@@ -27,6 +28,13 @@ export function Palette(): ReactNode {
   const [q, setQ] = useState(String(s.overlay?.props?.q ?? ''))
   const [scope, setScope] = useState<'This project' | 'All projects'>('This project')
   const [sel, setSel] = useState(0)
+  const [hits, setHits] = useState<{ kind: string; ref: string; title: string; snippet: string; page?: number }[]>([])
+  // Full-text search (items, notes, clips, highlights and PDF text) from the local index.
+  useEffect(() => {
+    if (q.trim().length < 2 || !window.millex) return setHits([])
+    const t = setTimeout(() => api<typeof hits>('search:query', q, scope === 'All projects' ? 'all' : 'project').then(setHits).catch(() => setHits([])), 140)
+    return () => clearTimeout(t)
+  }, [q, scope])
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
 
@@ -43,10 +51,31 @@ export function Palette(): ReactNode {
     for (const c of allCommands().filter((c) => !c.hidden && !c.scope && fuzzy(q, `${c.title} ${c.group} ${c.id}`))) {
       out.push({ group: c.group === 'Scenes' ? 'Scenes (mock artboards)' : 'Commands', title: c.title, sub: c.group === 'Scenes' ? undefined : c.group, keys: primaryKey(c.id), go: () => { s.closeOverlay(); run(c.id, 'palette') } })
     }
+    // Full-text hits not already listed above (mainly PDF pages, highlights and note bodies).
+    for (const h of hits) {
+      if (h.kind === 'item' || (h.kind === 'note' && out.some((r) => r.group === 'Notes' && r.title === h.title))) continue
+      const it = h.kind === 'pdf' || h.kind === 'annotation' ? itemById(h.ref) : undefined
+      out.push({
+        group: 'Full text',
+        title: h.snippet.replace(/\[\[|\]\]/g, ''),
+        snippet: h.snippet,
+        sub: h.kind === 'pdf' ? `${it ? authorsShort(it) + ' ' + (it.year ?? '') : h.title} · p.${h.page}` : h.kind === 'annotation' ? `your highlight · ${h.title.slice(0, 30)}` : h.kind === 'clip' ? 'clip' : `note · ${h.title}`,
+        go: (b) => {
+          s.closeOverlay()
+          if (it) {
+            openItem(it, { beside: b })
+            if (h.page) s.setPane('reader', { doc: it.id, gotoPage: h.page })
+          } else if (h.kind === 'note') {
+            s.setPane('notes', { note: h.ref.split('/').pop() ?? '' })
+            s.openPane('notes', b ? 'beside' : 'focus')
+          } else useStore.setState({ shelfOpen: true, shelfQuery: h.snippet.replace(/\[\[|\]\]/g, '').slice(0, 20) })
+        }
+      })
+    }
     // With an empty query keep the list short and useful.
     if (!q) return [...out.filter((r) => r.group === 'Items').slice(0, 4), ...out.filter((r) => r.group === 'Notes').slice(0, 2), ...out.filter((r) => r.group === 'Commands').slice(0, 8), ...out.filter((r) => r.group.startsWith('Scenes')).slice(0, 3)]
     return out.slice(0, 60)
-  }, [q, scope, s, data])
+  }, [q, scope, s, data, hits])
 
   useEffect(() => setSel(0), [q, scope])
 
@@ -79,7 +108,9 @@ export function Palette(): ReactNode {
               <div key={i}>
                 {head}
                 <div className={`list-row pal-row${i === sel ? ' sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={(e) => r.go(e.shiftKey)}>
-                  <span className="grow" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</span>
+                  <span className="grow" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {r.snippet ? r.snippet.split(/(\[\[[^\]]*\]\])/).map((p, j) => (p.startsWith('[[') ? <mark key={j} style={{ background: 'rgba(242,165,65,.3)', color: 'var(--text)', borderRadius: 3 }}>{p.slice(2, -2)}</mark> : p)) : r.title}
+                  </span>
                   {r.sub && <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{r.sub}</span>}
                   <Keys k={r.keys} />
                 </div>

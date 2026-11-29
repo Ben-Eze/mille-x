@@ -7,6 +7,9 @@ import * as D from './data'
 import { detect, importBibtex, save, addLocalFile } from './ingest'
 import { writeBib, toBibtex } from './bib'
 import { log } from './logger'
+import { indexDocs } from './search'
+
+let indexTimer: ReturnType<typeof setTimeout> | null = null
 
 export const DATA_CHANGED = 'data:changed'
 
@@ -14,6 +17,9 @@ export function broadcast(): void {
   try {
     const data = D.projectData()
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send(DATA_CHANGED, data)
+    // Keep the search index in step with the files (debounced).
+    if (indexTimer) clearTimeout(indexTimer)
+    indexTimer = setTimeout(indexDocs, 800)
   } catch (e) {
     log('error', 'data', (e as Error).message)
   }
