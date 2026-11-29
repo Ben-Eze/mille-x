@@ -55,7 +55,7 @@ export const DEFAULT_PANES: PaneStates = {
   map: { view: 'web', zoom: 'Items', detail: null, accepted: [], dismissed: [], focusTrail: false, pulse: null, region: null },
   library: { filter: 'All', sel: null, scope: 'project', downloadToast: true },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
-  reader: { doc: 'graphcast', tab: 'refs', status: 'Reading', hover: false, strip: null, hlOutline: false },
+  reader: { doc: '', tab: 'refs', status: 'Reading', hover: false, strip: null, hlOutline: false },
   notes: { note: 'toy', preview: true, kind: 'All', atMenu: false },
   code: { file: 'l96_sparse.py', side: 'Projects', sel: null, out: false },
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },

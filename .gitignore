@@ -11,3 +11,4 @@ mille-x-handoff/
 .millex/dev/
 # Screenshot runs
 shots/
+src/renderer/public/pdfjs/

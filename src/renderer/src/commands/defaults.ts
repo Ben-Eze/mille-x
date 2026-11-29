@@ -250,12 +250,12 @@ export function registerDefaults(): void {
       id: 'map.dismiss', title: 'Map: dismiss suggestion', group: 'Pane keys', keys: ['X'], scope: 'map', spec: 'P1.5',
       run: () => { const m = S().panes.map; const next = ['pathak', 'chatto'].find((x) => !m.accepted.includes(x) && !m.dismissed.includes(x)); if (next) S().setPane('map', { dismissed: [...m.dismissed, next] }) }
     },
-    { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => S().toast('Highlighted · saved to sidecar annotations (mock)', 'ok') },
-    { id: 'reader.note', title: 'Reader: note on selection', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes' }) },
+    { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },
+    { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes' }) },
     { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs' }) },
     {
       id: 'reader.status', title: 'Reader: cycle status', group: 'Pane keys', keys: ['S'], scope: 'reader', spec: 'P4.4',
-      run: () => { const o = ['Unread', 'Reading', 'Read', 'Key'] as const; const s = S().panes.reader.status; S().setPane('reader', { status: o[(o.indexOf(s) + 1) % 4] }) }
+      run: () => { const it = cur(); if (!it) return; const o = ['unread', 'reading', 'read', 'key'] as const; void api('item:update', it.id, { status: o[(o.indexOf(it.status) + 1) % 4] }) }
     },
     { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: 500, behavior: 'smooth' }) },
     { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: -500, behavior: 'smooth' }) }
