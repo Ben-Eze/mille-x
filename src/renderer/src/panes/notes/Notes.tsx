@@ -1,91 +1,100 @@
-// P5 · Notes: list (P5.1), editor (P5.2), backlinks (P5.3), ink pages (P5.4), export (P5.5).
-// Notes are markdown text; Phase 7 swaps the textarea for CodeMirror 6 + KaTeX and saves to notes\*.md.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// P5 · Notes: plain .md files in the project's notes\ folder (readable in VS Code/Obsidian). List (P5.1), editor with
+// preview, maths, @cite and [[link]] autocomplete, clip embeds (P5.2), backlinks (P5.3), export (P5.5). Autosaves.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Clip, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
+import { api, shortLabel, useData } from '@/state/data'
+import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
-import { AARD_QUOTE, BIB, NOTES, type Clip } from '@/mock/world'
+import { Markdown } from '@/components/Markdown'
 
-const INITIAL: Record<string, string> = {
-  toy: `# Toy test: L96, half sensors
-
-Question from the Aardvark thread: can a learned model infer variables that aren't observed? @allen2025aardvark
-
-> [!clip] Claude · claude.ai · toy test
-> Try Lorenz-96 with 40 variables… observe only every other variable and train a reservoir observer.
-
-$$ \\frac{dx_i}{dt} = (x_{i+1} - x_{i-2})\\,x_{i-1} - x_i + F $$
-
-Method after @pathak2018model (local ESN) and @lu2017reservoir (reservoir observer).
-
-- [x] Implement l96_sparse.py
-- [x] Score by valid time in Lyapunov times
-- [ ] Thin ERA5 to West African station density
-`,
-  aard: `# Aardvark reading notes
-
-Learns straight from raw observations @allen2025aardvark.
-
-> [!clip] Allen 2025 · abstract
-> ${AARD_QUOTE}
-
-Compare with [[GraphCast reading notes]]: GraphCast starts from an analysis.
-`,
-  gc: `# GraphCast reading notes
-
-Trained on ERA5 @hersbach2020era5, runs from an analysis. 0.25° resolution, 10-day forecasts.
-
-> [!clip] DeepMind blog · 14 Nov 2023
-> GraphCast makes forecasts at the high resolution of 0.25 degrees longitude/latitude
-`,
-  daily: `# Daily · 29 Nov\n\n- Read Aardvark, ran the L96 toy test\n- Lab meeting deck for 1 Dec\n`,
-  free: `# Questions for supervisor\n\n- Which station-density dataset for West Africa?\n- Is WeatherBench 2 the right yardstick for sparse inputs?\n`,
-  ink1: ''
+interface NoteFull {
+  name: string
+  title: string
+  text: string
 }
 
 export function Notes(): ReactNode {
   const st = useStore((s) => s.panes.notes)
-  const noteClips: { src: string; text: string }[] = []
   const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('notes', patch)
+  const data = useData((s) => s.data)
   const ctx = usePaneCtx()
-  const [docs, setDocs] = useState(INITIAL)
-  const note = NOTES.find((n) => n.id === st.note) ?? NOTES[0]
-  const kinds = ['All', 'Item', 'Thread', 'Free', 'Ink', 'Daily']
-  const list = NOTES.filter((n) => st.kind === 'All' || n.kind === st.kind)
-  const showList = ctx.width > 620 && !ctx.inCutout
-  const showBacklinks = ctx.width > 980 && !ctx.reserve
+  const toast = useStore.getState().toast
+  const notes = data?.notes ?? []
+  const name = notes.some((n) => n.name === st.note) ? st.note : notes[0]?.name ?? ''
+  const [text, setText] = useState('')
+  const [loadedFor, setLoadedFor] = useState('')
+  const [all, setAll] = useState<NoteFull[]>([])
+  const [q, setQ] = useState('')
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const text = docs[note.id] + noteClips.map((c) => `\n> [!clip] ${c.src}\n> ${c.text}\n`).join('')
+  useEffect(() => {
+    if (!name || !window.millex) return
+    api<string>('notes:read', name).then((t) => {
+      setText(t)
+      setLoadedFor(name)
+    })
+    if (name !== st.note) set({ note: name })
+  }, [name])
+
+  useEffect(() => {
+    if (window.millex) api<NoteFull[]>('notes:all').then(setAll)
+  }, [data?.notes.length, loadedFor])
+
+  const write = (t: string): void => {
+    setText(t)
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    const target = name
+    saveTimer.current = setTimeout(() => void api('notes:write', target, t), 600)
+  }
+
+  // Shelf card dropped on Notes → embedded as a clip block with its source (SH.2).
+  useEffect(() => {
+    const onDrop = (e: Event): void => {
+      const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
+      if (pane !== 'notes' || !name) return
+      const key = clip.srcItem ? data?.allItems.find((i) => i.id === clip.srcItem)?.key : undefined
+      const src = key ? `${clip.src} @${key}` : clip.url ? `[${clip.src}](${clip.url})` : clip.src
+      write(`${text.trimEnd()}\n\n> [!${clip.tag === 'CLAUDE' ? 'claude' : 'clip'}] ${src}\n${clip.text.split('\n').map((l) => `> ${l}`).join('\n')}\n`)
+      toast('Clip embedded in the note (with a link back to its source)', 'ok')
+    }
+    window.addEventListener('millex:clip-drop', onDrop)
+    return () => window.removeEventListener('millex:clip-drop', onDrop)
+  })
+
+  const title = text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? name
+  const backlinks = all.filter((n) => n.name !== name && n.text.includes(`[[${title}]]`))
+  const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
+  const shown = notes.filter((n) => !q || n.title.toLowerCase().includes(q.toLowerCase()))
+  const showList = ctx.width > 620 && !ctx.inCutout
+  const showSide = ctx.width > 980 && !ctx.reserve
+
+  const create = async (t: string, body = ''): Promise<void> => {
+    const n = await api<string>('notes:create', t, body)
+    set({ note: n, preview: false })
+  }
 
   return (
     <>
       <PaneHeader
         title="Notes"
-        chip={note.title}
+        chip={name ? title : undefined}
         research={false}
         spec="P5"
         actions={
           <>
-            <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle markdown source / preview">
-              {st.preview ? 'Edit' : 'Preview'}
-            </button>
-            {!ctx.tiny && (
-              <Menu
-                align="right"
-                width={220}
-                trigger={(open) => (
-                  <button className="btn" data-spec-id="P5.5" onClick={open}>
-                    Export ▾
-                  </button>
+            {name && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
+            {!ctx.tiny && name && (
+              <Menu align="right" width={240} trigger={(o) => <button className="btn" data-spec-id="P5.5" onClick={o}>Export ▾</button>}>
+                {(close) => (
+                  <>
+                    <div className="menu-item" onClick={() => { void api('clipboard:write', text); toast('Markdown copied', 'ok'); close() }}>Copy as markdown</div>
+                    <div className="menu-item" onClick={async () => { await api('outputs:fromNote', name); toast('Web page written to outputs\\', 'ok'); close() }}>Web page → Outputs</div>
+                    <div className="menu-item" onClick={async () => { await api('outputs:notePdf', name); toast('PDF written to outputs\\', 'ok'); close() }}>PDF → Outputs</div>
+                    <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={async () => { if (confirm(`Delete ${name}?`)) { await api('notes:delete', name); set({ note: '' }) } close() }}>Delete note</div>
+                  </>
                 )}
-              >
-                {(close) =>
-                  ['Markdown (.md)', 'PDF', 'Web page → Outputs'].map((x) => (
-                    <div key={x} className="menu-item" onClick={() => { useStore.getState().toast(`Exported “${note.title}” as ${x} (mock)`, 'ok'); close() }}>
-                      {x}
-                    </div>
-                  ))
-                }
               </Menu>
             )}
           </>
@@ -93,42 +102,49 @@ export function Notes(): ReactNode {
       />
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {showList && (
-          <div data-spec-id="P5.1" style={{ width: 200, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
-            <div style={{ display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
-              {kinds.map((k) => (
-                <span key={k} className="chip" onClick={() => set({ kind: k })} style={{ cursor: 'pointer', ...(st.kind === k ? { background: 'var(--line)', color: 'var(--text)' } : {}) }}>
-                  {k}
-                </span>
-              ))}
-            </div>
-            {list.map((n) => (
-              <div key={n.id} className={`list-row${n.id === note.id ? ' sel' : ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 9px' }} onClick={() => set({ note: n.id })}>
-                <span style={{ fontSize: 13 }}>{n.title}</span>
-                <span className="muted" style={{ fontSize: 10 }}>{n.kind} · {n.updated}</span>
+          <div data-spec-id="P5.1" style={{ width: 210, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
+            <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
+            {shown.map((n) => (
+              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 9px' }} onClick={() => set({ note: n.name })}>
+                <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
+                <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
               </div>
             ))}
-            <button className="btn ghost" style={{ marginTop: 6 }} onClick={() => set({ note: 'free' })}>+ New note</button>
+            <div className="row-flex" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+              <button className="btn sm" onClick={() => create('Untitled note')}>+ Note</button>
+              <button className="btn sm" onClick={() => { const d = new Date().toISOString().slice(0, 10); const ex = notes.find((n) => n.title === `Daily · ${d}`); if (ex) set({ note: ex.name }); else void create(`Daily · ${d}`) }}>Daily</button>
+            </div>
           </div>
         )}
-        <div className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '14px 16px' : '24px 34px', position: 'relative' }}>
-          {ctx.reserve && ctx.reserve.corner !== 'strip' && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (showList ? 220 : 20)), height: ctx.reserve.h - 70 }} />}
-          {note.kind === 'Ink' ? (
-            <InkPage />
+        <div className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}>
+          {ctx.reserve && ctx.reserve.corner !== 'strip' && st.preview && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (showList ? 220 : 20)), height: ctx.reserve.h - 70 }} />}
+          {!name ? (
+            <div className="col-flex" style={{ maxWidth: 480, gap: 12 }}>
+              <strong style={{ fontSize: 16 }}>No notes yet</strong>
+              <span className="muted">Notes are markdown files in this project's notes\ folder. Use @ to cite from your library and [[ to link notes.</span>
+              <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => create('Untitled note')}>New note</button>
+            </div>
           ) : st.preview ? (
-            <Rendered md={text} />
+            <Markdown
+              src={text}
+              h={{
+                citeExists: (k) => !!data?.allItems.some((i) => i.key === k),
+                onCite: (k) => { const it = data?.allItems.find((i) => i.key === k); if (it) openItem(it, { beside: true }) },
+                onLink: (t) => { const n = notes.find((x) => x.title === t); if (n) set({ note: n.name }); else void create(t) },
+                onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) }
+              }}
+            />
           ) : (
-            <Source value={docs[note.id]} onChange={(v) => setDocs({ ...docs, [note.id]: v })} />
+            <Editor value={text} onChange={write} items={data?.allItems ?? []} noteTitles={notes.map((n) => n.title)} />
           )}
         </div>
-        {showBacklinks && (
-          <div data-spec-id="P5.3" style={{ width: 210, borderLeft: '1px solid var(--line)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, flexShrink: 0 }}>
-            <strong>Backlinks · 3</strong>
-            {['Map · Toy models', 'Allen 2025 · side note', 'ml-weather-sparse (deck)'].map((b) => (
-              <span key={b} className="chip" style={{ color: 'var(--text)', whiteSpace: 'normal' }}>{b}</span>
-            ))}
-            <strong style={{ marginTop: 8 }}>On the map</strong>
-            <span className="muted">Toy models › Toy test: L96, half sensors</span>
-            <button className="btn" onClick={() => useStore.getState().openPane('map')}>Show on map</button>
+        {showSide && name && (
+          <div data-spec-id="P5.3" style={{ width: 220, borderLeft: '1px solid var(--line)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, flexShrink: 0, overflow: 'auto' }}>
+            <strong>Backlinks · {backlinks.length}</strong>
+            {backlinks.length === 0 && <span className="muted">No notes link here yet ([[{title}]]).</span>}
+            {backlinks.map((b) => <span key={b.name} className="chip" style={{ color: 'var(--text)', whiteSpace: 'normal', cursor: 'pointer' }} onClick={() => set({ note: b.name })}>{b.title}</span>)}
+            <strong style={{ marginTop: 8 }}>Cites · {cited.length}</strong>
+            {cited.map((it) => <span key={it.id} className="chip" style={{ color: 'var(--accent)', whiteSpace: 'normal', cursor: 'pointer' }} onClick={() => openItem(it, { beside: true })}>{shortLabel(it)}</span>)}
           </div>
         )}
       </div>
@@ -136,19 +152,41 @@ export function Notes(): ReactNode {
   )
 }
 
-function Source({ value, onChange }: { value: string; onChange: (v: string) => void }): ReactNode {
+function Editor({ value, onChange, items, noteTitles }: { value: string; onChange: (v: string) => void; items: Item[]; noteTitles: string[] }): ReactNode {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const [at, setAt] = useState<string | null>(null)
-  const keys = BIB.map((b) => b.key).filter((k) => at !== null && k.includes(at))
-  const insert = (k: string): void => {
-    const el = ref.current!
-    const i = el.selectionStart
-    const before = value.slice(0, i).replace(/@\w*$/, `@${k} `)
-    onChange(before + value.slice(i))
-    setAt(null)
-    requestAnimationFrame(() => el.focus())
-  }
+  const [pop, setPop] = useState<{ kind: '@' | '[['; q: string } | null>(null)
+  const [sel, setSel] = useState(0)
+  const options = useMemo(() => {
+    if (!pop) return []
+    const q = pop.q.toLowerCase()
+    return pop.kind === '@'
+      ? items.filter((i) => i.key && `${i.key} ${i.title} ${i.authors.join(' ')}`.toLowerCase().includes(q)).slice(0, 8).map((i) => ({ label: shortLabel(i), insert: `@${i.key} `, hint: i.key! }))
+      : [...noteTitles, ...items.map((i) => shortLabel(i))].filter((t) => t.toLowerCase().includes(q)).slice(0, 8).map((t) => ({ label: t, insert: `[[${t}]]`, hint: '' }))
+  }, [pop, items, noteTitles])
+
   useEffect(() => ref.current?.focus(), [])
+
+  const detect = (v: string, caret: number): void => {
+    const before = v.slice(0, caret)
+    const at = before.match(/(?:^|\s)@([\w-]*)$/)
+    const wl = before.match(/\[\[([^\]\n]*)$/)
+    setPop(at ? { kind: '@', q: at[1] } : wl ? { kind: '[[', q: wl[1] } : null)
+    setSel(0)
+  }
+
+  const apply = (insert: string): void => {
+    const el = ref.current!
+    const caret = el.selectionStart
+    const before = value.slice(0, caret).replace(pop?.kind === '@' ? /@[\w-]*$/ : /\[\[[^\]\n]*$/, '')
+    const next = before + insert + value.slice(caret)
+    onChange(next)
+    setPop(null)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.selectionStart = el.selectionEnd = before.length + insert.length
+    })
+  }
+
   return (
     <div style={{ position: 'relative', height: '100%' }}>
       <textarea
@@ -158,100 +196,30 @@ function Source({ value, onChange }: { value: string; onChange: (v: string) => v
         spellCheck={false}
         onChange={(e) => {
           onChange(e.target.value)
-          const m = e.target.value.slice(0, e.target.selectionStart).match(/@(\w*)$/)
-          setAt(m ? m[1] : null)
+          detect(e.target.value, e.target.selectionStart)
         }}
         onKeyDown={(e) => {
-          if (at !== null && e.key === 'Enter' && keys[0]) {
-            e.preventDefault()
-            insert(keys[0])
+          if (pop && options.length) {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(options.length - 1, s + 1)) }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)) }
+            else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); apply(options[sel].insert) }
+            else if (e.key === 'Escape') setPop(null)
           }
-          if (e.key === 'Escape') setAt(null)
         }}
         style={{ width: '100%', height: '100%', minHeight: 400, background: 'transparent', border: 0, outline: 'none', color: 'var(--text-2)', font: '13.5px/1.7 var(--mono)', resize: 'none' }}
+        placeholder={'# Title\n\nWrite in markdown. @ cites from your library, [[ links notes, $x^2$ for maths.'}
       />
-      {at !== null && keys.length > 0 && (
-        <div className="popover" style={{ position: 'absolute', left: 30, top: 60, width: 380 }}>
-          <div className="grp">@ cite · from your library</div>
-          {keys.slice(0, 6).map((k, i) => (
-            <div key={k} className={`menu-item${i === 0 ? ' sel' : ''}`} onMouseDown={(e) => { e.preventDefault(); insert(k) }}>
-              {BIB.find((b) => b.key === k)!.title.slice(0, 38)}…
-              <span className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto' }}>{k}</span>
+      {pop && options.length > 0 && (
+        <div className="popover" style={{ position: 'absolute', left: 20, top: 40, width: 420 }}>
+          <div className="grp">{pop.kind === '@' ? '@ cite from your library' : '[[ link a note or item'}</div>
+          {options.map((o, i) => (
+            <div key={o.insert} className={`menu-item${i === sel ? ' sel' : ''}`} onMouseDown={(e) => { e.preventDefault(); apply(o.insert) }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.label}</span>
+              {o.hint && <span className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto' }}>{o.hint}</span>}
             </div>
           ))}
         </div>
       )}
-    </div>
-  )
-}
-
-const cite = (k: string, i: number): ReactNode => (
-  <span key={i} className="mono" style={{ fontSize: 12, color: 'var(--accent)', background: '#2A2116', borderRadius: 4, padding: '1px 5px', cursor: 'pointer' }} title="Citation · hover shows the source">
-    @{k}
-  </span>
-)
-
-function inline(s: string): ReactNode[] {
-  return s.split(/(@[a-z]+\d{4}\w*|\[\[[^\]]+\]\])/g).map((part, i) => {
-    if (part.startsWith('@')) return cite(part.slice(1), i)
-    if (part.startsWith('[[')) return <span key={i} style={{ color: 'var(--blue)', textDecoration: 'underline', cursor: 'pointer' }}>{part.slice(2, -2)}</span>
-    return part
-  })
-}
-
-/** Tiny markdown renderer for the mock (headings, paragraphs, clips, maths, tasks, lists). */
-function Rendered({ md }: { md: string }): ReactNode {
-  const hoverClip = (c: Clip | null): void => useStore.setState({ hoverClip: c })
-  const blocks: ReactNode[] = []
-  const lines = md.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i]
-    if (!l.trim()) continue
-    if (l.startsWith('# ')) blocks.push(<div key={i} style={{ fontSize: 24, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>{l.slice(2)}</div>)
-    else if (l.startsWith('> [!clip]')) {
-      const src = l.slice(9).trim()
-      const body: string[] = []
-      while (lines[i + 1]?.startsWith('> ')) body.push(lines[++i].slice(2))
-      blocks.push(
-        <div
-          key={i}
-          onMouseEnter={() => hoverClip({ id: 'n' + i, tag: 'TEXT', text: body.join(' '), src, srcPane: src.startsWith('Allen') ? 'reader' : src.startsWith('Claude') ? 'claude' : 'browser', srcNode: src.startsWith('Allen') ? 'aa' : 'blog', created: '' })}
-          onMouseLeave={() => hoverClip(null)}
-          style={{ border: '1px solid #2F4C70', background: '#151D27', borderRadius: 10, padding: '10px 12px', fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4, cursor: 'default' }}
-        >
-          <span className="mono" style={{ fontSize: 10, fontWeight: 700, color: src.startsWith('Claude') ? '#D97757' : '#7FB8FF' }}>{src.startsWith('Claude') ? 'CLAUDE' : 'CLIP'}</span>
-          <span style={{ color: 'var(--text)' }}>{body.join(' ')}</span>
-          <span className="muted" style={{ fontSize: 12 }}>{src} ↗</span>
-        </div>
-      )
-    } else if (l.startsWith('$$')) blocks.push(<div key={i} style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 18, textAlign: 'center', color: 'var(--text)' }}>dx<sub>i</sub>/dt = (x<sub>i+1</sub> − x<sub>i−2</sub>) x<sub>i−1</sub> − x<sub>i</sub> + F</div>)
-    else if (/^- \[( |x)\]/.test(l))
-      blocks.push(
-        <div key={i} className="row-flex">
-          <span style={{ width: 15, height: 15, border: '1.5px solid var(--muted)', borderRadius: 3, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, background: l[3] === 'x' ? 'var(--green)' : 'transparent', color: '#0E1013', borderColor: l[3] === 'x' ? 'var(--green)' : undefined }}>{l[3] === 'x' ? '✓' : ''}</span>
-          <span style={{ textDecoration: l[3] === 'x' ? 'line-through' : undefined, color: l[3] === 'x' ? 'var(--muted)' : undefined }}>{l.slice(6)}</span>
-        </div>
-      )
-    else if (l.startsWith('- ')) blocks.push(<div key={i}>• {inline(l.slice(2))}</div>)
-    else blocks.push(<div key={i}>{inline(l)}</div>)
-  }
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 15, lineHeight: 1.65, color: 'var(--text-2)', userSelect: 'text' }}>{blocks}</div>
-}
-
-function InkPage(): ReactNode {
-  return (
-    <div data-spec-id="P5.4" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div className="row-flex muted" style={{ fontSize: 12 }}>
-        Ink page from the iPad · attached to Allen 2025 p.1 · handwriting search arrives with OCR
-      </div>
-      <div className="paper" style={{ height: 460, position: 'relative', backgroundImage: 'linear-gradient(#e7e2d6 1px, transparent 1px)', backgroundSize: '100% 28px' }}>
-        <svg width="100%" height="100%" viewBox="0 0 600 460">
-          <path d="M40 80 C 120 70, 200 90, 260 76" stroke="#C0392B" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M380 140 c 40 -20 70 10 40 40 c -20 20 -40 30 -30 60" stroke="#2B5DA8" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <text x="330" y="290" fontFamily="Georgia" fontStyle="italic" fontSize="24" fill="#2B5DA8">try thinned ERA5?</text>
-          <path d="M60 200 L 200 200 M 60 240 L 160 240" stroke="#333" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </div>
     </div>
   )
 }

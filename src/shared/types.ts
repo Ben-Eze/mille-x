@@ -118,6 +118,8 @@ export interface MapState {
   accepted: string[]
   dismissed: string[]
   threads: { id: string; name: string; items: string[] }[]
+  /** manual links (P1.4 + Link): [from, to, label] */
+  links: [string, string, string][]
 }
 
 export interface NoteMeta {

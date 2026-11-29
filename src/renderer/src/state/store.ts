@@ -124,6 +124,8 @@ export interface State {
   reportSnapshot: string | null
   dragging: { kind: 'pane'; pane: PaneType } | { kind: 'clip'; id: string } | null
   presenting: number | null
+  /** P10.3: the web output being presented full screen */
+  presentUrl: string | null
   scene: string | null
   keymap: Record<string, string>
   /** clips dropped into the open note (P5.2 mock) */
@@ -196,6 +198,7 @@ export const useStore = create<State>((set, get) => ({
   reportSnapshot: null,
   dragging: null,
   presenting: null,
+  presentUrl: null,
   scene: null,
   keymap: loadJson('millex.keymap', {}),
 

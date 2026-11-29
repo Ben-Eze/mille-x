@@ -11,6 +11,7 @@ import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
 import { registerViews } from './views'
 import { registerTerminals } from './terminals'
+import { registerOutputs } from './outputs'
 
 const isDev = !app.isPackaged
 
@@ -177,12 +178,17 @@ app.whenReady().then(() => {
       createRootFolders(join(base, 'research'), join(base, 'code'))
     }
   }
-  if (selftest) return runSelftest()
+  if (selftest) {
+    registerDataIpc()
+    registerOutputs()
+    return runSelftest()
+  }
   const cfg = ensureDefaultRoots()
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
   registerDataIpc()
   registerTerminals()
+  registerOutputs()
   createWindow()
   // O2: quick capture works from any app.
   const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {
@@ -212,6 +218,22 @@ async function runSelftest(): Promise<void> {
   }
   const d = projectData()
   console.log(`project=${d.project.slug} members=${d.items.length} trails=${d.trails.length}`)
+  const D2 = await import('./data')
+  const k = d.items.find((i) => i.key?.startsWith('lam'))?.key ?? ''
+  const note = D2.createNote(d.project.slug, 'Toy test: L96, half sensors', `Question: can a learned model infer unobserved variables? @${k}
+
+$$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
+
+- [x] run it
+- [ ] thin ERA5
+`)
+  const ipc = (await import('electron')).ipcMain as unknown as { _invokeHandlers?: Map<string, (e: unknown, ...a: unknown[]) => unknown> }
+  const call = (ch: string, ...a: unknown[]): unknown => ipc._invokeHandlers?.get(ch)?.({}, ...a)
+  console.log('note page:', await call('outputs:fromNote', note))
+  const deck = (await call('outputs:deck', 'Selftest thread', d.items.slice(0, 3).map((i) => i.id))) as string
+  console.log('deck:', deck)
+  console.log('deck pdf:', await call('outputs:pdf', deck))
+  console.log('outputs:', D2.listOutputs(d.project.slug).map((o) => o.name).join(', '))
   app.quit()
 }
 

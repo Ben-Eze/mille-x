@@ -1,0 +1,110 @@
+// Compact markdown renderer for notes (P5.2): headings, paragraphs, lists, tasks, quotes and clip blocks, code
+// fences, inline code/bold/italic/links, $maths$ / $$display$$ (KaTeX), @citekey chips and [[links]].
+import type { ReactNode } from 'react'
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
+
+export interface MdHandlers {
+  onCite?: (key: string) => void
+  onLink?: (title: string) => void
+  onToggleTask?: (line: number) => void
+  citeExists?: (key: string) => boolean
+}
+
+function math(src: string, display: boolean): ReactNode {
+  try {
+    return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(src, { displayMode: display, throwOnError: false }) }} />
+  } catch {
+    return <code>{src}</code>
+  }
+}
+
+const INLINE = /(\$[^$\n]+\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+
+function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
+  const out: ReactNode[] = []
+  let last = 0
+  let i = 0
+  for (const m of text.matchAll(INLINE)) {
+    if (m.index! > last) out.push(text.slice(last, m.index))
+    const t = m[0]
+    const k = `${keyBase}-${i++}`
+    if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
+    else if (t.startsWith('`')) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>)
+    else if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
+    else if (t.startsWith('*')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
+    else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
+    else if (t.startsWith('[')) {
+      const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
+      out.push(<a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
+    } else if (t.startsWith('http')) out.push(<a key={k} className="md-link" href={t} onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', t) }}>{t}</a>)
+    else if (t.startsWith('@')) {
+      const key = t.slice(1)
+      const ok = h.citeExists?.(key) ?? true
+      out.push(<span key={k} className={`md-cite${ok ? '' : ' missing'}`} title={ok ? 'Citation · click to open' : 'Not in your library'} onClick={() => h.onCite?.(key)}>@{key}</span>)
+    }
+    last = m.index! + t.length
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return out
+}
+
+export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
+  const lines = src.split('\n')
+  const blocks: ReactNode[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    const k = `b${i}`
+    if (!l.trim()) continue
+    if (l.startsWith('```')) {
+      const body: string[] = []
+      while (i + 1 < lines.length && !lines[i + 1].startsWith('```')) body.push(lines[++i])
+      i++
+      blocks.push(<pre key={k} className="md-pre"><code>{body.join('\n')}</code></pre>)
+    } else if (l.trim().startsWith('$$')) {
+      const body: string[] = [l.trim().slice(2)]
+      if (!(l.trim().length > 2 && l.trim().endsWith('$$'))) while (i + 1 < lines.length && !lines[i].includes('$$', 2)) body.push(lines[++i])
+      const tex = body.join('\n').replace(/\$\$\s*$/, '').trim()
+      blocks.push(<div key={k} className="md-math">{math(tex, true)}</div>)
+    } else if (/^#{1,4}\s/.test(l)) {
+      const lvl = l.match(/^#+/)![0].length
+      blocks.push(<div key={k} className={`md-h md-h${lvl}`}>{inline(l.replace(/^#+\s*/, ''), h, k)}</div>)
+    } else if (/^>\s?\[!(clip|claude)\]/i.test(l)) {
+      const src2 = l.replace(/^>\s?\[!\w+\]\s*/i, '')
+      const body: string[] = []
+      while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
+      const claude = /\[!claude\]/i.test(l)
+      blocks.push(
+        <div key={k} className="md-clip" style={{ borderColor: claude ? '#5A3A2E' : undefined }}>
+          <span className="mono" style={{ fontSize: 10, fontWeight: 700, color: claude ? '#D97757' : '#7FB8FF' }}>{claude ? 'CLAUDE' : 'CLIP'}</span>
+          <div>{inline(body.join(' '), h, k)}</div>
+          {src2 && <span className="muted" style={{ fontSize: 12 }}>{inline(src2, h, k + 's')}</span>}
+        </div>
+      )
+    } else if (l.startsWith('>')) {
+      const body: string[] = [l.replace(/^>\s?/, '')]
+      while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
+      blocks.push(<blockquote key={k} className="md-quote">{inline(body.join(' '), h, k)}</blockquote>)
+    } else if (/^\s*[-*]\s\[( |x)\]/i.test(l)) {
+      const done = /\[x\]/i.test(l)
+      const line = i
+      blocks.push(
+        <div key={k} className="md-task" onClick={() => h.onToggleTask?.(line)}>
+          <span className={`md-box${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
+          <span style={{ textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--muted)' : undefined }}>{inline(l.replace(/^\s*[-*]\s\[( |x)\]\s*/i, ''), h, k)}</span>
+        </div>
+      )
+    } else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l)
+      const items: string[] = [l]
+      while (lines[i + 1] && /^\s*([-*]|\d+\.)\s/.test(lines[i + 1]) && !/^\s*[-*]\s\[/.test(lines[i + 1])) items.push(lines[++i])
+      const els = items.map((x, j) => <li key={j}>{inline(x.replace(/^\s*([-*]|\d+\.)\s/, ''), h, `${k}-${j}`)}</li>)
+      blocks.push(ordered ? <ol key={k} className="md-list">{els}</ol> : <ul key={k} className="md-list">{els}</ul>)
+    } else {
+      const para: string[] = [l]
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
+      blocks.push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
+    }
+  }
+  return <div className="md">{blocks}</div>
+}
