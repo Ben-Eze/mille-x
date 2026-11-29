@@ -9,6 +9,8 @@ export interface MdHandlers {
   onLink?: (title: string) => void
   onToggleTask?: (line: number) => void
   citeExists?: (key: string) => boolean
+  /** resolve a relative image path (e.g. inbox/photo.jpg) to a URL */
+  resolveImg?: (path: string) => string
 }
 
 function math(src: string, display: boolean): ReactNode {
@@ -19,7 +21,7 @@ function math(src: string, display: boolean): ReactNode {
   }
 }
 
-const INLINE = /(\$[^$\n]+\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)|\$[^$\n]+\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -29,7 +31,11 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     if (m.index! > last) out.push(text.slice(last, m.index))
     const t = m[0]
     const k = `${keyBase}-${i++}`
-    if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
+    if (t.startsWith('![')) {
+      const mm = t.match(/!\[([^\]]*)\]\(([^)]+)\)/)!
+      const src = /^(https?|millex-file|data):/.test(mm[2]) ? mm[2] : h.resolveImg?.(mm[2]) ?? mm[2]
+      out.push(<img key={k} src={src} alt={mm[1]} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }} />)
+    } else if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
     else if (t.startsWith('`')) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>)
     else if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('*')) out.push(<em key={k}>{t.slice(1, -1)}</em>)

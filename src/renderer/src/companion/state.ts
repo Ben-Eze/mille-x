@@ -2,6 +2,7 @@
 // locally (localStorage) and are sent when the laptop is reachable. The laptop is the master copy.
 import { create } from 'zustand'
 import type { Clip, InkStroke } from '@shared/types'
+import { doneUpload, pendingUploads } from './media'
 
 export interface Capture {
   id: string
@@ -44,6 +45,7 @@ interface CmpState {
   inkQueue: InkOp[]
   follow: boolean
   toast: string | null
+  uploadsPending: number
   capture(text: string, attach: Capture['attach'], item?: string): void
   queueInk(op: InkOp): void
   say(t: string): void
@@ -72,6 +74,7 @@ export const useCmp = create<CmpState>((set, get) => ({
   inkQueue: load<InkOp[]>('millex.inkQueue', []),
   follow: true,
   toast: null,
+  uploadsPending: 0,
   capture: (text, attach, item) => {
     const c: Capture = { id: `${deviceId}-${Date.now()}`, text, attach, item, status: 'queued', time: new Date().toTimeString().slice(0, 5) }
     const captures = [c, ...get().captures].slice(0, 100)
@@ -100,7 +103,7 @@ export function headers(): Record<string, string> {
     'X-Device-Id': deviceId,
     'X-Device-Kind': isIPad() ? 'ipad' : 'phone',
     'X-Device-Name': encodeURIComponent(isIPad() ? 'iPad' : 'iPhone'),
-    'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length)
+    'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length + s.uploadsPending)
   }
 }
 
@@ -118,6 +121,12 @@ export async function sync(): Promise<void> {
       const captures = useCmp.getState().captures.map((x) => (x.id === c.id ? { ...x, status: 'on laptop' as const } : x))
       useCmp.setState({ captures })
       localStorage.setItem('millex.captures', JSON.stringify(captures))
+    }
+    for (const u of await pendingUploads()) {
+      const r = await fetch('/api/upload', { method: 'POST', headers: headers(), body: JSON.stringify(u) })
+      if (!r.ok) throw new Error(String(r.status))
+      await doneUpload(u.id)
+      useCmp.setState({ uploadsPending: Math.max(0, useCmp.getState().uploadsPending - 1) })
     }
     while (useCmp.getState().inkQueue.length) {
       const op = useCmp.getState().inkQueue[0]
@@ -143,6 +152,7 @@ export async function sync(): Promise<void> {
 }
 
 export function startSync(): void {
+  void pendingUploads().then((u) => useCmp.setState({ uploadsPending: u.length })).catch(() => undefined)
   void sync()
   setInterval(() => void sync(), 4000)
   addEventListener('online', () => void sync())
