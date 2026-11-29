@@ -1,0 +1,275 @@
+// Research-root store (docs/02 §0): one JSON per item, plain project files, markdown notes, sidecar annotations.
+// The files are the source of truth; this module keeps an in-memory copy and writes atomically.
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, extname, isAbsolute, join, relative } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent } from '@shared/types'
+import { readConfig, writeConfig, writeJsonAtomic } from './config'
+import { log } from './logger'
+
+const DEFAULT_THEMES: Theme[] = [
+  { id: 'papers', name: 'Papers', colour: 'rgba(127,184,255,.07)' },
+  { id: 'web', name: 'Web and video', colour: 'rgba(95,211,154,.07)' },
+  { id: 'code', name: 'Code', colour: 'rgba(229,139,107,.07)' }
+]
+
+function roots(): { research: string; code: string } {
+  const c = readConfig()
+  if (!c.roots) throw new Error('Storage folders are not set yet (Settings › Storage).')
+  return { research: c.roots.researchRoot, code: c.roots.codeRoot }
+}
+
+export const researchRoot = (): string => roots().research
+export const codeRoot = (): string => roots().code
+
+function readJson<T>(p: string, fallback: T): T {
+  try {
+    return JSON.parse(readFileSync(p, 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+
+const now = (): string => new Date().toISOString()
+export const slugify = (s: string): string =>
+  s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60) || 'project'
+
+// ------------------------------------------------------------------------------------------------ items
+
+const itemPath = (id: string): string => join(researchRoot(), 'items', `${id}.json`)
+let itemCache: Map<string, Item> | null = null
+
+export function allItems(): Item[] {
+  if (!itemCache) {
+    itemCache = new Map()
+    const dir = join(researchRoot(), 'items')
+    if (existsSync(dir))
+      for (const f of readdirSync(dir)) {
+        if (!f.endsWith('.json')) continue
+        const it = readJson<Item | null>(join(dir, f), null)
+        if (it?.id) itemCache.set(it.id, it)
+      }
+  }
+  return [...itemCache.values()]
+}
+
+export const getItem = (id: string): Item | undefined => (allItems(), itemCache!.get(id))
+
+export function putItem(it: Item): Item {
+  allItems()
+  itemCache!.set(it.id, it)
+  writeJsonAtomic(itemPath(it.id), it)
+  return it
+}
+
+export function newItem(partial: Partial<Item> & Pick<Item, 'type' | 'title'>): Item {
+  return { id: randomUUID().slice(0, 12), authors: [], status: 'unread', added: now(), tags: [], ...partial }
+}
+
+export function updateItem(id: string, patch: Partial<Item>): Item {
+  const it = getItem(id)
+  if (!it) throw new Error(`No item ${id}`)
+  return putItem({ ...it, ...patch, id })
+}
+
+/** Absolute path of an item's file, if it has one. */
+export function itemFile(it: Item): string | null {
+  if (!it.file) return null
+  return isAbsolute(it.file) ? it.file : join(researchRoot(), it.file)
+}
+
+/** Store paths inside the research root relative to it, so the same files work on every computer (OneDrive). */
+export function toStoredPath(abs: string): string {
+  const rel = relative(researchRoot(), abs)
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : abs
+}
+
+export function findByKey(key: string): Item | undefined {
+  return allItems().find((i) => i.key === key)
+}
+
+export function findDuplicate(it: Partial<Item>): Item | undefined {
+  return allItems().find(
+    (x) =>
+      (it.arxiv && x.arxiv === it.arxiv) ||
+      (it.doi && x.doi?.toLowerCase() === it.doi.toLowerCase()) ||
+      (it.url && x.url === it.url) ||
+      (it.file && x.file === it.file)
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ projects
+
+const projDir = (slug: string): string => join(researchRoot(), 'projects', slug)
+
+export function listProjects(): Project[] {
+  const dir = join(researchRoot(), 'projects')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((d) => !d.startsWith('_') && existsSync(join(dir, d, 'project.json')))
+    .map((d) => readJson<Project>(join(dir, d, 'project.json'), null as unknown as Project))
+    .filter(Boolean)
+}
+
+export function getProject(slug: string): Project {
+  const p = readJson<Project | null>(join(projDir(slug), 'project.json'), null)
+  if (!p) throw new Error(`No project ${slug}`)
+  p.themes ??= DEFAULT_THEMES
+  return p
+}
+
+export function saveProject(p: Project): Project {
+  writeJsonAtomic(join(projDir(p.slug), 'project.json'), p)
+  return p
+}
+
+export function createProject(name: string, size: 'Big' | 'Small', codeFolder?: string): Project {
+  let slug = slugify(name)
+  while (existsSync(projDir(slug))) slug += '-2'
+  for (const d of ['notes', 'ink', 'outputs', 'clips']) mkdirSync(join(projDir(slug), d), { recursive: true })
+  const p: Project = { slug, name, size, created: now(), members: [], codeFolders: codeFolder ? [codeFolder] : [], themes: DEFAULT_THEMES }
+  saveProject(p)
+  writeJsonAtomic(join(projDir(slug), 'trails.json'), [])
+  writeJsonAtomic(join(projDir(slug), 'shelf.json'), [])
+  writeJsonAtomic(join(projDir(slug), 'map.json'), { positions: {}, accepted: [], dismissed: [], threads: [] })
+  log('info', 'PR', `project created: ${slug}`)
+  return p
+}
+
+export function currentProject(): Project {
+  const c = readConfig()
+  const list = listProjects()
+  const slug = c.currentProject && list.some((p) => p.slug === c.currentProject) ? c.currentProject : list[0]?.slug
+  if (slug) return getProject(slug)
+  const p = createProject('My research', 'Big')
+  writeConfig({ ...readConfig(), currentProject: p.slug })
+  return p
+}
+
+export function setCurrentProject(slug: string): void {
+  getProject(slug)
+  writeConfig({ ...readConfig(), currentProject: slug })
+}
+
+/** PR.4: using an item from another project adds membership (same file, no copy). */
+export function addMember(slug: string, itemId: string): void {
+  const p = getProject(slug)
+  if (!p.members.includes(itemId)) saveProject({ ...p, members: [...p.members, itemId] })
+}
+
+export function removeMember(slug: string, itemId: string): void {
+  const p = getProject(slug)
+  saveProject({ ...p, members: p.members.filter((m) => m !== itemId) })
+}
+
+// ------------------------------------------------------------------------------------------------ project files
+
+export const trails = (slug: string): TrailEvent[] => readJson(join(projDir(slug), 'trails.json'), [])
+export function addTrail(slug: string, e: Omit<TrailEvent, 't'>): void {
+  const list = trails(slug)
+  const last = list[list.length - 1]
+  if (last && last.item === e.item) return
+  writeJsonAtomic(join(projDir(slug), 'trails.json'), [...list, { ...e, t: now() }])
+}
+
+export const shelf = (slug: string): Clip[] => readJson(join(projDir(slug), 'shelf.json'), [])
+export const saveShelf = (slug: string, s: Clip[]): void => writeJsonAtomic(join(projDir(slug), 'shelf.json'), s)
+export function addClip(slug: string, c: Omit<Clip, 'id' | 'created'>): Clip {
+  const clip: Clip = { ...c, id: randomUUID().slice(0, 10), created: now() }
+  saveShelf(slug, [clip, ...shelf(slug)].slice(0, 500))
+  return clip
+}
+
+export const mapState = (slug: string): MapState => ({ positions: {}, accepted: [], dismissed: [], threads: [], ...readJson<Partial<MapState>>(join(projDir(slug), 'map.json'), {}) })
+export const saveMap = (slug: string, m: MapState): void => writeJsonAtomic(join(projDir(slug), 'map.json'), m)
+
+// ------------------------------------------------------------------------------------------------ notes
+
+const notesDir = (slug: string): string => join(projDir(slug), 'notes')
+const safeName = (n: string): string => basename(n).replace(/[<>:"/\\|?*]/g, '')
+
+export function listNotes(slug: string): NoteMeta[] {
+  const dir = notesDir(slug)
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => {
+      const p = join(dir, f)
+      const st = statSync(p)
+      const first = readFileSync(p, 'utf8').split('\n').find((l) => l.trim())
+      return { name: f, title: first?.replace(/^#+\s*/, '').trim() || f.replace(/\.md$/, ''), updated: st.mtime.toISOString(), size: st.size }
+    })
+    .sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+export const readNote = (slug: string, name: string): string => readFileSync(join(notesDir(slug), safeName(name)), 'utf8')
+
+export function writeNote(slug: string, name: string, text: string): void {
+  mkdirSync(notesDir(slug), { recursive: true })
+  const p = join(notesDir(slug), safeName(name))
+  const tmp = p + '.tmp'
+  writeFileSync(tmp, text)
+  renameSync(tmp, p)
+}
+
+export function createNote(slug: string, title: string, body = ''): string {
+  let name = `${slugify(title) || 'note'}.md`
+  let i = 2
+  while (existsSync(join(notesDir(slug), name))) name = `${slugify(title)}-${i++}.md`
+  writeNote(slug, name, `# ${title}\n\n${body}`)
+  return name
+}
+
+export function deleteNote(slug: string, name: string): void {
+  unlinkSync(join(notesDir(slug), safeName(name)))
+}
+
+// ------------------------------------------------------------------------------------------------ outputs
+
+export const outputsDir = (slug: string): string => join(projDir(slug), 'outputs')
+
+export function listOutputs(slug: string): OutputMeta[] {
+  const dir = outputsDir(slug)
+  if (!existsSync(dir)) return []
+  const kind = (f: string): OutputMeta['kind'] => {
+    const e = extname(f).toLowerCase()
+    return e === '.html' ? 'Web' : e === '.pdf' ? 'PDF' : e === '.tex' || e === '.bib' ? 'LaTeX' : e === '.md' ? 'Markdown' : ['.py', '.js', '.ts', '.ipynb'].includes(e) ? 'Code' : 'Other'
+  }
+  return readdirSync(dir)
+    .filter((f) => !f.startsWith('.') && statSync(join(dir, f)).isFile())
+    .map((f) => {
+      const st = statSync(join(dir, f))
+      return { name: f, kind: kind(f), updated: st.mtime.toISOString(), size: st.size }
+    })
+    .sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+// ------------------------------------------------------------------------------------------------ annotations
+
+const annPath = (id: string): string => join(researchRoot(), 'annotations', `${id}.json`)
+export const annotations = (id: string): Annotations => ({ highlights: [], ink: [], notes: [], ...readJson<Partial<Annotations>>(annPath(id), {}) })
+export const saveAnnotations = (id: string, a: Annotations): void => writeJsonAtomic(annPath(id), a)
+
+// ------------------------------------------------------------------------------------------------ snapshot for the UI
+
+export function projectData(): ProjectData {
+  const project = currentProject()
+  const all = allItems()
+  const members = new Set(project.members)
+  return {
+    project,
+    items: all.filter((i) => members.has(i.id)).sort((a, b) => b.added.localeCompare(a.added)),
+    trails: trails(project.slug),
+    shelf: shelf(project.slug),
+    map: mapState(project.slug),
+    notes: listNotes(project.slug),
+    outputs: listOutputs(project.slug),
+    allItems: all,
+    researchRoot: researchRoot(),
+    codeRoot: codeRoot()
+  }
+}
+
+export function resetCache(): void {
+  itemCache = null
+}

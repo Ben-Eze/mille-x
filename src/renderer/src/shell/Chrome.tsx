@@ -1,6 +1,7 @@
 // Small shell pieces: toasts, O7 learning hints, FM pill (FM.1) + bottom strip (FM.3), P10.3 presenter.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '@/state/store'
+import { useData } from '@/state/data'
 import { Keys } from '@/components/ui'
 import { SLIDES } from '@/mock/world'
 import { SlideView } from '@/panes/outputs/Outputs'
@@ -53,7 +54,7 @@ export function FocusPill(): ReactNode {
 }
 
 export function FocusStrip(): ReactNode {
-  const shelf = useStore((s) => s.shelf.length)
+  const shelf = useData((s) => s.data?.shelf.length ?? 0)
   const hidden = useStore((s) => s.layout.left.length + s.layout.right.length)
   return (
     <div className="fm-strip" data-spec-id="FM.3">

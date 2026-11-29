@@ -3,7 +3,6 @@
 import { DEFAULT_LAYOUT, DEFAULT_PANES, useStore, type State } from '@/state/store'
 import type { Layout } from '@/state/layout'
 import type { PaneType } from '@/panes/registry'
-import { SHELF } from './world'
 
 export interface Scene {
   id: string
@@ -36,7 +35,6 @@ function base(f: Layout['focus'], extra: Partial<State> = {}): void {
     specIds: false,
     picking: false,
     presenting: null,
-    shelf: SHELF,
     toasts: [],
     hint: null,
     ...extra
@@ -50,7 +48,7 @@ export const SCENES: Scene[] = [
   {
     id: 'A2', title: 'Reader in focus + provenance hover on a shelf clip',
     apply: () => {
-      base(focus(['reader']), { hoverClip: SHELF[1] })
+      base(focus(['reader']))
       pane().setPane('reader', { doc: 'aardvark', hlOutline: true })
     }
   },

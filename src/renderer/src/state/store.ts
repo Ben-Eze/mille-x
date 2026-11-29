@@ -2,7 +2,8 @@
 // localStorage). Real persistence moves to files in the research root in Phase 4+ (docs/02 §0).
 import { create } from 'zustand'
 import { META, type PaneType } from '@/panes/registry'
-import { PROJECTS, SHELF, TRAIL, type Clip } from '@/mock/world'
+import type { Clip } from '@shared/types'
+import { api, useData } from './data'
 import * as L from './layout'
 import { action, log } from './logs'
 
@@ -101,10 +102,7 @@ function normaliseLayout(target: L.Layout): L.Layout {
 export interface State {
   layout: L.Layout
   panes: PaneStates
-  project: string
-  trail: string[]
-  trailPos: number
-  shelf: Clip[]
+  trailPos: number | null
   shelfOpen: boolean
   shelfFilter: string
   shelfQuery: string
@@ -129,7 +127,6 @@ export interface State {
   scene: string | null
   keymap: Record<string, string>
   /** clips dropped into the open note (P5.2 mock) */
-  noteClips: Clip[]
 
   // layout
   setLayout(l: L.Layout, note?: string): void
@@ -177,10 +174,7 @@ let toastId = 1
 export const useStore = create<State>((set, get) => ({
   layout: loadJson('millex.layout', DEFAULT_LAYOUT),
   panes: DEFAULT_PANES,
-  project: 'phd',
-  trail: TRAIL.map((t) => t.label),
-  trailPos: TRAIL.length - 1,
-  shelf: SHELF,
+  trailPos: null,
   shelfOpen: false,
   shelfFilter: 'All',
   shelfQuery: '',
@@ -194,7 +188,7 @@ export const useStore = create<State>((set, get) => ({
   sideMode: loadJson<SideMode>('millex.sideMode', 'auto'),
   savedLayouts: loadJson('millex.savedLayouts', SAVED_DEFAULTS),
   lastLayoutName: 'Mapping',
-  badges: { library: 1 },
+  badges: {},
   devOpen: false,
   specIds: false,
   picking: false,
@@ -204,7 +198,6 @@ export const useStore = create<State>((set, get) => ({
   presenting: null,
   scene: null,
   keymap: loadJson('millex.keymap', {}),
-  noteClips: [],
 
   setLayout: (layout, note) => {
     set({ layout })
@@ -220,9 +213,10 @@ export const useStore = create<State>((set, get) => ({
   closePane: (t) => get().setLayout(L.close(get().layout, t)),
   moveToColumn: (t, side) => get().setLayout(L.moveToColumn(get().layout, t, side)),
   dropClip: (t, id) => {
-    const c = get().shelf.find((x) => x.id === id)
+    const c = useData.getState().data?.shelf.find((x) => x.id === id)
     if (!c) return
-    if (t === 'notes') set((s) => ({ noteClips: [...s.noteClips, c] }))
+    // Panes listen for this and do the real thing (notes embed, terminal paste, …).
+    window.dispatchEvent(new CustomEvent('millex:clip-drop', { detail: { pane: t, clip: c } }))
     const what: Partial<Record<PaneType, string>> = {
       notes: 'embedded in the note with a backlink to its source',
       claude: 'pasted into the Claude Code terminal',
@@ -329,16 +323,17 @@ export const useStore = create<State>((set, get) => ({
     set({ hint: null })
   },
   addClip: (c) => {
-    const clip: Clip = { ...c, id: `c${Date.now()}`, created: new Date().toTimeString().slice(0, 5), isNew: true }
-    set((s) => ({ shelf: [clip, ...s.shelf.map((x) => ({ ...x, isNew: false }))] }))
-    log('info', 'SH', `clip added: ${c.tag} ${c.text.slice(0, 40)}`)
+    if (!window.millex) return
+    api('shelf:add', { device: 'laptop', ...c }).then(() => log('info', 'SH', `clip added: ${c.tag} ${c.text.slice(0, 40)}`))
   },
-  togglePinClip: (id) => set((s) => ({ shelf: s.shelf.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)) })),
-  removeClip: (id) => set((s) => ({ shelf: s.shelf.filter((c) => c.id !== id) })),
-  setProject: (id) => {
-    set({ project: id, overlay: null })
-    const p = PROJECTS.find((x) => x.id === id)
-    get().toast(`Switched to ${p?.name ?? id} · panes now show this project only (mock)`, 'info')
+  togglePinClip: (id) => {
+    const c = useData.getState().data?.shelf.find((x) => x.id === id)
+    if (c) api('shelf:update', id, { pinned: !c.pinned })
+  },
+  removeClip: (id) => void api('shelf:remove', id),
+  setProject: (slug) => {
+    set({ overlay: null })
+    api('project:switch', slug).then(() => get().toast(`Switched project · panes show this project only`, 'info'))
   },
   trailJump: (i) => set({ trailPos: i }),
   setKey: (command, keys) => {

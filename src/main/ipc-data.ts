@@ -1,0 +1,173 @@
+// IPC for the data layer. Every mutation broadcasts a fresh ProjectData snapshot so all panes stay in sync.
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
+import * as D from './data'
+import { detect, importBibtex, save, addLocalFile } from './ingest'
+import { writeBib, toBibtex } from './bib'
+import { log } from './logger'
+
+export const DATA_CHANGED = 'data:changed'
+
+export function broadcast(): void {
+  try {
+    const data = D.projectData()
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(DATA_CHANGED, data)
+  } catch (e) {
+    log('error', 'data', (e as Error).message)
+  }
+}
+
+type Handler = (...args: never[]) => unknown
+
+/** Handlers keyed by channel; the renderer calls them through millex.invoke(channel, ...args). */
+export const dataHandlers: Record<string, Handler> = {
+  'data:load': () => ({ data: D.projectData(), projects: D.listProjects() }),
+  'data:projects': () => D.listProjects(),
+  'project:switch': (slug: string) => (D.setCurrentProject(slug), broadcast()),
+  'project:create': (name: string, size: 'Big' | 'Small', code: 'new' | 'none') => {
+    const p = D.createProject(name, size)
+    if (code === 'new') {
+      const folder = join(D.codeRoot(), p.slug)
+      mkdirSync(folder, { recursive: true })
+      D.saveProject({ ...p, codeFolders: [folder] })
+    }
+    D.setCurrentProject(p.slug)
+    broadcast()
+    return p
+  },
+  'project:rename': (name: string) => {
+    const p = D.currentProject()
+    D.saveProject({ ...p, name })
+    broadcast()
+  },
+  'project:linkCode': async () => {
+    const r = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+    if (r.canceled) return
+    const p = D.currentProject()
+    D.saveProject({ ...p, codeFolders: [...new Set([...p.codeFolders, r.filePaths[0]])] })
+    broadcast()
+  },
+  'project:themes': (themes: Theme[]) => {
+    const p = D.currentProject()
+    D.saveProject({ ...p, themes })
+    broadcast()
+  },
+
+  'ingest:detect': (text: string) => detect(text),
+  'ingest:save': async (text: string, opts: SaveOptions) => {
+    const it = await save(text, opts)
+    broadcast()
+    return it
+  },
+  'ingest:file': (path: string, opts: SaveOptions) => {
+    const it = addLocalFile(path, opts)
+    broadcast()
+    return it
+  },
+  'ingest:pickFiles': async () => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents', extensions: ['pdf', 'md', 'txt'] }] })
+    if (r.canceled) return []
+    const out = r.filePaths.map((p) => addLocalFile(p))
+    broadcast()
+    return out
+  },
+  'ingest:importBib': async () => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'BibTeX', extensions: ['bib'] }] })
+    if (r.canceled) return 0
+    const n = importBibtex(readFileSync(r.filePaths[0], 'utf8')).length
+    broadcast()
+    return n
+  },
+
+  'item:update': (id: string, patch: Partial<Item>) => {
+    const it = D.updateItem(id, patch)
+    broadcast()
+    return it
+  },
+  'item:removeFromProject': (id: string) => (D.removeMember(D.currentProject().slug, id), broadcast()),
+  'item:addToProject': (id: string) => (D.addMember(D.currentProject().slug, id), broadcast()),
+  'item:file': (id: string) => {
+    const it = D.getItem(id)
+    return it ? D.itemFile(it) : null
+  },
+  'item:showInFolder': (id: string) => {
+    const it = D.getItem(id)
+    const f = it && D.itemFile(it)
+    if (f) shell.showItemInFolder(f)
+    else if (it?.url) shell.openExternal(it.url)
+  },
+  'item:openExternal': (id: string) => {
+    const it = D.getItem(id)
+    const f = it && D.itemFile(it)
+    if (f) shell.openPath(f)
+    else if (it?.url) shell.openExternal(it.url)
+  },
+
+  'trail:add': (e: Omit<TrailEvent, 't'>) => (D.addTrail(D.currentProject().slug, e), broadcast()),
+
+  'shelf:add': (c: Omit<Clip, 'id' | 'created'>) => {
+    const clip = D.addClip(D.currentProject().slug, c)
+    broadcast()
+    return clip
+  },
+  'shelf:update': (id: string, patch: Partial<Clip>) => {
+    const slug = D.currentProject().slug
+    D.saveShelf(slug, D.shelf(slug).map((c) => (c.id === id ? { ...c, ...patch } : c)))
+    broadcast()
+  },
+  'shelf:remove': (id: string) => {
+    const slug = D.currentProject().slug
+    D.saveShelf(slug, D.shelf(slug).filter((c) => c.id !== id))
+    broadcast()
+  },
+
+  'map:save': (m: MapState) => (D.saveMap(D.currentProject().slug, m), broadcast()),
+
+  'notes:read': (name: string) => D.readNote(D.currentProject().slug, name),
+  'notes:write': (name: string, text: string) => (D.writeNote(D.currentProject().slug, name, text), broadcast()),
+  'notes:create': (title: string, body?: string) => {
+    const n = D.createNote(D.currentProject().slug, title, body)
+    broadcast()
+    return n
+  },
+  'notes:delete': (name: string) => (D.deleteNote(D.currentProject().slug, name), broadcast()),
+  'notes:all': () => {
+    const slug = D.currentProject().slug
+    return D.listNotes(slug).map((n) => ({ ...n, text: D.readNote(slug, n.name) }))
+  },
+
+  'ann:get': (id: string) => D.annotations(id),
+  'ann:save': (id: string, a: Annotations) => D.saveAnnotations(id, a),
+
+  'bib:export': () => {
+    const d = D.projectData()
+    const p = writeBib(d.project.slug, d.items)
+    broadcast()
+    return p
+  },
+  'bib:text': () => toBibtex(D.projectData().items),
+
+  'devices:list': () => [],
+  'server:info': () => null,
+  'clipboard:read': () => clipboard.readText(),
+  'clipboard:write': (t: string) => clipboard.writeText(t),
+  'shell:openPath': (p: string) => shell.openPath(p),
+  'shell:openExternal': (u: string) => {
+    if (/^https?:\/\//.test(u)) shell.openExternal(u)
+  }
+}
+
+export function registerDataIpc(): void {
+  for (const [ch, fn] of Object.entries(dataHandlers)) {
+    ipcMain.handle(ch, async (_e, ...args) => {
+      try {
+        return await (fn as (...a: unknown[]) => unknown)(...args)
+      } catch (e) {
+        log('error', 'IPC', `${ch}: ${(e as Error).message}`, { stack: (e as Error).stack })
+        throw e
+      }
+    })
+  }
+}

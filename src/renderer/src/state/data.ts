@@ -1,0 +1,103 @@
+// Live project data from the research root (main process owns the files; this mirrors the latest snapshot).
+import { create } from 'zustand'
+import type { Clip, Item, Project, ProjectData, SaveOptions, TrailEvent } from '@shared/types'
+import { log } from './logs'
+
+interface DataState {
+  data: ProjectData | null
+  projects: Project[]
+  error: string | null
+  /** item currently being read/browsed; default "opened from" for captures (O2) */
+  current: string | null
+  load(): Promise<void>
+  setCurrent(id: string | null): void
+}
+
+export const useData = create<DataState>((set) => ({
+  data: null,
+  projects: [],
+  error: null,
+  current: null,
+  load: async () => {
+    if (!window.millex) return set({ error: 'Browser preview: open the desktop app to use your files.' })
+    try {
+      const r = await window.millex.invoke<{ data: ProjectData; projects: Project[] }>('data:load')
+      set({ data: r.data, projects: r.projects, error: null })
+    } catch (e) {
+      set({ error: (e as Error).message })
+    }
+  },
+  setCurrent: (id) => set({ current: id })
+}))
+
+export function installDataSync(): void {
+  window.millex?.on<ProjectData>('data:changed', async (data) => {
+    useData.setState({ data })
+    const projects = await window.millex!.invoke<Project[]>('data:projects')
+    useData.setState({ projects })
+  })
+  useData.getState().load()
+}
+
+/** Call a main-process handler; errors are logged and re-thrown. */
+export async function api<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
+  if (!window.millex) throw new Error('Only available in the desktop app')
+  try {
+    return await window.millex.invoke<T>(channel, ...args)
+  } catch (e) {
+    const msg = String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    log('error', channel, msg)
+    throw new Error(msg)
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ helpers
+
+export const items = (): Item[] => useData.getState().data?.items ?? []
+export const itemById = (id: string | undefined | null): Item | undefined => (id ? useData.getState().data?.allItems.find((i) => i.id === id) : undefined)
+
+function lastName(a: string): string {
+  return a.includes(',') ? a.split(',')[0].trim() : a.trim().split(/\s+/).pop() ?? a
+}
+
+/** "Lam 2023 · GraphCast" — short label used in trails, the map, side cards. */
+export function shortLabel(it: Item): string {
+  const who = it.authors[0] ? lastName(it.authors[0]) : it.site ?? ''
+  const short = it.title.includes(':') && it.title.indexOf(':') < 40 ? it.title.split(':')[0] : it.title.split(/\s+/).slice(0, 5).join(' ')
+  return [who && `${who}${it.year ? ' ' + it.year : ''}`, short].filter(Boolean).join(' · ')
+}
+
+export function authorsShort(it: Item): string {
+  if (!it.authors.length) return it.site ?? '—'
+  return it.authors.length > 2 ? `${lastName(it.authors[0])} et al.` : it.authors.map(lastName).join(' & ')
+}
+
+/** Which pane opens an item. */
+export function paneFor(it: Item): 'reader' | 'browser' | 'notes' {
+  if (it.file || it.type === 'paper' || it.type === 'pdf') return it.file ? 'reader' : 'browser'
+  if (it.type === 'snippet') return 'notes'
+  return 'browser'
+}
+
+/** The current trail: walk back from the most recent event through "opened from" links. */
+export function currentTrail(trails: TrailEvent[]): string[] {
+  if (!trails.length) return []
+  const byItem = new Map<string, TrailEvent>()
+  for (const e of trails) byItem.set(e.item, e)
+  const chain: string[] = []
+  let cur: string | undefined = trails[trails.length - 1].item
+  while (cur && !chain.includes(cur) && chain.length < 12) {
+    chain.unshift(cur)
+    cur = byItem.get(cur)?.from
+  }
+  return chain
+}
+
+export async function saveCapture(input: string, opts: SaveOptions = {}): Promise<Item> {
+  return api<Item>('ingest:save', input, { openedFrom: useData.getState().current ?? undefined, ...opts })
+}
+
+export async function addClip(c: Omit<Clip, 'id' | 'created'>): Promise<Clip | undefined> {
+  if (!window.millex) return undefined
+  return api<Clip>('shelf:add', { device: 'laptop', ...c })
+}

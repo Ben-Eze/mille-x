@@ -3,7 +3,9 @@ import { PANES, META, type PaneType } from '@/panes/registry'
 import { PRESETS } from '@/state/layout'
 import { useStore, activePane, type PaneStates } from '@/state/store'
 import { SCENES } from '@/mock/scenes'
-import { SRC } from '@/mock/world'
+import type { Item } from '@shared/types'
+import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
+import { openItem } from '@/state/open'
 import { register, type Command } from './registry'
 
 const S = useStore.getState
@@ -84,47 +86,104 @@ export function registerDefaults(): void {
   }
 
   // ---------------------------------------------------------------- capture
+  const browserCmd = (cmd: string): void => void window.dispatchEvent(new CustomEvent('millex:browser-cmd', { detail: cmd }))
+  const cur = (): Item | undefined => itemById(useData.getState().current)
   cmds.push(
     { id: 'capture.quick', title: 'Quick capture', group: 'Capture', keys: ['Ctrl+Shift+Space'], leader: 'c', spec: 'O2', run: () => S().open('capture') },
     {
       id: 'item.save', title: 'Save to library', group: 'Capture', keys: ['Ctrl+S'], spec: 'P3.3',
       run: () => {
-        const a = activePane()
-        if (a === 'browser') {
-          const b = S().panes.browser
-          S().setPane('browser', { saved: [...b.saved, `${b.group}:${b.tab}`] })
-          S().toast('Saved to library · …\\papers · opened from Lam 2023', 'ok')
-        } else S().toast('Saved · already in library', 'ok')
+        if (activePane() === 'browser') return browserCmd('save')
+        const it = cur()
+        S().toast(it ? `${shortLabel(it)} is in the library` : 'Nothing to save here · Ctrl+Shift+Space captures anything', 'info')
       }
     },
     {
       id: 'clip', title: 'Clip selection → shelf', group: 'Capture', keys: ['Ctrl+Shift+C'], spec: 'SH',
       run: () => {
         const a = activePane() ?? 'notes'
+        if (a === 'browser') return browserCmd('clip')
         const sel = window.getSelection()?.toString().trim()
-        S().addClip({ tag: a === 'code' ? 'CODE' : 'TEXT', text: sel || `Selection from ${META[a].name}`, src: META[a].name, srcPane: a })
+        if (!sel) return S().toast('Select some text first', 'info')
+        const it = cur()
+        S().addClip({ tag: a === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : META[a].name, srcPane: a, srcItem: it?.id })
         S().toast('Clipped to the shelf', 'ok')
       }
     },
     { id: 'shelf.paste', title: 'Paste from shelf (1–9 picks)', group: 'Capture', keys: ['Ctrl+Shift+V'], leader: 's v', spec: 'SH', run: () => useStore.setState({ shelfOpen: true }) },
     { id: 'shelf.toggle', title: 'Open / close shelf', group: 'Capture', keys: ['Ctrl+Shift+B'], leader: 's s', spec: 'SH.4', run: () => useStore.setState((s) => ({ shelfOpen: !s.shelfOpen })) },
-    { id: 'send.ipad', title: 'Send to iPad', group: 'Capture', keys: ['Ctrl+I'], spec: 'D1', run: () => S().toast(`Sent to iPad · ${SRC[S().panes.reader.doc]?.short ?? 'current item'}`, 'ok') }
+    {
+      id: 'send.ipad', title: 'Send to iPad', group: 'Capture', keys: ['Ctrl+I'], spec: 'D1',
+      run: () => {
+        const it = cur()
+        if (!it) return S().toast('Open a paper first', 'info')
+        void api('item:update', it.id, { tags: [...new Set([...it.tags, 'ipad'])] })
+        S().toast(`Sent to iPad · ${shortLabel(it)} (appears in its reading list)`, 'ok')
+      }
+    },
+    {
+      id: 'library.sample', title: 'Add three sample papers (GraphCast → WeatherBench 2 → Aardvark)', group: 'Capture', spec: 'P2',
+      run: async () => {
+        S().toast('Fetching three papers from arXiv…', 'info')
+        try {
+          const a = await saveCapture('arXiv:2212.12794', { openedFrom: undefined, how: 'start' })
+          const b = await saveCapture('arXiv:2308.15560', { openedFrom: a.id, how: 'cited' })
+          await saveCapture('arXiv:2404.00411', { openedFrom: b.id, how: 'search' })
+          S().toast('Added GraphCast, WeatherBench 2 and Aardvark Weather (PDFs in papers\\)', 'ok')
+        } catch (e) {
+          S().toast(`Couldn't fetch: ${(e as Error).message}`, 'warn')
+        }
+      }
+    }
   )
 
   // ---------------------------------------------------------------- research
+  const trailStep = (dir: -1 | 1): void => {
+    const chain = currentTrail(useData.getState().data?.trails ?? [])
+    const i = chain.indexOf(useData.getState().current ?? chain[chain.length - 1])
+    const it = itemById(chain[i + dir])
+    if (it) openItem(it, { how: 'open' })
+  }
   cmds.push(
     { id: 'palette', title: 'Search or run a command', group: 'Research', keys: ['Ctrl+K'], spec: 'O1', run: () => S().open('palette') },
-    { id: 'trail.back', title: 'Trail: back', group: 'Research', keys: ['Ctrl+['], leader: 't b', spec: 'T.3', run: () => S().trailJump(Math.max(0, S().trailPos - 1)) },
-    { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => S().trailJump(Math.min(S().trail.length - 1, S().trailPos + 1)) },
+    { id: 'trail.back', title: 'Trail: back', group: 'Research', keys: ['Ctrl+['], leader: 't b', spec: 'T.3', run: () => trailStep(-1) },
+    { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => trailStep(1) },
     { id: 'trail.open', title: 'Show current trail', group: 'Research', leader: 't t', spec: 'O3', run: () => S().open({ id: 'trail' }) },
     { id: 'trail.name', title: 'Name this thread', group: 'Research', leader: 't n', spec: 'O3', run: () => S().open({ id: 'trail', props: { naming: true } }) },
     { id: 'trail.map', title: 'Show trail on map', group: 'Research', leader: 't m', spec: 'O3', run: () => { ensureOpen('map'); S().setPane('map', { focusTrail: true, zoom: 'Threads' }) } },
-    { id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1', run: () => S().toast('Added to map · Threads › ML weather, sparse obs', 'ok') },
-    { id: 'cite.copy', title: 'Copy \\cite{key}', group: 'Research', keys: ['Ctrl+.'], spec: 'P9', run: () => { const k = SRC[S().panes.reader.doc]?.key ?? 'lam2023graphcast'; navigator.clipboard?.writeText(`\\cite{${k}}`); S().toast(`Copied \\cite{${k}}`, 'ok') } },
-    { id: 'note.new', title: 'New note', group: 'Research', keys: ['Ctrl+N'], spec: 'P5', run: () => { ensureOpen('notes'); S().setPane('notes', { note: 'free' }) } },
-    { id: 'note.onItem', title: 'Note on current item', group: 'Research', keys: ['Ctrl+Shift+N'], spec: 'P5', run: () => { S().openPane('notes', 'beside'); S().setPane('notes', { note: 'aard' }) } },
-    { id: 'tab.new', title: 'New browser tab', group: 'Research', keys: ['Ctrl+T'], spec: 'TG', run: () => { ensureOpen('browser'); S().toast('New tab · inherits “opened from” the current item', 'info') } },
-    { id: 'group.next', title: 'Next tab group', group: 'Research', keys: ['Ctrl+Shift+G'], leader: 'g n', spec: 'TG', run: () => S().setPane('browser', { group: (S().panes.browser.group + 1) % 3, tab: 0 }) },
+    {
+      id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1',
+      run: () => {
+        const it = cur()
+        if (!it) return S().toast('Open an item first', 'info')
+        void api('item:addToProject', it.id)
+        S().toast(`${shortLabel(it)} is on the map`, 'ok')
+      }
+    },
+    {
+      id: 'cite.copy', title: 'Copy \\cite{key}', group: 'Research', keys: ['Ctrl+.'], spec: 'P9',
+      run: () => {
+        const k = cur()?.key
+        if (!k) return S().toast('Open an item with a citation key first', 'info')
+        void api('clipboard:write', `\\cite{${k}}`)
+        S().toast(`Copied \\cite{${k}}`, 'ok')
+      }
+    },
+    { id: 'note.new', title: 'New note', group: 'Research', keys: ['Ctrl+N'], spec: 'P5', run: async () => { const n = await api<string>('notes:create', 'Untitled note'); S().setPane('notes', { note: n, preview: false }); ensureOpen('notes') } },
+    {
+      id: 'note.onItem', title: 'Note on current item', group: 'Research', keys: ['Ctrl+Shift+N'], spec: 'P5',
+      run: async () => {
+        const it = cur()
+        if (!it) return S().toast('Open an item first', 'info')
+        const title = `Notes · ${shortLabel(it)}`
+        const existing = useData.getState().data?.notes.find((n) => n.title === title)
+        const name = existing?.name ?? (await api<string>('notes:create', title, `On @${it.key ?? it.id}: ${it.title}\n\n`))
+        S().setPane('notes', { note: name, preview: false })
+        S().openPane('notes', 'beside')
+      }
+    },
+    { id: 'tab.new', title: 'New browser tab', group: 'Research', keys: ['Ctrl+T'], spec: 'TG', run: () => { ensureOpen('browser'); browserCmd('newTab') } },
+    { id: 'group.next', title: 'Next tab group', group: 'Research', keys: ['Ctrl+Shift+G'], leader: 'g n', spec: 'TG', run: () => browserCmd('nextGroup') },
     { id: 'group.tree', title: 'Tab tree', group: 'Research', leader: 'g t', spec: 'TG.4', run: () => S().setPane('browser', { tree: !S().panes.browser.tree }) },
     { id: 'library.inbox', title: 'Inbox · from phone', group: 'Research', spec: 'PR.6', run: () => S().open({ id: 'inbox' }) }
   )
@@ -132,7 +191,15 @@ export function registerDefaults(): void {
   // ---------------------------------------------------------------- claude
   cmds.push(
     { id: 'claude.handover', title: 'Hand over context', group: 'Claude', keys: ['Ctrl+Shift+H'], leader: 'k h', spec: 'P8.4', run: () => { ensureOpen('claude'); S().setPane('claude', { ctxOpen: true, tab: 'code' }) } },
-    { id: 'claude.catch', title: 'Catch reply → shelf', group: 'Claude', keys: ['Ctrl+Shift+R'], leader: 'k r', spec: 'P8.4', run: () => { S().addClip({ tag: 'CLAUDE', text: 'Claude: GraphCast runs from an analysis; Aardvark…', src: 'claude.ai · ML weather', srcPane: 'claude' }); S().toast('Reply caught to the shelf, tagged with this chat', 'ok') } },
+    {
+      id: 'claude.catch', title: 'Catch reply → shelf', group: 'Claude', keys: ['Ctrl+Shift+R'], leader: 'k r', spec: 'P8.4',
+      run: async () => {
+        const t = (await api<string>('clipboard:read')).trim()
+        if (!t) return S().toast('Copy Claude’s reply first (the copy button under the reply), then Ctrl+Shift+R', 'info')
+        S().addClip({ tag: 'CLAUDE', text: t.slice(0, 4000), src: S().panes.claude.tab === 'web' ? 'claude.ai' : 'Claude Code', srcPane: 'claude' })
+        S().toast('Reply caught to the shelf', 'ok')
+      }
+    },
     { id: 'claude.newSession', title: 'New Claude Code session', group: 'Claude', spec: 'P8.2', run: placeholder('New Claude Code session') }
   )
 

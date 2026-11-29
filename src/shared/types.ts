@@ -1,0 +1,194 @@
+// Data model shared by main and renderer (docs/02 §0 "Data on disk"). Everything here is stored as plain JSON / MD
+// files in the research root; nothing lives only in an app cache.
+
+export type ItemType = 'paper' | 'web' | 'video' | 'repo' | 'pdf' | 'snippet'
+export type Status = 'unread' | 'reading' | 'read' | 'key'
+
+/** items/<id>.json at the research root */
+export interface Item {
+  id: string
+  type: ItemType
+  title: string
+  authors: string[]
+  year?: number
+  venue?: string
+  url?: string
+  doi?: string
+  arxiv?: string
+  /** citation key, authorYEARword; never changes once cited (P9.5) */
+  key?: string
+  /** PDF or local file: relative to the research root when inside it, otherwise absolute */
+  file?: string
+  abstract?: string
+  status: Status
+  added: string
+  /** the item this one was opened from (the rule that builds the map) */
+  openedFrom?: string
+  tags: string[]
+  note?: string
+  /** project slug the item was first added to (badge when used elsewhere, PR.4) */
+  home?: string
+  /** web/video extras */
+  site?: string
+  /** map theme id (P1.2 Themes) */
+  theme?: string
+  /** pages read, for progress */
+  page?: number
+  pages?: number
+}
+
+export interface Theme {
+  id: string
+  name: string
+  colour: string
+}
+
+/** projects/<slug>/project.json */
+export interface Project {
+  slug: string
+  name: string
+  size: 'Big' | 'Small'
+  created: string
+  members: string[]
+  codeFolders: string[]
+  themes: Theme[]
+  archived?: boolean
+}
+
+export type TrailHow = 'start' | 'cited' | 'link' | 'search' | 'capture' | 'open' | 'phone'
+
+/** projects/<slug>/trails.json: append-style log of opened-from events */
+export interface TrailEvent {
+  t: string
+  item: string
+  from?: string
+  how: TrailHow
+}
+
+export type ClipTag = 'TEXT' | 'LINK' | 'VIDEO' | 'CODE' | 'PHONE' | 'CLAUDE' | 'IMG' | 'MATH'
+
+/** projects/<slug>/shelf.json */
+export interface Clip {
+  id: string
+  tag: ClipTag
+  text: string
+  src: string
+  srcItem?: string
+  srcPane?: string
+  url?: string
+  /** e.g. page number, file:line, video seconds */
+  locator?: string
+  created: string
+  pinned?: boolean
+  device?: 'laptop' | 'phone' | 'ipad'
+}
+
+/** annotations/<itemId>.json (sidecar, the PDF is never modified) */
+export interface Highlight {
+  id: string
+  page: number
+  /** rectangles as fractions of the page: [x, y, w, h] */
+  rects: [number, number, number, number][]
+  text: string
+  colour: string
+  note?: string
+  created: string
+}
+
+export interface InkStroke {
+  id: string
+  page: number
+  tool: 'pen' | 'highlighter'
+  colour: string
+  /** points as fractions of the page */
+  points: [number, number][]
+  created: string
+  device: string
+}
+
+export interface Annotations {
+  highlights: Highlight[]
+  ink: InkStroke[]
+  notes: { id: string; text: string; page?: number; created: string }[]
+}
+
+/** projects/<slug>/map.json */
+export interface MapState {
+  positions: Record<string, { x: number; y: number }>
+  accepted: string[]
+  dismissed: string[]
+  threads: { id: string; name: string; items: string[] }[]
+}
+
+export interface NoteMeta {
+  name: string
+  title: string
+  updated: string
+  size: number
+}
+
+export interface OutputMeta {
+  name: string
+  kind: 'Web' | 'PDF' | 'LaTeX' | 'Markdown' | 'Code' | 'Other'
+  updated: string
+  size: number
+}
+
+export interface ProjectData {
+  project: Project
+  items: Item[]
+  trails: TrailEvent[]
+  shelf: Clip[]
+  map: MapState
+  notes: NoteMeta[]
+  outputs: OutputMeta[]
+  /** every item in the pool (for "All projects" scope) */
+  allItems: Item[]
+  researchRoot: string
+  codeRoot: string
+}
+
+export interface DetectResult {
+  type: 'Paper' | 'Web page' | 'Video' | 'Local PDF' | 'Repo' | 'Snippet'
+  title: string
+  sub: string
+  /** canonical form passed to save */
+  input: string
+}
+
+export interface SaveOptions {
+  openedFrom?: string
+  tags?: string[]
+  note?: string
+  how?: TrailHow
+  /** for local files: move into papers\ instead of referencing in place */
+  move?: boolean
+  /** extra metadata scraped from an open browser page */
+  meta?: Record<string, string | string[]>
+}
+
+export interface ViewState {
+  id: string
+  url: string
+  title: string
+  loading: boolean
+  canBack: boolean
+  canForward: boolean
+  /** page classification for the mille-X bar (P3.3) */
+  detected?: { kind: 'paper' | 'video' | 'repo' | 'web'; doi?: string; arxiv?: string; title?: string; pdf?: string }
+}
+
+export interface DownloadEvent {
+  path: string
+  name: string
+  url: string
+  pdf: boolean
+}
+
+export interface DeviceInfo {
+  id: string
+  name: string
+  kind: 'ipad' | 'phone' | 'other'
+  lastSeen: string
+  queued: number
+}
