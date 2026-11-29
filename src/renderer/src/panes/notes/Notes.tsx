@@ -45,7 +45,7 @@ Trained on ERA5 @hersbach2020era5, runs from an analysis. 0.25° resolution, 10-
 
 export function Notes(): ReactNode {
   const st = useStore((s) => s.panes.notes)
-  const noteClips = useStore((s) => s.noteClips)
+  const noteClips: { src: string; text: string }[] = []
   const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('notes', patch)
   const ctx = usePaneCtx()
   const [docs, setDocs] = useState(INITIAL)

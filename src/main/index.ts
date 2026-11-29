@@ -1,18 +1,23 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { homedir, release } from 'node:os'
+import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, screen, shell } from 'electron'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
+import { registerDataIpc } from './ipc-data'
 
 const isDev = !app.isPackaged
 const shotsArg = process.argv.find((a) => a.startsWith('--shots'))
 let win: BrowserWindow | null = null
 
 // Dev and stable builds keep separate user-data folders (D23 / DV.5) but share the research root.
-if (isDev) app.setPath('userData', join(app.getPath('appData'), 'mille-x-dev'))
+// --sandbox / --selftest use a throwaway research root in the temp folder, never the real one.
+const selftest = process.argv.includes('--selftest')
+const sandbox = selftest || process.argv.includes('--sandbox')
+if (sandbox) app.setPath('userData', join(tmpdir(), 'millex-sandbox'))
+else if (isDev) app.setPath('userData', join(app.getPath('appData'), 'mille-x-dev'))
 
 function rendererUrl(page: 'index' | 'companion'): { url?: string; file?: string } {
   const dev = process.env['ELECTRON_RENDERER_URL']
@@ -150,9 +155,18 @@ app.whenReady().then(() => {
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
   Menu.setApplicationMenu(null)
+  if (sandbox) {
+    const base = app.getPath('userData')
+    if (!readConfig().roots) {
+      writeConfig({ version: 1, roots: { researchRoot: join(base, 'research'), codeRoot: join(base, 'code'), configuredAt: new Date().toISOString() } })
+      createRootFolders(join(base, 'research'), join(base, 'code'))
+    }
+  }
+  if (selftest) return runSelftest()
   const cfg = ensureDefaultRoots()
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
+  registerDataIpc()
   createWindow()
   // O2: quick capture works from any app.
   const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {
@@ -164,6 +178,26 @@ app.whenReady().then(() => {
   })
   if (!ok) log('warn', 'main', 'Ctrl+Shift+Space is taken by another app; quick capture works inside mille-X only')
 })
+
+/** npx electron . --selftest : ingest real sources into a temporary research root and print what happened. */
+async function runSelftest(): Promise<void> {
+  const { save } = await import('./ingest')
+  const { projectData } = await import('./data')
+  const inputs = ['https://arxiv.org/abs/2212.12794', 'arXiv:2308.15560', '10.1038/s41586-025-08897-0', 'https://www.youtube.com/watch?v=PD1v5PCJs_o', 'https://github.com/google-deepmind/graphcast', 'https://deepmind.google/discover/blog/graphcast-ai-model-for-faster-and-more-accurate-global-weather-forecasting/']
+  let prev: string | undefined
+  for (const i of inputs) {
+    try {
+      const it = await save(i, { openedFrom: prev })
+      prev = it.id
+      console.log(`OK  ${it.type.padEnd(6)} ${it.key} | ${it.title.slice(0, 60)} | ${it.authors.slice(0, 2).join(', ')} | ${it.year} | file=${it.file ?? '-'}`)
+    } catch (e) {
+      console.log(`ERR ${i}: ${(e as Error).message}`)
+    }
+  }
+  const d = projectData()
+  console.log(`project=${d.project.slug} members=${d.items.length} trails=${d.trails.length}`)
+  app.quit()
+}
 
 process.on('uncaughtException', (err) => log('error', 'main', err.message, { stack: err.stack }))
 app.on('will-quit', () => globalShortcut.unregisterAll())

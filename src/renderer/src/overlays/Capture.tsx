@@ -1,47 +1,57 @@
 // O2 · Quick capture (Ctrl+Shift+Space, also from other apps via the global shortcut).
-// Detection is real; saving is mock until Phase 4 (fetch metadata, download the PDF to papers\, write the item).
+// Detection runs in main; Save fetches metadata, downloads the PDF to papers\ and adds the item to this project.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { DetectResult, Item } from '@shared/types'
 import { useStore } from '@/state/store'
+import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
+import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
-import { SRC, TRAIL } from '@/mock/world'
-
-export type Detected = 'Paper' | 'Web page' | 'Video' | 'Local PDF' | 'Repo' | 'Snippet'
-
-export function detect(v: string): { type: Detected; id?: string; meta: [string, string] } | null {
-  const s = v.trim()
-  if (!s) return null
-  const arxiv = s.match(/arxiv\.org\/(?:abs|pdf)\/(\d{4}\.\d{4,5})/i) ?? s.match(/^(?:arxiv:)?(\d{4}\.\d{4,5})(v\d+)?$/i)
-  if (arxiv) {
-    const known = Object.values(SRC).find((x) => x.arxiv === arxiv[1])
-    return { type: 'Paper', id: `arXiv:${arxiv[1]}`, meta: known ? [known.t, `${known.authors} · ${known.venue} ${known.year} · key ${known.key}`] : [`arXiv:${arxiv[1]}`, 'Title, authors and PDF are fetched from arXiv on save'] }
-  }
-  const doi = s.match(/\b(10\.\d{4,9}\/[^\s"<>]+)/)
-  if (doi) return { type: 'Paper', id: `doi:${doi[1]}`, meta: [`DOI ${doi[1]}`, 'Metadata from Crossref; PDF via your browser session'] }
-  if (/(youtube\.com\/watch|youtu\.be\/)/i.test(s)) return { type: 'Video', meta: ['YouTube video', 'Title and channel via oEmbed · transcript when available'] }
-  const gh = s.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i)
-  if (gh) return { type: 'Repo', meta: [`${gh[1]}/${gh[2]}`, 'GitHub repository · browse or clone into the code folder'] }
-  if (/\.pdf$/i.test(s) || /^[a-z]:\\/i.test(s) || s.startsWith('file:')) return { type: 'Local PDF', meta: [s.split(/[\\/]/).pop() ?? s, 'Referenced by path, never copied'] }
-  if (/^(https?:\/\/|www\.)/i.test(s) || /^[\w-]+\.[a-z]{2,}\//i.test(s)) return { type: 'Web page', meta: [s.replace(/^https?:\/\//, '').split('/')[0], 'Snapshot + readable text saved to web\\'] }
-  return { type: 'Snippet', meta: [s.slice(0, 60) + (s.length > 60 ? '…' : ''), 'Text snippet'] }
-}
 
 export function QuickCapture(): ReactNode {
   const s = useStore()
+  const data = useData((d) => d.data)
+  const current = useData((d) => d.current)
   const [value, setValue] = useState(String(s.overlay?.props?.value ?? ''))
-  const [from, setFrom] = useState<string>(TRAIL[TRAIL.length - 1].title)
+  const [from, setFrom] = useState<string | null>(current)
   const [tags, setTags] = useState('')
   const [note, setNote] = useState('')
+  const [d, setD] = useState<DetectResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const d = detect(value)
   useEffect(() => input.current?.focus(), [])
+  useEffect(() => {
+    if (!value.trim()) return setD(null)
+    const t = setTimeout(() => {
+      if (window.millex) api<DetectResult | null>('ingest:detect', value).then(setD).catch(() => setD(null))
+    }, 120)
+    return () => clearTimeout(t)
+  }, [value])
 
-  const save = (openIt: boolean): void => {
-    if (!d) return
-    const tag = d.type === 'Video' ? 'VIDEO' : d.type === 'Snippet' ? 'TEXT' : 'LINK'
-    s.addClip({ tag, text: d.meta[0], src: `Captured · ${d.type}${from !== 'None' ? ` · from ${from.split(' · ')[0]}` : ''}` })
-    s.closeOverlay()
-    s.toast(`Saved ${d.type.toLowerCase()} · ${d.meta[0].slice(0, 50)} (mock: real ingest arrives in Phase 4)`, 'ok')
-    if (openIt) s.openPane(d.type === 'Paper' || d.type === 'Local PDF' ? 'reader' : d.type === 'Repo' ? 'code' : 'browser')
+  // Paste from the clipboard on open if it looks like something worth capturing.
+  useEffect(() => {
+    if (value || !window.millex) return
+    api<string>('clipboard:read').then((t) => {
+      if (t && t.length < 500 && /^(https?:\/\/|10\.\d{4,}|arxiv:|\d{4}\.\d{4,5})/i.test(t.trim())) setValue(t.trim())
+    })
+  }, [])
+
+  const fromOptions = [...new Set([...(current ? [current] : []), ...currentTrail(data?.trails ?? []).reverse()])].map((id) => itemById(id)).filter(Boolean) as Item[]
+
+  const save = async (openIt: boolean): Promise<void> => {
+    if (!d || busy) return
+    setBusy(true)
+    setErr(null)
+    try {
+      const it = await saveCapture(d.input, { openedFrom: from ?? undefined, tags: tags.split(',').map((t) => t.trim()).filter(Boolean), note: note || undefined })
+      s.closeOverlay()
+      s.toast(`Saved · ${shortLabel(it)}${it.file ? ' · PDF in papers\\' : ''}`, 'ok')
+      if (openIt) openItem(it, { from: from ?? undefined })
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -60,52 +70,53 @@ export function QuickCapture(): ReactNode {
           <strong style={{ fontSize: 16 }}>Quick capture</strong>
           <span className="mono muted" style={{ fontSize: 11, marginLeft: 'auto' }}>Ctrl ⇧ Space · works from any app</span>
         </div>
-        <span className="muted" style={{ fontSize: 11 }}>URL, DOI, arXiv id, text or file</span>
+        <span className="muted" style={{ fontSize: 11 }}>URL, DOI, arXiv id, file path or text</span>
         <input ref={input} className="fld" style={{ fontSize: 15, padding: '10px 12px', borderColor: 'var(--accent)' }} value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://arxiv.org/abs/2212.12794" />
         <div className="row-flex" style={{ flexWrap: 'wrap', fontSize: 12 }}>
           {(['Paper', 'Web page', 'Video', 'Local PDF', 'Repo', 'Snippet'] as const).map((t) => (
-            <span key={t} className="chip" style={t === d?.type ? { color: 'var(--accent-ink)', background: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}>
-              {t}
-            </span>
+            <span key={t} className="chip" style={t === d?.type ? { color: 'var(--accent-ink)', background: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}>{t}</span>
           ))}
           {d && <span className="muted">detected</span>}
         </div>
         {d && (
           <div style={{ background: 'var(--bg-raised)', border: '1px solid var(--line)', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <strong style={{ fontSize: 14 }}>{d.meta[0]}</strong>
-            <span className="muted" style={{ fontSize: 12 }}>{d.meta[1]}</span>
+            <strong style={{ fontSize: 14 }}>{d.title}</strong>
+            <span className="muted" style={{ fontSize: 12 }}>{d.sub}</span>
           </div>
         )}
         <div className="row-flex" style={{ alignItems: 'flex-start' }}>
           <div className="col-flex grow" style={{ gap: 5 }}>
             <span className="muted" style={{ fontSize: 11 }}>Opened from</span>
             <Menu
-              width={300}
+              width={340}
               trigger={(open) => (
-                <button className="btn" style={{ justifyContent: 'space-between', width: '100%' }} onClick={open}>
-                  {from} ▾
+                <button className="btn" style={{ justifyContent: 'space-between', width: '100%', overflow: 'hidden' }} onClick={open}>
+                  {from ? shortLabel(itemById(from)!) : 'None (starts a new trail)'} ▾
                 </button>
               )}
             >
-              {(close) =>
-                [...TRAIL.map((t) => t.title).reverse(), 'None (start a new trail)'].map((t) => (
-                  <div key={t} className="menu-item" onClick={() => { setFrom(t.startsWith('None') ? 'None' : t); close() }}>
-                    {t}
-                  </div>
-                ))
-              }
+              {(close) => (
+                <>
+                  {fromOptions.map((it) => (
+                    <div key={it.id} className="menu-item" onClick={() => { setFrom(it.id); close() }}>{shortLabel(it)}</div>
+                  ))}
+                  <div className="menu-item" onClick={() => { setFrom(null); close() }}>None (start a new trail)</div>
+                </>
+              )}
             </Menu>
           </div>
           <div className="col-flex grow" style={{ gap: 5 }}>
             <span className="muted" style={{ fontSize: 11 }}>Tags</span>
-            <input className="fld" style={{ padding: '5px 10px', fontSize: 12 }} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="sparse-obs, benchmark" />
+            <input className="fld" style={{ padding: '5px 10px', fontSize: 12 }} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="comma separated" />
           </div>
         </div>
         <input className="fld" style={{ padding: '6px 10px', fontSize: 12 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="One-line note (optional)" />
+        {err && <div style={{ color: '#FF8A8A', fontSize: 12 }}>✕ {err}</div>}
         <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
+          {busy && <span className="muted" style={{ fontSize: 12, marginRight: 'auto' }}>Fetching metadata and PDF…</span>}
           <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>
-          <button className="btn" disabled={!d} onClick={() => save(false)}>Save</button>
-          <button className="btn pri" disabled={!d} onClick={() => save(true)}>
+          <button className="btn" disabled={!d || busy} onClick={() => save(false)}>Save</button>
+          <button className="btn pri" disabled={!d || busy} onClick={() => save(true)}>
             Save &amp; open <span className="mono" style={{ fontSize: 10, opacity: 0.7 }}>Ctrl ↵</span>
           </button>
         </div>

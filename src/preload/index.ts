@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type LogEvent, type MillexApi } from '../shared/api'
 
 function sub<T>(channel: string, cb: (v: T) => void): () => void {
@@ -8,6 +8,9 @@ function sub<T>(channel: string, cb: (v: T) => void): () => void {
 }
 
 const api: MillexApi = {
+  invoke: (ch, ...args) => ipcRenderer.invoke(ch, ...args),
+  on: (ch, cb) => sub(ch, cb),
+  pathForFile: (f) => webUtils.getPathForFile(f),
   getConfig: () => ipcRenderer.invoke(IPC.getConfig),
   suggestRoots: () => ipcRenderer.invoke(IPC.suggestRoots),
   checkRoots: (r, c) => ipcRenderer.invoke(IPC.checkRoots, r, c),

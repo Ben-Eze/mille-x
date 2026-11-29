@@ -92,7 +92,7 @@ function WebView({ filters }: { filters: Record<string, boolean> }): ReactNode {
   const center = (n: MapNode): { x: number; y: number } => ({ x: n.x + (n.label.length * 6.4 + 34) / 2, y: n.y + 14 })
   const trailIds = new Set(['gc', 'wb', 'aa'])
   const dim = (id: string): boolean => st.focusTrail && !trailIds.has(id)
-  const pulseNode = hoverClip?.srcNode
+  const pulseNode = hoverClip?.srcItem
 
   if (st.zoom === 'Themes') {
     return (

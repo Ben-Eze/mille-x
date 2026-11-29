@@ -4,14 +4,22 @@ import { useStore } from '@/state/store'
 import { tooltip } from '@/commands/registry'
 import { isTyping } from '@/commands/keyboard'
 import { Keys, Menu, Seg, useWindowSize } from '@/components/ui'
-import { TAG_COLOURS, type Clip } from '@/mock/world'
+import type { Clip } from '@shared/types'
+import { TAG_COLOURS } from '@/components/colours'
+import { useData } from '@/state/data'
 
 const FILTERS = ['All', 'Text', 'Images', 'Code', 'Links', 'From phone'] as const
 const match = (c: Clip, f: string): boolean =>
-  f === 'All' || (f === 'Text' && ['TEXT', 'CLAUDE', 'MATH'].includes(c.tag)) || (f === 'Images' && c.tag === 'IMG') || (f === 'Code' && c.tag === 'CODE') || (f === 'Links' && ['LINK', 'VIDEO'].includes(c.tag)) || (f === 'From phone' && !!c.fromPhone)
+  f === 'All' || (f === 'Text' && ['TEXT', 'CLAUDE', 'MATH'].includes(c.tag)) || (f === 'Images' && c.tag === 'IMG') || (f === 'Code' && c.tag === 'CODE') || (f === 'Links' && ['LINK', 'VIDEO'].includes(c.tag)) || (f === 'From phone' && (c.device === 'phone' || c.device === 'ipad'))
+
+const isNew = (c: Clip): boolean => Date.now() - Date.parse(c.created) < 60_000
+const when = (c: Clip): string => {
+  const d = new Date(c.created)
+  return d.toDateString() === new Date().toDateString() ? d.toTimeString().slice(0, 5) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
 
 export function Shelf(): ReactNode {
-  const shelf = useStore((s) => s.shelf)
+  const shelf = useData((s) => s.data?.shelf ?? [])
   const open = useStore((s) => s.shelfOpen)
   const filter = useStore((s) => s.shelfFilter)
   const q = useStore((s) => s.shelfQuery)
@@ -29,7 +37,8 @@ export function Shelf(): ReactNode {
       if (n >= 1 && n <= 9 && cards[n - 1]) {
         e.preventDefault()
         e.stopPropagation()
-        navigator.clipboard?.writeText(cards[n - 1].text)
+        if (window.millex) void window.millex.invoke('clipboard:write', cards[n - 1].text)
+        else navigator.clipboard?.writeText(cards[n - 1].text)
         useStore.getState().toast(`Pasted card ${n}: ${cards[n - 1].text.slice(0, 40)}…`, 'ok')
         set({ shelfOpen: false })
       }
@@ -62,6 +71,7 @@ export function Shelf(): ReactNode {
         </div>
         {!open ? (
           <div className="shelf-cards" data-spec-id="SH.2">
+            {cards.length === 0 && <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Nothing on the shelf yet · Ctrl+Shift+C clips a selection; copies inside mille-X land here too</span>}
             {cards.map((c) => (
               <Card key={c.id} c={c} />
             ))}
@@ -116,7 +126,7 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
   }
   return (
     <div
-      className={`clip-card${c.isNew ? ' new' : ''}${hover ? ' hot' : ''}`}
+      className={`clip-card${isNew(c) ? ' new' : ''}${hover ? ' hot' : ''}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData('text/millex-clip', c.id)
@@ -126,17 +136,18 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
       onMouseEnter={() => useStore.setState({ hoverClip: c })}
       onMouseLeave={() => useStore.setState({ hoverClip: null })}
       onClick={() => {
-        navigator.clipboard?.writeText(c.text)
+        if (window.millex) void window.millex.invoke('clipboard:write', c.text)
+        else navigator.clipboard?.writeText(c.text)
         s().toast('Copied to the clipboard', 'ok')
       }}
-      title={`${c.text}\n${c.src} · ${c.created}\nclick: copy · drag: into a pane · hover: see the source`}
+      title={`${c.text}\n${c.src} · ${when(c)}\nclick: copy · drag: into a pane · hover: see the source`}
     >
       {n && <span className="k num">{n}</span>}
       {c.pinned && <span className="pinmark">📌</span>}
       <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>
       <div className="txt">
         <span>{c.text}</span>
-        <span className="src">{c.src}{c.fromPhone ? ' · from phone' : ''}</span>
+        <span className="src">{c.src}{c.device && c.device !== 'laptop' ? ` · from ${c.device}` : ''} · {when(c)}</span>
       </div>
       <div className="acts" onClick={(e) => e.stopPropagation()}>
         <button className="btn sm ghost" title={c.pinned ? 'Unpin' : 'Pin (never ages out)'} onClick={() => s().togglePinClip(c.id)}>📌</button>

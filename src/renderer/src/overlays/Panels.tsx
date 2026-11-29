@@ -1,42 +1,63 @@
-// Panels: O3 trail, T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.5 merge,
-// PR.6 inbox, and About.
+// Panels: O3 trail, T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
 import { useEffect, useState, type ReactNode } from 'react'
+import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
+import type { Item } from '@shared/types'
 import { useStore } from '@/state/store'
+import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
+import { openItem } from '@/state/open'
 import { run } from '@/commands/registry'
 import { Keys, Seg, Toggle } from '@/components/ui'
-import { DEVICES, INBOX, PROJECTS, TRAIL } from '@/mock/world'
 import { Anchored, Modal, Title } from './Popover'
-import { Logo } from '@/shell/TopBar'
+import { Logo, useDevices } from '@/shell/TopBar'
 import { pretty } from '@/state/env'
+
+const ago = (iso: string): string => {
+  const s = (Date.now() - Date.parse(iso)) / 1000
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(iso).toLocaleDateString()
+}
 
 export function TrailPanel(): ReactNode {
   const s = useStore()
+  const data = useData((d) => d.data)
   const naming = !!s.overlay?.props?.naming
-  const [name, setName] = useState(naming ? 'ML weather, sparse obs' : '')
+  const [name, setName] = useState('')
+  const chain = currentTrail(data?.trails ?? []).map((id) => itemById(id)).filter(Boolean) as Item[]
+  const events = new Map((data?.trails ?? []).map((e) => [e.item, e]))
+  const saveThread = async (): Promise<void> => {
+    if (!data || !name.trim()) return
+    const m = data.map
+    await api('map:save', { ...m, threads: [...m.threads, { id: String(Date.now()), name: name.trim(), items: chain.map((c) => c.id) }] })
+    s.closeOverlay()
+    s.toast(`Named thread “${name}” · shown on the map at Threads zoom`, 'ok')
+  }
   return (
-    <Anchored anchor="T.3" width={460} spec="O3">
+    <Anchored anchor="T.3" width={480} spec="O3">
       <div className="col-flex" style={{ gap: 6 }}>
         <strong style={{ fontSize: 14 }}>Current trail</strong>
         <span className="muted" style={{ fontSize: 11 }}>Built automatically from “opened from”: every reference, link or search you follow.</span>
-        {TRAIL.map((t, i) => (
-          <div key={t.label} className={`list-row${i === s.trailPos ? ' sel' : ''}`} style={{ paddingLeft: 10 + i * 18 }} onClick={() => s.trailJump(i)}>
-            {i > 0 && <span className="muted">└</span>}
-            <span className="dot" style={{ background: 'var(--accent)' }} />
-            <span className="grow">{t.title}</span>
-            <span className="muted" style={{ fontSize: 11 }}>{t.time} · {t.how}</span>
-          </div>
-        ))}
+        {chain.length === 0 && <span className="muted" style={{ fontSize: 12, padding: 8 }}>Nothing yet. Capture or open something, then follow a link from it.</span>}
+        {chain.map((t, i) => {
+          const e = events.get(t.id)
+          return (
+            <div key={t.id} className={`list-row${i === chain.length - 1 ? ' sel' : ''}`} style={{ paddingLeft: 10 + i * 16 }} onClick={() => { s.closeOverlay(); openItem(t) }}>
+              {i > 0 && <span className="muted">└</span>}
+              <span className="dot" style={{ background: 'var(--accent)' }} />
+              <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortLabel(t)}</span>
+              <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{e ? `${new Date(e.t).toTimeString().slice(0, 5)} · ${e.how}` : ''}</span>
+            </div>
+          )
+        })}
         {naming && (
           <div className="row-flex">
-            <input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Thread name" />
-            <button className="btn pri" onClick={() => { s.closeOverlay(); s.toast(`Named thread “${name}” · shown on the map at Threads zoom`, 'ok') }}>Save</button>
+            <input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Thread name" onKeyDown={(e) => e.key === 'Enter' && saveThread()} />
+            <button className="btn pri" onClick={saveThread}>Save</button>
           </div>
         )}
         <div className="row-flex" style={{ flexWrap: 'wrap', marginTop: 4 }}>
-          <button className="btn" onClick={() => { s.trailJump(Math.max(0, s.trailPos - 1)); s.closeOverlay() }}>Jump back <Keys k="Ctrl+[" /></button>
-          <button className="btn" onClick={() => { s.closeOverlay(); s.toast('New trail starts from the current item', 'info') }}>Start new trail here</button>
-          {!naming && <button className="btn" onClick={() => s.open({ id: 'trail', props: { naming: true } })}>Name this thread</button>}
+          {chain.length > 1 && <button className="btn" onClick={() => { s.closeOverlay(); openItem(chain[chain.length - 2]) }}>Jump back <Keys k="Ctrl+[" /></button>}
+          <button className="btn" onClick={() => { s.closeOverlay(); useData.getState().setCurrent(null); s.toast('Next capture starts a new trail', 'info') }}>Start new trail</button>
+          {!naming && chain.length > 0 && <button className="btn" onClick={() => s.open({ id: 'trail', props: { naming: true } })}>Name this thread</button>}
           <button className="btn" onClick={() => { s.closeOverlay(); run('trail.map', 'mouse') }}>Show on map</button>
         </div>
       </div>
@@ -44,159 +65,150 @@ export function TrailPanel(): ReactNode {
   )
 }
 
-const STATE_COLOUR = { connected: '#5FD39A', syncing: '#7FB8FF', offline: '#5A636E' }
+interface ServerInfo {
+  url: string
+  port: number
+}
 
 export function DevicesPanel(): ReactNode {
   const toast = useStore((s) => s.toast)
+  const devices = useDevices()
   const [pair, setPair] = useState(false)
+  const [info, setInfo] = useState<ServerInfo | null>(null)
+  const [qr, setQr] = useState('')
+  useEffect(() => {
+    if (window.millex) api<ServerInfo | null>('server:info').then(setInfo).catch(() => setInfo(null))
+  }, [])
+  useEffect(() => {
+    if (pair && info) QRCode.toDataURL(`${info.url}/companion.html`, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
+  }, [pair, info])
   return (
-    <Anchored anchor="T.5" width={440} align="right" spec="T.5">
+    <Anchored anchor="T.5" width={460} align="right" spec="T.5">
       <div className="col-flex" style={{ gap: 10 }}>
         <div className="col-flex" style={{ gap: 2 }}>
           <strong style={{ fontSize: 14 }}>Devices</strong>
-          <span className="muted" style={{ fontSize: 11 }}>The laptop is the master copy. iPad and phone work offline and sync when they can reach it.</span>
+          <span className="muted" style={{ fontSize: 11 }}>The laptop is the master copy. The iPad and phone app is served from this laptop on your Wi-Fi.</span>
         </div>
-        {DEVICES.map((d) => (
+        {devices.length === 0 && <span className="muted" style={{ fontSize: 12 }}>No devices have connected yet. Pair one below.</span>}
+        {devices.map((d) => (
           <div key={d.id} data-spec-id="DS.2" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 10, border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg-raised)' }}>
-            <span style={{ fontSize: 20 }}>{d.id === 'ipad' ? '▭' : '▯'}</span>
+            <span style={{ fontSize: 20 }}>{d.kind === 'ipad' ? '▭' : '▯'}</span>
             <div className="col-flex grow" style={{ gap: 2 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{d.name} <span style={{ color: STATE_COLOUR[d.state], fontWeight: 400, fontSize: 11 }}>● {d.state}</span></span>
-              <span className="muted" style={{ fontSize: 11 }}>{d.detail}</span>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>{d.name}</span>
+              <span className="muted" style={{ fontSize: 11 }}>Last seen {ago(d.lastSeen)}{d.queued ? ` · ${d.queued} queued` : ''}</span>
             </div>
-            <button className="btn sm" onClick={() => toast(d.id === 'ipad' ? 'Sent current paper to iPad' : 'Queue: 3 captures waiting on the phone', 'info')}>{d.id === 'ipad' ? 'Send current paper' : 'View queue'}</button>
           </div>
         ))}
         <div data-spec-id="DS.3" style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
-          <strong>Connection</strong> · Tailscale · <span className="mono" style={{ fontSize: 11 }}>https://laptop.tail-net.ts.net</span>
-          <div className="muted" style={{ fontSize: 11 }}>No certificates to install; works away from home. Fallback: same Wi-Fi with a local certificate.</div>
+          <strong>Address</strong> · {info ? <span className="mono" style={{ fontSize: 11 }}>{info.url}</span> : <span className="muted">companion server not running</span>}
+          <div className="muted" style={{ fontSize: 11 }}>Same Wi-Fi, plain HTTP for now. Offline mode and iOS clipboard need HTTPS (Tailscale), which comes next.</div>
         </div>
-        {pair && (
+        {pair && info && (
           <div data-spec-id="DS.4" className="row-flex fadein" style={{ alignItems: 'flex-start', gap: 12 }}>
-            <QR />
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Scan with the iPad or phone camera, open in Safari, then Share › Add to Home Screen. It runs full screen and works offline from then on.</span>
+            {qr && <img src={qr} width={120} height={120} style={{ borderRadius: 6, flexShrink: 0 }} />}
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Scan with the iPad or phone camera (same Wi-Fi), then Share › Add to Home Screen.<br /><span className="mono" style={{ fontSize: 11 }}>{info.url}/companion.html</span></span>
           </div>
         )}
         <div className="row-flex">
-          <button className="btn pri" onClick={() => toast('Synced · iPad up to date · phone unreachable (3 queued there)', 'info')}>Sync now</button>
-          <button className="btn" onClick={() => setPair(!pair)}>Pair new device</button>
-          <button className="btn ghost" style={{ marginLeft: 'auto' }} onClick={() => run('dev.companions')}>Preview companions ↗</button>
+          <button className="btn pri" onClick={() => toast(devices.length ? 'Devices sync every few seconds while their app is open' : 'No devices yet', 'info')}>Sync now</button>
+          <button className="btn" disabled={!info} onClick={() => setPair(!pair)}>Pair new device</button>
+          <button className="btn ghost" style={{ marginLeft: 'auto' }} onClick={() => run('dev.companions')}>Preview ↗</button>
         </div>
       </div>
     </Anchored>
   )
 }
 
-function QR(): ReactNode {
-  // Decorative placeholder pattern; Phase 9 renders a real QR with URL + one-time token.
-  const cells = Array.from({ length: 21 * 21 }, (_, i) => {
-    const x = i % 21
-    const y = Math.floor(i / 21)
-    const finder = (cx: number, cy: number): boolean => x >= cx && x < cx + 7 && y >= cy && y < cy + 7 && (x === cx || x === cx + 6 || y === cy || y === cy + 6 || (x >= cx + 2 && x <= cx + 4 && y >= cy + 2 && y <= cy + 4))
-    if (finder(0, 0) || finder(14, 0) || finder(0, 14)) return true
-    if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) return false
-    return ((x * 7 + y * 13 + x * y) % 5) < 2
-  })
-  return (
-    <svg width="120" height="120" viewBox="0 0 21 21" style={{ background: '#fff', padding: 6, borderRadius: 6, flexShrink: 0 }}>
-      {cells.map((on, i) => on && <rect key={i} x={i % 21} y={Math.floor(i / 21)} width="1" height="1" fill="#111" />)}
-    </svg>
-  )
-}
-
 export function Settings(): ReactNode {
-  const [tab, setTab] = useState<'Storage' | 'Devices' | 'Claude' | 'Keys' | 'Look'>('Storage')
+  const [tab, setTab] = useState<'Storage' | 'Project' | 'Claude' | 'Keys' | 'Look'>('Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
+  const data = useData((d) => d.data)
   const sideMode = useStore((s) => s.sideMode)
   const setSideMode = useStore((s) => s.setSideMode)
-  const [capture, setCapture] = useState<'ask' | 'all'>('ask')
-  const [vim, setVim] = useState(false)
   useEffect(() => {
     window.millex?.getConfig().then(setCfg)
   }, [])
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Devices', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : cfg?.skippedRoots ? 'not chosen' : '…'} />
-          <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} />
-          <Row k="Search index" v="Local cache on this computer, rebuilt from your files (Phase 4)" />
-          <div className="row-flex">
-            <button className="btn" onClick={() => useStore.getState().open('firstRun')}>Change folders…</button>
-            <button className="btn" disabled>Rebuild index</button>
-          </div>
+          <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
+          <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} open={cfg?.roots?.codeRoot} />
+          <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Items are plain JSON in items\, PDFs in papers\, each project in projects\&lt;name&gt;\ (notes, outputs, trails, shelf, map). Everything stays readable without mille-X.</span>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('firstRun')}>Change folders…</button>
         </div>
       )}
-      {tab === 'Devices' && (
+      {tab === 'Project' && data && (
         <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Connection" v="Tailscale (default) · fallback: same Wi-Fi + local certificate" />
-          <Row k="Paired" v="iPad Pro · iPhone" />
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('devices')}>Open devices panel</button>
+          <span className="label">Name</span>
+          <input className="fld" defaultValue={data.project.name} onBlur={(e) => e.target.value !== data.project.name && api('project:rename', e.target.value)} />
+          <span className="label">Code folders</span>
+          {data.project.codeFolders.map((f) => <span key={f} className="mono" style={{ fontSize: 12 }}>{pretty(f)}</span>)}
+          {data.project.codeFolders.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None linked</span>}
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => api('project:linkCode')}>Link a code folder…</button>
         </div>
       )}
       {tab === 'Claude' && (
         <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Claude Code" v="The claude CLI in an embedded terminal, logged in with your Claude plan. No API keys, ever." />
-          <Row k="claude.ai" v="Embedded web view, signed in with your account" />
-          <Row k="CONTEXT.md" v="Written into the project's code folder and gitignored" />
+          <Row k="Claude Code" v="The claude CLI in an embedded terminal, logged in with your Claude plan. No API keys. Install: npm install -g @anthropic-ai/claude-code" />
+          <Row k="claude.ai" v="Embedded web view, signed in with your account (persistent session)" />
+          <Row k="CONTEXT.md" v="Written into the project's code folder" />
         </div>
       )}
       {tab === 'Keys' && (
         <div className="col-flex" style={{ gap: 10 }}>
-          <div className="row-flex"><span className="grow">Optional Vim keys in Map, Reader, Notes</span><Toggle on={vim} onChange={setVim} /></div>
-          <div className="row-flex"><span className="grow">Learning hints (“Next time: Ctrl+S”)</span><Toggle on={true} onChange={() => useStore.setState({ hiddenHints: [] })} /></div>
+          <div className="row-flex"><span className="grow">Learning hints (“Next time: Ctrl+S”) · reset hidden hints</span><Toggle on={true} onChange={() => useStore.setState({ hiddenHints: [] })} /></div>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('keymap')}>Edit keymap…</button>
         </div>
       )}
       {tab === 'Look' && (
-        <div className="col-flex" style={{ gap: 12 }}>
-          <div className="row-flex">
-            <span className="grow">Side columns <span className="muted" style={{ fontSize: 11 }}>(Q2 · auto: live previews ≥1600px, chips below)</span></span>
-            <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
-          </div>
-          <div className="row-flex">
-            <span className="grow">Shelf catches copies from other apps <span className="muted" style={{ fontSize: 11 }}>(Q7)</span></span>
-            <Seg options={['ask', 'all'] as const} value={capture} onChange={setCapture} labels={{ ask: 'Ask', all: 'Always' }} />
-          </div>
-          <div className="row-flex">
-            <span className="grow">Theme <span className="muted" style={{ fontSize: 11 }}>(Q8)</span></span>
-            <Seg options={['Dark', 'Light'] as const} value="Dark" onChange={() => useStore.getState().toast('Light theme: open question Q8, not built yet', 'info')} />
-          </div>
+        <div className="row-flex">
+          <span className="grow">Side columns <span className="muted" style={{ fontSize: 11 }}>(auto: live previews ≥1600px, chips below)</span></span>
+          <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
         </div>
       )}
     </Modal>
   )
 }
 
-const Row = ({ k, v }: { k: string; v: string }): ReactNode => (
+const Row = ({ k, v, open }: { k: string; v: string; open?: string }): ReactNode => (
   <div className="col-flex" style={{ gap: 3 }}>
     <span className="label">{k}</span>
-    <span className="mono" style={{ fontSize: 12, color: 'var(--text-2)', background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px' }}>{v}</span>
+    <div className="row-flex">
+      <span className="mono grow" style={{ fontSize: 12, color: 'var(--text-2)', background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px' }}>{v}</span>
+      {open && <button className="btn" onClick={() => api('shell:openPath', open)}>Open</button>}
+    </div>
   </div>
 )
 
 export function ProjectSwitcher(): ReactNode {
   const s = useStore()
+  const projects = useData((d) => d.projects)
+  const current = useData((d) => d.data?.project.slug)
   return (
     <Anchored anchor="T.1" width={360} spec="PR.1">
       <div className="col-flex" style={{ gap: 2 }}>
-        {(['Big', 'Small'] as const).map((size) => (
-          <div key={size}>
-            <div className="grp">{size}</div>
-            {PROJECTS.filter((p) => p.size === size).map((p) => (
-              <div key={p.id} className={`list-row${p.id === s.project ? ' sel' : ''}`} onClick={() => s.setProject(p.id)}>
-                <span className="grow">{p.name}</span>
-                <span className="muted" style={{ fontSize: 11 }}>{p.codeOnly ? 'code only' : `${p.items} items${p.repos ? ` · ${p.repos} repos` : ''}`}</span>
-                {p.id === s.project && <span style={{ color: 'var(--accent)' }}>✓</span>}
-              </div>
-            ))}
-          </div>
-        ))}
+        {(['Big', 'Small'] as const).map((size) => {
+          const list = projects.filter((p) => p.size === size)
+          if (!list.length) return null
+          return (
+            <div key={size}>
+              <div className="grp">{size}</div>
+              {list.map((p) => (
+                <div key={p.slug} className={`list-row${p.slug === current ? ' sel' : ''}`} onClick={() => s.setProject(p.slug)}>
+                  <span className="grow">{p.name}</span>
+                  <span className="muted" style={{ fontSize: 11 }}>{p.members.length} items</span>
+                  {p.slug === current && <span style={{ color: 'var(--accent)' }}>✓</span>}
+                </div>
+              ))}
+            </div>
+          )
+        })}
         <div className="row-flex" style={{ borderTop: '1px solid var(--line)', paddingTop: 8, marginTop: 6, flexWrap: 'wrap' }}>
           <button className="btn pri" onClick={() => s.open('newProject')}>+ New project</button>
-          <button className="btn" onClick={() => s.open('merge')}>Merge into…</button>
-          <button className="btn" onClick={() => { s.closeOverlay(); s.setPane('library', { scope: 'all' }); s.openPane('library') }}>All projects</button>
+          <button className="btn" onClick={() => { s.closeOverlay(); s.setPane('library', { scope: 'all' }); s.openPane('library') }}>All items</button>
         </div>
       </div>
     </Anchored>
@@ -205,82 +217,65 @@ export function ProjectSwitcher(): ReactNode {
 
 export function NewProject(): ReactNode {
   const s = useStore()
-  const [name, setName] = useState('Weekend · Koopman operators')
+  const data = useData((d) => d.data)
+  const [name, setName] = useState('')
   const [size, setSize] = useState<'Big' | 'Small'>('Small')
-  const [code, setCode] = useState<'new' | 'link' | 'none'>('new')
-  const [git, setGit] = useState(true)
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const [code, setCode] = useState<'new' | 'none'>('new')
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'
+  const create = async (): Promise<void> => {
+    if (!name.trim()) return
+    await api('project:create', name.trim(), size, code)
+    s.closeOverlay()
+    s.toast(`Created “${name}”`, 'ok')
+  }
   return (
     <Modal width={560} spec="PR.2">
       <Title sub="Projects are separate in the UI; sources are stored once and can be used by any project.">New project</Title>
       <span className="label">Name</span>
-      <input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+      <input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} placeholder="e.g. Weekend · Koopman operators" />
       <div className="row-flex">
         <span className="label grow">Size</span>
         <Seg options={['Big', 'Small'] as const} value={size} onChange={setSize} />
       </div>
-      <span className="label">Research folder (OneDrive)</span>
-      <div className="row-flex">
-        <span className="fld mono" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>…\mille-x\projects\{slug}</span>
-        <button className="btn">Change</button>
-      </div>
-      <span className="label">Code folder (local, git)</span>
-      {([['new', `New in D:\\mille-x\\${slug}`], ['link', 'Link an existing repo…'], ['none', 'No code']] as const).map(([k, l]) => (
+      <span className="label">Research folder</span>
+      <span className="fld mono" style={{ fontSize: 12 }}>{pretty(data?.researchRoot)}\projects\{slug}</span>
+      <span className="label">Code folder (local, never OneDrive)</span>
+      {([['new', `New: ${pretty(data?.codeRoot)}\\${slug}`], ['none', 'No code (link one later in Settings › Project)']] as const).map(([k, l]) => (
         <div key={k} className={`list-row${code === k ? ' sel' : ''}`} style={{ border: '1px solid var(--line)' }} onClick={() => setCode(k)}>
           <span style={{ width: 14, height: 14, borderRadius: 7, border: `2px solid ${code === k ? 'var(--accent)' : 'var(--muted)'}`, background: code === k ? 'var(--accent)' : 'transparent' }} />
           <span className="grow mono" style={{ fontSize: 12 }}>{l}</span>
-          {k === 'new' && code === 'new' && (
-            <span className="row-flex" style={{ fontSize: 11 }} onClick={(e) => e.stopPropagation()}>git init <Toggle on={git} onChange={setGit} /></span>
-          )}
         </div>
       ))}
       <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>
-        <button className="btn pri" onClick={() => { s.closeOverlay(); s.toast(`Created “${name}” (${size}) · placeholder: folders are created in Phase 4`, 'ok') }}>Create</button>
+        <button className="btn pri" disabled={!name.trim()} onClick={create}>Create</button>
       </div>
     </Modal>
   )
 }
 
 export function Merge(): ReactNode {
-  const s = useStore()
-  const [from, setFrom] = useState('koopman')
-  const [into, setInto] = useState('phd')
   return (
-    <Modal width={540} spec="PR.5">
-      <Title sub="The small project becomes one labelled theme on the big map. Notes and outputs move to <big>\notes\<small>\, trails and code links carry over, and the small project is archived. Undoable.">Merge into…</Title>
-      <div className="row-flex">
-        <select className="fld" value={from} onChange={(e) => setFrom(e.target.value)}>
-          {PROJECTS.filter((p) => p.size === 'Small').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <span className="muted">→</span>
-        <select className="fld" value={into} onChange={(e) => setInto(e.target.value)}>
-          {PROJECTS.filter((p) => p.size === 'Big' && !p.codeOnly).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
-      <div className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
-        9 items join (2 already shared) · 3 notes · 1 trail · appears as theme “Koopman operators”
-      </div>
-      <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
-        <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>
-        <button className="btn pri" onClick={() => { s.closeOverlay(); s.toast('Merged (mock) · [Undo] would restore both projects exactly', 'ok') }}>Merge</button>
-      </div>
+    <Modal width={480} spec="PR.5">
+      <Title sub="Merging a small project into a big one (members join, notes move, one theme on the map, undoable) is not built yet.">Merge into…</Title>
     </Modal>
   )
 }
 
 export function Inbox(): ReactNode {
+  const data = useData((d) => d.data)
   const s = useStore()
+  const list = (data?.items ?? []).filter((i) => i.tags.includes('inbox'))
   return (
-    <Anchored anchor="L" width={420} spec="PR.6" style={{ marginLeft: 60, marginTop: 40 }}>
+    <Anchored anchor="L" width={440} spec="PR.6" style={{ marginLeft: 60, marginTop: 40 }}>
       <strong style={{ fontSize: 14 }}>Inbox · from phone and iPad</strong>
       <div className="col-flex" style={{ gap: 2, marginTop: 8 }}>
-        {INBOX.map((r) => (
-          <div key={r.text} className="list-row">
-            <span className="tag" style={{ color: 'var(--accent)' }}>{r.tag}</span>
-            <span className="grow">{r.text}</span>
-            <span className="muted" style={{ fontSize: 11 }}>{r.time}</span>
-            <button className="btn sm" onClick={() => s.toast('Filed to PhD · ML weather', 'ok')}>File to…</button>
+        {list.length === 0 && <span className="muted" style={{ fontSize: 12 }}>Nothing waiting.</span>}
+        {list.map((r) => (
+          <div key={r.id} className="list-row" onClick={() => { s.closeOverlay(); openItem(r) }}>
+            <span className="tag" style={{ color: 'var(--accent)' }}>PHONE</span>
+            <span className="grow">{r.title}</span>
+            <button className="btn sm" onClick={(e) => { e.stopPropagation(); void api('item:update', r.id, { tags: r.tags.filter((t) => t !== 'inbox') }) }}>Filed</button>
           </div>
         ))}
       </div>
@@ -300,10 +295,8 @@ export function About(): ReactNode {
         <strong style={{ fontSize: 20 }}>mille-X</strong>
         <span className="muted">a 1000× researcher</span>
       </div>
-      <span className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>
-        UI prototype with mock data (Phases 0–1). {env ? `${env.build} build · v${env.version} · ${env.commit} · ${env.os} · Electron ${env.electron}` : 'Browser preview.'}
-      </span>
-      <span className="muted" style={{ fontSize: 12 }}>Try <Keys k="Ctrl+K" /> then “scene” to walk through every mock screen, or <Keys k="Ctrl+/" /> for all keys.</span>
+      <span className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>{env ? `${env.build} build · v${env.version} · ${env.commit} · ${env.os} · Electron ${env.electron}` : 'Browser preview.'}</span>
+      <span className="muted" style={{ fontSize: 12 }}>MIT licensed · <Keys k="Ctrl+/" /> for all keys</span>
     </Modal>
   )
 }

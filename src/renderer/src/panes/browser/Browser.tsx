@@ -284,7 +284,7 @@ function VideoMode(): ReactNode {
             className="btn pri"
             onClick={() => {
               setMarks([...marks, (t / dur) * 100])
-              useStore.getState().addClip({ tag: 'VIDEO', text: `${fmt(t)} · ${YT.title.slice(0, 30)}…`, src: `CMCC lecture · ${YT.url}&t=${t}s`, srcPane: 'browser', srcNode: 'yt' })
+              useStore.getState().addClip({ tag: 'VIDEO', text: `${fmt(t)} · ${YT.title.slice(0, 30)}…`, src: `CMCC lecture · ${YT.url}&t=${t}s`, srcPane: 'browser' })
             }}
           >
             Clip moment
