@@ -1,0 +1,119 @@
+// Scenes: one per mockup artboard (A1–A15), so the whole breadth of the UI is one palette search away
+// (Ctrl+K → "scene"). They also drive `npm run shots`, which screenshots each one for review.
+import { DEFAULT_LAYOUT, DEFAULT_PANES, useStore, type State } from '@/state/store'
+import type { Layout } from '@/state/layout'
+import type { PaneType } from '@/panes/registry'
+import { SHELF } from './world'
+
+export interface Scene {
+  id: string
+  title: string
+  apply: () => void
+}
+
+const focus = (slots: PaneType[], preset: Layout['focus']['preset'] = slots.length === 2 ? 'halves' : 'single', ratios?: number[]): Layout['focus'] => ({
+  preset, slots, ratios: ratios ?? slots.map(() => 1), rowRatio: 1, cutout: null, active: slots[0]
+})
+
+function columnsWithout(f: Layout['focus']): Pick<Layout, 'left' | 'right' | 'pinned'> {
+  const used = [...f.slots, f.cutout?.pane]
+  const left = (['reader', 'map', 'library', 'bib'] as PaneType[]).filter((p) => !used.includes(p))
+  const right = (['browser', 'claude', 'notes', 'code', 'outputs', 'write'] as PaneType[]).filter((p) => !used.includes(p) && !left.includes(p))
+  return { left, right, pinned: [] }
+}
+
+function base(f: Layout['focus'], extra: Partial<State> = {}): void {
+  const s = useStore.getState()
+  s.setLayout({ focus: f, ...columnsWithout(f) })
+  useStore.setState({
+    panes: structuredClone(DEFAULT_PANES),
+    overlay: null,
+    focusMode: false,
+    devOpen: false,
+    shelfOpen: false,
+    hoverClip: null,
+    specIds: false,
+    picking: false,
+    presenting: null,
+    shelf: SHELF,
+    toasts: [],
+    hint: null,
+    ...extra
+  })
+  window.millex?.setFullScreen(false)
+}
+
+const pane = useStore.getState
+
+export const SCENES: Scene[] = [
+  { id: 'A1', title: 'Shell: Map in focus + Note cutout, stacked side columns', apply: () => base(DEFAULT_LAYOUT.focus) },
+  {
+    id: 'A2', title: 'Reader in focus + provenance hover on a shelf clip',
+    apply: () => {
+      base(focus(['reader']), { hoverClip: SHELF[1] })
+      pane().setPane('reader', { doc: 'aardvark', hlOutline: true })
+    }
+  },
+  {
+    id: 'A3', title: 'Browser with tab groups + quick capture',
+    apply: () => base(focus(['browser']), { overlay: { id: 'capture', props: { value: 'https://arxiv.org/abs/2308.15560' } } })
+  },
+  {
+    id: 'A4', title: 'Library + Bibliography (split focus)',
+    apply: () => {
+      base(focus(['library', 'bib'], 'twoThirds', [2, 1]))
+      pane().setPane('library', { sel: 'aa' })
+    }
+  },
+  {
+    id: 'A5', title: 'Map: zoom levels (Themes), Tree and List views',
+    apply: () => {
+      base(focus(['map']))
+      pane().setPane('map', { zoom: 'Themes' })
+    }
+  },
+  { id: 'A6', title: 'Code + Claude Code (split focus)', apply: () => base(focus(['code', 'claude'])) },
+  { id: 'A7', title: 'Write (Overleaf) + Outputs', apply: () => base(focus(['write', 'outputs'], 'twoThirds', [2, 1])) },
+  {
+    id: 'A8', title: 'Notes in focus + command palette + open shelf',
+    apply: () => base(focus(['notes']), { shelfOpen: true, overlay: { id: 'palette', props: { q: 'aard' } } })
+  },
+  {
+    id: 'A9', title: 'iPad and phone companions (opens a preview window)',
+    apply: () => {
+      if (window.millex) window.millex.openCompanionPreview()
+      else window.open('companion.html?frame=both', '_blank')
+    }
+  },
+  {
+    id: 'A10', title: 'Layouts: preset picker, fill the rest, saved layouts',
+    apply: () => {
+      base({ preset: 'halves', slots: ['reader', null], ratios: [1, 1], rowRatio: 1, cutout: null, active: 'reader' })
+      useStore.setState({ overlay: { id: 'layoutPicker' } })
+    }
+  },
+  {
+    id: 'A11', title: 'Focus mode (F11) with a Reader + Notes split',
+    apply: () => {
+      base(focus(['reader', 'notes']), { lastLayoutName: 'Reading' })
+      pane().toggleFocusMode()
+    }
+  },
+  { id: 'A12', title: 'Keyboard: cheat sheet (generated from the command registry)', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'cheatsheet' } }) },
+  { id: 'A12b', title: 'Keyboard: leader menu', apply: () => base(focus(['reader']), { overlay: { id: 'leader' } }) },
+  { id: 'A13', title: 'Sync, devices and offline (T.5 panel)', apply: () => base(focus(['reader']), { overlay: { id: 'devices' } }) },
+  {
+    id: 'A14', title: 'Developer panel: logs + report to Claude',
+    apply: () => {
+      base(focus(['reader']), { devOpen: true })
+      pane().setPane('reader', { doc: 'aardvark', tab: 'refs' })
+    }
+  },
+  { id: 'A15', title: 'Projects: switcher', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'projects' } }) },
+  { id: 'A15b', title: 'Projects: new project', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'newProject' } }) },
+  { id: 'A16', title: 'Present: web slides from a thread (P10.3)', apply: () => base(focus(['outputs']), { presenting: 0 }) },
+  { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['map']), { overlay: { id: 'settings' } }) },
+  { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
+  { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
+  { id: 'A20', title: 'First run: choose storage roots', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'firstRun' } }) }
+]

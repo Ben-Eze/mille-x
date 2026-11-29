@@ -1,0 +1,167 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { release } from 'node:os'
+import { join } from 'node:path'
+import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, screen, shell } from 'electron'
+import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
+import { checkRoots, createRootFolders, initConfig, readConfig, suggestRoots, writeConfig } from './config'
+import { initLogFile, log, onLog, recentLogs, write } from './logger'
+
+const isDev = !app.isPackaged
+const shotsArg = process.argv.find((a) => a.startsWith('--shots'))
+let win: BrowserWindow | null = null
+
+// Dev and stable builds keep separate user-data folders (D23 / DV.5) but share the research root.
+if (isDev) app.setPath('userData', join(app.getPath('appData'), 'mille-x-dev'))
+
+function rendererUrl(page: 'index' | 'companion'): { url?: string; file?: string } {
+  const dev = process.env['ELECTRON_RENDERER_URL']
+  if (isDev && dev) return { url: `${dev}/${page}.html` }
+  return { file: join(__dirname, `../renderer/${page}.html`) }
+}
+
+function load(w: BrowserWindow, page: 'index' | 'companion', query?: Record<string, string>): void {
+  const r = rendererUrl(page)
+  if (r.url) w.loadURL(r.url + (query ? '?' + new URLSearchParams(query) : ''))
+  else w.loadFile(r.file!, { query })
+}
+
+function createWindow(): void {
+  const work = screen.getPrimaryDisplay().workAreaSize
+  win = new BrowserWindow({
+    width: Math.min(1920, work.width),
+    height: Math.min(1080, work.height),
+    minWidth: 1024,
+    minHeight: 640,
+    show: false,
+    backgroundColor: '#0E1013',
+    title: 'mille-X',
+    // Integrated title bar: the top bar (T) is the drag region; window buttons sit at its right edge.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0B0D10', symbolColor: '#9AA3AE', height: 40 },
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true
+    }
+  })
+  win.once('ready-to-show', () => {
+    if (shotsArg) return win!.show()
+    win!.maximize()
+    win!.show()
+  })
+  win.on('enter-full-screen', () => win?.webContents.send(IPC.command, 'window.enteredFullScreen'))
+  win.on('leave-full-screen', () => win?.webContents.send(IPC.command, 'window.leftFullScreen'))
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  // DevTools stay reachable (F12) even though the default menu is removed.
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools()
+  })
+  win.webContents.on('render-process-gone', (_e, d) => log('error', 'main', `renderer gone: ${d.reason}`))
+  load(win, 'index', shotsArg ? { shots: '1' } : undefined)
+}
+
+function commit(): string {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: app.getAppPath(), encoding: 'utf8' }).trim()
+  } catch {
+    return 'unknown'
+  }
+}
+
+function registerIpc(): void {
+  ipcMain.handle(IPC.getConfig, () => readConfig())
+  ipcMain.handle(IPC.suggestRoots, () => suggestRoots())
+  ipcMain.handle(IPC.checkRoots, (_e, r: string, c: string) => checkRoots(r, c))
+  ipcMain.handle(IPC.saveRoots, (_e, research: string, code: string) => {
+    const check = checkRoots(research, code)
+    if (!check.ok) throw new Error(check.errors.join(' '))
+    createRootFolders(research, code)
+    log('info', 'PR', `roots saved: research=${research} code=${code}`)
+    return writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false })
+  })
+  ipcMain.handle(IPC.skipRoots, () => writeConfig({ ...readConfig(), skippedRoots: true }))
+  ipcMain.handle(IPC.pickFolder, async (_e, defaultPath?: string) => {
+    const r = await dialog.showOpenDialog(win!, { defaultPath, properties: ['openDirectory', 'createDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  const env: EnvInfo = {
+    build: isDev ? 'Dev' : 'Stable',
+    version: app.getVersion(),
+    commit: commit(),
+    os: `${process.platform === 'win32' ? 'Windows' : process.platform} ${release()}`,
+    electron: process.versions.electron,
+    repoPath: isDev ? app.getAppPath() : null
+  }
+  ipcMain.handle(IPC.env, () => env)
+  ipcMain.on(IPC.log, (_e, ev: LogEvent) => write(ev, true))
+  ipcMain.handle(IPC.mainLogs, () => recentLogs())
+  ipcMain.on(IPC.fullScreen, (_e, on: boolean) => win?.setFullScreen(on))
+  ipcMain.handle(IPC.screenshot, async () => (await win!.webContents.capturePage()).toDataURL())
+  ipcMain.handle(IPC.writeReport, (_e, slug: string, md: string, png?: string) => {
+    // DV.2: reports go into the mille-X repo so Claude Code can read them. Stable builds fall back to user data.
+    const dir = join(env.repoPath ?? app.getPath('userData'), '.millex', 'dev', 'reports')
+    mkdirSync(dir, { recursive: true })
+    const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
+    let screenshotPath: string | undefined
+    if (png) {
+      screenshotPath = join(dir, base + '.png')
+      writeFileSync(screenshotPath, Buffer.from(png.split(',')[1], 'base64'))
+      md = md.replace('{{SCREENSHOT}}', `${base}.png`)
+    }
+    const path = join(dir, base + '.md')
+    writeFileSync(path, md)
+    log('info', 'DV', `report written: ${path}`)
+    return { path, screenshotPath }
+  })
+  ipcMain.on(IPC.companionPreview, () => {
+    const w = new BrowserWindow({ width: 1700, height: 1000, backgroundColor: '#0E1013', title: 'mille-X companions (preview)', autoHideMenuBar: true })
+    load(w, 'companion', { frame: 'both' })
+  })
+  ipcMain.on(IPC.showInFolder, (_e, p: string) => shell.showItemInFolder(p))
+  ipcMain.on(IPC.shotScenes, (_e, ids: string[]) => runShots(ids))
+}
+
+/** npm run shots [-- --shots=1280x800]: renders every scene and saves shots/<size>/<scene>.png for visual review. */
+async function runShots(ids: string[]): Promise<void> {
+  if (!shotsArg || !win) return
+  const [w, h] = (shotsArg.split('=')[1] ?? '1280x800').split('x').map(Number)
+  win.setContentSize(w, h)
+  const dir = join(app.getAppPath(), 'shots', `${w}x${h}`)
+  mkdirSync(dir, { recursive: true })
+  for (const id of ids) {
+    const ready = new Promise<void>((res) => ipcMain.once(IPC.shotReady, () => res()))
+    win.webContents.send(IPC.shot, id)
+    await ready
+    await new Promise((r) => setTimeout(r, 250))
+    writeFileSync(join(dir, `${id}.png`), (await win.webContents.capturePage()).toPNG())
+  }
+  console.log(`shots: ${ids.length} scenes → ${dir}`)
+  app.quit()
+}
+
+app.whenReady().then(() => {
+  initConfig(app.getPath('userData'))
+  initLogFile(join(app.getPath('userData'), 'logs'))
+  onLog((e) => win?.webContents.send(IPC.mainLog, e))
+  log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
+  Menu.setApplicationMenu(null)
+  registerIpc()
+  createWindow()
+  // O2: quick capture works from any app.
+  const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send(IPC.command, 'capture.quick')
+  })
+  if (!ok) log('warn', 'main', 'Ctrl+Shift+Space is taken by another app; quick capture works inside mille-X only')
+})
+
+process.on('uncaughtException', (err) => log('error', 'main', err.message, { stack: err.stack }))
+app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('window-all-closed', () => app.quit())
