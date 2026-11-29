@@ -55,7 +55,7 @@ export const DEFAULT_PANES: PaneStates = {
   library: { filter: 'All', sel: null, scope: 'project', downloadToast: true },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
   reader: { doc: 'graphcast', tab: 'refs', status: 'Reading', hover: false, strip: null, hlOutline: false },
-  notes: { note: 'toy', preview: false, kind: 'All', atMenu: false },
+  notes: { note: 'toy', preview: true, kind: 'All', atMenu: false },
   code: { file: 'l96_sparse.py', side: 'Projects', sel: null, out: false },
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },
   claude: { tab: 'code', ctxOpen: false, chat: 2, term: 1 },
@@ -128,11 +128,15 @@ export interface State {
   presenting: number | null
   scene: string | null
   keymap: Record<string, string>
+  /** clips dropped into the open note (P5.2 mock) */
+  noteClips: Clip[]
 
   // layout
   setLayout(l: L.Layout, note?: string): void
   openPane(t: PaneType, how?: 'focus' | 'beside'): void
   closePane(t: PaneType): void
+  moveToColumn(t: PaneType, side: 'left' | 'right'): void
+  dropClip(t: PaneType, clipId: string): void
   sendToSide(t?: PaneType | null): void
   setActive(t: PaneType): void
   preset(p: L.Preset): void
@@ -200,6 +204,7 @@ export const useStore = create<State>((set, get) => ({
   presenting: null,
   scene: null,
   keymap: loadJson('millex.keymap', {}),
+  noteClips: [],
 
   setLayout: (layout, note) => {
     set({ layout })
@@ -213,6 +218,21 @@ export const useStore = create<State>((set, get) => ({
     action(META[t].spec, `open ${META[t].name}${how === 'beside' ? ' beside' : ''}`)
   },
   closePane: (t) => get().setLayout(L.close(get().layout, t)),
+  moveToColumn: (t, side) => get().setLayout(L.moveToColumn(get().layout, t, side)),
+  dropClip: (t, id) => {
+    const c = get().shelf.find((x) => x.id === id)
+    if (!c) return
+    if (t === 'notes') set((s) => ({ noteClips: [...s.noteClips, c] }))
+    const what: Partial<Record<PaneType, string>> = {
+      notes: 'embedded in the note with a backlink to its source',
+      claude: 'pasted into the Claude Code terminal',
+      write: 'dropped into Overleaf as LaTeX',
+      map: 'attached to the selected map node',
+      reader: 'attached as a side note'
+    }
+    get().toast(`Clip ${what[t] ?? `dropped on ${META[t].name}`}`, 'ok')
+    action('SH', `drop clip ${id} on ${t}`)
+  },
   sendToSide: (t) => {
     const p = t ?? get().layout.focus.active
     if (p) get().setLayout(L.removeFromFocus(get().layout, p, 'left'))
@@ -269,7 +289,8 @@ export const useStore = create<State>((set, get) => ({
   toggleFocusMode: () => {
     const on = !get().focusMode
     set({ focusMode: on, fmPill: on ? Date.now() : 0 })
-    window.millex?.setFullScreen(on)
+    // Screenshot runs keep the window size fixed.
+    if (!new URLSearchParams(location.search).has('shots')) window.millex?.setFullScreen(on)
     action('FM', on ? 'enter focus mode' : 'exit focus mode')
   },
   setSideMode: (m) => {

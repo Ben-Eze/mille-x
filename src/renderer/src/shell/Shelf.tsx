@@ -1,0 +1,163 @@
+// SH · shelf: drop zone (SH.1), cards (SH.2) with provenance hover (O4), filter (SH.3), open/search (SH.4).
+import { useEffect, useState, type ReactNode } from 'react'
+import { useStore } from '@/state/store'
+import { tooltip } from '@/commands/registry'
+import { isTyping } from '@/commands/keyboard'
+import { Keys, Menu, Seg, useWindowSize } from '@/components/ui'
+import { TAG_COLOURS, type Clip } from '@/mock/world'
+
+const FILTERS = ['All', 'Text', 'Images', 'Code', 'Links', 'From phone'] as const
+const match = (c: Clip, f: string): boolean =>
+  f === 'All' || (f === 'Text' && ['TEXT', 'CLAUDE', 'MATH'].includes(c.tag)) || (f === 'Images' && c.tag === 'IMG') || (f === 'Code' && c.tag === 'CODE') || (f === 'Links' && ['LINK', 'VIDEO'].includes(c.tag)) || (f === 'From phone' && !!c.fromPhone)
+
+export function Shelf(): ReactNode {
+  const shelf = useStore((s) => s.shelf)
+  const open = useStore((s) => s.shelfOpen)
+  const filter = useStore((s) => s.shelfFilter)
+  const q = useStore((s) => s.shelfQuery)
+  const [over, setOver] = useState(false)
+  const set = useStore.setState
+  const { w } = useWindowSize()
+  const cards = [...shelf.filter((c) => c.pinned), ...shelf.filter((c) => !c.pinned)].filter((c) => match(c, filter) && (!q || (c.text + c.src).toLowerCase().includes(q.toLowerCase())))
+
+  // Ctrl+Shift+V opens the shelf; 1–9 then pastes that card (copies it and closes).
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (useStore.getState().overlay || isTyping(e.target) || e.ctrlKey || e.altKey) return
+      const n = Number(e.key)
+      if (n >= 1 && n <= 9 && cards[n - 1]) {
+        e.preventDefault()
+        e.stopPropagation()
+        navigator.clipboard?.writeText(cards[n - 1].text)
+        useStore.getState().toast(`Pasted card ${n}: ${cards[n - 1].text.slice(0, 40)}…`, 'ok')
+        set({ shelfOpen: false })
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open, cards, set])
+
+  return (
+    <div className="shelf" data-spec-id="SH" style={{ height: open ? 'min(260px, 38vh)' : 62 }}>
+      <div className="shelf-bar">
+        <div
+          className={`shelf-drop${over ? ' over' : ''}`}
+          data-spec-id="SH.1"
+          onDragOver={(e) => {
+            e.preventDefault()
+            setOver(true)
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setOver(false)
+            const text = e.dataTransfer.getData('text/plain') || e.dataTransfer.files[0]?.name
+            if (text) useStore.getState().addClip({ tag: /^https?:/.test(text) ? 'LINK' : 'TEXT', text, src: 'Dropped' })
+          }}
+          title={tooltip('shelf.paste')}
+        >
+          Drop here
+          <Keys k="Ctrl+Shift+V" style={{ transform: 'scale(.85)' }} />
+        </div>
+        {!open ? (
+          <div className="shelf-cards" data-spec-id="SH.2">
+            {cards.map((c) => (
+              <Card key={c.id} c={c} />
+            ))}
+          </div>
+        ) : (
+          <div className="row-flex grow">
+            <strong style={{ fontSize: 13 }}>Shelf · {shelf.length} clips</strong>
+            <input className="fld" style={{ maxWidth: 280, padding: '5px 10px' }} placeholder="Search clips…" value={q} onChange={(e) => set({ shelfQuery: e.target.value })} />
+            <span className="muted" style={{ fontSize: 11 }}>Press 1–9 to paste · hover to see where it came from · drag into any pane</span>
+          </div>
+        )}
+        {w >= 1500 || open ? (
+          <Seg spec="SH.3" options={FILTERS} value={filter as (typeof FILTERS)[number]} onChange={(f) => set({ shelfFilter: f })} />
+        ) : (
+          <Menu
+            align="right"
+            width={160}
+            trigger={(o) => (
+              <button className={`btn${filter !== 'All' ? ' on' : ''}`} data-spec-id="SH.3" onClick={o}>
+                {filter} ▾
+              </button>
+            )}
+          >
+            {(close) => FILTERS.map((f) => <div key={f} className={`menu-item${f === filter ? ' sel' : ''}`} onClick={() => { set({ shelfFilter: f }); close() }}>{f}</div>)}
+          </Menu>
+        )}
+        <button className="btn" data-spec-id="SH.4" title={tooltip('shelf.toggle')} onClick={() => set({ shelfOpen: !open })}>
+          {open ? 'Close ▾' : 'Open shelf ▴'}
+        </button>
+      </div>
+      {open && (
+        <div className="shelf-open">
+          <div className="shelf-grid">
+            {cards.map((c, i) => (
+              <Card key={c.id} c={c} n={i < 9 ? i + 1 : undefined} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
+  const hover = useStore((s) => s.hoverClip?.id === c.id)
+  const s = useStore.getState
+  const send = (to: string): void => {
+    if (to === 'Note') s().dropClip('notes', c.id)
+    else if (to === 'Claude Code') s().dropClip('claude', c.id)
+    else if (to === 'Map') s().dropClip('map', c.id)
+    else s().toast(`Sent to ${to}`, 'ok')
+  }
+  return (
+    <div
+      className={`clip-card${c.isNew ? ' new' : ''}${hover ? ' hot' : ''}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/millex-clip', c.id)
+        e.dataTransfer.setData('text/plain', c.text)
+        useStore.setState({ hoverClip: null })
+      }}
+      onMouseEnter={() => useStore.setState({ hoverClip: c })}
+      onMouseLeave={() => useStore.setState({ hoverClip: null })}
+      onClick={() => {
+        navigator.clipboard?.writeText(c.text)
+        s().toast('Copied to the clipboard', 'ok')
+      }}
+      title={`${c.text}\n${c.src} · ${c.created}\nclick: copy · drag: into a pane · hover: see the source`}
+    >
+      {n && <span className="k num">{n}</span>}
+      {c.pinned && <span className="pinmark">📌</span>}
+      <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>
+      <div className="txt">
+        <span>{c.text}</span>
+        <span className="src">{c.src}{c.fromPhone ? ' · from phone' : ''}</span>
+      </div>
+      <div className="acts" onClick={(e) => e.stopPropagation()}>
+        <button className="btn sm ghost" title={c.pinned ? 'Unpin' : 'Pin (never ages out)'} onClick={() => s().togglePinClip(c.id)}>📌</button>
+        <Menu
+          align="right"
+          width={200}
+          trigger={(open) => (
+            <button className="btn sm ghost" title="Send to…" onClick={open}>→</button>
+          )}
+        >
+          {(close) => (
+            <>
+              <div className="grp">Send to</div>
+              {['Note', 'Map', 'Claude Code', 'claude.ai', 'iPad', 'Phone'].map((t) => (
+                <div key={t} className="menu-item" onClick={() => { send(t); close() }}>{t}</div>
+              ))}
+              <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={() => { s().removeClip(c.id); close() }}>Remove</div>
+            </>
+          )}
+        </Menu>
+      </div>
+    </div>
+  )
+}

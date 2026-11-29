@@ -257,5 +257,11 @@ export function togglePin(l: Layout, t: PaneType): Layout {
   return next
 }
 
+/** Drag a pane onto a side column. */
+export function moveToColumn(l: Layout, t: PaneType, side: 'left' | 'right'): Layout {
+  if (focusPanes(l.focus).includes(t)) return removeFromFocus(l, t, side)
+  return pushSide(l, t, side)
+}
+
 export const isOpen = (l: Layout, t: PaneType): boolean =>
   focusPanes(l.focus).includes(t) || l.left.includes(t) || l.right.includes(t)
