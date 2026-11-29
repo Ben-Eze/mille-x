@@ -105,6 +105,11 @@
 .snap-zone.centre { border-color: var(--purple); color: var(--purple); background: rgba(14, 16, 19, 0.85); }
 .snap-zone.centre.over { border-color: var(--purple); background: rgba(181, 156, 255, 0.15); }
 
+/* pane numbers: the Alt+N key for each pane */
+.pane-key { font: 600 10px/14px var(--mono); color: var(--muted); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; flex-shrink: 0; background: var(--bg-raised); }
+.rail-key { position: absolute; top: 3px; left: 5px; font: 600 9px var(--mono); color: var(--faint); }
+.rail-item.on .rail-key { color: var(--accent); }
+
 /* PH · pane header extras */
 .ph .drag { cursor: grab; display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 1; overflow: hidden; }
 .ph .drag:active { cursor: grabbing; }

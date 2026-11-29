@@ -11,7 +11,7 @@ export { l96Png }
 export type Status = 'unread' | 'reading' | 'read' | 'key'
 export type ItemType = 'Paper' | 'Web' | 'Video' | 'Repo' | 'Local PDF' | 'Note' | 'Snippet'
 
-export const RESEARCH_ROOT = '…\\OneDrive - Imperial College London\\mille-x'
+export const RESEARCH_ROOT = '…\\OneDrive\\mille-x'
 export const CODE_DIR = 'D:\\mille-x\\phd-thesis\\l96-sparse'
 
 export interface Source {

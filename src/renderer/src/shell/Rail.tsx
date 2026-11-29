@@ -32,6 +32,7 @@ export function Rail(): ReactNode {
             onDragEnd={() => useStore.setState({ dragging: null })}
           >
             {opened && <span className="open-dot" />}
+            <span className="rail-key">{p.key}</span>
             <span className="ic" style={{ borderColor: p.color, background: on ? p.color : 'transparent' }} />
             <span className="nm">{p.short}</span>
             {!!badges[p.type] && <span className="badge">{badges[p.type]}</span>}

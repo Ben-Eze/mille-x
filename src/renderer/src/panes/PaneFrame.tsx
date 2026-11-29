@@ -99,6 +99,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
         onDragEnd={() => useStore.setState({ dragging: null })}
       >
         <span className="sq" style={{ background: m.color }} />
+        <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>
         <strong>{title}</strong>
         {chip && !ctx.tiny && <span className="chip" style={{ minWidth: 0 }}>{chip}</span>}
       </div>

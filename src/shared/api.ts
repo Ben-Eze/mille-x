@@ -14,6 +14,8 @@ export interface AppConfig {
   roots?: RootsConfig
   /** True when the user chose "Explore with mock data" on first run */
   skippedRoots?: boolean
+  /** True when the roots were picked automatically on first run */
+  autoRoots?: boolean
 }
 
 export interface RootSuggestions {
@@ -47,6 +49,8 @@ export interface EnvInfo {
   os: string
   electron: string
   repoPath: string | null
+  /** used only to shorten paths for display ("~\…") so screenshots and reports don't show the user folder */
+  home: string
 }
 
 export interface ReportResult {

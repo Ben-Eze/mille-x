@@ -85,7 +85,7 @@ Projects are Big (PhD thesis, large repo) or Small (weekend topic). Each is self
 stored once and can be used by any project. Code and research material always live in separate places.
 
 ```
-RESEARCH ROOT   OneDrive, e.g. …\OneDrive - Imperial College London\mille-x\
+RESEARCH ROOT   OneDrive, e.g. …\OneDrive\mille-x\
 ├─ papers\        shared pool: one copy of every PDF, named by citation key (lam2023graphcast.pdf)
 ├─ web\           page snapshots, video transcripts
 ├─ inbox\         captures from phone/iPad not yet filed
@@ -482,7 +482,7 @@ DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
 
 ## 10. Key flows (the design test)
 
-If any step forces Ben out of mille-X or into copy-paste, the design is wrong.
+If any step forces the user out of mille-X or into copy-paste, the design is wrong.
 
 - **F1 Rabbit hole:** Reader (A) → hover [n] → Open (B, opened from A; T.3 shows A › B) → link to blog → Browser
   "Opened from: B" → Save → Clip selection → Ctrl+← to Notes → drag clip in (backlink) → Map Threads: A → B → blog

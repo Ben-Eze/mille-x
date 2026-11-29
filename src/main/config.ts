@@ -65,6 +65,22 @@ export function checkRoots(research: string, code: string): RootsCheck {
 }
 
 /** Creates the research-root skeleton (papers, web, inbox, projects) and the code root. Never deletes anything. */
+/** Shorten a path for logs and display: the home folder becomes ~ */
+export function tilde(p: string): string {
+  const h = homedir()
+  return p.toLowerCase().startsWith(h.toLowerCase()) ? '~' + p.slice(h.length) : p
+}
+
+/** First run: use the suggested folders without asking, so no personal paths need to be typed or shown. */
+export function ensureDefaultRoots(): AppConfig {
+  const c = readConfig()
+  if (c.roots || c.skippedRoots) return c
+  const s = suggestRoots()
+  if (!checkRoots(s.research, s.code).ok) return c
+  createRootFolders(s.research, s.code)
+  return writeConfig({ ...c, roots: { researchRoot: s.research, codeRoot: s.code, configuredAt: new Date().toISOString() }, autoRoots: true })
+}
+
 export function createRootFolders(research: string, code: string): void {
   for (const d of ['papers', 'web', 'inbox', join('projects', '_archived')]) mkdirSync(join(research, d), { recursive: true })
   mkdirSync(code, { recursive: true })

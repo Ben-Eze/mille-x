@@ -4,7 +4,7 @@ How each feature should work under the hood, what it depends on, and how to know
 `01-interface.md` (what it looks like) and `03-brief-and-decisions.md` (why). IDs match the interface spec.
 
 Hard constraints for every feature:
-- **Free on Windows.** Open-source dependencies only; no paid services. Claude only through Ben's subscription.
+- **Free on Windows.** Open-source dependencies only; no paid services. Claude only through the user's subscription.
 - **No Anthropic API / Agent SDK calls.** Claude Code is the `claude` CLI in a terminal; claude.ai is a web view.
 - **Files are the source of truth.** Never copy user files into an app cache. The SQLite index is a rebuildable cache.
 - **Code never goes in OneDrive.** Research root (OneDrive) and code root (D:\mille-x) stay separate.
@@ -72,8 +72,8 @@ Easy wins may be pulled earlier (quick capture, download catch).
 ## 2. Features
 
 ### PR · Projects and roots
-- First run: choose research root (suggest `%OneDrive%\mille-x` if OneDrive exists; Ben uses
-  `…\OneDrive - Imperial College London\mille-x`) and code root (suggest `D:\mille-x`). Refuse a code root inside
+- First run: choose research root (suggest `%OneDrive%\mille-x` if OneDrive exists; the user uses
+  `…\OneDrive\mille-x`) and code root (suggest `D:\mille-x`). Refuse a code root inside
   OneDrive (warn).
 - Project = folder + `project.json`. Membership-based scoping: Library/Map/palette filter by `members` unless "All
   projects".
@@ -168,7 +168,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Bibliography generated from items cited/used in the project; BibTeX writer + CSL (citeproc-js) for APA/IEEE/
   Harvard.
 - Overleaf sync options (all free): Overleaf Git integration where available (premium) **or** Dropbox/OneDrive-synced
-  `references.bib` uploaded manually, **or** [Copy .bib]. Detect what Ben's account supports; default to writing
+  `references.bib` uploaded manually, **or** [Copy .bib]. Detect what the user's account supports; default to writing
   `references.bib` in the project outputs and a one-click copy.
 - Insert cite: copies `\cite{key}` and (if a web view is focused) pastes it.
 - **Accept:** citing in Overleaf never requires leaving mille-X to find a key.

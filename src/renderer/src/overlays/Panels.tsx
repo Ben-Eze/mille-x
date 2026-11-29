@@ -8,6 +8,7 @@ import { Keys, Seg, Toggle } from '@/components/ui'
 import { DEVICES, INBOX, PROJECTS, TRAIL } from '@/mock/world'
 import { Anchored, Modal, Title } from './Popover'
 import { Logo } from '@/shell/TopBar'
+import { pretty } from '@/state/env'
 
 export function TrailPanel(): ReactNode {
   const s = useStore()
@@ -118,8 +119,8 @@ export function Settings(): ReactNode {
       <Seg options={['Storage', 'Devices', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Research folder" v={cfg?.roots?.researchRoot ?? (cfg?.skippedRoots ? 'not chosen (exploring with mock data)' : '…')} />
-          <Row k="Code folder" v={cfg?.roots?.codeRoot ?? '—'} />
+          <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : cfg?.skippedRoots ? 'not chosen' : '…'} />
+          <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} />
           <Row k="Search index" v="Local cache on this computer, rebuilt from your files (Phase 4)" />
           <div className="row-flex">
             <button className="btn" onClick={() => useStore.getState().open('firstRun')}>Change folders…</button>
