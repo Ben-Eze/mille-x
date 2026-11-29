@@ -12,6 +12,7 @@ import { registerDataIpc } from './ipc-data'
 import { registerViews } from './views'
 import { registerTerminals } from './terminals'
 import { registerOutputs } from './outputs'
+import { serverInfo, startServer } from './server'
 
 const isDev = !app.isPackaged
 
@@ -136,7 +137,10 @@ function registerIpc(): void {
   })
   ipcMain.on(IPC.companionPreview, () => {
     const w = new BrowserWindow({ width: 1700, height: 1000, backgroundColor: '#0E1013', title: 'mille-X companions (preview)', autoHideMenuBar: true })
-    load(w, 'companion', { frame: 'both' })
+    // Load it from the companion server so it talks to the real sync API, exactly as a phone would.
+    const info = serverInfo()
+    if (info) w.loadURL(`${info.pairUrl}&frame=both`)
+    else load(w, 'companion', { frame: 'both' })
   })
   ipcMain.on(IPC.showInFolder, (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.on(IPC.shotScenes, (_e, ids: string[]) => runShots(ids))
@@ -189,6 +193,7 @@ app.whenReady().then(() => {
   registerDataIpc()
   registerTerminals()
   registerOutputs()
+  startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
   const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {

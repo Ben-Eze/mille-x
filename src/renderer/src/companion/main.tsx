@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Phone } from './Phone'
 import { IPad } from './IPad'
+import { startSync } from './state'
 
 const params = new URLSearchParams(location.search)
 
@@ -62,4 +63,5 @@ function App(): ReactNode {
   return device === 'phone' ? <Phone /> : <IPad />
 }
 
+startSync()
 createRoot(document.getElementById('root')!).render(<App />)
