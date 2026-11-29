@@ -25,6 +25,11 @@ and desktop shortcut, in `%LOCALAPPDATA%\Programs\mille-X`). Keep using that whi
 top bar) changes; promote again to update, `npm run rollback` to undo. Both share your research and code folders but
 keep separate settings. Ports: stable 4321 (phones, VS Code), Dev 4331.
 
+**Try a feature branch on purpose:** `main` is the version you research with. New features arrive as branches; try
+one with `npm run try -- feat/editors` (opens a separate window, “mille-X · trying feat/editors”, on throwaway data;
+add `--real` to use your folders with separate settings). `npm run try` alone lists the branches. Your checkout and
+your normal app aren't touched; merge a branch into main only when you're happy with it.
+
 **Phone / iPad:** start the stable mille-X (or run `npm run build` once if you use Dev), then
 Devices (top bar) › Pair new device and scan the QR code on the same Wi-Fi. Windows may ask to allow mille-X
 through the firewall.

@@ -26,7 +26,11 @@ let win: BrowserWindow | null = null
 // --sandbox / --selftest use a throwaway research root in the temp folder, never the real one.
 const selftest = process.argv.includes('--selftest')
 const sandbox = selftest || process.argv.includes('--sandbox')
-if (sandbox) app.setPath('userData', join(tmpdir(), 'millex-sandbox'))
+// npm run try -- <branch>: a branch being tried on purpose keeps its own settings, separate from main.
+const trying = process.argv.includes('--try')
+const tryBranch = process.argv.find((a) => a.startsWith('--try-branch='))?.split('=')[1]
+if (sandbox) app.setPath('userData', join(tmpdir(), trying ? 'millex-try-sandbox' : 'millex-sandbox'))
+else if (trying) app.setPath('userData', join(app.getPath('appData'), 'mille-x-try'))
 else if (isDev) app.setPath('userData', join(app.getPath('appData'), 'mille-x-dev'))
 
 function rendererUrl(page: 'index' | 'companion'): { url?: string; file?: string } {
@@ -50,7 +54,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     backgroundColor: '#0E1013',
-    title: 'mille-X',
+    title: tryBranch ? `mille-X · trying ${tryBranch}` : 'mille-X',
     // Integrated title bar: the top bar (T) is the drag region; window buttons sit at its right edge.
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#0B0D10', symbolColor: '#9AA3AE', height: 40 },

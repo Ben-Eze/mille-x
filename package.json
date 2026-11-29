@@ -15,7 +15,8 @@
     "test": "tsx tests/refs.unit.mts",
     "package": "electron-vite build && electron-builder --dir",
     "promote": "node scripts/promote.cjs",
-    "rollback": "node scripts/promote.cjs --rollback"
+    "rollback": "node scripts/promote.cjs --rollback",
+    "try": "node scripts/try.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

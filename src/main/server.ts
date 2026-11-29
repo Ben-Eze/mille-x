@@ -16,7 +16,7 @@ import { log } from './logger'
 
 // The sandbox (testing) uses its own port so it never clashes with the app you're using.
 // Stable (installed) = 4321, the port phones and VS Code use; Dev (npm run dev) = 4331; sandbox/selftest = 4322.
-export const PORT = process.argv.includes('--sandbox') || process.argv.includes('--selftest') ? 4322 : app.isPackaged ? 4321 : 4331
+export const PORT = process.argv.includes('--try') ? 4341 : process.argv.includes('--sandbox') || process.argv.includes('--selftest') ? 4322 : app.isPackaged ? 4321 : 4331
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
 
 let current: string | null = null
