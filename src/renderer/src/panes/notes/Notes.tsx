@@ -1,6 +1,9 @@
 // P5 · Notes: plain .md files in the project's notes\ folder (readable in VS Code/Obsidian). List (P5.1), editor with
 // preview, maths, @cite and [[link]] autocomplete, clip embeds (P5.2), backlinks (P5.3), export (P5.5). Autosaves.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { CompletionSource } from '@codemirror/autocomplete'
+import { markdown } from '@codemirror/lang-markdown'
+import { CodeEditor } from '@/components/CodeEditor'
 import type { Clip, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
@@ -153,73 +156,17 @@ export function Notes(): ReactNode {
 }
 
 function Editor({ value, onChange, items, noteTitles }: { value: string; onChange: (v: string) => void; items: Item[]; noteTitles: string[] }): ReactNode {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const [pop, setPop] = useState<{ kind: '@' | '[['; q: string } | null>(null)
-  const [sel, setSel] = useState(0)
-  const options = useMemo(() => {
-    if (!pop) return []
-    const q = pop.q.toLowerCase()
-    return pop.kind === '@'
-      ? items.filter((i) => i.key && `${i.key} ${i.title} ${i.authors.join(' ')}`.toLowerCase().includes(q)).slice(0, 8).map((i) => ({ label: shortLabel(i), insert: `@${i.key} `, hint: i.key! }))
-      : [...noteTitles, ...items.map((i) => shortLabel(i))].filter((t) => t.toLowerCase().includes(q)).slice(0, 8).map((t) => ({ label: t, insert: `[[${t}]]`, hint: '' }))
-  }, [pop, items, noteTitles])
-
-  useEffect(() => ref.current?.focus(), [])
-
-  const detect = (v: string, caret: number): void => {
-    const before = v.slice(0, caret)
-    const at = before.match(/(?:^|\s)@([\w-]*)$/)
-    const wl = before.match(/\[\[([^\]\n]*)$/)
-    setPop(at ? { kind: '@', q: at[1] } : wl ? { kind: '[[', q: wl[1] } : null)
-    setSel(0)
+  // @ cites from the library, [[ links notes and items (P5.2).
+  const complete: CompletionSource = (ctx) => {
+    const at = ctx.matchBefore(/@[\w-]*/)
+    if (at && (at.from === 0 || /\s|\(/.test(ctx.state.sliceDoc(at.from - 1, at.from)))) {
+      return { from: at.from, validFor: /^@[\w-]*$/, options: items.filter((i) => i.key).map((i) => ({ label: `@${i.key}`, detail: shortLabel(i).slice(0, 48), apply: `@${i.key} ` })) }
+    }
+    const wl = ctx.matchBefore(/\[\[[^\]\n]*/)
+    if (wl) return { from: wl.from, options: [...new Set([...noteTitles, ...items.map((i) => shortLabel(i))])].map((t) => ({ label: `[[${t}`, apply: `[[${t}]]` })) }
+    return null
   }
-
-  const apply = (insert: string): void => {
-    const el = ref.current!
-    const caret = el.selectionStart
-    const before = value.slice(0, caret).replace(pop?.kind === '@' ? /@[\w-]*$/ : /\[\[[^\]\n]*$/, '')
-    const next = before + insert + value.slice(caret)
-    onChange(next)
-    setPop(null)
-    requestAnimationFrame(() => {
-      el.focus()
-      el.selectionStart = el.selectionEnd = before.length + insert.length
-    })
-  }
-
-  return (
-    <div style={{ position: 'relative', height: '100%' }}>
-      <textarea
-        ref={ref}
-        className="mono"
-        value={value}
-        spellCheck={false}
-        onChange={(e) => {
-          onChange(e.target.value)
-          detect(e.target.value, e.target.selectionStart)
-        }}
-        onKeyDown={(e) => {
-          if (pop && options.length) {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(options.length - 1, s + 1)) }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)) }
-            else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); apply(options[sel].insert) }
-            else if (e.key === 'Escape') setPop(null)
-          }
-        }}
-        style={{ width: '100%', height: '100%', minHeight: 400, background: 'transparent', border: 0, outline: 'none', color: 'var(--text-2)', font: '13.5px/1.7 var(--mono)', resize: 'none' }}
-        placeholder={'# Title\n\nWrite in markdown. @ cites from your library, [[ links notes, $x^2$ for maths.'}
-      />
-      {pop && options.length > 0 && (
-        <div className="popover" style={{ position: 'absolute', left: 20, top: 40, width: 420 }}>
-          <div className="grp">{pop.kind === '@' ? '@ cite from your library' : '[[ link a note or item'}</div>
-          {options.map((o, i) => (
-            <div key={o.insert} className={`menu-item${i === sel ? ' sel' : ''}`} onMouseDown={(e) => { e.preventDefault(); apply(o.insert) }}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.label}</span>
-              {o.hint && <span className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto' }}>{o.hint}</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  return <CodeEditor value={value} onChange={onChange} language={markdownLang} gutter={false} completions={complete} autoFocus placeholder={'# Title\n\nWrite in markdown. @ cites from your library, [[ links notes, $x^2$ for maths.'} />
 }
+
+const markdownLang = markdown()
