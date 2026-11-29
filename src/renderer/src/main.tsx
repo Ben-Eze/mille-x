@@ -11,10 +11,11 @@ import { installKeyboard } from './commands/keyboard'
 import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
 import { installShots } from './shots'
+import { loadEnv } from './state/env'
 
 installErrorHooks()
 registerDefaults()
 installKeyboard()
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()
-createRoot(document.getElementById('root')!).render(<App />)
+loadEnv().finally(() => createRoot(document.getElementById('root')!).render(<App />))

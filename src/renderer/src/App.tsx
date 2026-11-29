@@ -16,6 +16,7 @@ import { QuickCapture } from './overlays/Capture'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
+import { pretty } from './state/env'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
@@ -43,7 +44,13 @@ export function App(): ReactNode {
 
   useEffect(() => {
     window.millex?.getConfig().then((c) => {
-      if (!c.roots && !c.skippedRoots && !new URLSearchParams(location.search).has('shots')) useStore.getState().open('firstRun')
+      if (new URLSearchParams(location.search).has('shots')) return
+      // First run picks the default folders automatically (main/config.ts); ask only if that wasn't possible.
+      if (!c.roots && !c.skippedRoots) useStore.getState().open('firstRun')
+      else if (c.roots && c.autoRoots && !localStorage.getItem('millex.rootsToastShown')) {
+        localStorage.setItem('millex.rootsToastShown', '1')
+        useStore.getState().toast(`Using default folders: ${pretty(c.roots.researchRoot)} · change in Settings`, 'info')
+      }
     })
     const offCmd = window.millex?.onCommand((id) => {
       // Leaving fullscreen some other way (e.g. Esc in Windows) also leaves focus mode.

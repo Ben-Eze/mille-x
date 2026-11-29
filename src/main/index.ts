@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { release } from 'node:os'
+import { homedir, release } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, screen, shell } from 'electron'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
-import { checkRoots, createRootFolders, initConfig, readConfig, suggestRoots, writeConfig } from './config'
+import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 
 const isDev = !app.isPackaged
@@ -80,8 +80,8 @@ function registerIpc(): void {
     const check = checkRoots(research, code)
     if (!check.ok) throw new Error(check.errors.join(' '))
     createRootFolders(research, code)
-    log('info', 'PR', `roots saved: research=${research} code=${code}`)
-    return writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false })
+    log('info', 'PR', `roots saved: research=${tilde(research)} code=${tilde(code)}`)
+    return writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false, autoRoots: false })
   })
   ipcMain.handle(IPC.skipRoots, () => writeConfig({ ...readConfig(), skippedRoots: true }))
   ipcMain.handle(IPC.pickFolder, async (_e, defaultPath?: string) => {
@@ -94,7 +94,8 @@ function registerIpc(): void {
     commit: commit(),
     os: `${process.platform === 'win32' ? 'Windows' : process.platform} ${release()}`,
     electron: process.versions.electron,
-    repoPath: isDev ? app.getAppPath() : null
+    repoPath: isDev ? app.getAppPath() : null,
+    home: homedir()
   }
   ipcMain.handle(IPC.env, () => env)
   ipcMain.on(IPC.log, (_e, ev: LogEvent) => write(ev, true))
@@ -114,7 +115,7 @@ function registerIpc(): void {
     }
     const path = join(dir, base + '.md')
     writeFileSync(path, md)
-    log('info', 'DV', `report written: ${path}`)
+    log('info', 'DV', `report written: ${tilde(path)}`)
     return { path, screenshotPath }
   })
   ipcMain.on(IPC.companionPreview, () => {
@@ -149,6 +150,8 @@ app.whenReady().then(() => {
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
   Menu.setApplicationMenu(null)
+  const cfg = ensureDefaultRoots()
+  if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
   createWindow()
   // O2: quick capture works from any app.

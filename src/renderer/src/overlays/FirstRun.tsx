@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { RootsCheck } from '@shared/api'
 import { useStore } from '@/state/store'
 import { log } from '@/state/logs'
+import { expand, pretty } from '@/state/env'
 
 export function FirstRun(): ReactNode {
   const close = useStore((s) => s.closeOverlay)
@@ -21,12 +22,12 @@ export function FirstRun(): ReactNode {
     }
     api.getConfig().then((c) => {
       if (c.roots) {
-        setResearch(c.roots.researchRoot)
-        setCode(c.roots.codeRoot)
+        setResearch(pretty(c.roots.researchRoot))
+        setCode(pretty(c.roots.codeRoot))
       } else
         api.suggestRoots().then((s) => {
-          setResearch(s.research)
-          setCode(s.code)
+          setResearch(pretty(s.research))
+          setCode(pretty(s.code))
           setOd(s.oneDrive)
         })
     })
@@ -34,13 +35,13 @@ export function FirstRun(): ReactNode {
 
   useEffect(() => {
     if (!api || !research || !code) return
-    const t = setTimeout(() => api.checkRoots(research, code).then(setCheck), 150)
+    const t = setTimeout(() => api.checkRoots(expand(research), expand(code)).then(setCheck), 150)
     return () => clearTimeout(t)
   }, [api, research, code])
 
   const pick = async (which: 'r' | 'c'): Promise<void> => {
-    const p = await api?.pickFolder(which === 'r' ? research : code)
-    if (p) (which === 'r' ? setResearch : setCode)(p)
+    const p = await api?.pickFolder(expand(which === 'r' ? research : code))
+    if (p) (which === 'r' ? setResearch : setCode)(pretty(p))
   }
 
   const save = async (): Promise<void> => {
@@ -49,7 +50,7 @@ export function FirstRun(): ReactNode {
       return toast('Browser preview: roots are only saved in the desktop app', 'info')
     }
     try {
-      await api.saveRoots(research, code)
+      await api.saveRoots(expand(research), expand(code))
       close()
       toast('Storage roots saved · folders created (papers, web, inbox, projects)', 'ok')
     } catch (e) {

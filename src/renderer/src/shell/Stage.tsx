@@ -127,13 +127,13 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
     },
     onDragEnd: () => useStore.setState({ dragging: null }),
     onClick: (e: React.MouseEvent) => s().openPane(type, e.shiftKey ? 'beside' : 'focus'),
-    title: `${m.name}${sub ? ' · ' + sub : ''} · click: swap into focus · shift+click: beside · drag: snap zones`
+    title: `${m.name} (Alt+${m.key})${sub ? ' · ' + sub : ''} · click: swap into focus · shift+click: beside · drag: snap zones`
   }
   if (mode === 'strip') {
     return (
       <div className={`strip-dot${pulse ? ' pulse' : ''}`} {...common}>
         <span className="sq" style={{ background: m.color, width: 10, height: 10 }} />
-        <span style={{ fontSize: 8.5, color: 'var(--muted)' }}>{m.short.slice(0, 5)}</span>
+        <span style={{ fontSize: 8.5, color: 'var(--muted)' }}>{m.key} {m.short.slice(0, 4)}</span>
       </div>
     )
   }
@@ -141,6 +141,7 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
     return (
       <div className={`side-chip${pulse ? ' pulse' : ''}`} {...common} data-spec-id={`${side === 'left' ? 'ST.2' : 'ST.3'}`}>
         <span className="dot" style={{ background: m.color }} />
+        <span className="pane-key">{m.key}</span>
         <span className="t">{m.name}</span>
         {sub && mode === 'full' && <span className="sub">{sub}</span>}
         {pinned && <span style={{ color: 'var(--accent)', fontSize: 10 }}>📌</span>}
@@ -151,6 +152,7 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
     <div className={`pane side-card${pulse ? ' pulse' : ''}`} style={{ height: size === 'tall' ? tallPx : shortPx }} {...common}>
       <div className="mph">
         <span className="sq" style={{ width: 8, height: 8, background: m.color }} />
+        <span className="pane-key">{m.key}</span>
         {m.name}
         {sub && <span className="chip" style={{ fontSize: 10, padding: '1px 6px' }}>{sub}</span>}
         <span
