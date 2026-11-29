@@ -4,10 +4,11 @@ You are building **mille-X**, a desktop research environment for its author, a r
 
 ## Status
 
-**Phases 0–1 built (UI prototype, 29 Nov 2026).** The shell, all ten panes, overlays, the developer panel and the
-iPad/phone companions exist with mock data (see README for layout of `src/`). The user is honing the interface before
-real features; next is Phase 2+ in `docs/02-features-and-integrations.md`. Mock screens = scenes A1–A20
-(`src/renderer/src/mock/scenes.ts`, Ctrl+K → "scene"); `npm run shots` screenshots them for visual review.
+**Working app (29 Nov 2026).** Phases 0–10 are implemented in a first version on real files (see README *What
+works* / *Not yet*). Main-process modules: `data.ts` (research-root store), `ingest.ts`, `views.ts` (web views),
+`terminals.ts` (node-pty), `outputs.ts`, `server.ts` (companion sync on port 4321). Test without touching real data:
+`npx electron . --sandbox` / `--selftest`; `npm run shots -- --sandbox --only=A2 --shot-delay=4000` screenshots a
+scene (native web views don't appear in screenshots). `npm test` runs unit tests.
 
 Defaults chosen for open questions so far: Q2 side columns auto (live ≥1600px, chips below, thin strip when split
 on small screens; the user's laptop is 1280×800 CSS px); Q6 map opens at Items zoom; Q7 shelf "ask" for other apps;
