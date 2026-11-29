@@ -120,6 +120,8 @@ export interface MapState {
   threads: { id: string; name: string; items: string[] }[]
   /** manual links (P1.4 + Link): [from, to, label] */
   links: [string, string, string][]
+  /** per-project theme assignments (e.g. a merged project's items), overriding item.theme */
+  themeOf?: Record<string, string>
 }
 
 export interface NoteMeta {

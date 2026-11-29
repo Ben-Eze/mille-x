@@ -188,8 +188,12 @@ export function ProjectSwitcher(): ReactNode {
   const s = useStore()
   const projects = useData((d) => d.projects)
   const current = useData((d) => d.data?.project.slug)
+  const [archived, setArchived] = useState<{ slug: string; name: string; into: string; at: string }[]>([])
+  useEffect(() => {
+    if (window.millex) api<typeof archived>('project:archived').then(setArchived).catch(() => setArchived([]))
+  }, [])
   return (
-    <Anchored anchor="T.1" width={360} spec="PR.1">
+    <Anchored anchor="T.1" width={380} spec="PR.1">
       <div className="col-flex" style={{ gap: 2 }}>
         {(['Big', 'Small'] as const).map((size) => {
           const list = projects.filter((p) => p.size === size)
@@ -207,8 +211,20 @@ export function ProjectSwitcher(): ReactNode {
             </div>
           )
         })}
+        {archived.length > 0 && (
+          <div>
+            <div className="grp">Merged</div>
+            {archived.map((a) => (
+              <div key={a.slug} className="list-row" style={{ cursor: 'default' }}>
+                <span className="grow muted">{a.name} → {projects.find((p) => p.slug === a.into)?.name ?? a.into}</span>
+                <button className="btn sm" onClick={async () => { await api('project:undoMerge', a.slug); s.closeOverlay(); s.toast(`Undid the merge · “${a.name}” is back`, 'ok') }}>Undo</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="row-flex" style={{ borderTop: '1px solid var(--line)', paddingTop: 8, marginTop: 6, flexWrap: 'wrap' }}>
           <button className="btn pri" onClick={() => s.open('newProject')}>+ New project</button>
+          {projects.some((p) => p.size === 'Small') && projects.some((p) => p.size === 'Big') && <button className="btn" onClick={() => s.open('merge')}>Merge into…</button>}
           <button className="btn" onClick={() => { s.closeOverlay(); s.setPane('library', { scope: 'all' }); s.openPane('library') }}>All items</button>
         </div>
       </div>
@@ -256,9 +272,55 @@ export function NewProject(): ReactNode {
 }
 
 export function Merge(): ReactNode {
+  const s = useStore()
+  const projects = useData((d) => d.projects)
+  const current = useData((d) => d.data?.project.slug)
+  const smalls = projects.filter((p) => p.size === 'Small')
+  const bigs = projects.filter((p) => p.size === 'Big')
+  const [small, setSmall] = useState(smalls.find((p) => p.slug === current)?.slug ?? smalls[0]?.slug ?? '')
+  const [big, setBig] = useState(bigs.find((p) => p.slug !== small)?.slug ?? '')
+  const [preview, setPreview] = useState<{ items: number; shared: number; notes: number; outputs: number; trails: number; clips: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (small && big && small !== big) api<typeof preview>('project:mergePreview', small, big).then(setPreview).catch(() => setPreview(null))
+    else setPreview(null)
+  }, [small, big])
+  const go = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await api('project:merge', small, big)
+      s.closeOverlay()
+      const name = projects.find((p) => p.slug === small)?.name
+      s.toast(`Merged “${name}” into ${projects.find((p) => p.slug === big)?.name} · undo from the project switcher`, 'ok')
+    } catch (e) {
+      s.toast((e as Error).message, 'warn')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Modal width={480} spec="PR.5">
-      <Title sub="Merging a small project into a big one (members join, notes move, one theme on the map, undoable) is not built yet.">Merge into…</Title>
+    <Modal width={560} spec="PR.5">
+      <Title sub="The small project's items join the big one and show up as one labelled theme on its map. Notes and outputs move across, trails, clips and code folders carry over, and the small project is archived. You can undo it.">Merge into…</Title>
+      {smalls.length === 0 || bigs.length === 0 ? (
+        <span className="muted" style={{ fontSize: 13 }}>You need at least one Small and one Big project.</span>
+      ) : (
+        <>
+          <div className="row-flex">
+            <select className="fld" value={small} onChange={(e) => setSmall(e.target.value)}>{smalls.map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}</select>
+            <span className="muted">→</span>
+            <select className="fld" value={big} onChange={(e) => setBig(e.target.value)}>{bigs.filter((p) => p.slug !== small).map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}</select>
+          </div>
+          {preview && (
+            <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+              {preview.items} items ({preview.shared} already shared) · {preview.notes} notes · {preview.outputs} outputs · {preview.trails} trail steps · {preview.clips} clips
+            </div>
+          )}
+          <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
+            <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>
+            <button className="btn pri" disabled={busy || !small || !big || small === big} onClick={go}>{busy ? 'Merging…' : 'Merge'}</button>
+          </div>
+        </>
+      )}
     </Modal>
   )
 }
