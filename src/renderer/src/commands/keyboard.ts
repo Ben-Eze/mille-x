@@ -30,6 +30,8 @@ export function installKeyboard(): () => void {
     if (s.presenting !== null) return
 
     const typing = isTyping(e.target)
+    // In the terminal, plain Ctrl+letter belongs to the shell (Ctrl+C, Ctrl+W, Ctrl+K…); app keys use Shift/Alt.
+    if ((e.target as HTMLElement | null)?.closest?.('.xterm') && /^Ctrl\+[A-Z0-9[\].\/]$/.test(key)) return
     const hasMod = e.ctrlKey || e.altKey || e.metaKey
     const isF = /^F\d+$/.test(key)
     if (typing && !hasMod && !isF) return

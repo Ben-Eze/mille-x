@@ -57,7 +57,7 @@ export const DEFAULT_PANES: PaneStates = {
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
   reader: { doc: '', tab: 'refs', status: 'Reading', hover: false, strip: null, hlOutline: false },
   notes: { note: 'toy', preview: true, kind: 'All', atMenu: false },
-  code: { file: 'l96_sparse.py', side: 'Projects', sel: null, out: false },
+  code: { file: '', side: 'Projects', sel: null, out: false },
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },
   claude: { tab: 'code', ctxOpen: false, chat: 2, term: 1 },
   bib: { style: 'BibTeX', fixed: false },

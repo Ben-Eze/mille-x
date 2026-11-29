@@ -94,6 +94,7 @@ export function registerDefaults(): void {
       id: 'item.save', title: 'Save to library', group: 'Capture', keys: ['Ctrl+S'], spec: 'P3.3',
       run: () => {
         if (activePane() === 'browser') return browserCmd('save')
+        if (activePane() === 'code') return void window.dispatchEvent(new CustomEvent('millex:code-save'))
         const it = cur()
         S().toast(it ? `${shortLabel(it)} is in the library` : 'Nothing to save here · Ctrl+Shift+Space captures anything', 'info')
       }
