@@ -24,6 +24,7 @@ function columnsWithout(f: Layout['focus']): Pick<Layout, 'left' | 'right' | 'pi
 
 function base(f: Layout['focus'], extra: Partial<State> = {}): void {
   const s = useStore.getState()
+  if (s.focusMode) s.toggleFocusMode()
   s.setLayout({ focus: f, ...columnsWithout(f) })
   useStore.setState({
     panes: structuredClone(DEFAULT_PANES),
@@ -40,7 +41,6 @@ function base(f: Layout['focus'], extra: Partial<State> = {}): void {
     hint: null,
     ...extra
   })
-  window.millex?.setFullScreen(false)
 }
 
 const pane = useStore.getState
