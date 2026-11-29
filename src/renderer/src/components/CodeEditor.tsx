@@ -50,7 +50,8 @@ const highlight = HighlightStyle.define([
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: [t.link, t.url], color: '#7FB8FF' },
   { tag: t.quote, color: '#9AA3AE' },
-  { tag: t.monospace, color: '#F2A541' },
+  // Inline code in notes is styled by notesLive (.cm-md-icode); colouring t.monospace here would also tint every
+  // identifier inside fenced code blocks, which have their own language highlighting.
   { tag: [t.processingInstruction, t.meta], color: '#7D8794' }
 ])
 
@@ -77,9 +78,13 @@ interface Props {
   /** Scroll to and highlight this line once */
   gotoLine?: number
   autoFocus?: boolean
+  /** Extra extensions, fixed when the editor is created (e.g. notesLive) */
+  extensions?: Extension
+  /** Gets the EditorView once created (and null when destroyed), e.g. for toolbar commands */
+  onReady?: (view: EditorView | null) => void
 }
 
-export function CodeEditor({ value, onChange, language, readOnly, gutter = true, completions, placeholder, onSelectLines, gotoLine, autoFocus }: Props): ReactNode {
+export function CodeEditor({ value, onChange, language, readOnly, gutter = true, completions, placeholder, onSelectLines, gotoLine, autoFocus, extensions, onReady }: Props): ReactNode {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const cb = useRef({ onChange, onSelectLines, completions })
@@ -113,10 +118,13 @@ export function CodeEditor({ value, onChange, language, readOnly, gutter = true,
     ]
     if (gutter) exts.push(lineNumbers(), highlightActiveLineGutter(), foldGutter())
     if (placeholder) exts.push(cmPlaceholder(placeholder))
+    if (extensions) exts.push(extensions)
     const v = new EditorView({ state: EditorState.create({ doc: value, extensions: exts }), parent: host.current })
     view.current = v
+    onReady?.(v)
     if (autoFocus) v.focus()
     return () => {
+      onReady?.(null)
       v.destroy()
       view.current = null
     }

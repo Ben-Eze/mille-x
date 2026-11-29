@@ -2,8 +2,9 @@
 // preview, maths, @cite and [[link]] autocomplete, clip embeds (P5.2), backlinks (P5.3), export (P5.5). Autosaves.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompletionSource } from '@codemirror/autocomplete'
-import { markdown } from '@codemirror/lang-markdown'
 import { CodeEditor } from '@/components/CodeEditor'
+import { notesLive, notesMarkdown, setActiveNotesView } from '@/components/notesLive'
+import { run, tooltip } from '@/commands/registry'
 import type { Clip, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
@@ -87,6 +88,7 @@ export function Notes(): ReactNode {
         spec="P5"
         actions={
           <>
+            {name && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
             {name && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
             {!ctx.tiny && name && (
               <Menu align="right" width={240} trigger={(o) => <button className="btn" data-spec-id="P5.5" onClick={o}>Export ▾</button>}>
@@ -166,7 +168,40 @@ function Editor({ value, onChange, items, noteTitles }: { value: string; onChang
     if (wl) return { from: wl.from, options: [...new Set([...noteTitles, ...items.map((i) => shortLabel(i))])].map((t) => ({ label: `[[${t}`, apply: `[[${t}]]` })) }
     return null
   }
-  return <CodeEditor value={value} onChange={onChange} language={markdownLang} gutter={false} completions={complete} autoFocus placeholder={'# Title\n\nWrite in markdown. @ cites from your library, [[ links notes, $x^2$ for maths.'} />
+  return (
+    <CodeEditor
+      value={value}
+      onChange={onChange}
+      language={notesMarkdown}
+      extensions={live}
+      onReady={setActiveNotesView}
+      gutter={false}
+      completions={complete}
+      autoFocus
+      placeholder={'# Title\n\nWrite in markdown: - bullets, ``` code blocks, $x^2$ and $$ maths. @ cites from your library, [[ links notes.'}
+    />
+  )
 }
 
-const markdownLang = markdown()
+const live = notesLive()
+
+// Formatting toolbar (P5.2): each button runs a registered command, so its key shows in the tooltip and cheat sheet.
+const FORMATS: { id: string; label: string; short: string }[] = [
+  { id: 'notes.bullet', label: '• List', short: '•' },
+  { id: 'notes.task', label: '☐ Tasks', short: '☐' },
+  { id: 'notes.codeBlock', label: '</> Code', short: '</>' },
+  { id: 'notes.inlineMath', label: '∑ Inline', short: '∑' },
+  { id: 'notes.mathBlock', label: '∑ Block', short: '∑∑' }
+]
+
+function FormatBar({ compact }: { compact: boolean }): ReactNode {
+  return (
+    <div className="row-flex" style={{ gap: 2 }} data-spec-id="P5.2">
+      {FORMATS.map((f) => (
+        <button key={f.id} className="btn ghost sm" title={tooltip(f.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => run(f.id, 'mouse')}>
+          {compact ? f.short : f.label}
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -7,6 +7,7 @@ import type { Item } from '@shared/types'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { register, type Command } from './registry'
+import * as NL from '@/components/notesLive'
 
 const S = useStore.getState
 const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o' }
@@ -242,6 +243,23 @@ export function registerDefaults(): void {
   for (const sc of SCENES) {
     cmds.push({ id: `scene.${sc.id}`, title: `Scene ${sc.id} · ${sc.title}`, group: 'Scenes', spec: sc.id, run: () => { sc.apply(); useStore.setState({ scene: sc.id }) } })
   }
+
+  // ---------------------------------------------------------------- notes formatting (P5.2; act on the open note editor)
+  const fmt = (f: (v: NonNullable<ReturnType<typeof NL.activeNotesView>>) => boolean) => () => {
+    const v = NL.activeNotesView()
+    if (!v) return S().toast('Open a note in Edit mode first', 'info')
+    f(v)
+    v.focus()
+  }
+  cmds.push(
+    { id: 'notes.bullet', title: 'Notes: bullet list', group: 'Pane keys', keys: ['Ctrl+Shift+8'], spec: 'P5.2', run: fmt(NL.toggleBullet) },
+    { id: 'notes.numbered', title: 'Notes: numbered list', group: 'Pane keys', keys: ['Ctrl+Shift+7'], spec: 'P5.2', run: fmt(NL.toggleNumbered) },
+    { id: 'notes.task', title: 'Notes: checklist', group: 'Pane keys', keys: ['Ctrl+Shift+9'], spec: 'P5.2', run: fmt(NL.toggleTask) },
+    { id: 'notes.inlineCode', title: 'Notes: inline code', group: 'Pane keys', keys: ['Ctrl+E'], spec: 'P5.2', run: fmt(NL.insertInlineCode) },
+    { id: 'notes.codeBlock', title: 'Notes: code block', group: 'Pane keys', keys: ['Ctrl+Shift+K'], spec: 'P5.2', run: fmt(NL.insertCodeBlock) },
+    { id: 'notes.inlineMath', title: 'Notes: inline maths $…$', group: 'Pane keys', keys: ['Ctrl+Shift+M'], spec: 'P5.2', run: fmt(NL.insertInlineMath) },
+    { id: 'notes.mathBlock', title: 'Notes: maths block $$…$$', group: 'Pane keys', keys: ['Ctrl+Alt+M'], spec: 'P5.2', run: fmt(NL.insertMathBlock) }
+  )
 
   // ---------------------------------------------------------------- pane keys (when not typing)
   const map = (patch: Partial<PaneStates['map']>) => () => S().setPane('map', patch)
