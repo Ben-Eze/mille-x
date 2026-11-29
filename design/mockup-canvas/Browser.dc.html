@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mille-X browser with quick capture</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0;position:relative}
+.chip{font-size:11px;color:#9AA3AE;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.pri{font:600 12px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.ln{height:7px;border-radius:3px;background:#262C34}
+.wl{height:8px;border-radius:3px;background:#E3E5E8}
+.tab{display:flex;gap:6px;align-items:center;font-size:12px;padding:7px 12px;border-radius:8px 8px 0 0;color:#9AA3AE}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Pathak 2018" trail-b="Lu 2017" trail-c="arXiv search" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0">
+<dc-import name="Rail" active="browser" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;box-sizing:border-box;overflow:hidden">
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:200px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#F2A541"></span>Map</div>
+<div style="flex:1;background:#12161A;position:relative"><div style="position:absolute;left:20px;top:40px;width:90px;height:22px;border:1px solid #F2A541;border-radius:6px"></div><div style="position:absolute;left:50px;top:120px;width:90px;height:22px;border:1px solid #2A3038;border-radius:6px"></div></div>
+</div>
+<div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#E58B6B"></span>Reader<span class="chip">Lu 2017</span></div>
+<div style="margin:14px;flex:1;background:#F4F1EA;border-radius:4px;padding:18px;display:flex;flex-direction:column;gap:9px"><div style="height:6px;background:#C9C3B6;width:70%"></div><div style="height:6px;background:#D8D3C8"></div><div style="height:6px;background:#D8D3C8"></div><div style="height:16px;background:rgba(127,184,255,.45)"></div><div style="height:6px;background:#D8D3C8"></div></div>
+</div>
+
+</div>
+<!-- FOCUS: BROWSER -->
+<div class="pane" style="flex:1;min-width:0;align-self:stretch;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph">
+<span class="id" style="top:10px;left:-34px">PH</span>
+<span style="width:10px;height:10px;border-radius:3px;background:#5FD39A"></span><strong style="font-weight:600">Browser</strong><span class="chip">opened from Lu 2017</span>
+<span style="flex:1"></span>
+<button class="btn">Add to map</button><button class="btn">Cite</button><button class="btn">Clip → shelf</button><button class="btn" aria-label="Pin pane">Pin</button><button class="btn" aria-label="More">⋯</button><button class="btn" aria-label="Close pane">×</button>
+</div>
+<div style="display:flex;gap:6px;align-items:center;padding:7px 10px;background:#12161A;border-bottom:1px solid #22272E;position:relative">
+<span class="id" style="top:-4px;left:6px">TG.1</span>
+<button class="btn" style="border-color:#F2A541;color:#F2A541;display:flex;gap:6px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;background:#F2A541"></span>Trail: Sparse sensors · 4</button>
+<button class="btn" style="display:flex;gap:6px;align-items:center;color:#C9CED4"><span style="width:8px;height:8px;border-radius:50%;background:#7FB8FF"></span>Trail: ESN tricks · 3</button>
+<button class="btn" style="display:flex;gap:6px;align-items:center;color:#C9CED4"><span style="width:8px;height:8px;border-radius:50%;background:#5FD39A"></span>Trail: Emulators · 6</button>
+<button class="btn" style="color:#9AA3AE">+ Group</button>
+<span style="flex:1"></span>
+<label style="display:flex;gap:6px;align-items:center;font-size:11px;color:#9AA3AE;position:relative">Group by<select aria-label="Group tabs by" style="background:#1C2128;color:#E6E8EB;border:1px solid #2A3038;border-radius:6px;padding:4px 6px;font:500 12px Inter,sans-serif"><option>Trail</option><option>Type</option><option>Site</option><option>Manual</option></select><span class="id" style="top:-14px;left:0">TG.3</span></label>
+<div style="position:relative"><button class="btn">Tree</button><span class="id" style="top:-12px;right:0">TG.4</span></div>
+</div>
+<div role="tablist" style="display:flex;gap:4px;padding:6px 10px 0;background:#12161A;position:relative">
+<span class="id" style="top:2px;right:8px">TG.2 · P3.1</span>
+<div class="tab" style="background:#161A1F;color:#E6E8EB;width:260px"><span style="width:7px;height:7px;border-radius:50%;background:#7D8794"></span>Reservoir computing forecasting · arXiv</div>
+<div class="tab" style="width:220px"><span style="width:7px;height:7px;border-radius:50%;background:#5FD39A"></span>Koopman spectral lecture</div>
+<div class="tab" style="width:220px"><span style="width:7px;height:7px;border-radius:50%;background:#5FD39A"></span>LinkedIn · weather ML post</div>
+<div class="tab" style="width:200px"><span style="width:7px;height:7px;border-radius:50%;background:#5FD39A"></span>Manohar 2018 · sensors</div>
+<div class="tab">+</div>
+</div>
+<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #2A3038;position:relative">
+<span class="id" style="top:-6px;left:8px">P3.2</span>
+<button class="btn" aria-label="Back">←</button><button class="btn" aria-label="Forward">→</button><button class="btn" aria-label="Reload">↻</button>
+<label style="flex:1;display:flex"><input aria-label="Address" value="arxiv.org/abs/…" style="flex:1;background:#0E1013;border:1px solid #2A3038;border-radius:7px;padding:6px 10px;color:#E6E8EB;font:400 12px Inter,sans-serif"></label>
+<div style="display:flex;gap:6px;align-items:center;padding-left:8px;border-left:1px solid #2A3038;position:relative">
+<span class="id" style="top:-14px;left:8px">P3.3</span>
+<span class="chip" style="color:#F2A541;border-color:#5A4520">● Paper detected · arXiv</span>
+<button class="pri">Save</button><button class="btn">Clip selection</button><button class="btn">Highlight</button>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid #2A3038;font-size:11px;color:#9AA3AE">Opened from: <span class="chip" style="color:#E6E8EB">Lu 2017 · Reservoir observers ×</span><span>New tabs from this page inherit it. Clear it to start a fresh trail.</span></div>
+<div style="flex:1;background:#FFFFFF;padding:36px 48px;display:flex;flex-direction:column;gap:12px;position:relative">
+<div style="font:600 13px Inter,sans-serif;color:#5B6470">Computer Science › Machine Learning</div>
+<div style="height:22px;width:85%;border-radius:4px;background:#C9CDD3"></div>
+<div style="height:22px;width:55%;border-radius:4px;background:#C9CDD3"></div>
+<div class="wl" style="width:40%;background:#BFD3EE"></div>
+<div style="display:flex;gap:30px;margin-top:10px">
+<div style="flex:1;display:flex;flex-direction:column;gap:10px">
+<div class="wl"></div><div class="wl"></div><div style="height:28px;border-radius:3px;background:rgba(242,165,65,.4)"></div><div class="wl"></div><div class="wl" style="width:80%"></div><div class="wl"></div><div class="wl" style="width:65%"></div><div class="wl"></div><div class="wl"></div><div class="wl" style="width:40%"></div>
+</div>
+<div style="width:180px;display:flex;flex-direction:column;gap:8px"><div style="height:34px;border-radius:5px;background:#D7DAE0"></div><div class="wl"></div><div class="wl"></div><div class="wl" style="width:60%"></div></div>
+</div>
+<div style="position:absolute;left:24px;right:24px;bottom:20px;display:flex;align-items:center;gap:10px;background:#161A1F;border:1px solid #3A424D;border-radius:10px;padding:10px 12px;color:#E6E8EB;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)">
+<span class="id" style="top:-12px;left:10px">P3.4</span>
+<span style="font:700 9px 'JetBrains Mono',monospace;color:#E58B6B;background:#1C2128;border-radius:4px;padding:4px 5px">PDF</span>
+<span style="flex:1">2310.xxxxx.pdf downloaded to Downloads. Add it to the library?</span>
+<button class="btn">Add from Downloads</button><button class="pri">Move to papers folder &amp; add</button><button class="btn" aria-label="Dismiss">×</button>
+</div>
+</div>
+</div>
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#B59CFF"></span>Note<span class="chip">Sparse sensors idea</span></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="ln" style="height:12px;width:60%"></div><div class="ln"></div><div class="ln"></div><div class="ln" style="width:70%"></div></div>
+</div>
+<div class="pane" style="height:200px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#7FB8FF"></span>Library</div>
+<div style="padding:12px;display:flex;flex-direction:column;gap:12px"><div class="ln"></div><div class="ln"></div><div class="ln"></div><div class="ln"></div></div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- O2 QUICK CAPTURE -->
+<div style="position:absolute;inset:0;background:rgba(8,10,12,.55);z-index:80;display:flex;align-items:flex-start;justify-content:center;padding-top:150px;box-sizing:border-box">
+<div role="dialog" aria-label="Quick capture" style="width:620px;background:#161A1F;border:1px solid #3A424D;border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.6);padding:18px;display:flex;flex-direction:column;gap:14px;position:relative">
+<span class="id" style="top:-10px;left:16px">O2</span>
+<div style="display:flex;align-items:center;justify-content:space-between"><strong style="font-size:15px">Quick capture</strong><span style="font:500 11px 'JetBrains Mono',monospace;color:#9AA3AE">Ctrl ⇧ Space · works from any app</span></div>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:#9AA3AE">URL, DOI, arXiv id, text or file
+<input value="https://arxiv.org/abs/…" style="background:#0E1013;border:1.5px solid #F2A541;border-radius:8px;padding:10px 12px;color:#E6E8EB;font:400 14px Inter,sans-serif"></label>
+<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px"><span class="chip" style="color:#1A1205;background:#F2A541;border-color:#F2A541">Paper</span><span class="chip">Web page</span><span class="chip">Local PDF</span><span class="chip">Repo</span><span class="chip">Snippet</span><span style="color:#9AA3AE;align-self:center">detected automatically</span></div>
+<div style="display:flex;gap:10px">
+<label style="flex:1;display:flex;flex-direction:column;gap:6px;font-size:11px;color:#9AA3AE">Opened from
+<span style="display:flex;gap:6px"><button class="btn" style="flex:1;text-align:left">Lu 2017 · Reservoir observers ▾</button><button class="btn">None</button></span></label>
+<label style="flex:1;display:flex;flex-direction:column;gap:6px;font-size:11px;color:#9AA3AE">Tags
+<input value="reservoir, forecasting" style="background:#0E1013;border:1px solid #2A3038;border-radius:7px;padding:6px 10px;color:#E6E8EB;font:400 12px Inter,sans-serif"></label>
+</div>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:#9AA3AE">One-line note
+<input placeholder="Why does this matter?" style="background:#0E1013;border:1px solid #2A3038;border-radius:7px;padding:8px 10px;color:#E6E8EB;font:400 12px Inter,sans-serif"></label>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn">Cancel</button><button class="btn">Save</button><button class="pri">Save &amp; open</button></div>
+</div>
+</div>
+
+<dc-import name="Shelf" ids="{{ids}}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>

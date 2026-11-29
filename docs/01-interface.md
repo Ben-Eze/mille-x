@@ -1,0 +1,497 @@
+# 01 · Interface spec
+
+The full UI: what you see, what you can click, and what each part connects to. This is the Markdown version of the
+"mille-X — UI spec v0.1" doc (https://claude.ai/artifact/KZkqqsr7LxyAPrhVXUkS1w), kept in sync with the final design.
+Visual reference: the mockup (https://claude.ai/artifact/Swku9FNPhqF3oQpwzGFodT), `design/mockup-canvas/`, and the
+frames in `design/screens/`.
+
+## 0. How to read this
+
+Every region has an **ID** that also appears on the mockup as a pink tag. Use the IDs in component names, file
+names and commit messages.
+
+| ID | What |
+| --- | --- |
+| T, L, ST, SH | Shell: top bar, launcher rail, stage, shelf |
+| PH | Pane header (shared by all panes) |
+| ST.4 | Layouts: split screen, cutouts, saved layouts |
+| TG | Tab groups |
+| FM | Focus mode |
+| K | Keyboard layer |
+| O1–O8 | Overlays: palette, quick capture, trail, provenance, cheat sheet, leader, learning hints, keymap |
+| P1–P10 | Panes: Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs |
+| D1, D2, DS | iPad, phone, sync |
+| DV | Developer panel |
+| PR | Projects and folders |
+
+Notation: `[Button]`, `{segmented | control}`, `Ctrl+K` shortcut, `→` "opens / sends to".
+
+### Artboards
+
+| Artboard | Shows | Main IDs |
+| --- | --- | --- |
+| A1 | Shell: Map in focus with a Note cutout, stacked side columns | T, L, ST, SH, PH, P1, ST.4 |
+| A2 | Reader in focus; hovering a shelf clip lights up its source | P4, O4 |
+| A3 | Browser with tab groups and quick capture open | P3, TG, O2 |
+| A4 | Split focus: Library + Bibliography | P2, P9 |
+| A5 | Map zoom levels; Tree and List layouts | P1.1, P1.2 |
+| A6 | Split focus: Code + Claude Code | P6, P8 |
+| A7 | Split focus: Write (Overleaf) + Outputs | P7, P10 |
+| A8 | Notes in focus with palette, trail and open shelf | P5, O1, O3, SH |
+| A9 | iPad and phone | D1, D2 |
+| A10 | Layouts: snap zones, fill the rest, cutouts, saved layouts | ST.4 |
+| A11 | Focus mode with a Reader + Notes split | FM |
+| A12 | Keyboard: cheat sheet, leader, hints, keymap | K, O5–O8 |
+| A13 | Sync, offline and the shared shelf | DS, T.5 |
+| A14 | Developer panel | DV |
+| A15 | Projects and folders | PR, T.1 |
+| Components | Top bar, Shelf, Rail | T, SH, L |
+
+## 1. Principles
+
+1. **Never make you leave.** Browsing, reading, notes, code, writing and Claude all open as panes inside one
+   desktop. Tools that can't be embedded (real VS Code, GoodNotes) are still tracked.
+2. **Capture is one gesture.** Any URL, file, selection or clipboard item gets in with one key or one drag, from any
+   pane or device.
+3. **Provenance is automatic.** Everything records where it came from. The rabbit-hole map builds itself from that;
+   you only tidy it.
+4. **Your files stay yours.** Folders on disk are the single source of truth. mille-X stores paths and metadata,
+   never copies.
+5. **Focus in the middle, context at the edges.** One focus area; the rest sit smaller in side columns, stacked,
+   never behind each other. Splitting the focus takes one gesture.
+6. **Zoom, don't clutter.** Themes → threads → items → detail. Tabs work the same way: grouped.
+7. **Claude is a guest, not the engine.** Painless hand-off to and from Claude, on the subscription.
+8. **Laptop is the hub.** iPad and phone are thin companions; everything lands on the laptop.
+9. **Keyboard first.** Every action has a key; the app teaches the keys as you work.
+
+## 2. Core model
+
+| Object | What it is | Where it lives | Shown in |
+| --- | --- | --- | --- |
+| **Project** | A research question or workspace, Big or Small (see PR) | `projects\<slug>\` in the research root + linked code folders | T.1, every pane |
+| **Item** | Anything you read or reference: paper PDF, arXiv URL, web page, LinkedIn post, YouTube video, local file, repo | Original file path or URL; PDFs in the shared `papers\` pool. Never copied. | P1, P2, P3, P4 |
+| **Trail** | The rabbit hole: the chain of items you followed, built from "opened from" events | project `trails.json` | T.3, O3, P1 Threads zoom |
+| **Link** | Relation between two items: *opened from*, *cites*, *related*, *contradicts*, custom. Auto links are dashed until accepted | project `map.json` | P1 edges, P4.5 |
+| **Clip** | Captured fragment: text, image, code, URL, video moment, Claude reply. Keeps its source | project `shelf.json` + small files | SH, P5 |
+| **Note** | Markdown with maths, or an ink page from the iPad. Attached to an item, a thread or nothing | project `notes\`, `ink\` | P5, P4.6 |
+| **Output** | Something you make: markdown, PDF, LaTeX, web page, code. Knows what it cites | project `outputs\` | P10, P9 |
+
+**Rule:** opening anything from inside another item (a reference in a PDF, a link on a page, a search while a paper
+is in focus) creates an *opened from* link automatically. That one rule makes the map build itself.
+
+## 3. PR · Projects and folders
+
+Projects are Big (PhD thesis, large repo) or Small (weekend topic). Each is self-contained in the UI; sources are
+stored once and can be used by any project. Code and research material always live in separate places.
+
+```
+RESEARCH ROOT   OneDrive, e.g. …\OneDrive - Imperial College London\mille-x\
+├─ papers\        shared pool: one copy of every PDF, named by citation key (lam2023graphcast.pdf)
+├─ web\           page snapshots, video transcripts
+├─ inbox\         captures from phone/iPad not yet filed
+└─ projects\
+   ├─ phd-thesis\
+   │  ├─ project.json    name, size {Big | Small}, member items, linked code folders
+   │  ├─ notes\  ink\  outputs\
+   │  └─ map.json  trails.json  shelf.json   plain files: the project's own state
+   ├─ weekend-koopman\
+   └─ _archived\
+
+CODE ROOT       D:\mille-x\   (local, never OneDrive; backed up with git)
+├─ phd-thesis\l96-sparse\     new code for a project goes in a folder named after it
+└─ mille-x\                   mille-X's own repo (Dev build, see DV)
+   existing repos stay where they are; projects link to them
+```
+
+- First run asks for both roots; each new project can override.
+- **Index:** SQLite is a local per-machine cache (e.g. `%LOCALAPPDATA%\mille-x\`), rebuilt from the plain files.
+  OneDrive never syncs a live database. Cloud-only (online-only) files are shown and downloaded on open; pinning
+  the research root as "Always keep on this device" keeps everything offline.
+
+```
+PR
+├─ PR.1 Project switcher (T.1)  recent first, grouped {Big | Small}; [New project] [Merge into…] [All projects]
+├─ PR.2 New project              name · size {Big | Small} · research folder (default under root)
+│                                code folder {new in D:\mille-x\<name> | link existing repo | none} · [git init]
+├─ PR.3 Scope                    every pane shows the current project only; Library lists only papers this
+│                                project uses; Ctrl+K and Library have {This project | All projects}
+├─ PR.4 Cross-project use        open/cite/link something from another project → it becomes a member here too
+│                                (same file); badge of its home project; each item lists "Used in: …"
+├─ PR.5 Merge into…              small → big: members join, notes/outputs move to <big>\notes\<small>\, trails
+│                                and code links carry over, appears as one labelled theme on the big map;
+│                                small project archived in projects\_archived\, undoable
+└─ PR.6 Inbox                    phone/iPad captures land in inbox\ until filed; [File to …] picks a project
+```
+
+## 4. Shell
+
+mille-X runs full screen as one Electron window.
+
+```
+SHELL
+├─ T   Top bar (40px)
+│   ├─ T.1 [Project ▾]            switch / new / merge (PR.1)
+│   ├─ T.2 [Search or command  Ctrl K] → O1
+│   ├─ T.3 Trail                  Paper A › Ref B › Blog C (click a crumb to jump back) → O3
+│   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
+│   ├─ T.5 Devices                one icon per device: connected · syncing (n queued) · offline (last seen)
+│   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
+│   └─ T.6 [⚙]                    settings: roots, devices, Claude, keymap
+│
+├─ L   Launcher rail (56px, left)
+│   └─ Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs (Alt+1…0)
+│      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
+│      [</>] at the very bottom → DV (red badge = new errors)
+│
+├─ ST  Stage
+│   ├─ ST.1 Focus area    takes all width the side columns don't; one layout: single, split or cutout (ST.4)
+│   ├─ ST.2 Left column   240px
+│   ├─ ST.3 Right column  240px
+│   └─ side-column rules
+│      no perspective: panes simply get smaller with distance from focus
+│      stacked vertically, never full height:
+│        most recent = tall live preview · older = short live preview · oldest = one-line chips, then "+N more"
+│      nothing overlaps, nothing hides behind anything
+│      side panes stay live: scroll, click, drop clips onto them
+│      click a side pane → swaps into focus · drag into focus → snap zones (ST.4)
+│      Ctrl+← / Ctrl+→ → cycle panes through focus · [Pin] keeps a slot at the top of its column
+│      narrow screen (<1600px) → columns shrink to chip stacks
+│
+└─ SH  Shelf (bottom, 64px collapsed / 220px open)
+```
+
+**PH · Pane header** (same everywhere):
+```
+[icon] Title · source chip (path / domain)   [Add to map] [Cite] [Clip → shelf] [Layout ▾] [Pin] [⋯] [×]
+```
+
+### SH · Shelf (persistent clipboard)
+
+```
+SH
+├─ SH.1 [Drop zone]   drag anything here, or Ctrl+Shift+V
+├─ SH.2 Cards         newest left; type tag + preview + source
+│   hover → source pane/passage glows and map node pulses (O4)
+│   drag → into any pane (note, Claude terminal, Overleaf, map) · click → expand/copy
+│   [📌] pin (never ages out) · [→ ▾] send to: Note, Map, Claude Code, claude.ai, iPad, Phone
+├─ SH.3 Filter        {All | Text | Images | Code | Links | From phone}
+└─ SH.4 [Open shelf ▴] expand, search clips
+```
+The system clipboard still works. The shelf auto-catches copies made inside mille-X and asks before catching
+copies from other apps (setting, Q7). Shelf syncs to the phone and iPad (DS.5).
+
+### ST.4 · Layouts, split screen and cutouts
+
+```
+ST.4
+├─ presets   Single · Halves · 2/3 + 1/3 · Thirds · 2×2 · Big + stack · Cutout corner · Cutout strip (keys 1–8)
+├─ ways in
+│   drag a pane to an edge/corner → zones light up, drop to snap (centre zone = cutout)
+│   PH [Layout ▾] or Ctrl+Alt+L → preset picker
+│   shift+click in L or a side column → open beside the focus (halves)
+│   Ctrl+Alt+← → ↑ ↓ → snap focused pane
+├─ fill the rest  after a snap, the empty zone lists side-column panes, recent items and [New pane]; 1–9 picks
+├─ dividers       drag to resize; double-click → even split
+├─ cutout         small pane docks in a corner or along an edge of a big pane; the big pane lays out around it
+│                 (text reflows, map nodes avoid it, toolbars shorten); clicking the big pane never hides it
+│                 Ctrl+Alt+C docks / cycles corners · [Pop out]
+│                 native panes only (Map, Reader, Notes, Library, Bibliography, Outputs);
+│                 over Browser / Overleaf / VS Code / terminal it becomes an ordinary split
+└─ saved layouts  name the arrangement (incl. cutouts, dividers, focus mode) → Ctrl+1…9; Ctrl+Alt+S saves
+                  e.g. Reading (Reader | Notes), Coding (Code | Claude), Writing (Overleaf | Bib + Note cutout)
+```
+
+### TG · Tab groups (Browser, Reader, Notes)
+
+```
+TG
+├─ TG.1 Group row   one chip per group: name · count · colour; click shows that group
+├─ TG.2 Tab row     active group's tabs only, wide enough to read
+├─ TG.3 Group by    {Trail | Type | Site | Manual}, default Trail
+├─ TG.4 [Tree]      side list of all tabs as an opened-from tree
+└─ rules            >6 tabs in a group → oldest fold into "+N"; closing a group keeps its items in the library
+```
+
+### FM · Focus mode
+
+```
+FM  F11 (leader f)
+├─ hides     rail, side columns, shelf; top bar collapses to a 6px edge (returns on hover at top)
+├─ FM.1      pill for 3s: layout name · "F11 to exit"
+├─ FM.2      split dividers stay; Ctrl+⇧+← → moves between zones
+├─ FM.3      24px bottom strip: shelf count + hidden panes; Ctrl+⇧+V and Ctrl+← → still work
+├─ FM.4      key hints for the visible panes, fade after 3s
+└─ remembered per saved layout
+```
+
+### K · Keyboard first
+
+```
+K.1 Direct shortcuts (full list in O5; Mac swaps Ctrl for ⌘)
+├─ panes     Alt+1…0 open pane · Alt+⇧+1…0 open beside · Ctrl+← → cycle · Ctrl+⇧+← → move between zones
+│            Ctrl+W send to side column · Ctrl+⇧+T reopen
+├─ layout    Ctrl+Alt+arrows snap · Ctrl+Alt+L picker · Ctrl+Alt+C cutout · Ctrl+1…9 saved · Ctrl+Alt+S save · F11
+├─ capture   Ctrl+⇧+Space quick capture (global, any app) · Ctrl+S save to library · Ctrl+⇧+C clip
+│            Ctrl+⇧+V paste from shelf (1–9 picks) · Ctrl+⇧+B shelf · Ctrl+I send to iPad
+├─ research  Ctrl+K palette · Ctrl+[ ] trail back/forward · Ctrl+M add to map · Ctrl+. copy \cite{key}
+│            Ctrl+N note · Ctrl+⇧+N note on current item · Ctrl+T new tab · Ctrl+⇧+G next tab group
+├─ claude    Ctrl+⇧+H hand over context · Ctrl+⇧+R catch reply
+├─ dev       Ctrl+⇧+D developer panel · Ctrl+Alt+R report this now
+└─ Map/Reader when not typing: 1–4 zoom · W T L view · F trail · A/X suggestion · H highlight · N note
+             R references · S status · J/K page · video: J/K/L back/pause/forward
+K.2 Leader   Ctrl+Space then: f focus · l layout… (h halves, t thirds, q 2×2, c cutout, s save) · p pane… ·
+             c capture · s shelf… · t trail… (b back, n name, m show on map) · g groups… · k Claude… (h, r) · ? help
+K.3 Discoverability  O5 cheat sheet (Ctrl+/, searchable, [Edit keymap]) · every tooltip and palette row shows its key
+                     O7 learning hints: used the mouse for something with a key → "Next time: Ctrl+S" [Hide for this]
+K.4 Keymap   keymap.json, editable in-app or in VS Code; optional Vim keys in Map, Reader, Notes
+```
+
+## 5. Global overlays
+
+```
+O1  Command palette  Ctrl+K or T.2
+    one box: items, notes, clips, code files, map nodes, commands; grouped {Items|Notes|Clips|Code|Commands}
+    scope {This project | All projects}; Enter → focus; Shift+Enter → beside; rows show their shortcut
+O2  Quick capture  Ctrl+Shift+Space from anywhere, even other apps
+    field: URL / DOI / arXiv id / text / dropped file → detected type {Paper|Web page|Video|Local PDF|Repo|Snippet}
+    metadata preview · "Opened from" (defaults to current focus item) [change ▾] [none] · tags · one-line note
+    [Save] [Save & open  Ctrl+Enter]
+O3  Trail (expanded)  click T.3
+    depth-indented list of the current rabbit hole: item · time · how (cited [n] / link / search)
+    [Jump back] [Start new trail here] [Name this thread] [Show on map]
+O4  Provenance highlight  hover a shelf card or a note citation
+    source pane glows, passage outlined if open, map node pulses; click to jump
+O5  Cheat sheet  Ctrl+/   ·   O6 Leader menu  Ctrl+Space   ·   O7 Learning hints   ·   O8 Keymap settings
+```
+
+## 6. Panes
+
+### P1 · Map
+```
+P1
+├─ P1.1 View        {Web | Tree | List}
+├─ P1.2 Zoom        Themes ─ Threads ─ Items ─ Detail (scroll or 1–4); zoom is local to a region
+│   Themes  labelled clusters with counts · Threads  rabbit-hole paths · Items  nodes (title, year, status dot)
+│   Detail  node expands to a card: summary, notes, highlights, opened-from
+├─ P1.3 Filter      type, status {unread|reading|read|key}, tag, date
+├─ P1.4 [Auto-arrange] [+ Group] [+ Link] [Focus trail]
+├─ P1.5 Suggestions dashed ghost nodes/edges ("cited by 3 of your items") [✓ A] [× X]
+├─ P1.6 Minimap
+└─ node: click → open in focus · double-click → Detail · right-click → link, group, mark key, cite, send to iPad,
+   open code · drop a clip on a node → attach
+```
+Tree = layout by *opened from*. List = sortable table with depth indent. Legend: unread / read / key / trail /
+suggested. Status colours: unread grey, reading blue, read green, key amber.
+
+### P2 · Library
+```
+P2
+├─ P2.1 [+ Add ▾]   paste URL / DOI / arXiv · add local file · import .bib/RIS · watch folder
+├─ P2.2 Filters     type, status, tag, theme, no notes yet, from phone, missing file
+├─ P2.3 Table       ● status · Title · Authors · Year · Type · Location (path or domain; red if moved) · Opened from
+│                   · Used in · Notes · Added
+├─ P2.4 Drawer      metadata (editable) · citation key · file path · links · notes · [Open] [Show in folder]
+├─ bulk             tag, status, add to group, export
+└─ download catch   "<file>.pdf appeared in Downloads" [Add from Downloads] [Move to papers folder & add]
+```
+Scope per PR.3.
+
+### P3 · Browser
+```
+P3
+├─ P3.1 Tabs      TG; each tab remembers its "opened from"
+├─ P3.2 Address bar + ← → ↻
+├─ P3.3 mille-X bar  status chip {In library | Paper detected (arXiv/DOI) | Video detected | Repository detected |
+│                    Not saved} · [Save] Ctrl+S · [Clip selection] Ctrl+⇧+C · [Highlight]
+│                    "Opened from: X [×]" row (auto; clear for a fresh trail)
+├─ P3.4 Download catch (as P2)
+└─ P3.5 Video mode (YouTube)
+    player + transcript (follows playback) · [Clip moment] → shelf card with timestamped link (&t=…s) + lines
+    [Note at time] N → note anchored to the time; clicking seeks · clips/chapters as marks on the progress bar
+    J/K/L, speed · cite as web/video entry (channel, year, title, URL)
+```
+Persistent browser profile keeps sign-ins (university SSO, Overleaf, LinkedIn) so paywalled PDFs download normally.
+
+### P4 · Reader
+```
+P4
+├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
+├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
+├─ P4.3 Left strip pages · outline · your highlights
+├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
+├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
+└─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
+```
+Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations in sidecar files
+(`.millex/annotations/` per project or alongside the pool), flatten on export (Q4).
+
+### P5 · Notes
+```
+P5
+├─ P5.1 List     {Item | Thread | Free | Ink | Daily}
+├─ P5.2 Editor   markdown + LaTeX maths, preview toggle, code blocks, images
+│                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
+├─ P5.3 Backlinks what links here; map location
+├─ P5.4 Ink page  iPad pages (D1.4), searchable once handwriting OCR exists
+└─ P5.5 [Export ▾] .md · PDF · → P10 as web page
+```
+Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
+
+### P6 · Code
+```
+P6
+├─ P6.1 Sidebar  {Projects | Repos | Snippets}  (linked code folders, saved GitHub repos, snippets folder)
+├─ P6.2 Editor   Monaco, read + light edit; select lines → [Clip → shelf] [Annotate] [Link to paper]
+├─ P6.3 [Open in VS Code]  real VS Code at folder/file:line
+├─ P6.4 [+ Snippet] [Clone repo] [Run ▸] (runs in P8 terminal)
+└─ P6.5 Linked items  "implements" paper / notes; VS Code extension status
+```
+A small VS Code extension reports the active project and lets you clip to the shelf from VS Code.
+
+### P7 · Write
+```
+P7
+├─ P7.1 Overleaf view (embedded, signed in)
+├─ P7.2 mille-X strip  [Sync .bib] (git / Dropbox / upload) · status · [Insert cite ▾] search → \cite{key} + adds to
+│                      .bib · [Drop clip as LaTeX]
+└─ P7.3 Local LaTeX (later) same strip over a local .tex project + PDF preview
+```
+
+### P8 · Claude
+```
+P8
+├─ P8.1 Tabs        {Claude Code | claude.ai}
+├─ P8.2 Claude Code xterm.js + node-pty running `claude` in the project's code folder, logged in with the plan
+│                   [New session] [Resume] · cwd chip
+├─ P8.3 claude.ai   embedded web view
+├─ P8.4 Context bar [Hand over context ▾] → checklist (current trail · selected items + PDF paths + highlights ·
+│                   clips · open note · recent claude.ai reply) → [Write CONTEXT.md] in the code folder
+│                   [Catch reply → shelf] Ctrl+⇧+R: last copied Claude output → shelf card tagged with the chat
+└─ drop a shelf card on the terminal → pastes its text or file path
+```
+
+### P9 · Bibliography
+```
+P9
+├─ P9.1 Entries  key · authors · year · title · used in (outputs)
+├─ P9.2 Style    {BibTeX | APA | IEEE | Harvard} live preview
+├─ P9.3 Checks   duplicates · missing fields · web items without date → [Fix]
+├─ P9.4 [Export .bib] [Copy formatted] [Sync to Overleaf]
+└─ P9.5 Key rule authorYEARword, editable, never changes once cited
+```
+
+### P10 · Outputs
+```
+P10
+├─ P10.1 List     {Markdown | PDF | LaTeX | Web | Code} with what each cites
+├─ P10.2 [+ New ▾] from thread · from note · blank web page · blank LaTeX
+├─ P10.3 Preview  web pages on localhost:4321; [Present] full screen, arrow keys
+└─ P10.4 [Build PDF] [Copy to portfolio repo] [Open folder]
+```
+"From thread" builds an outline/deck with one section per thread step and references from P9.
+
+## 7. Companion devices
+
+Offline-first web apps (PWAs) served by the laptop. Open the address once in Safari, Share › Add to Home Screen;
+they run full screen. No Xcode needed.
+
+### D1 · iPad (read and annotate)
+```
+D1
+├─ D1.1 Pairing       QR from T.5
+├─ D1.2 Reading list  "on laptop now" + items sent with Ctrl+I + ink notebooks
+├─ D1.3 Reader        PDF + Pencil: pen, highlighter, eraser, lasso → clip; colours
+├─ D1.4 Ink notebook  blank/grid pages attached to an item or thread → P5 Ink
+└─ D1.5 [Follow laptop] toggle: iPad shows whatever PDF/page is in focus on the laptop
+```
+GoodNotes still possible: a watched export folder attaches exported PDFs to the item.
+
+### D2 · Phone (capture)
+```
+D2
+├─ tabs {Capture | Shelf | Read}
+├─ D2.1 Capture box  paste link / text / Claude summary · [Save]
+├─ D2.2 [Voice note] (transcript later) · D2.3 [Photo]
+├─ D2.4 Attach to {Inbox | Current trail | Pick item}
+└─ D2.5 Recent captures with status (on laptop ✓ / queued)
+```
+
+### DS · Sync, offline and the shared shelf
+```
+DS
+├─ DS.1 Offline   app shell cached by a service worker; data in IndexedDB
+│   works offline: reading sent/pinned PDFs, Pencil ink, ink pages, captures, the shelf
+│   needs the laptop: opening anything not yet on the device
+├─ DS.2 Sync      automatic when the laptop is reachable; laptop is the master copy
+│   ink is saved as a list of changes (draw, erase, move); erase and undo work as normal, devices never
+│   overwrite each other · notes and captures keep history · status in T.5 · [Sync now]
+├─ DS.3 Connection  default: Tailscale (HTTPS ….ts.net, no certificates, works away from home)
+│                   fallback: same Wi-Fi + local certificate installed once per device
+│                   (an HTTPS-hosted app, e.g. GitHub Pages, still can't sync with an HTTP laptop)
+├─ DS.4 Pairing   T.5 › [Pair new device] → QR → open on device → Add to Home Screen
+└─ DS.5 Shared shelf (instead of a shared clipboard)
+    laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
+    phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")
+    other apps      optional Apple Shortcut "Send to mille-X" in the share sheet / on Back Tap: opens the app
+                    with the content, which files it (queued if offline). PWAs can't be iOS share targets.
+```
+
+## 8. DV · Developer panel
+
+```
+DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
+├─ header  build name · version · commit · OS · screen · [Show spec IDs] (DV.4) · [Reload Dev build]
+├─ DV.0 Button       red badge = errors since last look
+├─ DV.1 Logs         main process, every pane, companions; {All | Errors | Warnings | Actions} · search
+│                    line: time · level · source (e.g. P4 Reader, IPC, sync) · message; errors expand to stack
+│                    [Copy errors] → markdown
+├─ DV.2 Report to Claude {Bug | Feature | Tweak} + free text, context auto-attached (checkboxes):
+│     screenshot taken before the panel opened · where I am (layout, focus panes, spec IDs on screen) ·
+│     picked elements (spec ID, component, source file:line, props/state) · pane state (item, page, selection,
+│     scroll) · last 50 actions · recent errors + stacks · spec sections for the IDs · version/commit/OS/screen
+│   [Pick element] hover shows spec IDs (pink tags), click to add (several allowed)
+│   [Copy for Claude] markdown + screenshot · [Send to Claude Code] writes .millex/dev/reports/<date>-<slug>.md
+│   + .png into the mille-X repo and opens a Claude Code pane there with "Read that report and fix/build it"
+│   [Save for later] report list; optional GitHub issue
+├─ DV.3 Report this now  Ctrl+Alt+R anywhere: freeze screenshot + state, then open DV.2
+├─ DV.4 Dev view    spec-ID tags over the real app
+└─ DV.5 Safe self-editing  stable build (research) + Dev build (repo, hot reload); promote with one command;
+                           Dev backs up the index before schema changes
+```
+
+## 9. Integration matrix
+
+| Tool | Level | How | UI |
+| --- | --- | --- | --- |
+| Web, blogs, LinkedIn | Inside | Chromium view + mille-X bar | P3 |
+| arXiv / DOI | Inside | Detect, fetch PDF + metadata | P3.3, O2 |
+| YouTube | Inside | Video items, transcript, timestamp clips, notes at time | P3.5 |
+| Local PDFs, .md, .txt | Inside | By path, opened in Reader | P2, P4 |
+| Paywalled papers | Inside | University sign-in in browser profile; download caught | P3.4 |
+| Overleaf | Inside | Embedded + .bib sync | P7 |
+| Claude Code | Inside | Terminal pane, subscription | P8.2 |
+| claude.ai | Inside | Embedded web view + context hand-off | P8.3–4 |
+| Claude on phone | Import | Paste into phone capture / shelf | D2, DS.5 |
+| VS Code | Bridged | Open at file:line + small extension | P6.3 |
+| GitHub repos | Inside | Items; browse or clone | P6.1 |
+| Snippets | Inside | Snippets folder | P6.1 |
+| GoodNotes | Import | Watched export folder | D1, P5.4 |
+| iPad | Inside | Companion PWA | D1 |
+| Clipboard | Inside | Shelf, persistent, with source, synced | SH, DS.5 |
+| Zotero / Research Rabbit | Import | .bib / RIS import | P2.1 |
+
+## 10. Key flows (the design test)
+
+If any step forces Ben out of mille-X or into copy-paste, the design is wrong.
+
+- **F1 Rabbit hole:** Reader (A) → hover [n] → Open (B, opened from A; T.3 shows A › B) → link to blog → Browser
+  "Opened from: B" → Save → Clip selection → Ctrl+← to Notes → drag clip in (backlink) → Map Threads: A → B → blog
+  → Name this thread.
+- **F2 Paper → code → Claude:** right-click paper → Open code (repo in P6) → clip lines → P8 Hand over context →
+  ask Claude Code for a minimal reimplementation → Open in VS Code.
+- **F3 Phone → laptop:** ask Claude on phone → copy → D2 paste, attach to trail → laptop L badge + shelf "From
+  phone" → drag into the thread's note.
+- **F4 Writing up:** P10 New from thread → P7 Insert cite → .bib syncs via P9 → present the same outline as web
+  slides on localhost.
+- **F5 Fix mille-X:** something breaks → Ctrl+Alt+R → type one line → Send to Claude Code → Dev build hot-reloads
+  → promote to stable.

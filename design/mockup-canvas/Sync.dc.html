@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sync, offline and the shared shelf</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.btn{font:500 13px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:8px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+.pri{font:600 13px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+.panel{background:#12161A;border:1px solid #2A3038;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px;position:relative;box-sizing:border-box}
+.cap{font-size:15px;font-weight:600}
+.sub{font-size:13px;color:#9AA3AE;line-height:1.5}
+.dev{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid #2A3038;border-radius:10px;background:#161A1F}
+.tg{font:700 9px/1 'JetBrains Mono',monospace;background:#1C2128;border-radius:4px;padding:4px 5px;flex-shrink:0}
+.card{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid #2A3038;border-radius:12px;background:#1C2128;font-size:13px}
+.step{display:flex;gap:14px;align-items:flex-start;padding:14px;border:1px solid #2A3038;border-radius:12px;background:#161A1F}
+.num{width:28px;height:28px;border-radius:50%;background:#F2A541;color:#1A1205;font:700 14px/28px Inter,sans-serif;text-align:center;flex-shrink:0}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;box-sizing:border-box;padding:44px 48px;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;align-items:baseline;gap:16px"><h1 style="margin:0;font-size:28px;font-weight:700">DS · Offline, sync and the shared shelf</h1><span style="font-size:14px;color:#9AA3AE">The laptop is the master copy. iPad and phone work offline, queue changes, and sync when they can reach it.</span></div>
+<div style="display:flex;gap:40px;flex:1;min-height:0;align-items:flex-start">
+
+<!-- T.5 panel -->
+<div class="panel" style="width:600px">
+<span class="id" style="top:-9px;left:16px">T.5 · DS.2 · DS.3 · DS.4</span>
+<span class="cap">Devices panel (click a device icon in the top bar)</span>
+<div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:8px 10px;background:#0B0D10;border:1px solid #2A3038;border-radius:10px">
+<span style="font-size:12px;color:#9AA3AE;margin-right:auto">Top bar, right side</span>
+<span class="btn" style="padding:4px 8px;font-size:12px;border-color:#F2A541">iPad <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#5FD39A"></span></span>
+<span class="btn" style="padding:4px 8px;font-size:12px">Phone <span style="font:600 10px Inter;color:#1A1205;background:#F2A541;border-radius:8px;padding:1px 5px">3</span></span>
+</div>
+<div class="dev"><svg width="22" height="26" viewBox="0 0 13 15" aria-hidden="true"><rect x="1" y="1" width="11" height="13" rx="2" fill="none" stroke="#C9CED4" stroke-width="1.4"></rect></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><strong style="font-size:14px">iPad Pro</strong><span style="font-size:12px;color:#5FD39A">● Synced 2 s ago · 4 papers stored offline</span></div><button class="btn">Send current paper</button></div>
+<div class="dev"><svg width="16" height="26" viewBox="0 0 9 15" aria-hidden="true"><rect x="1" y="1" width="7" height="13" rx="2" fill="none" stroke="#C9CED4" stroke-width="1.4"></rect></svg>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><strong style="font-size:14px">iPhone</strong><span style="font-size:12px;color:#F2A541">● Offline · last seen 08:12 · 3 captures queued on the phone</span></div><button class="btn">View queue</button></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#C9CED4;padding:4px 2px">
+<span><strong style="color:#E6E8EB">Connection</strong> · Tailscale · https://ben-laptop.tail-net.ts.net</span>
+<span style="font-size:12px;color:#9AA3AE">Secure address with no certificates to install, and syncing also works away from home. Fallback: same Wi-Fi with a local certificate.</span>
+</div>
+<div style="display:flex;gap:10px"><button class="pri">Sync now</button><button class="btn">Pair new device</button></div>
+<div style="display:flex;gap:16px;align-items:center;padding:12px;border:1px dashed #3A424D;border-radius:10px">
+<div role="img" aria-label="Pairing QR code" style="width:96px;height:96px;background:#fff;border-radius:6px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:8px;box-sizing:border-box">
+<span style="background:#111"></span><span style="background:#111"></span><span></span><span style="background:#111"></span><span></span><span style="background:#111"></span>
+<span></span><span style="background:#111"></span><span style="background:#111"></span><span></span><span style="background:#111"></span><span style="background:#111"></span>
+<span style="background:#111"></span><span></span><span style="background:#111"></span><span style="background:#111"></span><span></span><span></span>
+<span style="background:#111"></span><span style="background:#111"></span><span></span><span></span><span style="background:#111"></span><span style="background:#111"></span>
+<span></span><span style="background:#111"></span><span style="background:#111"></span><span style="background:#111"></span><span></span><span style="background:#111"></span>
+<span style="background:#111"></span><span></span><span style="background:#111"></span><span></span><span style="background:#111"></span><span style="background:#111"></span>
+</div>
+<span class="sub">Pair: scan with the iPad or phone camera, open in Safari, then Share › Add to Home Screen. It runs full screen and works offline from then on.</span>
+</div>
+</div>
+
+<!-- Phone -->
+<div style="display:flex;flex-direction:column;gap:10px;align-items:center;position:relative">
+<span class="id" style="top:-9px;left:0">D2 · DS.1 · DS.5</span>
+<span style="font-size:13px;color:#9AA3AE;font-weight:600">Phone · Shelf tab, offline</span>
+<div style="width:390px;height:844px;box-sizing:border-box;border-radius:52px;background:#050607;padding:14px;box-shadow:0 30px 80px rgba(0,0,0,.5)">
+<div style="width:100%;height:100%;border-radius:40px;overflow:hidden;background:#161A1F;display:flex;flex-direction:column;gap:12px;padding:40px 16px 16px;box-sizing:border-box;position:relative">
+<div style="display:flex;gap:8px;align-items:center;font-size:12px;color:#F2A541;background:#2A2116;border:1px solid #5A4520;border-radius:10px;padding:8px 10px">● Offline · 3 queued · syncs when the laptop is reachable</div>
+<div role="tablist" style="display:flex;border:1px solid #2A3038;border-radius:10px;overflow:hidden"><button style="flex:1;font:500 14px Inter,sans-serif;background:transparent;color:#9AA3AE;border:0;padding:10px">Capture</button><button style="flex:1;font:500 14px Inter,sans-serif;background:#2A3038;color:#E6E8EB;border:0;padding:10px">Shelf</button><button style="flex:1;font:500 14px Inter,sans-serif;background:transparent;color:#9AA3AE;border:0;padding:10px">Read</button></div>
+<button class="pri" style="padding:12px;font-size:14px">Paste from clipboard → shelf</button>
+<span style="font-size:12px;color:#9AA3AE">From the laptop · tap a card to copy it</span>
+<div class="card" style="border-color:#F2A541"><span class="tg" style="color:#7FB8FF">TEXT</span><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span>ingests raw observations and outputs…</span><span style="font-size:11px;color:#9AA3AE">Allen 2025 · abstract</span></div></div>
+<div class="card"><span class="tg" style="color:#FF5C5C">VIDEO</span><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span>18:42 · on training with ERA5</span><span style="font-size:11px;color:#9AA3AE">CMCC lecture</span></div></div>
+<div class="card"><span class="tg" style="color:#E58B6B">CODE</span><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span>def step(self, r, p): …</span><span style="font-size:11px;color:#9AA3AE">l96_sparse.py:79</span></div></div>
+<span style="font-size:12px;color:#9AA3AE;margin-top:4px">From this phone · queued</span>
+<div class="card" style="border-style:dashed"><span class="tg" style="color:#F2A541">PHONE</span><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span>Claude summary: ML weather, sparse obs</span><span style="font-size:11px;color:#F2A541">queued · 08:12</span></div></div>
+<div class="card" style="border-style:dashed"><span class="tg" style="color:#9AA3AE">LINK</span><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span>LinkedIn post · weather ML</span><span style="font-size:11px;color:#F2A541">queued · 08:20</span></div></div>
+<div style="position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:#F5F4EE;color:#161A1F;border-radius:20px;padding:8px 16px;font:600 13px Inter,sans-serif;white-space:nowrap">Copied to iPhone clipboard</div>
+</div>
+</div>
+</div>
+
+<!-- Shortcut + rules -->
+<div style="width:600px;display:flex;flex-direction:column;gap:22px">
+<div class="panel">
+<span class="id" style="top:-9px;left:16px">DS.5 · optional Shortcut</span>
+<span class="cap">From any app on the phone</span>
+<div class="step"><span class="num">1</span><div style="display:flex;flex-direction:column;gap:4px"><strong style="font-size:14px">Copy anything, in any app</strong><span class="sub">A link in Safari, a paragraph in Mail, a Claude reply.</span></div></div>
+<div class="step"><span class="num">2</span><div style="display:flex;flex-direction:column;gap:4px"><strong style="font-size:14px">Double-tap the back of the phone</strong><span class="sub">Back Tap runs the “Send to mille-X” Shortcut. It's also in the share sheet.</span></div></div>
+<div class="step"><span class="num">3</span><div style="display:flex;flex-direction:column;gap:4px"><strong style="font-size:14px">It lands on the laptop shelf</strong><span class="sub">The Shortcut opens mille-X with the content, which files it. If you're offline it waits in the queue.</span></div></div>
+<span class="sub">Why a Shortcut: a web app can't appear in the iOS share sheet. A native app later would remove this step.</span>
+</div>
+<div class="panel">
+<span class="id" style="top:-9px;left:16px">DS.1 · DS.2</span>
+<span class="cap">What works offline, and how sync merges</span>
+<div style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:#C9CED4;line-height:1.5">
+<span>✓ Reading papers sent or pinned to the iPad, Pencil ink, ink pages</span>
+<span>✓ Captures, voice notes, photos and the shelf on the phone</span>
+<span>✕ Opening anything not yet on the device (needs the laptop)</span>
+<span style="margin-top:6px">Ink is saved as a list of changes, so erasing and undo work as normal and edits from two devices never overwrite each other. Notes and captures keep their history, so nothing is overwritten. The laptop is the master copy.</span>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids' };
+}
+}
+</script>
+</body>
+</html>

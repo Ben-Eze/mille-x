@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mille-X shell with Map in focus and a note cutout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0;position:relative}
+.mph{height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid #2A3038;font-size:11px;flex-shrink:0}
+.chip{font-size:11px;color:#9AA3AE;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 10px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.node{position:absolute;font-size:12px;background:#1C2128;border:1px solid #2A3038;border-radius:8px;padding:6px 10px;white-space:nowrap;display:flex;gap:6px;align-items:center;color:#E6E8EB}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.ln{height:7px;border-radius:3px;background:#262C34}
+.region{position:absolute;border-radius:18px;border:1px solid #2A3038}
+.rlabel{position:absolute;top:10px;left:14px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9AA3AE}
+.mini{display:flex;gap:8px;align-items:center;height:34px;box-sizing:border-box;padding:0 10px;border:1px solid #2A3038;border-radius:8px;background:#161A1F;font-size:12px;color:#C9CED4;cursor:pointer}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Pathak 2018" trail-b="Lu 2017" trail-c="Koopman lecture" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0">
+<dc-import name="Rail" active="map" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;display:flex;gap:14px;padding:14px;box-sizing:border-box;overflow:hidden;min-width:0">
+
+<!-- LEFT COLUMN -->
+<div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:10px;position:relative">
+<span class="id" style="top:-8px;left:6px">ST.2</span>
+<div class="pane" style="height:380px">
+<div class="mph"><span style="width:8px;height:8px;border-radius:2px;background:#E58B6B"></span>Reader<span class="chip">Lu 2017</span></div>
+<div style="margin:10px;flex:1;background:#F4F1EA;border-radius:3px;padding:14px;display:flex;flex-direction:column;gap:7px">
+<div style="font:600 11px/1.3 Georgia,serif;color:#1B1B1B">Reservoir observers</div>
+<div style="height:5px;background:#D8D3C8;border-radius:2px"></div><div style="height:5px;background:#D8D3C8;border-radius:2px"></div>
+<div style="height:12px;background:rgba(127,184,255,.5);border-radius:2px"></div>
+<div style="height:5px;background:#D8D3C8;border-radius:2px"></div><div style="height:5px;width:70%;background:#D8D3C8;border-radius:2px"></div>
+<div style="height:70px;background:#E6E1D6;border-radius:2px"></div>
+<div style="height:5px;background:#D8D3C8;border-radius:2px"></div><div style="height:5px;background:#D8D3C8;border-radius:2px"></div>
+</div>
+</div>
+<div class="pane" style="height:210px">
+<div class="mph"><span style="width:8px;height:8px;border-radius:2px;background:#7FB8FF"></span>Library<span class="chip">3 new</span></div>
+<div style="padding:10px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;gap:6px;align-items:center"><span class="dot" style="background:#F2A541"></span><div class="ln" style="flex:1"></div></div>
+<div style="display:flex;gap:6px;align-items:center"><span class="dot" style="background:#5FD39A"></span><div class="ln" style="flex:1"></div></div>
+<div style="display:flex;gap:6px;align-items:center"><span class="dot" style="background:#7D8794"></span><div class="ln" style="flex:1"></div></div>
+<div style="display:flex;gap:6px;align-items:center"><span class="dot" style="background:#5FD39A"></span><div class="ln" style="flex:1"></div></div>
+</div>
+</div>
+<div class="mini"><span class="dot" style="background:#5FD39A"></span>Bibliography</div>
+<div class="mini"><span class="dot" style="background:#E58B6B"></span>Code · esn.py</div>
+<div class="mini" style="color:#9AA3AE;justify-content:center">+2 more</div>
+<div style="font-size:11px;color:#9AA3AE;line-height:1.45;padding:4px 2px">Newest is largest. Older panes shrink, then become chips. Nothing sits behind anything.</div>
+</div>
+
+<!-- FOCUS AREA -->
+<div style="flex:1;min-width:0;position:relative">
+<span class="id" style="top:-8px;left:40%">ST.1</span>
+
+<div class="pane" style="position:absolute;inset:0;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.45)">
+<div class="ph" style="margin-right:390px">
+<span class="id" style="top:10px;left:-34px">PH</span>
+<span style="width:10px;height:10px;border-radius:3px;background:#F2A541"></span>
+<strong style="font-weight:600">Map</strong><span class="chip">PhD · chaotic systems</span>
+<span style="flex:1"></span>
+<div style="position:relative"><button class="btn">Layout ▾</button><span class="id" style="top:-12px;left:0">ST.4</span></div>
+<button class="btn" aria-label="Pin pane">Pin</button><button class="btn" aria-label="More">⋯</button><button class="btn" aria-label="Close pane">×</button>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #2A3038;position:relative;margin-right:390px">
+<div role="group" aria-label="View" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg on">Web</button><button class="seg">Tree</button><button class="seg">List</button></div>
+<span class="id" style="top:-6px;left:8px">P1.1</span>
+<div role="group" aria-label="Zoom level" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg">Themes</button><button class="seg on">Threads</button><button class="seg">Items</button><button class="seg">Detail</button></div>
+<span class="id" style="top:-6px;left:170px">P1.2</span>
+<button class="btn">Filter ▾</button>
+<span class="id" style="top:-6px;left:470px">P1.3</span>
+<span style="flex:1"></span>
+<button class="btn">Auto-arrange</button><button class="btn">+ Group</button><button class="btn">+ Link</button><button class="btn" style="border-color:#F2A541;color:#F2A541">Focus trail</button>
+<span class="id" style="top:-6px;right:12px">P1.4</span>
+</div>
+
+<div style="flex:1;position:relative;background-color:#12161A;background-image:radial-gradient(#232931 1px,transparent 1px);background-size:22px 22px">
+<div style="position:absolute;right:0;top:-1px;width:390px;height:250px;border-left:1.5px dashed #3A424D;border-bottom:1.5px dashed #3A424D;border-bottom-left-radius:14px"></div>
+<span style="position:absolute;right:20px;top:258px;font-size:11px;color:#9AA3AE">Map lays out around the cutout</span>
+
+<div class="region" style="left:30px;top:30px;width:440px;height:340px;background:rgba(127,184,255,.05)"><span class="rlabel">Reservoir computing</span></div>
+<div class="region" style="left:500px;top:30px;width:410px;height:320px;background:rgba(242,165,65,.05)"><span class="rlabel">Koopman &amp; SINDy</span></div>
+<div class="region" style="left:30px;top:400px;width:440px;height:330px;background:rgba(95,211,154,.05)"><span class="rlabel">Weather ML</span></div>
+<div class="region" style="left:500px;top:380px;width:410px;height:300px;background:rgba(229,139,107,.05)"><span class="rlabel">Data assimilation</span></div>
+<div class="region" style="left:940px;top:300px;width:330px;height:300px;background:rgba(181,156,255,.05)"><span class="rlabel">Sensor placement</span></div>
+
+<svg aria-hidden="true" width="1300" height="800" style="position:absolute;left:0;top:0">
+<line x1="170" y1="105" x2="340" y2="215" stroke="#F2A541" stroke-width="2.5"></line>
+<line x1="340" y1="215" x2="650" y2="125" stroke="#F2A541" stroke-width="2.5"></line>
+<line x1="170" y1="105" x2="165" y2="305" stroke="#3A424D" stroke-width="1.5"></line>
+<line x1="810" y1="225" x2="650" y2="275" stroke="#3A424D" stroke-width="1.5"></line>
+<line x1="170" y1="105" x2="170" y2="475" stroke="#3A424D" stroke-width="1.5"></line>
+<line x1="170" y1="475" x2="340" y2="575" stroke="#3A424D" stroke-width="1.5"></line>
+<line x1="165" y1="665" x2="170" y2="490" stroke="#7D8794" stroke-width="1.5" stroke-dasharray="5 5"></line>
+<line x1="630" y1="465" x2="210" y2="110" stroke="#3A424D" stroke-width="1.5"></line>
+<line x1="750" y1="575" x2="340" y2="225" stroke="#7FB8FF" stroke-width="1.5"></line>
+<line x1="750" y1="575" x2="1090" y2="375" stroke="#7FB8FF" stroke-width="1.5"></line>
+</svg>
+
+<div class="node" style="left:60px;top:90px;border-color:#F2A541"><span class="dot" style="background:#F2A541"></span>Pathak 2018 · Model-free prediction</div>
+<div class="node" style="left:230px;top:200px;border-color:#F2A541"><span class="dot" style="background:#5FD39A"></span>Lu 2017 · Reservoir observers</div>
+<div class="node" style="left:60px;top:290px"><span class="dot" style="background:#5FD39A"></span>Jaeger 2001 · Echo state networks</div>
+<div class="node" style="left:530px;top:110px;border:2px solid #F2A541;box-shadow:0 0 0 5px rgba(242,165,65,.18)"><span class="dot" style="background:#7D8794"></span>Brunton · Koopman lecture (video)</div>
+<span style="position:absolute;left:540px;top:82px;font-size:11px;color:#F2A541;font-weight:600">You are here</span>
+<div class="node" style="left:720px;top:210px"><span class="dot" style="background:#7D8794"></span>Brunton 2016 · SINDy</div>
+<div class="node" style="left:540px;top:260px"><span class="dot" style="background:#5FD39A"></span>Lusch 2018 · Deep Koopman</div>
+<div class="node" style="left:60px;top:460px"><span class="dot" style="background:#5FD39A"></span>Pathak 2022 · FourCastNet</div>
+<div class="node" style="left:240px;top:560px"><span class="dot" style="background:#7D8794"></span>Lam 2023 · GraphCast</div>
+<div class="node" style="left:60px;top:650px;border:1px dashed #7D8794;background:transparent;color:#9AA3AE">Vlachas 2020 · cited by 3 of yours <button class="btn" style="padding:2px 6px" aria-label="Accept suggestion">✓</button><button class="btn" style="padding:2px 6px" aria-label="Dismiss suggestion">×</button></div>
+<span class="id" style="left:60px;top:630px">P1.5</span>
+<div class="node" style="left:530px;top:450px"><span class="dot" style="background:#5FD39A"></span>Lorenz 1963 · Nonperiodic flow</div>
+<div class="node" style="left:660px;top:560px;background:#1A2230;border-color:#2F4C70"><span style="font-size:10px;color:#7FB8FF;font-weight:600">NOTE</span>Sparse sensors idea</div>
+<div class="node" style="left:970px;top:360px"><span class="dot" style="background:#7D8794"></span>Manohar 2018 · Sparse sensor placement</div>
+
+<div style="position:absolute;left:16px;bottom:14px;display:flex;gap:14px;font-size:11px;color:#9AA3AE;align-items:center">
+<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:#7D8794"></span>unread</span>
+<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:#5FD39A"></span>read</span>
+<span style="display:flex;gap:5px;align-items:center"><span class="dot" style="background:#F2A541"></span>key</span>
+<span style="display:flex;gap:5px;align-items:center"><span style="width:16px;height:2px;background:#F2A541"></span>current trail</span>
+<span style="display:flex;gap:5px;align-items:center"><span style="width:16px;border-top:2px dashed #7D8794"></span>suggested</span>
+</div>
+<div style="position:absolute;right:14px;bottom:14px;width:150px;height:96px;border:1px solid #2A3038;border-radius:8px;background:#161A1F">
+<div style="position:absolute;left:10px;top:10px;width:40px;height:34px;border-radius:5px;background:rgba(127,184,255,.18)"></div>
+<div style="position:absolute;left:56px;top:10px;width:40px;height:34px;border-radius:5px;background:rgba(242,165,65,.18)"></div>
+<div style="position:absolute;left:102px;top:40px;width:38px;height:34px;border-radius:5px;background:rgba(181,156,255,.18)"></div>
+<div style="position:absolute;left:10px;top:52px;width:40px;height:34px;border-radius:5px;background:rgba(95,211,154,.18)"></div>
+<div style="position:absolute;left:56px;top:52px;width:40px;height:34px;border-radius:5px;background:rgba(229,139,107,.18)"></div>
+<div style="position:absolute;left:6px;top:6px;width:136px;height:84px;border:1.5px solid #E6E8EB;border-radius:6px"></div>
+</div>
+<span class="id" style="right:14px;bottom:116px">P1.6</span>
+</div>
+</div>
+
+<!-- CUTOUT NOTE -->
+<div class="pane" style="position:absolute;right:0;top:0;width:380px;height:320px;border:1.5px solid #B59CFF;box-shadow:0 0 0 8px #0E1013">
+<span class="id" style="top:-10px;left:12px">ST.4 cutout</span>
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#B59CFF"></span><strong style="font-weight:600">Note</strong><span class="chip">Sparse sensors idea</span><span style="flex:1"></span><button class="btn" aria-label="Pop out of cutout">Pop out</button><button class="btn" aria-label="Close cutout">×</button></div>
+<div style="padding:14px;display:flex;flex-direction:column;gap:9px;font-size:12px;line-height:1.5;color:#C9CED4">
+<div>Reservoir observers infer unmeasured variables. Could the same trick fill gaps between weather stations?</div>
+<div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#9AA3AE;background:#1C2128;border-radius:6px;padding:8px">dx/dt = σ(y − x)</div>
+<div style="border:1px solid #2A3038;border-radius:8px;padding:8px;font-size:11px;color:#9AA3AE">Clip · Lu 2017, p.3</div>
+<div class="ln"></div><div class="ln" style="width:70%"></div>
+</div>
+</div>
+</div>
+
+<!-- RIGHT COLUMN -->
+<div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:10px;position:relative">
+<span class="id" style="top:-8px;right:6px">ST.3</span>
+<div class="pane" style="height:380px">
+<div class="mph"><span style="width:8px;height:8px;border-radius:2px;background:#5FD39A"></span>Browser<span class="chip">Koopman lecture</span></div>
+<div style="padding:10px;display:flex;flex-direction:column;gap:9px">
+<div style="height:130px;background:#232931;border-radius:6px;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#9AA3AE"></path></svg></div>
+<div class="ln"></div><div class="ln" style="width:60%"></div><div class="ln"></div><div class="ln" style="width:80%"></div>
+</div>
+</div>
+<div class="pane" style="height:210px">
+<div class="mph"><span style="width:8px;height:8px;border-radius:2px;background:#D97757"></span>Claude Code<span class="chip">lorenz-esn</span></div>
+<div style="flex:1;background:#0B0D10;padding:10px;font:400 10px/16px 'JetBrains Mono',monospace;color:#9AA3AE;white-space:pre-wrap">&gt; read CONTEXT.md …
+&gt; <span style="display:inline-block;width:6px;height:11px;background:#9AA3AE;vertical-align:middle"></span></div>
+</div>
+<div class="mini"><span class="dot" style="background:#5FD39A"></span>Outputs</div>
+<div class="mini"><span class="dot" style="background:#7FB8FF"></span>Write · thesis</div>
+<div class="mini" style="color:#9AA3AE;justify-content:center">+1 more</div>
+</div>
+
+</div>
+</div>
+<dc-import name="Shelf" ids="{{ids}}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>

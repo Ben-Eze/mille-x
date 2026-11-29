@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mille-X reader in focus</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0;position:relative}
+.chip{font-size:11px;color:#9AA3AE;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 9px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.ln{height:7px;border-radius:3px;background:#262C34}
+.pl{height:6px;border-radius:2px;background:#D8D3C8}
+.ref{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-bottom:1px solid #22272E;font-size:12px}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Map" trail-b="Pathak 2018" trail-c="Lu 2017" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0">
+<dc-import name="Rail" active="reader" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;box-sizing:border-box;overflow:hidden">
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:200px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#5FD39A"></span>Browser</div>
+<div style="padding:10px;display:flex;flex-direction:column;gap:10px"><div class="chip">arxiv.org</div><div class="ln"></div><div class="ln" style="width:70%"></div><div style="height:80px;background:#232931;border-radius:6px"></div></div>
+</div>
+
+<div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#F2A541"></span>Map<span class="chip">Threads</span></div>
+<div style="flex:1;position:relative;background:#12161A">
+<div style="position:absolute;left:20px;top:40px;font-size:11px;background:#1C2128;border:1px solid #2A3038;border-radius:7px;padding:5px 8px">Pathak 2018</div>
+<div style="position:absolute;left:70px;top:130px;font-size:11px;background:#1C2128;border:2px solid #F2A541;border-radius:7px;padding:5px 8px;box-shadow:0 0 0 8px rgba(242,165,65,.22),0 0 0 16px rgba(242,165,65,.08)">Lu 2017</div>
+<span class="id" style="left:150px;top:112px">O4</span>
+<div style="position:absolute;left:30px;top:230px;font-size:11px;background:#1C2128;border:1px solid #2A3038;border-radius:7px;padding:5px 8px">Jaeger 2001</div>
+<div style="position:absolute;left:120px;top:330px;font-size:11px;background:#1C2128;border:1px solid #2A3038;border-radius:7px;padding:5px 8px">Koopman lecture</div>
+<svg aria-hidden="true" width="290" height="420" style="position:absolute;left:0;top:0"><line x1="60" y1="55" x2="110" y2="140" stroke="#F2A541" stroke-width="2"></line><line x1="110" y1="160" x2="70" y2="232" stroke="#3A424D" stroke-width="1.5"></line><line x1="110" y1="160" x2="160" y2="332" stroke="#3A424D" stroke-width="1.5"></line></svg>
+</div>
+</div>
+
+</div>
+<!-- FOCUS: READER -->
+<div class="pane" style="flex:1;min-width:0;align-self:stretch;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph">
+<span class="id" style="top:10px;left:-34px">PH</span>
+<span style="width:10px;height:10px;border-radius:3px;background:#E58B6B"></span>
+<strong style="font-weight:600">Lu 2017 · Reservoir observers</strong><span class="chip">C:\Research\papers\lu2017-reservoir-observers.pdf</span>
+<span style="flex:1"></span>
+<button class="btn">Add to map</button><button class="btn">Cite</button><button class="btn">Clip → shelf</button><button class="btn" aria-label="Pin pane">Pin</button><button class="btn" aria-label="More">⋯</button><button class="btn" aria-label="Close pane">×</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #2A3038;position:relative">
+<span class="id" style="top:-6px;left:8px">P4.1</span>
+<button class="btn" style="display:flex;gap:5px;align-items:center">Highlight <span style="width:9px;height:9px;border-radius:50%;background:#F2A541"></span><span style="width:9px;height:9px;border-radius:50%;background:#7FB8FF"></span><span style="width:9px;height:9px;border-radius:50%;background:#5FD39A"></span> ▾</button>
+<button class="btn">Note</button><button class="btn">Ink</button><button class="btn">Find</button><button class="btn">100% ▾</button><button class="btn">Send to iPad</button><button class="btn">Open externally</button>
+<span style="flex:1"></span>
+<div role="group" aria-label="Reading status" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg">Unread</button><button class="seg on">Reading</button><button class="seg">Read</button><button class="seg">Key</button></div>
+<span style="font-size:11px;color:#9AA3AE">p.3 / 9</span>
+<span class="id" style="top:-6px;right:12px">P4.4</span>
+</div>
+<div style="flex:1;display:flex;min-height:0">
+<div style="width:110px;border-right:1px solid #2A3038;padding:10px;display:flex;flex-direction:column;gap:10px;position:relative">
+<span class="id" style="top:4px;left:4px">P4.3</span>
+<div role="group" aria-label="Left strip" style="display:flex;gap:2px;font-size:10px;color:#9AA3AE;margin-top:14px"><span style="color:#E6E8EB;font-weight:600">Pages</span>·<span>Outline</span>·<span>Marks</span></div>
+<div style="height:110px;background:#F4F1EA;border-radius:3px;opacity:.7"></div>
+<div style="height:110px;background:#F4F1EA;border-radius:3px;opacity:.7"></div>
+<div style="height:110px;background:#F4F1EA;border-radius:3px;outline:2px solid #F2A541"></div>
+<div style="height:110px;background:#F4F1EA;border-radius:3px;opacity:.7"></div>
+</div>
+<div style="flex:1;background:#1A1E23;padding:22px;position:relative;overflow:hidden">
+<span class="id" style="top:6px;left:6px">P4.2</span>
+<div style="background:#F4F1EA;border-radius:4px;padding:30px 34px;display:flex;flex-direction:column;gap:10px;height:100%;box-sizing:border-box;position:relative">
+<div style="font:600 16px/1.3 Georgia,serif;color:#1B1B1B">Reservoir observers: Model-free inference of unmeasured variables in chaotic systems</div>
+<div style="font:12px Georgia,serif;color:#55524B">Lu, Pathak, Hunt, Girvan, Brockett, Ott · Chaos 27, 2017</div>
+<div class="pl" style="margin-top:8px"></div><div class="pl"></div><div class="pl" style="width:85%"></div>
+<div style="display:flex;gap:6px;align-items:center"><div class="pl" style="flex:1"></div><span style="font:600 11px Georgia,serif;color:#2B5DA8;background:#DCE7F7;border-radius:3px;padding:0 3px">[12]</span><div class="pl" style="width:30%"></div></div>
+<div class="pl"></div>
+<div style="position:relative;padding:6px;margin:4px -6px;border-radius:4px;outline:2.5px solid #F2A541;box-shadow:0 0 0 8px rgba(242,165,65,.22)">
+<div class="pl" style="background:rgba(127,184,255,.55);height:9px;margin-bottom:6px"></div><div class="pl" style="background:rgba(127,184,255,.55);height:9px;width:70%"></div>
+<span class="id" style="top:-12px;right:0">O4</span>
+</div>
+<div class="pl"></div><div class="pl"></div><div class="pl" style="width:60%"></div>
+<div style="height:150px;background:#E6E1D6;border-radius:2px;margin-top:6px"></div>
+<div class="pl"></div><div class="pl" style="width:75%"></div>
+<div style="position:absolute;left:200px;top:150px;width:300px;background:#161A1F;border:1px solid #3A424D;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);padding:12px;display:flex;flex-direction:column;gap:8px;color:#E6E8EB">
+<span style="font-size:10px;color:#9AA3AE;font-weight:600;letter-spacing:.06em">REFERENCE [12]</span>
+<span style="font-size:13px;font-weight:600;line-height:1.35">Jaeger 2001 · The “echo state” approach to recurrent networks</span>
+<span style="font-size:11px;color:#5FD39A">✓ In library · read</span>
+<div style="display:flex;gap:6px"><button class="btn">Open (new tab)</button><button class="btn">Show on map</button></div>
+</div>
+</div>
+</div>
+<div style="width:280px;border-left:1px solid #2A3038;display:flex;flex-direction:column;position:relative">
+<span class="id" style="top:6px;right:6px">P4.5</span>
+<div role="tablist" style="display:flex;border-bottom:1px solid #2A3038"><button role="tab" class="seg on" style="flex:1;padding:10px">References · 34</button><button role="tab" class="seg" style="flex:1;padding:10px">Notes · 2</button></div>
+<span class="id" style="top:6px;left:150px">P4.6</span>
+<div class="ref"><span>Jaeger 2001 · Echo state networks</span><span style="font-size:11px;color:#5FD39A">✓ In library</span></div>
+<div class="ref"><span>Maass 2002 · Liquid state machines</span><div style="display:flex;gap:6px"><button class="btn">Open</button><button class="btn">Save</button></div></div>
+<div class="ref"><span>Lorenz 1963 · Deterministic nonperiodic flow</span><span style="font-size:11px;color:#5FD39A">✓ In library</span></div>
+<div class="ref"><span>Takens 1981 · Detecting strange attractors</span><div style="display:flex;gap:6px"><button class="btn">Open</button><button class="btn">Save</button></div></div>
+<div class="ref"><span>Kalnay 2003 · Atmospheric modeling &amp; data assimilation</span><div style="display:flex;gap:6px"><button class="btn">Open</button><button class="btn">Save</button></div></div>
+<div class="ref"><span>Lukoševičius 2009 · Reservoir computing survey</span><div style="display:flex;gap:6px"><button class="btn">Open</button><button class="btn">Save</button></div></div>
+<div style="padding:10px 12px;font-size:11px;color:#9AA3AE;line-height:1.45">Open sets “opened from: Lu 2017”, so the map and trail update by themselves.</div>
+</div>
+</div>
+</div>
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#B59CFF"></span>Note<span class="chip">Sparse sensors idea</span></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;font-size:12px;line-height:1.5;color:#C9CED4">
+<div style="font-size:15px;font-weight:600;color:#E6E8EB">Sparse sensors idea</div>
+<div style="border:1px solid #2A3038;border-radius:8px;padding:8px;font-size:11px;color:#9AA3AE">Clip · Lu 2017, p.3</div>
+<div class="ln"></div><div class="ln" style="width:70%"></div><div class="ln"></div>
+</div>
+</div>
+<div class="pane" style="height:200px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#E58B6B"></span>Code</div>
+<div style="padding:10px;display:flex;flex-direction:column;gap:8px;font:11px 'JetBrains Mono',monospace;color:#9AA3AE"><span>esn.py</span><div class="ln"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:80%"></div></div>
+</div>
+</div>
+
+</div>
+</div>
+<div style="position:absolute;left:196px;bottom:72px;z-index:70;background:#161A1F;border:1px solid #F2A541;border-radius:8px;padding:7px 10px;font-size:11px;color:#E6E8EB;box-shadow:0 8px 24px rgba(0,0,0,.4)">Hovering a clip: its source passage and map node light up</div>
+<dc-import name="Shelf" ids="{{ids}}" hl="{{ 1 }}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>

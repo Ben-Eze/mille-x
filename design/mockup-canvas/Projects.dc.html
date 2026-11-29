@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Projects and folders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.panel{background:#12161A;border:1px solid #2A3038;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;position:relative;box-sizing:border-box;min-width:0}
+.cap{font-size:15px;font-weight:600}
+.sub{font-size:12px;color:#9AA3AE;line-height:1.5}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:7px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.pri{font:600 12px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 10px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.row{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;font-size:13px}
+.grp{font-size:10px;font-weight:600;letter-spacing:.07em;color:#9AA3AE;padding:6px 10px 2px}
+.path{font:400 12px 'JetBrains Mono',monospace;color:#C9CED4;background:#0E1013;border:1px solid #2A3038;border-radius:7px;padding:7px 9px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree{font:400 12.5px/21px 'JetBrains Mono',monospace;color:#C9CED4;white-space:pre}
+.chip{font-size:11px;border-radius:6px;padding:2px 7px;white-space:nowrap}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;box-sizing:border-box;padding:40px 48px;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;align-items:baseline;gap:16px"><h1 style="margin:0;font-size:28px;font-weight:700">PR · Projects and folders</h1><span style="font-size:14px;color:#9AA3AE">Separate projects, sources stored once, research in OneDrive, code in D:\mille-x under git.</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:20px;flex:1;min-height:0">
+
+<!-- PR.1 switcher -->
+<div class="panel">
+<span class="id" style="top:-9px;left:14px">PR.1 · T.1</span>
+<span class="cap">Project switcher</span>
+<div style="display:flex;gap:8px;align-items:center"><span class="btn" style="font-weight:600;border-color:#F2A541">PhD thesis ▴</span><span class="sub">Ctrl Space p</span></div>
+<div style="background:#161A1F;border:1px solid #3A424D;border-radius:12px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.45)">
+<div class="grp">BIG</div>
+<div class="row" style="background:#232A33"><span style="flex:1">PhD thesis</span><span class="sub">42 items · 2 repos</span><span style="color:#F2A541">✓</span></div>
+<div class="row"><span style="flex:1">mille-X (the app itself)</span><span class="sub">code only</span></div>
+<div class="grp">SMALL</div>
+<div class="row"><span style="flex:1">Weekend · Koopman operators</span><span class="sub">9 items</span></div>
+<div class="row"><span style="flex:1">Weekend · Sourdough models</span><span class="sub">5 items</span></div>
+<div style="display:flex;gap:6px;padding:8px 6px 4px;border-top:1px solid #2A3038;margin-top:4px"><button class="btn">+ New project</button><button class="btn">Merge into…</button><button class="btn">All projects</button></div>
+</div>
+</div>
+
+<!-- PR.2 new project -->
+<div class="panel">
+<span class="id" style="top:-9px;left:14px">PR.2</span>
+<span class="cap">New project</span>
+<label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9AA3AE">Name<input value="Weekend · Koopman operators" style="background:#0E1013;border:1.5px solid #F2A541;border-radius:7px;padding:7px 9px;color:#E6E8EB;font:400 13px Inter,sans-serif"></label>
+<div style="display:flex;gap:10px;align-items:center;font-size:12px;color:#9AA3AE">Size<div role="group" aria-label="Project size" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg">Big</button><button class="seg on">Small</button></div></div>
+<span style="font-size:12px;color:#9AA3AE">Research folder (OneDrive)</span>
+<div style="display:flex;gap:6px"><span class="path">…\OneDrive - Imperial College London\mille-x\projects\weekend-koopman</span><button class="btn">Change</button></div>
+<span style="font-size:12px;color:#9AA3AE">Code folder (local, git)</span>
+<label class="row" style="padding:4px 2px;font-size:13px"><input type="radio" name="code" checked>New in <span class="chip" style="background:#1C2128;font-family:'JetBrains Mono',monospace;color:#C9CED4">D:\mille-x\weekend-koopman</span><label style="display:flex;gap:6px;align-items:center;margin-left:auto;font-size:12px"><input type="checkbox" checked>git init</label></label>
+<label class="row" style="padding:4px 2px;font-size:13px"><input type="radio" name="code">Link an existing repo…</label>
+<label class="row" style="padding:4px 2px;font-size:13px"><input type="radio" name="code">No code</label>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto"><button class="btn">Cancel</button><button class="pri">Create</button></div>
+</div>
+
+<!-- folders -->
+<div class="panel">
+<span class="id" style="top:-9px;left:14px">PR · two roots</span>
+<span class="cap">Where everything goes (chosen once)</span>
+<div class="tree"><span style="color:#7FB8FF">…\OneDrive - Imperial College London\mille-x\</span>
+├─ papers\      <span style="color:#9AA3AE">one copy of every PDF</span>
+├─ web\         <span style="color:#9AA3AE">snapshots, transcripts</span>
+├─ inbox\       <span style="color:#9AA3AE">phone + iPad captures</span>
+└─ projects\
+   ├─ phd-thesis\
+   │  ├─ project.json  map.json  trails.json
+   │  └─ notes\  ink\  outputs\
+   └─ weekend-koopman\
+
+<span style="color:#F2A541">D:\mille-x\</span>     <span style="color:#9AA3AE">code, backed up with git</span>
+├─ phd-thesis\l96-sparse\
+├─ weekend-koopman\
+└─ mille-x\     <span style="color:#9AA3AE">the app's own repo</span></div>
+<span class="sub">The search index is a local cache on each computer, rebuilt from these files, so OneDrive never syncs a live database.</span>
+</div>
+
+<!-- PR.3 / PR.4 library scope -->
+<div class="panel" style="grid-column:span 2">
+<span class="id" style="top:-9px;left:14px">PR.3 · PR.4</span>
+<div style="display:flex;gap:12px;align-items:center"><span class="cap">Library, scoped to the project</span>
+<div role="group" aria-label="Scope" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg on">This project · 42</button><button class="seg">All projects · 61</button></div>
+<span class="sub" style="margin-left:auto">Only papers this project uses. The pool on disk is one folder; you never see one long list.</span></div>
+<div style="display:flex;flex-direction:column;border:1px solid #2A3038;border-radius:10px;overflow:hidden">
+<div style="display:grid;grid-template-columns:1.6fr .5fr 1.4fr;gap:10px;padding:9px 12px;font-size:12px;font-weight:600;color:#9AA3AE;border-bottom:1px solid #2A3038"><span>Title</span><span>Type</span><span>Used in</span></div>
+<div style="display:grid;grid-template-columns:1.6fr .5fr 1.4fr;gap:10px;padding:9px 12px;font-size:13px;border-bottom:1px solid #22272E;align-items:center"><span>Lam 2023 · GraphCast</span><span>Paper</span><span style="display:flex;gap:6px"><span class="chip" style="background:#2A2116;color:#F2A541">PhD thesis</span><span class="chip" style="background:#1E2630;color:#7FB8FF">Weekend · Koopman</span></span></div>
+<div style="display:grid;grid-template-columns:1.6fr .5fr 1.4fr;gap:10px;padding:9px 12px;font-size:13px;border-bottom:1px solid #22272E;align-items:center"><span>Allen 2025 · Aardvark Weather</span><span>Paper</span><span><span class="chip" style="background:#2A2116;color:#F2A541">PhD thesis</span></span></div>
+<div style="display:grid;grid-template-columns:1.6fr .5fr 1.4fr;gap:10px;padding:9px 12px;font-size:13px;border-bottom:1px solid #22272E;align-items:center;background:#161C24"><span>Brunton 2016 · SINDy <span class="chip" style="background:#1E2630;color:#7FB8FF;margin-left:6px">from Weekend · Koopman</span></span><span>Paper</span><span style="display:flex;gap:6px"><span class="chip" style="background:#1E2630;color:#7FB8FF">Weekend · Koopman</span><span class="chip" style="background:#2A2116;color:#F2A541">PhD thesis · just cited</span></span></div>
+<div style="display:grid;grid-template-columns:1.6fr .5fr 1.4fr;gap:10px;padding:9px 12px;font-size:13px;align-items:center"><span>CMCC lecture · Remi Lam</span><span>Video</span><span><span class="chip" style="background:#2A2116;color:#F2A541">PhD thesis</span></span></div>
+</div>
+<span class="sub">Citing or linking something from another project makes it a member here too: same file, no copy, with a small badge for its home project.</span>
+</div>
+
+<!-- PR.5 merge -->
+<div class="panel" style="border-color:#3A424D">
+<span class="id" style="top:-9px;left:14px">PR.5</span>
+<span class="cap">Merge “Weekend · Koopman operators” into “PhD thesis”</span>
+<div style="display:flex;flex-direction:column;gap:7px;font-size:13px;color:#C9CED4;line-height:1.45">
+<span>• 9 items join (4 are already shared)</span>
+<span>• 3 notes move to <span style="font-family:'JetBrains Mono',monospace;font-size:12px">projects\phd-thesis\notes\weekend-koopman\</span></span>
+<span>• 2 trails and 1 code link come along</span>
+<span>• It appears on the PhD map as the theme “Koopman operators”</span>
+</div>
+<span class="sub">The small project is archived in projects\_archived\ and the merge can be undone.</span>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto"><button class="btn">Cancel</button><button class="pri">Merge</button></div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids' };
+}
+}
+</script>
+</body>
+</html>

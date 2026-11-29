@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map zoom levels and views</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.panel{background:#12161A;border:1px solid #2A3038;border-radius:12px;position:relative;overflow:hidden}
+.cap{position:absolute;left:14px;top:12px;font-size:13px;font-weight:600}
+.sub{position:absolute;left:14px;top:32px;font-size:11px;color:#9AA3AE}
+.blob{position:absolute;border-radius:22px;border:1px solid #2A3038;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;font-size:13px;font-weight:600}
+.n{position:absolute;font-size:11px;background:#1C2128;border:1px solid #2A3038;border-radius:7px;padding:5px 8px;white-space:nowrap;color:#E6E8EB}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th{text-align:left;font-weight:600;color:#9AA3AE;padding:9px 10px;border-bottom:1px solid #2A3038}
+td{padding:9px 10px;border-bottom:1px solid #22272E;white-space:nowrap}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;box-sizing:border-box;padding:48px;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;align-items:baseline;gap:16px"><h1 style="margin:0;font-size:28px;font-weight:700">P1 Map: four zoom levels, three layouts</h1><span style="font-size:14px;color:#9AA3AE">Same data throughout. Zoom is per region, so one area can be at Items while the rest stays at Themes.</span></div>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;height:400px;position:relative">
+<span class="id" style="top:-14px;left:0">P1.2 zoom levels</span>
+<div class="panel"><span class="cap">1 · Themes</span><span class="sub">Named clusters with counts</span>
+<div class="blob" style="left:20px;top:70px;width:190px;height:140px;background:rgba(127,184,255,.08)">Reservoir computing<span style="font-size:11px;font-weight:400;color:#9AA3AE">38 items · 4 threads</span></div>
+<div class="blob" style="left:220px;top:90px;width:190px;height:130px;background:rgba(242,165,65,.08)">Koopman &amp; SINDy<span style="font-size:11px;font-weight:400;color:#9AA3AE">22 items · 2 threads</span></div>
+<div class="blob" style="left:30px;top:230px;width:180px;height:140px;background:rgba(95,211,154,.08)">Weather ML<span style="font-size:11px;font-weight:400;color:#9AA3AE">41 items · 3 threads</span></div>
+<div class="blob" style="left:225px;top:240px;width:180px;height:120px;background:rgba(229,139,107,.08)">Data assimilation<span style="font-size:11px;font-weight:400;color:#9AA3AE">17 items</span></div>
+</div>
+<div class="panel"><span class="cap">2 · Threads</span><span class="sub">Rabbit holes as named paths</span>
+<div class="blob" style="left:20px;top:70px;width:390px;height:300px;background:rgba(127,184,255,.05);justify-content:flex-start;align-items:flex-start;padding:12px;box-sizing:border-box;font-size:11px;color:#9AA3AE">RESERVOIR COMPUTING</div>
+<svg aria-hidden="true" width="430" height="400" style="position:absolute;left:0;top:0"><path d="M60 130 L170 180 L300 150" fill="none" stroke="#F2A541" stroke-width="3"></path><path d="M60 270 L180 300 L320 280" fill="none" stroke="#7FB8FF" stroke-width="3"></path><circle cx="60" cy="130" r="6" fill="#F2A541"></circle><circle cx="170" cy="180" r="6" fill="#F2A541"></circle><circle cx="300" cy="150" r="6" fill="#F2A541"></circle><circle cx="60" cy="270" r="6" fill="#7FB8FF"></circle><circle cx="180" cy="300" r="6" fill="#7FB8FF"></circle><circle cx="320" cy="280" r="6" fill="#7FB8FF"></circle></svg>
+<span style="position:absolute;left:70px;top:100px;font-size:12px;font-weight:600;color:#F2A541">Observers for sparse sensors · 3</span>
+<span style="position:absolute;left:70px;top:316px;font-size:12px;font-weight:600;color:#7FB8FF">ESN training tricks · 3</span>
+</div>
+<div class="panel"><span class="cap">3 · Items</span><span class="sub">One region zoomed, the rest collapsed</span>
+<div class="n" style="left:24px;top:80px;border-color:#F2A541">Pathak 2018</div>
+<div class="n" style="left:140px;top:140px;border-color:#F2A541">Lu 2017</div>
+<div class="n" style="left:24px;top:200px">Jaeger 2001</div>
+<div class="n" style="left:250px;top:110px;border-color:#F2A541">Koopman lecture</div>
+<div class="n" style="left:180px;top:230px">Maass 2002</div>
+<svg aria-hidden="true" width="430" height="400" style="position:absolute;left:0;top:0"><line x1="70" y1="100" x2="170" y2="150" stroke="#F2A541" stroke-width="2"></line><line x1="200" y1="150" x2="290" y2="125" stroke="#F2A541" stroke-width="2"></line><line x1="170" y1="160" x2="70" y2="210" stroke="#3A424D" stroke-width="1.5"></line><line x1="180" y1="160" x2="220" y2="235" stroke="#3A424D" stroke-width="1.5"></line></svg>
+<div class="blob" style="left:24px;top:290px;width:120px;height:80px;background:rgba(95,211,154,.08);font-size:11px">Weather ML<span style="font-weight:400;color:#9AA3AE">41</span></div>
+<div class="blob" style="left:160px;top:290px;width:120px;height:80px;background:rgba(229,139,107,.08);font-size:11px">Data assim.<span style="font-weight:400;color:#9AA3AE">17</span></div>
+<div class="blob" style="left:296px;top:290px;width:110px;height:80px;background:rgba(242,165,65,.08);font-size:11px">Koopman<span style="font-weight:400;color:#9AA3AE">22</span></div>
+</div>
+<div class="panel"><span class="cap">4 · Detail</span><span class="sub">A node opens into a card</span>
+<div style="position:absolute;left:20px;top:66px;right:20px;bottom:20px;background:#161A1F;border:1.5px solid #F2A541;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:9px">
+<strong style="font-size:14px;line-height:1.35">Lu 2017 · Reservoir observers</strong>
+<span style="font-size:11px;color:#9AA3AE">Paper · Chaos · read · key for sparse-sensor thread</span>
+<div style="height:7px;border-radius:3px;background:#262C34"></div><div style="height:7px;border-radius:3px;background:#262C34"></div><div style="height:7px;border-radius:3px;background:#262C34;width:70%"></div>
+<div style="display:flex;gap:14px;font-size:12px;color:#C9CED4;margin-top:4px"><span>Notes 2</span><span>Highlights 7</span><span>Clips 3</span></div>
+<span style="font-size:12px;color:#C9CED4">Opened from Pathak 2018 · led to 2</span>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><button class="btn">Open</button><button class="btn">Notes</button><button class="btn">Send to iPad</button></div>
+</div>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;flex:1;min-height:0;position:relative">
+<span class="id" style="top:-14px;left:0">P1.1 Tree</span>
+<span class="id" style="top:-14px;left:50%">P1.1 List</span>
+<div class="panel"><span class="cap">Tree: the literal path you took (opened from)</span>
+<svg aria-hidden="true" width="880" height="470" style="position:absolute;left:0;top:0">
+<path d="M150 120 H190 V100 H230 M190 120 V250 H230" fill="none" stroke="#3A424D" stroke-width="1.5"></path>
+<path d="M150 120 H190 V100 H230" fill="none" stroke="#F2A541" stroke-width="2.5"></path>
+<path d="M370 100 H410 V70 H450 M410 100 V150 H450" fill="none" stroke="#3A424D" stroke-width="1.5"></path>
+<path d="M370 100 H410 V150 H450" fill="none" stroke="#F2A541" stroke-width="2.5"></path>
+<path d="M610 150 H650 V150 H690" fill="none" stroke="#3A424D" stroke-width="1.5"></path>
+<path d="M370 250 H410 V250 H450" fill="none" stroke="#3A424D" stroke-width="1.5"></path>
+<path d="M150 120 H190 V360 H230" fill="none" stroke="#3A424D" stroke-width="1.5"></path>
+</svg>
+<div class="n" style="left:30px;top:106px;border-color:#F2A541;font-size:12px">Pathak 2018</div>
+<div class="n" style="left:230px;top:86px;border-color:#F2A541;font-size:12px">Lu 2017</div>
+<div class="n" style="left:450px;top:56px;font-size:12px">Jaeger 2001</div>
+<div class="n" style="left:450px;top:136px;border:2px solid #F2A541;font-size:12px">Koopman lecture</div>
+<div class="n" style="left:690px;top:136px;font-size:12px">LinkedIn post</div>
+<div class="n" style="left:230px;top:236px;font-size:12px">FourCastNet 2022</div>
+<div class="n" style="left:450px;top:236px;font-size:12px">GraphCast 2023</div>
+<div class="n" style="left:230px;top:346px;font-size:12px">Lorenz 1963</div>
+<div style="position:absolute;left:14px;bottom:14px;display:flex;gap:6px"><button class="btn">Collapse all</button><button class="btn">Root here</button><button class="btn">Name thread</button></div>
+</div>
+<div class="panel" style="overflow:hidden"><span class="cap">List: sortable, nothing is only visual</span>
+<div style="position:absolute;left:0;right:0;top:44px">
+<table>
+<thead><tr><th>Item</th><th>Type</th><th>Status</th><th>Thread</th><th>Added</th></tr></thead>
+<tbody>
+<tr><td>Pathak 2018 · Model-free prediction</td><td>Paper</td><td style="color:#F2A541">Key</td><td>Sparse sensors</td><td>Nov 12</td></tr>
+<tr><td style="padding-left:28px">└ Lu 2017 · Reservoir observers</td><td>Paper</td><td style="color:#5FD39A">Read</td><td>Sparse sensors</td><td>Nov 14</td></tr>
+<tr><td style="padding-left:46px">└ Jaeger 2001 · Echo state networks</td><td>Report</td><td style="color:#5FD39A">Read</td><td>ESN tricks</td><td>Nov 15</td></tr>
+<tr style="background:#1E2630"><td style="padding-left:46px">└ Koopman lecture</td><td>Video</td><td style="color:#9AA3AE">Unread</td><td>Sparse sensors</td><td>Today</td></tr>
+<tr><td style="padding-left:64px">└ LinkedIn post · weather ML</td><td>Post</td><td style="color:#9AA3AE">Unread</td><td>—</td><td>Today</td></tr>
+<tr><td style="padding-left:28px">└ FourCastNet 2022</td><td>Paper</td><td style="color:#5FD39A">Read</td><td>Emulators</td><td>Nov 18</td></tr>
+<tr><td style="padding-left:46px">└ GraphCast 2023</td><td>Paper</td><td style="color:#9AA3AE">Unread</td><td>Emulators</td><td>Nov 18</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids' };
+}
+}
+</script>
+</body>
+</html>

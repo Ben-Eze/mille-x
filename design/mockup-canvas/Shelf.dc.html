@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shelf</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<section aria-label="Shelf" style="width:1920px;height:64px;box-sizing:border-box;background:#0B0D10;border-top:1px solid #2A3038;display:flex;align-items:center;gap:10px;padding:0 12px 0 66px;font-family:Inter,system-ui,sans-serif;color:#E6E8EB;font-size:12px;position:relative">
+<span style="display:{{ids}};position:absolute;top:-9px;left:72px;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">SH</span>
+<button aria-label="Developer panel, 2 new errors" style="position:absolute;left:7px;top:10px;width:42px;height:42px;border-radius:9px;border:1px solid #2A3038;background:#161A1F;color:#9AA3AE;font:600 13px 'JetBrains Mono',monospace;cursor:pointer">&lt;/&gt;<span style="position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:8px;background:#E5484D;color:#fff;font:700 10px/16px Inter,sans-serif;text-align:center">2</span></button>
+<span style="display:{{ids}};position:absolute;top:-9px;left:2px;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">DV.0</span>
+<div style="position:relative;flex-shrink:0;width:120px;height:44px;box-sizing:border-box;border:1.5px dashed #3A424D;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9AA3AE;font-size:11px;line-height:1.3">
+<span>Drop here</span><span style="font:500 10px 'JetBrains Mono',monospace">Ctrl ⇧ V</span>
+<span style="display:{{ids}};position:absolute;top:-9px;left:-4px;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">SH.1</span>
+</div>
+<div style="position:relative;display:flex;gap:8px;flex:1;min-width:0;overflow:hidden">
+<span style="display:{{ids}};position:absolute;top:0;left:0;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">SH.2</span>
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+<div style="{{c.style}}">
+<span style="font:700 9px/1 'JetBrains Mono',monospace;letter-spacing:.04em;color:{{c.tagColor}};background:#1C2128;border-radius:4px;padding:4px 5px;flex-shrink:0">{{c.tag}}</span>
+<div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px">{{c.text}}</span>
+<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:#9AA3AE">{{c.src}}</span>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="position:relative;display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden;flex-shrink:0" role="group" aria-label="Shelf filter">
+<button style="font:500 11px Inter,sans-serif;color:#E6E8EB;background:#2A3038;border:0;padding:5px 8px">All</button>
+<button style="font:500 11px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 8px">Text</button>
+<button style="font:500 11px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 8px">Images</button>
+<button style="font:500 11px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 8px">Code</button>
+<button style="font:500 11px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 8px">Links</button>
+<button style="font:500 11px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 8px">From phone</button>
+</div>
+<span style="display:{{ids}};position:absolute;top:-9px;right:150px;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">SH.3</span>
+<div style="position:relative;flex-shrink:0"><button style="font:500 12px Inter,sans-serif;color:#E6E8EB;background:#161A1F;border:1px solid #2A3038;border-radius:7px;padding:6px 10px;cursor:pointer">Open shelf ▴</button>
+<span style="display:{{ids}};position:absolute;top:-17px;right:0;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px">SH.4</span></div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"ids":{"editor":null,"default":"inline-block"},"hl":{"editor":"int","default":0,"min":0,"max":6},"$preview":{"width":1920,"height":64}}'>
+class Component extends DCLogic {
+renderVals() {
+const hl = Number(this.props.hl ?? 0);
+const defs = [
+['TEXT','#7FB8FF','Reservoir observers infer unmeasured variables…','Lu 2017 · p.3 · pinned'],
+['MATH','#B59CFF','dx/dt = σ(y − x)','Lorenz 1963 · eq. 25'],
+['IMG','#5FD39A','Fig. 2 · KS prediction horizon','Pathak 2018 · p.2'],
+['CODE','#E58B6B','class ESN: def step(self, u): …','reservoirpy repo · esn.py:42'],
+['LINK','#9AA3AE','Koopman spectral analysis lecture','Browser · youtube.com'],
+['PHONE','#F2A541','Claude summary: reservoirs vs Koopman','Phone · 09:12']
+];
+const cards = defs.map(([tag,tagColor,text,src],i) => ({
+tag, tagColor, text, src,
+style: 'width:232px;height:46px;box-sizing:border-box;flex-shrink:0;display:flex;gap:8px;align-items:center;padding:0 10px;border-radius:9px;background:#161A1F;cursor:grab;' + (hl === i+1 ? 'border:2px solid #F2A541;box-shadow:0 0 0 4px rgba(242,165,65,.2)' : 'border:1px solid #2A3038')
+}));
+return { cards, ids: this.props.ids ?? 'inline-block' };
+}
+}
+</script>
+</body>
+</html>

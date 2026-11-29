@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mille-X write and outputs split</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0;position:relative}
+.chip{font-size:11px;color:#9AA3AE;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.pri{font:600 12px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 9px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.tex{font:400 12.5px/21px 'JetBrains Mono',monospace;white-space:pre;color:#C9CED4}
+.cm{color:#82AAFF}
+.ln{height:7px;border-radius:3px;background:#262C34}
+.pl{height:6px;border-radius:2px;background:#D8D3C8}
+.out{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #22272E;font-size:12px}
+.tag{font:700 9px/1 'JetBrains Mono',monospace;background:#1C2128;border-radius:4px;padding:4px 5px}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Thread" trail-b="Sparse sensors" trail-c="thesis-ch2.tex" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0">
+<dc-import name="Rail" active="write" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;box-sizing:border-box;overflow:hidden">
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#5FD39A"></span>Bibliography</div>
+<div style="padding:12px;display:flex;flex-direction:column;gap:12px;font:500 11px 'JetBrains Mono',monospace;color:#F2A541"><span>lu2017reservoir</span><span>pathak2018model</span><span>jaeger2001echo</span></div>
+</div>
+
+</div>
+<div style="display:flex;gap:8px">
+<!-- P7 WRITE -->
+<div class="pane" style="width:820px;height:900px;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph"><span style="width:10px;height:10px;border-radius:3px;background:#7FB8FF"></span><strong style="font-weight:600">Write</strong><span class="chip">Overleaf · thesis</span><span style="flex:1"></span><button class="btn" aria-label="Pin pane">Pin</button><button class="btn" aria-label="Close pane">×</button></div>
+<div style="display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #2A3038;background:#1A1F25;position:relative">
+<span class="id" style="top:-6px;left:8px">P7.2</span>
+<button class="btn">Sync .bib</button><span style="font-size:11px;color:#5FD39A">synced 2 min ago</span>
+<div style="position:relative"><button class="pri">Insert cite ▾</button>
+<div style="position:absolute;top:34px;left:0;width:320px;z-index:20;background:#161A1F;border:1px solid #3A424D;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.5);padding:8px;display:flex;flex-direction:column;gap:2px">
+<input value="reservoir obs" aria-label="Search items to cite" style="background:#0E1013;border:1px solid #F2A541;border-radius:7px;padding:7px 9px;color:#E6E8EB;font:400 12px Inter,sans-serif;margin-bottom:4px">
+<span style="display:flex;justify-content:space-between;font-size:12px;padding:7px 8px;border-radius:6px;background:#232A33">Lu 2017 · Reservoir observers<span style="font:500 11px 'JetBrains Mono',monospace;color:#F2A541">lu2017reservoir</span></span>
+<span style="display:flex;justify-content:space-between;font-size:12px;padding:7px 8px;color:#C9CED4">Pathak 2018 · Model-free prediction<span style="font:500 11px 'JetBrains Mono',monospace;color:#9AA3AE">pathak2018model</span></span>
+<span style="font-size:11px;color:#9AA3AE;padding:6px 8px">Enter copies \cite{key} and adds it to the .bib</span>
+</div></div>
+<button class="btn">Drop clip as LaTeX</button>
+<span style="flex:1"></span><span style="font-size:11px;color:#9AA3AE">mille-X strip</span>
+</div>
+<div style="flex:1;display:flex;min-height:0;position:relative">
+<span class="id" style="top:6px;right:8px">P7.1</span>
+<div style="flex:1;background:#0F1216;padding:16px 14px;border-right:1px solid #2A3038">
+<div class="tex"><span class="cm">\section</span>{Reservoir observers}
+
+Reservoir computers can infer
+unmeasured variables of a chaotic
+system~<span class="cm">\cite</span>{lu2017reservoir},
+building on model-free prediction
+of large systems~<span class="cm">\cite</span>{pathak2018model}.
+
+<span class="cm">\begin</span>{equation}
+  \dot{x} = \sigma (y - x)
+<span class="cm">\end</span>{equation}
+
+<span style="background:rgba(242,165,65,.18);outline:1px dashed #F2A541">% dropped clip: Lu 2017, p.3</span>
+</div>
+</div>
+<div style="width:330px;background:#2A2F36;padding:20px;display:flex">
+<div style="flex:1;background:#FFFFFF;border-radius:3px;padding:26px 22px;display:flex;flex-direction:column;gap:8px">
+<div style="height:12px;width:60%;background:#BFC4CA;border-radius:2px"></div><div class="pl"></div><div class="pl"></div><div class="pl" style="width:80%"></div><div class="pl"></div>
+<div style="height:16px;width:40%;margin:10px auto;background:#D8D3C8;border-radius:2px"></div>
+<div class="pl"></div><div class="pl" style="width:70%"></div>
+</div>
+</div>
+</div>
+<div style="padding:8px 12px;border-top:1px solid #2A3038;font-size:11px;color:#9AA3AE;position:relative"><span class="id" style="top:-10px;left:10px">P7.3</span>Later: the same strip over a local .tex project with its own PDF preview.</div>
+</div>
+
+<!-- P10 OUTPUTS -->
+<div class="pane" style="width:480px;height:900px;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph"><span style="width:10px;height:10px;border-radius:3px;background:#5FD39A"></span><strong style="font-weight:600">Outputs</strong><span style="flex:1"></span>
+<div style="position:relative"><span class="id" style="top:-12px;left:-30px">P10.2</span><button class="pri">+ New ▾</button>
+<div style="position:absolute;top:34px;right:0;width:220px;z-index:20;background:#161A1F;border:1px solid #3A424D;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.5);padding:6px;display:flex;flex-direction:column;font-size:12px">
+<span style="padding:8px;border-radius:6px;background:#232A33">From thread…</span><span style="padding:8px">From note…</span><span style="padding:8px">Blank web page</span><span style="padding:8px">Blank LaTeX</span></div></div></div>
+<div style="padding:10px 12px;border-bottom:1px solid #2A3038;position:relative">
+<span class="id" style="top:-6px;right:8px">P10.1</span>
+<div role="group" aria-label="Output type" style="display:inline-flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg on">All</button><button class="seg">MD</button><button class="seg">PDF</button><button class="seg">LaTeX</button><button class="seg">Web</button><button class="seg">Code</button></div>
+</div>
+<div class="out"><span class="tag" style="color:#7FB8FF">TEX</span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span>thesis-ch2.tex</span><span style="font-size:11px;color:#9AA3AE">Overleaf · cites 14</span></div></div>
+<div class="out" style="background:#1E2630"><span class="tag" style="color:#5FD39A">WEB</span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span>lab-meeting-dec.html</span><span style="font-size:11px;color:#9AA3AE">From thread “Sparse sensors” · cites 6</span></div></div>
+<div class="out"><span class="tag" style="color:#B59CFF">MD</span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span>sparse-sensors.md</span><span style="font-size:11px;color:#9AA3AE">From note · cites 3</span></div></div>
+<div class="out"><span class="tag" style="color:#E58B6B">CODE</span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span>lorenz-esn/</span><span style="font-size:11px;color:#9AA3AE">Project folder · implements 1</span></div></div>
+<div style="flex:1;padding:12px;display:flex;flex-direction:column;gap:8px;position:relative">
+<span class="id" style="top:4px;right:8px">P10.3</span>
+<div style="display:flex;gap:6px;align-items:center"><span class="chip">localhost:4321/lab-meeting-dec</span><span style="flex:1"></span><button class="btn">Present</button></div>
+<div style="flex:1;background:#F7F5F0;border-radius:8px;padding:26px;display:flex;flex-direction:column;gap:12px;color:#1B1B1B">
+<span style="font:600 11px Inter,sans-serif;color:#8A6A2E;letter-spacing:.08em">LAB MEETING · DEC</span>
+<span style="font:700 22px/1.25 Inter,sans-serif">Reservoir observers for sparse weather sensors</span>
+<span style="font:400 13px/1.5 Inter,sans-serif;color:#4A4A4A">Slide 1 of 6 · arrow keys to move</span>
+<div style="flex:1;background:#E9E5DC;border-radius:6px"></div>
+</div>
+</div>
+<div style="padding:10px 12px;border-top:1px solid #2A3038;display:flex;gap:6px;position:relative">
+<span class="id" style="top:-10px;left:10px">P10.4</span>
+<button class="btn">Build PDF</button><button class="btn">Copy to portfolio repo</button><button class="btn">Open folder</button>
+</div>
+</div>
+</div>
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#B59CFF"></span>Note</div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="ln" style="height:12px;width:60%"></div><div class="ln"></div><div class="ln"></div></div>
+</div>
+</div>
+
+</div>
+</div>
+<dc-import name="Shelf" ids="{{ids}}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>

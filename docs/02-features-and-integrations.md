@@ -1,0 +1,221 @@
+# 02 · Features and integrations
+
+How each feature should work under the hood, what it depends on, and how to know it's done. Read with
+`01-interface.md` (what it looks like) and `03-brief-and-decisions.md` (why). IDs match the interface spec.
+
+Hard constraints for every feature:
+- **Free on Windows.** Open-source dependencies only; no paid services. Claude only through Ben's subscription.
+- **No Anthropic API / Agent SDK calls.** Claude Code is the `claude` CLI in a terminal; claude.ai is a web view.
+- **Files are the source of truth.** Never copy user files into an app cache. The SQLite index is a rebuildable cache.
+- **Code never goes in OneDrive.** Research root (OneDrive) and code root (D:\mille-x) stay separate.
+- **Every UI component carries its spec ID** (e.g. `data-spec-id="P4.5"`) and a component → file map is generated at
+  build time (for DV).
+- **Keyboard first:** every command registers in the command registry with a default key (K).
+
+## 0. Architecture
+
+```
+Electron main (Node, TypeScript)
+├─ storage      roots config, project files (JSON/MD), file watcher (chokidar), SQLite cache (better-sqlite3)
+├─ ingest       URL/DOI/arXiv/YouTube/repo detection, metadata fetchers, PDF download + naming
+├─ views        WebContentsView manager for Browser, Overleaf, claude.ai (one persistent session/partition)
+├─ terminals    node-pty processes (Claude Code, Run ▸)
+├─ companion    local HTTPS server (Fastify) for iPad/phone PWAs + sync API (REST + WebSocket)
+├─ shelf/sync   change log, device registry, queue handling
+├─ commands     registry (id, title, default key, handler), keymap.json loader
+└─ logging      structured logger → DV (ring buffer + file)
+Renderer (React or Solid + Vite)
+├─ shell        T, L, ST (layout engine), SH, overlays O1–O8, FM
+├─ panes        P1–P10 (native panes render in React; embedded panes host WebContentsView bounds)
+└─ dev          DV drawer, element picker, report builder
+Companion PWA   separate Vite app served by the laptop; service worker + IndexedDB
+```
+
+IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O in main.
+
+### Data on disk (research root)
+- `papers\<citekey>.pdf` · `web\<id>\snapshot.html|mhtml` · `web\<id>\transcript.json` · `inbox\*.json`
+- `projects\<slug>\project.json`: `{ id, name, size, created, members: [itemId], codeFolders: [path], themes }`
+- `projects\<slug>\map.json` (node positions, groups/themes, manual links, accepted/dismissed suggestions)
+- `projects\<slug>\trails.json` (ordered opened-from events with time and method)
+- `projects\<slug>\shelf.json` + `clips\` (clip payloads, images)
+- `projects\<slug>\notes\*.md`, `ink\*.inklog` (change log), `outputs\…`
+- Item records: `items\<itemId>.json` at the research root (metadata, source URL/path, citekey, annotations path).
+  Annotations: `annotations\<itemId>.json` (sidecar, Q4).
+
+Write JSON atomically (temp file + rename) to play well with OneDrive. Merge-friendly formats: one item per file,
+append-style logs for trails and ink.
+
+### Index (local cache)
+`%LOCALAPPDATA%\mille-x\index.sqlite`: FTS5 over titles, abstracts, notes, clips, transcripts; tables for items,
+links, memberships, trails. Rebuild command; incremental updates from the watcher. Schema migrations versioned;
+the Dev build backs up before migrating.
+
+## 1. Phased plan
+
+| Phase | Scope | Done when |
+| --- | --- | --- |
+| **0 Skeleton** | Electron + Vite + TS, roots config dialog, logger, command registry, spec-ID convention | App opens full screen, asks for both roots, writes config; Ctrl+K opens an empty palette |
+| **1 Shell (placeholders)** | T, L, ST with side columns, SH, PH, all 10 panes as placeholders with mock data, A1–A15 look | Every artboard reproducible with mock data; nothing overlaps; side columns shrink to chips |
+| **2 Layout + keys** | ST.4 snap, fill-the-rest, presets, dividers, cutouts (native), saved layouts, FM, K (palette, leader, cheat sheet, hints, keymap.json) | Every ST.4/FM/K action works by mouse and key; layouts persist |
+| **3 DV early** | Logs, report builder, element picker, Copy for Claude, Send to Claude Code, Dev/stable builds | Ctrl+Alt+R produces a complete report file for any screen |
+| **4 Items + library** | Projects (PR), quick capture (O2), arXiv/DOI/web ingest, download catch, library (P2), bibliography (P9) | Paste an arXiv URL → PDF in papers\, item in project, entry in .bib |
+| **5 Reader + browser** | PDF.js reader, highlights, references panel, opened-from trails (T.3, O3), browser views + mille-X bar, tab groups, YouTube video mode | F1 works end to end |
+| **6 Map** | P1 views, zoom levels, auto layout, suggestions, themes | Map builds itself from trails; zoom keeps 100+ items readable |
+| **7 Notes + shelf** | P5 editor, @cite, [[links]], clip embeds, backlinks; shelf with provenance hover | F1 step 5 works |
+| **8 Claude + code + write** | P8 terminal + web view + CONTEXT.md + catch reply; P6 Monaco + Open in VS Code + extension; P7 Overleaf + .bib sync | F2 and F4 work |
+| **9 Companions** | PWAs, pairing, sync, iPad reader + ink, phone capture, shared shelf, Shortcut | F3 works offline then syncs |
+| **10 Outputs** | P10 web decks from threads, present on localhost, PDF build | Thread → 4-slide deck with references |
+
+Easy wins may be pulled earlier (quick capture, download catch).
+
+## 2. Features
+
+### PR · Projects and roots
+- First run: choose research root (suggest `%OneDrive%\mille-x` if OneDrive exists; Ben uses
+  `…\OneDrive - Imperial College London\mille-x`) and code root (suggest `D:\mille-x`). Refuse a code root inside
+  OneDrive (warn).
+- Project = folder + `project.json`. Membership-based scoping: Library/Map/palette filter by `members` unless "All
+  projects".
+- Cross-project use: citing/linking/opening an item from another project adds it to `members` and records
+  `homeProject` for the badge.
+- Merge: union members; move `notes\`, `outputs\`, `ink\` under `<big>\notes\<small>\` etc.; append trails; add a
+  theme in big `map.json` containing the small project's nodes; copy code links; move small folder to
+  `projects\_archived\` with a manifest for undo.
+- **Accept:** two projects share a paper with one file on disk; merge then undo restores both exactly.
+
+### O2 · Quick capture and ingest
+- Global shortcut (Electron `globalShortcut`) Ctrl+Shift+Space opens a small always-on-top window even when
+  mille-X is in the background.
+- Detection: arXiv id/URL → arXiv API (metadata + PDF); DOI → Crossref (metadata) + PDF via unpaywall-free
+  heuristics or the browser session; YouTube → page metadata (oEmbed) + transcript where available; GitHub →
+  repo metadata via public API (unauthenticated) or `gh` if present; other URLs → web snapshot (MHTML via
+  WebContents.savePage) + readability text; local files → hash + metadata extraction (PDF.js / GROBID optional later).
+- Citation key `authorYEARword`; collision suffix a/b; never changes once cited.
+- "Opened from" defaults to the current focus item.
+- **Accept:** arXiv link → PDF at `papers\lam2023graphcast.pdf`, item JSON, member of current project, bib entry,
+  map node with opened-from edge, in < 5 s on a normal connection.
+
+### P3 · Browser, download catch, tab groups, YouTube
+- WebContentsView per tab in a shared persistent partition (`persist:mille-x`) so sign-ins persist.
+- Opened-from: track `did-start-navigation` / `new-window` from a parent tab or from Reader links.
+- mille-X bar: page classifier (arXiv/DOI meta tags, `citation_*` meta, YouTube, GitHub) → status chip.
+- Download catch: `will-download` → if PDF, toast with [Add] / [Move to papers folder & add].
+- Tab groups: group id stored per tab; Trail grouping = root of the opened-from chain.
+- YouTube: player via the page itself; transcript panel from the page's caption track when available; clip =
+  `{url, t, lines}`; notes anchored to `t`.
+- **Accept:** following three links from a paper produces one tab group and one trail; closing the group keeps items.
+
+### P4 · Reader
+- PDF.js viewer; highlights stored as sidecar `{page, rects, text, colour}`; ink layer from D1.
+- Reference parsing: start with PDF.js text + heuristics for the reference section; optional GROBID (local Docker)
+  later. Inline citation hover maps `[n]` to the parsed list. Must handle papers without a "References" heading (the
+  DV demo shows this exact bug).
+- Status and progress per item.
+- **Accept:** hover [n] shows the right reference for arXiv-style papers; Open sets opened-from.
+
+### P1 · Map
+- Graph from items + links (opened-from, cites, manual). Layout: force/ELK with themes as compound groups; positions
+  saved once moved manually.
+- Semantic zoom: themes (clusters, user-named, auto-suggested by community detection on links), threads (named
+  trails), items, detail card.
+- Suggestions: items cited by ≥ 3 members (from parsed references) shown as ghosts; A/X.
+- Tree view: opened-from forest; List view: table with depth.
+- **Accept:** 150 items readable at Themes; zooming one region keeps others collapsed.
+
+### SH · Shelf and O4 provenance
+- Clip = `{id, type, preview, payload, source: {itemId|url|pane, locator}, created, device}`.
+- Hover → renderer asks main to highlight source pane / passage / map node.
+- Clipboard catch: inside mille-X always; outside apps via clipboard polling with consent (Q7).
+- Send to: note (append embed), map (attach), Claude Code (paste into pty), claude.ai (paste into web view), iPad,
+  phone (sync).
+- **Accept:** clips persist across restart; hover highlights the exact passage when the source is open.
+
+### P5 · Notes
+- CodeMirror 6 or Milkdown/TipTap with markdown source as truth; KaTeX for maths.
+- `@` autocomplete over library → inserts `@citekey`; `[[` links to items/notes; clip embeds as fenced blocks with a
+  source link.
+- Backlinks from the index.
+- **Accept:** notes round-trip as plain .md readable in VS Code.
+
+### ST.4 / FM / K · Layout and keyboard
+- Layout tree model (split nodes with ratios; cutout = special node with corner + size). Native panes receive a
+  `reservedRect` to lay out around; embedded panes convert cutout to split.
+- Snap zones while dragging pane headers or side-column cards; fill-the-rest list = side-column panes + recent items.
+- Saved layouts in `%APPDATA%\mille-x\layouts.json`, bound to Ctrl+1…9.
+- FM toggles shell chrome; top-edge hover reveal.
+- Command registry → palette, leader tree, cheat sheet and tooltips all generated from it; learning hints fire when a
+  command with a key is triggered by mouse.
+- **Accept:** every command reachable by key; cheat sheet is generated, never hand-written.
+
+### P8 · Claude
+- Claude Code: node-pty spawns the user's shell in the project's code folder; [New session] runs `claude`; user logs
+  in once with their plan. Never set API keys.
+- CONTEXT.md generator: selected checklist → markdown with trail, item metadata + PDF paths + highlights, clips,
+  open note, last caught claude.ai reply. Written to the code folder (and gitignored by default).
+- claude.ai: WebContentsView; [Catch reply] reads the clipboard after the user copies a reply (no scraping).
+- **Accept:** hand-over + a one-line prompt is enough for Claude Code to know the context.
+
+### P6 · Code
+- Monaco for viewing/light editing; file tree of linked code folders; snippets folder in code root.
+- Open in VS Code: `code -g path:line` (fallback: `code` on PATH check + message).
+- VS Code extension (small, local VSIX): reports workspace → mille-X via localhost; command "Clip selection to
+  mille-X shelf".
+- Repo items: clone into code root on request.
+- **Accept:** clip in VS Code appears on the shelf within a second.
+
+### P7 / P9 · Write and bibliography
+- Bibliography generated from items cited/used in the project; BibTeX writer + CSL (citeproc-js) for APA/IEEE/
+  Harvard.
+- Overleaf sync options (all free): Overleaf Git integration where available (premium) **or** Dropbox/OneDrive-synced
+  `references.bib` uploaded manually, **or** [Copy .bib]. Detect what Ben's account supports; default to writing
+  `references.bib` in the project outputs and a one-click copy.
+- Insert cite: copies `\cite{key}` and (if a web view is focused) pastes it.
+- **Accept:** citing in Overleaf never requires leaving mille-X to find a key.
+
+### P10 · Outputs
+- Web decks: markdown → HTML slides (e.g. reveal.js or a small custom template) in `outputs\`; served by the local
+  server on `localhost:4321`; [Present] opens full screen.
+- From thread: one section per thread step with its clips and notes; references from P9.
+- PDF: Electron `printToPDF` of the deck/note.
+- **Accept:** the 4-slide deck from the long demo video can be produced from its thread.
+
+### D1 / D2 / DS · Companions and sync
+- Companion PWA (Vite) served by the laptop's Fastify server over HTTPS.
+- Address: Tailscale (`tailscale serve` gives a valid cert on `*.ts.net`) by default; fallback: local CA (mkcert)
+  installed once per device.
+- Pairing: QR encodes URL + one-time token → device stores a device key.
+- Offline: service worker caches the shell; IndexedDB stores queued changes, shelf, and pinned PDFs.
+- Sync protocol: each device keeps a monotonically increasing change log; laptop merges and acknowledges; laptop
+  is master. Ink = list of operations (draw, erase, move) per page, merged by operation id; notes/captures keep
+  history (no silent overwrite).
+- Shared shelf: shelf changes sync both ways; phone tap → `navigator.clipboard.writeText`; [Paste] →
+  `navigator.clipboard.readText` (iOS permission prompt).
+- Apple Shortcut "Send to mille-X": opens `https://<laptop>/capture?text=…` (the PWA handles it offline).
+- iPad reader: PDF.js + pointer events for Pencil (pressure), tools: pen, highlighter, eraser, lasso → clip;
+  Follow laptop via WebSocket.
+- T.5 device registry: last seen, queue length, connection state.
+- **Accept:** capture on phone in airplane mode, reconnect, item appears on laptop with no duplicates; erase on iPad
+  removes the stroke on the laptop.
+
+### DV · Developer panel
+- Logger: structured events `{t, level, source(specId|subsystem), msg, stack?, data?}` from main, renderer (window
+  error/unhandledrejection hooks) and companions (posted on sync). Ring buffer (e.g. 5k) + rolling file.
+- Action recorder: last 50 commands/clicks/keys with spec IDs.
+- Screenshot: `webContents.capturePage()` before opening the drawer.
+- Element picker: overlay hit-testing `data-spec-id`; component → source file map generated at build time (Vite
+  plugin) → `file:line`.
+- Report markdown template: title, type, user text, environment, where (layout + spec IDs), picked elements, pane
+  state (JSON), actions, errors, spec excerpts (from `docs/01-interface.md` by ID), screenshot path.
+- Send to Claude Code: write report into `D:\mille-x\mille-x\.millex\dev\reports\`, open P8 in that repo, type the
+  prompt.
+- Builds: stable = packaged app (electron-builder, portable or NSIS); Dev = `npm run dev` from repo with HMR;
+  `npm run promote` builds and replaces stable. Separate user-data dirs; shared research root; Dev backs up index.
+- **Accept:** a report alone is enough for Claude Code to locate the component and reproduce the state.
+
+## 3. Testing
+
+- Unit tests for ingest detectors, citekey generation, merge/undo, sync merge (ink ops, queue replay).
+- Playwright + Electron for shell flows: each artboard has a mock state fixture; screenshot tests catch layout
+  regressions (no overlap, side-column sizes).
+- The demo-video renderer (`demo-videos/renderer/`) contains ready-made state fixtures for every feature story.

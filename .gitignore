@@ -1,0 +1,13 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+.DS_Store
+Thumbs.db
+# Local design hand-off archive (videos and frames are large; docs/ and design/ hold the tracked copies)
+mille-x-handoff/
+# Developer-panel reports and screenshots written by the running app
+.millex/dev/
+# Screenshot runs
+shots/

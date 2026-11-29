@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keyboard: cheat sheet, leader keys and hints</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.k{font:600 11px 'JetBrains Mono',monospace;color:#E6E8EB;background:#1C2128;border:1px solid #3A424D;border-bottom-width:2px;border-radius:5px;padding:2px 6px;white-space:nowrap}
+.r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;font-size:13px;color:#C9CED4;border-bottom:1px solid #1E232A}
+.h{font-size:11px;font-weight:600;letter-spacing:.07em;color:#F2A541;margin:4px 0 4px}
+.col{display:flex;flex-direction:column;gap:0}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.lr{display:flex;gap:12px;align-items:center;padding:6px 4px;font-size:13px;color:#C9CED4}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;box-sizing:border-box;padding:44px 48px;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;display:flex;gap:28px">
+
+<!-- O5 CHEAT SHEET -->
+<div style="flex:1;background:#161A1F;border:1px solid #3A424D;border-radius:16px;padding:24px 28px;display:flex;flex-direction:column;gap:16px;position:relative;min-width:0">
+<span class="id" style="top:-9px;left:20px">O5 · Ctrl /</span>
+<div style="display:flex;align-items:center;gap:14px"><strong style="font-size:22px">Keyboard</strong><span style="font-size:13px;color:#9AA3AE">Windows keys shown; Mac swaps Ctrl for ⌘.</span><span style="flex:1"></span>
+<input aria-label="Search shortcuts" placeholder="Search shortcuts" style="width:240px;background:#0E1013;border:1px solid #2A3038;border-radius:8px;padding:7px 10px;color:#E6E8EB;font:400 13px Inter,sans-serif"><button class="btn">Edit keymap</button></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px">
+<div class="col">
+<span class="h">PANES &amp; LAYOUT</span>
+<div class="r">Open pane (Map … Outputs)<span class="k">Alt 1…0</span></div>
+<div class="r">Open pane beside focus<span class="k">Alt ⇧ 1…0</span></div>
+<div class="r">Cycle side panes into focus<span class="k">Ctrl ← →</span></div>
+<div class="r">Move between split zones<span class="k">Ctrl ⇧ ← →</span></div>
+<div class="r">Snap focused pane<span class="k">Ctrl Alt ← → ↑ ↓</span></div>
+<div class="r">Layout picker<span class="k">Ctrl Alt L</span></div>
+<div class="r">Cutout / cycle corner<span class="k">Ctrl Alt C</span></div>
+<div class="r">Saved layout 1…9<span class="k">Ctrl 1…9</span></div>
+<div class="r">Save current layout<span class="k">Ctrl Alt S</span></div>
+<div class="r">Focus mode<span class="k">F11</span></div>
+<div class="r">Send pane to side column<span class="k">Ctrl W</span></div>
+<div class="r">Reopen last closed<span class="k">Ctrl ⇧ T</span></div>
+</div>
+<div class="col">
+<span class="h">CAPTURE &amp; SHELF</span>
+<div class="r">Quick capture (any app)<span class="k">Ctrl ⇧ Space</span></div>
+<div class="r">Save page or file to library<span class="k">Ctrl S</span></div>
+<div class="r">Clip selection to shelf<span class="k">Ctrl ⇧ C</span></div>
+<div class="r">Paste from shelf (1–9 picks)<span class="k">Ctrl ⇧ V</span></div>
+<div class="r">Open / close shelf<span class="k">Ctrl ⇧ B</span></div>
+<div class="r">Send to iPad<span class="k">Ctrl I</span></div>
+<span class="h" style="margin-top:14px">RESEARCH</span>
+<div class="r">Command palette<span class="k">Ctrl K</span></div>
+<div class="r">Trail back / forward<span class="k">Ctrl [ ]</span></div>
+<div class="r">Add to map<span class="k">Ctrl M</span></div>
+<div class="r">Copy \cite{key}<span class="k">Ctrl .</span></div>
+<div class="r">New note / note on this item<span class="k">Ctrl N · Ctrl ⇧ N</span></div>
+<div class="r">New tab / next tab group<span class="k">Ctrl T · Ctrl ⇧ G</span></div>
+</div>
+<div class="col">
+<span class="h">MAP &amp; READER (WHEN NOT TYPING)</span>
+<div class="r">Zoom: Themes … Detail<span class="k">1 2 3 4</span></div>
+<div class="r">View: Web / Tree / List<span class="k">W T L</span></div>
+<div class="r">Focus current trail<span class="k">F</span></div>
+<div class="r">Accept / dismiss suggestion<span class="k">A · X</span></div>
+<div class="r">Highlight / note / references<span class="k">H · N · R</span></div>
+<div class="r">Cycle reading status<span class="k">S</span></div>
+<div class="r">Next / previous page<span class="k">J · K</span></div>
+<span class="h" style="margin-top:14px">CLAUDE</span>
+<div class="r">Hand over context<span class="k">Ctrl ⇧ H</span></div>
+<div class="r">Catch reply to shelf<span class="k">Ctrl ⇧ R</span></div>
+<span class="h" style="margin-top:14px">HELP</span>
+<div class="r">This sheet<span class="k">Ctrl /</span></div>
+<div class="r">Leader menu<span class="k">Ctrl Space</span></div>
+</div>
+</div>
+</div>
+
+<!-- RIGHT: LEADER + LEARNING -->
+<div style="width:520px;display:flex;flex-direction:column;gap:24px;flex-shrink:0">
+<div style="background:#161A1F;border:1px solid #F2A541;border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;gap:6px;position:relative">
+<span class="id" style="top:-9px;left:18px">O6 · Ctrl Space</span>
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><strong style="font-size:16px">Leader</strong><span style="font-size:12px;color:#9AA3AE">press a letter; menus open after a short pause</span></div>
+<div class="lr"><span class="k">f</span>Focus mode</div>
+<div class="lr" style="background:#232A33;border-radius:8px"><span class="k">l</span>Layout…<span style="flex:1"></span><span style="font-size:12px;color:#9AA3AE">h halves · t thirds · q 2×2 · c cutout · s save</span></div>
+<div class="lr"><span class="k">p</span>Pane…<span style="flex:1"></span><span style="font-size:12px;color:#9AA3AE">m map · r reader · n notes · b browser…</span></div>
+<div class="lr"><span class="k">c</span>Capture</div>
+<div class="lr"><span class="k">s</span>Shelf…</div>
+<div class="lr"><span class="k">t</span>Trail…<span style="flex:1"></span><span style="font-size:12px;color:#9AA3AE">b back · n name · m show on map</span></div>
+<div class="lr"><span class="k">g</span>Tab groups…</div>
+<div class="lr"><span class="k">k</span>Claude…<span style="flex:1"></span><span style="font-size:12px;color:#9AA3AE">h hand over · r catch reply</span></div>
+<div class="lr"><span class="k">?</span>All shortcuts</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;position:relative">
+<span class="id" style="top:-9px;left:18px">O7 · learning hints</span>
+<div style="background:#161A1F;border:1px solid #3A424D;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:13px;box-shadow:0 12px 30px rgba(0,0,0,.4)">
+<span style="flex:1">Saved to library. Next time:</span><span class="k">Ctrl S</span><button class="btn" style="padding:4px 8px">Hide for this</button></div>
+<div style="background:#161A1F;border:1px solid #3A424D;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:13px">
+<span style="flex:1">Snapped left. Next time:</span><span class="k">Ctrl Alt ←</span></div>
+<span style="font-size:12px;color:#9AA3AE;line-height:1.5">A hint appears when you use the mouse for something that has a key. Every button's tooltip and every palette row shows its key too.</span>
+</div>
+
+<div style="background:#12161A;border:1px solid #2A3038;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#C9CED4;position:relative">
+<span class="id" style="top:-9px;left:18px">O8 · keymap settings</span>
+<strong style="color:#E6E8EB">Keymap</strong>
+<span>All keys live in <span style="font:500 12px 'JetBrains Mono',monospace;color:#F2A541">keymap.json</span>, editable here or in VS Code.</span>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox">Vim keys in Map, Reader and Notes (hjkl, /, g g)</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked>Show learning hints</label>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids' };
+}
+}
+</script>
+</body>
+</html>

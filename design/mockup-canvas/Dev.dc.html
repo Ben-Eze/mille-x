@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Developer panel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;min-width:0}
+.ph{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.pri{font:600 12px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:5px 10px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.pl{height:6px;border-radius:2px;background:#D8D3C8}
+.log{display:grid;grid-template-columns:70px 52px 110px 1fr;gap:10px;padding:4px 12px;font:400 12px/18px 'JetBrains Mono',monospace;color:#C9CED4}
+.ck{display:flex;gap:8px;align-items:center;font-size:12px;color:#C9CED4}
+.ck input{margin:0}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Lam 2023" trail-b="Rasp 2024" trail-c="Allen 2025" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0;overflow:hidden">
+<dc-import name="Rail" active="reader" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;display:flex;gap:14px;padding:14px;box-sizing:border-box;min-width:0;opacity:.92">
+<div class="pane" style="flex:1">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#E58B6B"></span><strong>Allen 2025 · Aardvark Weather</strong><span style="flex:1"></span><button class="btn">Layout ▾</button></div>
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:1;background:#1A1E23;padding:16px;display:flex;justify-content:center"><div style="width:520px;background:#F4F1EA;border-radius:4px;padding:22px 28px;display:flex;flex-direction:column;gap:9px">
+<div style="font:600 16px/1.3 Georgia,serif;color:#1B1B1B">End-to-end data-driven weather prediction</div><div class="pl"></div><div class="pl"></div><div class="pl" style="width:80%"></div><div class="pl"></div><div class="pl" style="width:60%"></div></div></div>
+<div style="width:300px;border-left:1px solid #2A3038;position:relative;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px">
+<div style="position:absolute;inset:4px;border:2px dashed #FF7AC6;border-radius:8px;background:rgba(255,122,198,.06)"></div>
+<span style="position:absolute;top:-12px;left:8px;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:4px 6px;border-radius:4px;z-index:5">P4.5 References · src/panes/reader/References.tsx</span>
+<span style="color:#9AA3AE;margin-top:10px">References · 0 parsed</span>
+<span style="color:#9AA3AE">No references found for this PDF.</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- DV drawer -->
+<section aria-label="Developer panel" style="height:470px;flex-shrink:0;background:#0B0D10;border-top:2px solid #3A424D;display:flex;flex-direction:column;position:relative">
+<span class="id" style="top:-11px;left:70px">DV · Ctrl ⇧ D</span>
+<div style="height:38px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #2A3038;font-size:13px">
+<strong>Developer</strong><span style="font-size:11px;color:#9AA3AE">mille-X Dev · v0.3.0 · commit 4f2a9c1 · Windows 11 · 2560×1080</span>
+<span style="flex:1"></span>
+<label class="ck" style="position:relative"><input type="checkbox" checked>Show spec IDs<span class="id" style="top:-14px;left:0">DV.4</span></label>
+<button class="btn">Reload Dev build</button><button class="btn" aria-label="Close developer panel">×</button>
+</div>
+<div style="flex:1;display:flex;min-height:0">
+
+<!-- DV.1 logs -->
+<div style="flex:1.15;display:flex;flex-direction:column;border-right:1px solid #2A3038;position:relative;min-width:0">
+<span class="id" style="top:4px;right:8px">DV.1</span>
+<div style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #22272E">
+<div role="group" aria-label="Log level" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg">All</button><button class="seg on">Errors · 2</button><button class="seg">Warnings · 1</button><button class="seg">Actions</button></div>
+<input aria-label="Search logs" placeholder="Search logs" style="flex:1;background:#161A1F;border:1px solid #2A3038;border-radius:7px;padding:6px 10px;color:#E6E8EB;font:400 12px Inter,sans-serif">
+<button class="btn">Copy errors</button>
+</div>
+<div style="flex:1;overflow:hidden;padding:6px 0">
+<div class="log"><span style="color:#7D8794">14:02:11</span><span style="color:#7FB8FF">INFO</span><span>P3 Browser</span><span>saved item arxiv:2404.00411 → C:\Research\papers\allen2025aardvark.pdf</span></div>
+<div class="log"><span style="color:#7D8794">14:02:13</span><span style="color:#B59CFF">ACT</span><span>key</span><span>Alt+4 → open Reader · Allen 2025</span></div>
+<div class="log" style="background:#2A1416"><span style="color:#7D8794">14:02:14</span><span style="color:#FF6B6B">ERROR</span><span>P4 Reader</span><span>parseReferences failed: no "References" heading found (0 of 52 pages)</span></div>
+<div style="padding:2px 12px 6px 254px;font:400 12px/18px 'JetBrains Mono',monospace;color:#9AA3AE;background:#2A1416;white-space:pre">  at findRefSection (src/panes/reader/refs.ts:88:13)
+  at parseReferences (src/panes/reader/refs.ts:41:9)
+  at References.load (src/panes/reader/References.tsx:42:5)</div>
+<div class="log"><span style="color:#7D8794">14:02:15</span><span style="color:#F2A541">WARN</span><span>sync</span><span>iPhone unreachable · 3 captures queued on device</span></div>
+<div class="log"><span style="color:#7D8794">14:02:20</span><span style="color:#B59CFF">ACT</span><span>click</span><span>P4.5 · tab References</span></div>
+<div class="log" style="background:#2A1416"><span style="color:#7D8794">14:02:20</span><span style="color:#FF6B6B">ERROR</span><span>P4 Reader</span><span>References: render with empty list (expected ≥ 1)</span></div>
+</div>
+</div>
+
+<!-- DV.2 report -->
+<div style="flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 14px;position:relative;min-width:0">
+<span class="id" style="top:4px;right:8px">DV.2 · DV.3 Ctrl Alt R</span>
+<div style="display:flex;gap:10px;align-items:center"><strong style="font-size:13px">Report to Claude</strong>
+<div role="group" aria-label="Report type" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden"><button class="seg on">Bug</button><button class="seg">Feature</button><button class="seg">Tweak</button></div></div>
+<label style="display:flex"><textarea aria-label="What you want" style="flex:1;height:62px;resize:none;background:#161A1F;border:1.5px solid #F2A541;border-radius:8px;padding:8px 10px;color:#E6E8EB;font:400 13px/1.45 Inter,sans-serif">The references panel is empty for the Aardvark PDF. Nature-style papers put references at the end without a heading, I think.</textarea></label>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px">
+<label class="ck"><input type="checkbox" checked>Screenshot (taken before this opened)</label>
+<label class="ck"><input type="checkbox" checked>Where I am: ST.4 single · P4 Reader</label>
+<label class="ck"><input type="checkbox" checked>Picked: P4.5 References.tsx</label>
+<label class="ck"><input type="checkbox" checked>Pane state: Allen 2025, p.2, refs tab</label>
+<label class="ck"><input type="checkbox" checked>Last 50 actions</label>
+<label class="ck"><input type="checkbox" checked>2 errors with stack traces</label>
+<label class="ck"><input type="checkbox" checked>Spec sections: P4, P4.5</label>
+<label class="ck"><input type="checkbox" checked>Version, commit, OS, screen</label>
+</div>
+<div style="display:flex;gap:10px;align-items:center">
+<div style="width:120px;height:58px;border-radius:6px;border:1px solid #3A424D;background:#1A1E23;display:flex;align-items:center;justify-content:center;font-size:10px;color:#9AA3AE">screenshot.png</div>
+<button class="btn" style="border-color:#FF7AC6;color:#FF7AC6">Pick element</button>
+<span style="font-size:11px;color:#9AA3AE">Hover shows spec IDs; click to add more</span>
+</div>
+<div style="display:flex;gap:8px;margin-top:auto"><button class="btn">Copy for Claude</button><button class="pri">Send to Claude Code</button><button class="btn">Save for later</button>
+<span style="font:400 11px/1.4 'JetBrains Mono',monospace;color:#9AA3AE;align-self:center">→ .millex/dev/reports/2026-11-29-refs-empty.md</span></div>
+</div>
+
+</div>
+</section>
+<dc-import name="Shelf" ids="{{ids}}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>

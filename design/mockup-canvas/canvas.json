@@ -1,0 +1,30 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-11-29T12:21:30Z"},"title":"mille-X — UI mockup v0.1","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1920,"h":1080,"title":"A1 · Shell: Map in focus + Note cutout, stacked side columns"},
+"Reader.dc.html":{"x":2000,"y":0,"w":1920,"h":1080,"title":"A2 · Reader in focus + provenance hover"},
+"Browser.dc.html":{"x":4000,"y":0,"w":1920,"h":1080,"title":"A3 · Browser with tab groups + quick capture"},
+"Library.dc.html":{"x":6000,"y":0,"w":1920,"h":1080,"title":"A4 · Library + Bibliography"},
+"MapViews.dc.html":{"x":0,"y":1500,"w":1920,"h":1080,"title":"A5 · Map: zoom levels, Tree, List"},
+"CodeClaude.dc.html":{"x":2000,"y":1500,"w":1920,"h":1080,"title":"A6 · Code + Claude (split focus)"},
+"Write.dc.html":{"x":4000,"y":1500,"w":1920,"h":1080,"title":"A7 · Write (Overleaf) + Outputs"},
+"Overlays.dc.html":{"x":6000,"y":1500,"w":1920,"h":1080,"title":"A8 · Notes in focus + palette, trail, open shelf"},
+"Devices.dc.html":{"x":0,"y":3000,"w":1920,"h":1080,"title":"A9 · iPad (D1) + Phone (D2)"},
+"TopBar.dc.html":{"x":2000,"y":3000,"w":1920,"h":40,"title":"Component · Top bar (T)"},
+"Shelf.dc.html":{"x":2000,"y":3160,"w":1920,"h":64,"title":"Component · Shelf (SH)"},
+"Rail.dc.html":{"x":4000,"y":3000,"w":56,"h":976,"title":"Component · Launcher rail (L)"},
+"Layouts.dc.html":{"x":0,"y":4500,"w":1920,"h":1080,"title":"A10 · Layouts: snap, fill the rest, cutouts, saved"},
+"FocusMode.dc.html":{"x":2000,"y":4500,"w":1920,"h":1080,"title":"A11 · Focus mode (F11): split only"},
+"Keys.dc.html":{"x":4000,"y":4500,"w":1920,"h":1080,"title":"A12 · Keyboard: leader keys, cheat sheet, learning hints"},
+"Sync.dc.html":{"x":6000,"y":4500,"w":1920,"h":1080,"title":"A13 · Sync, offline and the shared shelf"},
+"Dev.dc.html":{"x":8000,"y":4500,"w":1920,"h":1080,"title":"A14 · Developer panel: logs + report to Claude"},
+"Projects.dc.html":{"x":4200,"y":3000,"w":1920,"h":1080,"title":"A15 · Projects and folders"}
+},
+"order":["Main.dc.html","Reader.dc.html","Browser.dc.html","Library.dc.html","MapViews.dc.html","CodeClaude.dc.html","Write.dc.html","Overlays.dc.html","Devices.dc.html","TopBar.dc.html","Shelf.dc.html","Rail.dc.html","Layouts.dc.html","FocusMode.dc.html","Keys.dc.html","Sync.dc.html","Dev.dc.html","Projects.dc.html"],
+"notes":{
+"row1":{"x":0,"y":-300,"text":"Desktop shell: one focus area, stacked side columns","kind":"title1","maxW":7920},
+"row2":{"x":0,"y":1200,"text":"Map views, code + Claude, writing, overlays","kind":"title1","maxW":7920},
+"row3":{"x":0,"y":2700,"text":"Companions, shared components and projects","kind":"title1","maxW":6120},
+"row4":{"x":0,"y":4200,"text":"Layouts, focus mode, keyboard, sync and the developer panel","kind":"title1","maxW":9920},
+"howto":{"x":-520,"y":0,"w":420,"text":"Pink tags are the IDs used in the spec doc (mille-X — UI spec v0.1). Comment on a tag to point at the same thing in both. Turn tags off with the Show IDs tweak on each artboard.","fill":"pink"}
+},
+"designSystems":[]}

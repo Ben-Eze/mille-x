@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mille-X code and Claude split</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.id{position:absolute;z-index:60;background:#FF7AC6;color:#2A0A1C;font:600 11px/1 'JetBrains Mono',monospace;padding:3px 5px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.hide-ids .id{display:none}
+.pane{background:#161A1F;border:1px solid #2A3038;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #2A3038;font-size:12px;flex-shrink:0;position:relative}
+.chip{font-size:11px;color:#9AA3AE;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.btn{font:500 12px Inter,sans-serif;color:#E6E8EB;background:#1C2128;border:1px solid #2A3038;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.pri{font:600 12px Inter,sans-serif;color:#1A1205;background:#F2A541;border:0;border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.seg{font:500 12px Inter,sans-serif;color:#9AA3AE;background:transparent;border:0;padding:6px 10px;cursor:pointer}
+.seg.on{background:#2A3038;color:#E6E8EB}
+.code{font:400 13px/22px 'JetBrains Mono',monospace;white-space:pre;color:#D4D8DD}
+.k{color:#C792EA}.f{color:#82AAFF}.s{color:#C3E88D}.c{color:#7D8794}.nm{color:#F78C6C}
+.ln{height:7px;border-radius:3px;background:#262C34}
+.si{font-size:12px;color:#C9CED4;padding:6px 10px;border-radius:6px;display:flex;gap:6px;align-items:center}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;background:#0E1013;color:#E6E8EB;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+<dc-import name="TopBar" ids="{{ids}}" trail-a="Pathak 2018" trail-b="Jaeger 2001" trail-c="reservoirpy" hint-size="1920px,40px"></dc-import>
+<div style="display:flex;flex:1;min-height:0">
+<dc-import name="Rail" active="code" ids="{{ids}}" hint-size="56px,976px"></dc-import>
+<div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;box-sizing:border-box;overflow:hidden">
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#E58B6B"></span>Reader<span class="chip">Jaeger 2001</span></div>
+<div style="margin:14px;flex:1;background:#F4F1EA;border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:9px"><div style="height:6px;background:#C9C3B6;width:70%"></div><div style="height:6px;background:#D8D3C8"></div><div style="height:30px;background:#E6E1D6"></div><div style="height:6px;background:#D8D3C8"></div></div>
+</div>
+
+</div>
+<div style="display:flex;gap:8px;position:relative">
+
+<!-- P6 CODE -->
+<div class="pane" style="width:760px;height:900px;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph"><span style="width:10px;height:10px;border-radius:3px;background:#E58B6B"></span><strong style="font-weight:600">Code</strong><span class="chip">C:\code\lorenz-esn</span><span style="flex:1"></span>
+<div style="position:relative;display:flex;gap:6px"><span class="id" style="top:-12px;left:0">P6.4</span><button class="btn">+ Snippet</button><button class="btn">Clone repo</button><button class="btn">Run ▸</button></div>
+<div style="position:relative"><span class="id" style="top:-12px;right:0">P6.3</span><button class="pri">Open in VS Code</button></div>
+</div>
+<div style="flex:1;display:flex;min-height:0">
+<div style="width:190px;border-right:1px solid #2A3038;padding:8px;display:flex;flex-direction:column;gap:2px;position:relative">
+<span class="id" style="top:4px;right:4px">P6.1</span>
+<div role="tablist" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden;margin:14px 0 8px"><button class="seg on" style="flex:1;padding:5px 4px;font-size:11px">Projects</button><button class="seg" style="flex:1;padding:5px 4px;font-size:11px">Repos</button><button class="seg" style="flex:1;padding:5px 4px;font-size:11px">Snippets</button></div>
+<span class="si" style="background:#1E232A;color:#E6E8EB">▾ lorenz-esn</span>
+<span class="si" style="padding-left:24px;background:#232A33;color:#E6E8EB">esn.py</span>
+<span class="si" style="padding-left:24px">train.py</span>
+<span class="si" style="padding-left:24px">lorenz.py</span>
+<span class="si" style="padding-left:24px">▸ experiments</span>
+<span class="si">▸ ks-forecast</span>
+<span class="si">▸ thesis-figures</span>
+</div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;position:relative">
+<span class="id" style="top:4px;right:6px">P6.2</span>
+<div style="display:flex;gap:2px;padding:6px 8px 0;background:#12161A"><span style="font:500 12px 'JetBrains Mono',monospace;padding:6px 12px;background:#161A1F;border-radius:7px 7px 0 0">esn.py</span><span style="font:500 12px 'JetBrains Mono',monospace;padding:6px 12px;color:#9AA3AE">train.py</span></div>
+<div style="flex:1;display:flex;padding:14px 0;position:relative">
+<div class="code" style="width:44px;text-align:right;padding-right:14px;color:#5A636E">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12</div>
+<div style="flex:1;position:relative">
+<div style="position:absolute;left:-6px;right:20px;top:198px;height:66px;background:rgba(242,165,65,.13);border-left:3px solid #F2A541"></div>
+<div class="code" style="position:relative"><span class="k">import</span> numpy <span class="k">as</span> np
+
+<span class="k">class</span> <span class="f">ESN</span>:
+    <span class="k">def</span> <span class="f">__init__</span>(self, n_in, n_res, rho=<span class="nm">0.9</span>, leak=<span class="nm">0.3</span>):
+        W = np.random.randn(n_res, n_res)
+        self.W = W * rho / <span class="f">max</span>(<span class="f">abs</span>(np.linalg.eigvals(W)))
+        self.W_in = np.random.uniform(<span class="nm">-1</span>, <span class="nm">1</span>, (n_res, n_in))
+        self.leak = leak
+
+    <span class="k">def</span> <span class="f">step</span>(self, x, u):
+        pre = self.W @ x + self.W_in @ u
+        <span class="k">return</span> (<span class="nm">1</span> - self.leak) * x + self.leak * np.tanh(pre)</div>
+<div style="position:absolute;left:330px;top:150px;display:flex;gap:6px;background:#161A1F;border:1px solid #3A424D;border-radius:8px;padding:5px;box-shadow:0 8px 24px rgba(0,0,0,.4)"><button class="btn">Clip → shelf</button><button class="btn">Annotate</button><button class="btn">Link to paper</button></div>
+</div>
+</div>
+<div style="border-top:1px solid #2A3038;padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:12px;color:#9AA3AE;position:relative;flex-wrap:wrap">
+<span class="id" style="top:-10px;left:10px">P6.5</span>
+Implements <span class="chip" style="color:#E6E8EB">Jaeger 2001</span> Notes <span class="chip" style="color:#E6E8EB">ESN training tricks</span><span style="flex:1"></span><span style="font-size:11px">VS Code extension: connected ●</span>
+</div>
+</div>
+</div>
+</div>
+
+<!-- P8 CLAUDE -->
+<div class="pane" style="width:560px;height:900px;border-color:#3A424D;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+<div class="ph"><span style="width:10px;height:10px;border-radius:3px;background:#D97757"></span><strong style="font-weight:600">Claude</strong>
+<div role="tablist" style="display:flex;border:1px solid #2A3038;border-radius:7px;overflow:hidden;margin-left:6px;position:relative"><button class="seg on" style="padding:4px 10px">Claude Code</button><button class="seg" style="padding:4px 10px">claude.ai</button></div>
+<span class="id" style="top:-2px;left:190px">P8.1</span>
+<span style="flex:1"></span><button class="btn" aria-label="Close pane">×</button></div>
+<div style="display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid #2A3038;position:relative">
+<span class="id" style="top:-6px;right:8px">P8.2</span>
+<span class="chip">cwd C:\code\lorenz-esn</span><span class="chip" style="color:#5FD39A">subscription · logged in</span><span style="flex:1"></span><button class="btn">New session</button><button class="btn">Resume</button>
+</div>
+<div style="flex:1;background:#0B0D10;padding:14px 16px;font:400 12.5px/21px 'JetBrains Mono',monospace;color:#C9CED4;white-space:pre-wrap;position:relative">C:\code\lorenz-esn&gt; claude
+
+<span style="color:#9AA3AE">&gt;</span> Read CONTEXT.md, then write a training script for the ESN in esn.py on Lorenz-63.
+
+<span style="color:#9AA3AE">(Claude Code session runs here as normal, on your plan.)</span>
+
+<span style="color:#9AA3AE">&gt;</span> <span style="display:inline-block;width:8px;height:15px;background:#C9CED4;vertical-align:middle"></span>
+<div style="position:absolute;left:16px;right:16px;bottom:16px;border:1.5px dashed #3A424D;border-radius:9px;padding:10px;text-align:center;font:400 12px Inter,sans-serif;color:#9AA3AE">Drop a shelf card here to paste its text or file path</div>
+</div>
+<div style="border-top:1px solid #2A3038;padding:10px;display:flex;flex-direction:column;gap:8px;position:relative">
+<span class="id" style="top:-10px;left:10px">P8.4</span>
+<div style="background:#1C2128;border:1px solid #3A424D;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:12px">
+<strong style="font-size:12px">Hand over context: CONTEXT.md will include</strong>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked>Current trail · Pathak 2018 › Jaeger 2001 › reservoirpy</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked>Selected item · Jaeger 2001 (PDF path + your highlights)</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked>Clip · esn.py lines 10–12</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox">Open note · ESN training tricks</label>
+</div>
+<div style="display:flex;gap:6px"><button class="pri">Hand over context ▾</button><button class="btn">Catch reply → shelf</button></div>
+</div>
+</div>
+</div>
+
+<div style="width:240px;flex-shrink:0;align-self:stretch;display:flex;flex-direction:column;gap:10px"><div class="pane" style="height:380px">
+<div class="ph"><span style="width:9px;height:9px;border-radius:3px;background:#B59CFF"></span>Note<span class="chip">ESN tricks</span></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="ln" style="height:12px;width:60%"></div><div class="ln"></div><div class="ln"></div><div class="ln" style="width:70%"></div></div>
+</div>
+</div>
+
+</div>
+</div>
+<dc-import name="Shelf" ids="{{ids}}" hint-size="1920px,64px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showIds":{"editor":"boolean","default":true},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const show = this.props.showIds ?? true;
+return { rootClass: show ? 'root' : 'root hide-ids', ids: show ? 'inline-block' : 'none' };
+}
+}
+</script>
+</body>
+</html>
