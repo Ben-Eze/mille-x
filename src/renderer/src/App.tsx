@@ -66,8 +66,16 @@ export function App(): ReactNode {
       log('info', 'DV', 'report this now: screenshot taken')
     }
     window.addEventListener('millex:report-now', onReport)
+    // P6 VS Code bridge: clips arrive on the shelf; "Show in mille-X" opens the file in the Code pane.
+    const offClip = window.millex?.on<{ src: string }>('vscode:clip', (c) => useStore.getState().toast(`Clipped from ${c.src}`, 'ok'))
+    const offOpen = window.millex?.on<{ file: string; line?: number }>('vscode:open', (o) => {
+      useStore.getState().setPane('code', { file: o.file, sel: o.line ? [o.line, o.line] : null })
+      useStore.getState().openPane('code')
+    })
     return () => {
       offCmd?.()
+      offClip?.()
+      offOpen?.()
       window.removeEventListener('millex:report-now', onReport)
     }
   }, [])

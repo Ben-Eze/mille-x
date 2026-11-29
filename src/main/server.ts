@@ -1,9 +1,9 @@
 // D1/D2/DS · companion server: serves the iPad/phone web app and a small sync API on the local network.
 // Pairing: the QR code carries a random token; every API call must send it. The laptop is the master copy.
 // (HTTPS via Tailscale, needed for offline mode and iOS clipboard, is the next step; this is plain HTTP on your LAN.)
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { networkInterfaces } from 'node:os'
+import { homedir, networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
@@ -14,7 +14,8 @@ import { save } from './ingest'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
 
-const PORT = 4321
+// The sandbox (testing) uses its own port so it never clashes with the app you're using.
+export const PORT = process.argv.includes('--sandbox') || process.argv.includes('--selftest') ? 4322 : 4321
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
 
 let current: string | null = null
@@ -88,8 +89,65 @@ function state(): unknown {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ VS Code bridge (P6)
+
+interface VSCodeActive {
+  workspace: string
+  file?: string
+  relative?: string
+  line?: number
+  language?: string
+  at: string
+}
+let vscodeActive: VSCodeActive | null = null
+const toWindows = (ch: string, v: unknown): void => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(ch, v))
+
+async function handleVSCode(route: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // Only VS Code on this computer may talk to these endpoints.
+  const ip = req.socket.remoteAddress ?? ''
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) return json(res, 403, { error: 'localhost only' })
+  const b = req.method === 'POST' ? await body<{ text?: string; file?: string; relative?: string; workspace?: string; line?: number; endLine?: number; language?: string }>(req) : {}
+  if (route === 'active') {
+    vscodeActive = { workspace: b.workspace ?? '', file: b.file, relative: b.relative, line: b.line, language: b.language, at: new Date().toISOString() }
+    toWindows('vscode:active', vscodeActive)
+    return json(res, 200, { ok: true, project: D.currentProject().name })
+  }
+  if (route === 'clip') {
+    const where = `${b.relative ?? b.file?.split(/[\\/]/).pop()}:${b.line}${b.endLine && b.endLine > (b.line ?? 0) ? '-' + b.endLine : ''}`
+    const clip = D.addClip(D.currentProject().slug, { tag: b.text ? 'CODE' : 'LINK', text: b.text || where, src: `VS Code · ${where}`, locator: `${b.file}:${b.line}`, srcPane: 'code' })
+    log('info', 'P6', `clip from VS Code: ${where}`)
+    broadcast()
+    toWindows('vscode:clip', clip)
+    return json(res, 200, { ok: true })
+  }
+  if (route === 'open') {
+    toWindows('vscode:open', { file: b.file, line: b.line })
+    return json(res, 200, { ok: true })
+  }
+  return json(res, 404, { error: 'unknown' })
+}
+
+/** Folder holding the extension: the repo in Dev, resources\ in the packaged app. */
+function extensionSource(): string {
+  const packaged = join(process.resourcesPath ?? '', 'vscode-extension')
+  return existsSync(packaged) ? packaged : join(app.getAppPath(), 'vscode-extension')
+}
+
+export function installVSCodeExtension(): string {
+  const src = extensionSource()
+  const version = (JSON.parse(readFileSync(join(src, 'package.json'), 'utf8')) as { version: string }).version
+  const root = join(homedir(), '.vscode', 'extensions')
+  mkdirSync(root, { recursive: true })
+  const dest = join(root, `mille-x.mille-x-${version}`)
+  rmSync(dest, { recursive: true, force: true })
+  cpSync(src, dest, { recursive: true })
+  log('info', 'P6', `VS Code extension installed (${version})`)
+  return dest
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+  if (url.pathname.startsWith('/api/vscode/')) return handleVSCode(url.pathname.slice(12), req, res)
   if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname)
   if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
   const device = seen(req)
@@ -149,6 +207,8 @@ export function startServer(listen = true): void {
   ipcMain.on('state:current', (_e, id: string | null) => (current = id))
   ipcMain.handle('devices:list', () => [...devices.values()])
   ipcMain.handle('server:info', () => serverInfo())
+  ipcMain.handle('vscode:status', () => vscodeActive)
+  ipcMain.handle('vscode:install', () => installVSCodeExtension())
   if (!listen) return
   const srv = createServer((req, res) => void handle(req, res))
   srv.on('error', (e) => log('warn', 'DS', `companion server not started: ${(e as Error).message}`))

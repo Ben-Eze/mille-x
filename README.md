@@ -24,6 +24,9 @@ npm run shots        # screenshot layout scenes into shots/1280x800/ (add --sand
 Devices (top bar) › Pair new device and scan the QR code on the same Wi-Fi. Windows may ask to allow mille-X
 through the firewall.
 
+**VS Code:** Ctrl+K › “Install the VS Code extension”, then reload VS Code. Select code and press Ctrl+Alt+Shift+C
+(or right-click › Clip selection) to put it on the mille-X shelf with file:line; the Code pane shows your active file.
+
 **Try it without touching your real folders:** `npx electron . --sandbox` uses a throwaway research folder in your
 temp directory; `npx electron . --selftest` ingests a few real papers into it and prints what happened.
 
@@ -50,7 +53,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 
 HTTPS (Tailscale) so the companions work offline and can use the iOS clipboard · phone voice/photo capture ·
 YouTube transcripts · merging projects · stable vs Dev builds and one-command promote · a search index (SQLite)
-for large libraries · the VS Code extension · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
+for large libraries · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
 
 ## Getting around
 

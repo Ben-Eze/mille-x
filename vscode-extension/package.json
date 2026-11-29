@@ -1,0 +1,34 @@
+{
+  "name": "mille-x",
+  "displayName": "mille-X",
+  "description": "Clip code to the mille-X shelf and let mille-X know what you're working on.",
+  "version": "0.1.0",
+  "publisher": "mille-x",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "millex.clip", "title": "mille-X: Clip selection to shelf" },
+      { "command": "millex.clipLink", "title": "mille-X: Send file:line to shelf" },
+      { "command": "millex.openInMillex", "title": "mille-X: Show this file in mille-X" }
+    ],
+    "keybindings": [
+      { "command": "millex.clip", "key": "ctrl+alt+shift+c", "mac": "cmd+alt+shift+c", "when": "editorTextFocus" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "millex.clip", "group": "9_cutcopypaste@9", "when": "editorHasSelection" },
+        { "command": "millex.clipLink", "group": "9_cutcopypaste@10" }
+      ]
+    },
+    "configuration": {
+      "title": "mille-X",
+      "properties": {
+        "millex.port": { "type": "number", "default": 4321, "description": "Port of the mille-X app on this computer." }
+      }
+    }
+  }
+}
