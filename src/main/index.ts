@@ -2,13 +2,19 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, screen, shell } from 'electron'
+import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
+import { pathToFileURL } from 'node:url'
+import { isAllowedFile } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
 
 const isDev = !app.isPackaged
+
+// millex-file://local/<encoded absolute path>: lets PDF.js and the UI read local files, limited to the research
+// and code roots (and files an item points to). Must be registered before the app is ready.
+protocol.registerSchemesAsPrivileged([{ scheme: 'millex-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }])
 const shotsArg = process.argv.find((a) => a.startsWith('--shots'))
 let win: BrowserWindow | null = null
 
@@ -66,7 +72,8 @@ function createWindow(): void {
     if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools()
   })
   win.webContents.on('render-process-gone', (_e, d) => log('error', 'main', `renderer gone: ${d.reason}`))
-  load(win, 'index', shotsArg ? { shots: '1' } : undefined)
+  const only = process.argv.find((x) => x.startsWith('--only='))?.split('=')[1]
+  load(win, 'index', shotsArg ? { shots: '1', ...(only ? { only } : {}) } : undefined)
 }
 
 function commit(): string {
@@ -142,7 +149,7 @@ async function runShots(ids: string[]): Promise<void> {
     const ready = new Promise<void>((res) => ipcMain.once(IPC.shotReady, () => res()))
     win.webContents.send(IPC.shot, id)
     await ready
-    await new Promise((r) => setTimeout(r, 250))
+    await new Promise((r) => setTimeout(r, Number(process.argv.find((x) => x.startsWith('--shot-delay='))?.split('=')[1] ?? 250)))
     writeFileSync(join(dir, `${id}.png`), (await win.webContents.capturePage()).toPNG())
   }
   console.log(`shots: ${ids.length} scenes → ${dir}`)
@@ -155,6 +162,11 @@ app.whenReady().then(() => {
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
   Menu.setApplicationMenu(null)
+  protocol.handle('millex-file', (req) => {
+    const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''))
+    if (!isAllowedFile(p)) return new Response('Not allowed', { status: 403 })
+    return net.fetch(pathToFileURL(p).toString())
+  })
   if (sandbox) {
     const base = app.getPath('userData')
     if (!readConfig().roots) {

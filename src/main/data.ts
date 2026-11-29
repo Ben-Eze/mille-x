@@ -1,7 +1,7 @@
 // Research-root store (docs/02 §0): one JSON per item, plain project files, markdown notes, sidecar annotations.
 // The files are the source of truth; this module keeps an in-memory copy and writes atomically.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, extname, isAbsolute, join, relative } from 'node:path'
+import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent } from '@shared/types'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
@@ -82,6 +82,23 @@ export function itemFile(it: Item): string | null {
 export function toStoredPath(abs: string): string {
   const rel = relative(researchRoot(), abs)
   return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : abs
+}
+
+/** Files the UI may read through millex-file://: anything in the two roots, or a file an item points to. */
+export function isAllowedFile(abs: string): boolean {
+  const norm = (p: string): string => normalize(p).toLowerCase()
+  const a = norm(abs)
+  let r: { research: string; code: string }
+  try {
+    r = roots()
+  } catch {
+    return false
+  }
+  if ([r.research, r.code].some((root) => a.startsWith(norm(root) + sep))) return true
+  return allItems().some((i) => {
+    const f = itemFile(i)
+    return f !== null && norm(f) === a
+  })
 }
 
 export function findByKey(key: string): Item | undefined {
