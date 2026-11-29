@@ -148,7 +148,7 @@ export function createProject(name: string, size: 'Big' | 'Small', codeFolder?: 
   saveProject(p)
   writeJsonAtomic(join(projDir(slug), 'trails.json'), [])
   writeJsonAtomic(join(projDir(slug), 'shelf.json'), [])
-  writeJsonAtomic(join(projDir(slug), 'map.json'), { positions: {}, accepted: [], dismissed: [], threads: [] })
+  writeJsonAtomic(join(projDir(slug), 'map.json'), { positions: {}, accepted: [], dismissed: [], threads: [], links: [] })
   log('info', 'PR', `project created: ${slug}`)
   return p
 }
@@ -197,7 +197,7 @@ export function addClip(slug: string, c: Omit<Clip, 'id' | 'created'>): Clip {
   return clip
 }
 
-export const mapState = (slug: string): MapState => ({ positions: {}, accepted: [], dismissed: [], threads: [], ...readJson<Partial<MapState>>(join(projDir(slug), 'map.json'), {}) })
+export const mapState = (slug: string): MapState => ({ positions: {}, accepted: [], dismissed: [], threads: [], links: [], ...readJson<Partial<MapState>>(join(projDir(slug), 'map.json'), {}) })
 export const saveMap = (slug: string, m: MapState): void => writeJsonAtomic(join(projDir(slug), 'map.json'), m)
 
 // ------------------------------------------------------------------------------------------------ notes

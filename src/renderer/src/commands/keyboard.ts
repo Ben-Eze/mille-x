@@ -20,7 +20,7 @@ export function installKeyboard(): () => void {
     if (!key) return
 
     if (key === 'Esc') {
-      if (s.presenting !== null) return useStore.setState({ presenting: null })
+      if (s.presenting !== null) return useStore.setState({ presenting: null, presentUrl: null })
       if (s.picking) return useStore.setState({ picking: false })
       if (s.overlay) return s.closeOverlay()
       if (s.shelfOpen) return useStore.setState({ shelfOpen: false })

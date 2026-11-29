@@ -243,14 +243,6 @@ export function registerDefaults(): void {
     { id: 'map.tree', title: 'Map: Tree view', group: 'Pane keys', keys: ['T'], scope: 'map', spec: 'P1.1', run: map({ view: 'tree' }) },
     { id: 'map.list', title: 'Map: List view', group: 'Pane keys', keys: ['L'], scope: 'map', spec: 'P1.1', run: map({ view: 'list' }) },
     { id: 'map.trail', title: 'Map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'map', spec: 'P1.4', run: () => S().setPane('map', { focusTrail: !S().panes.map.focusTrail }) },
-    {
-      id: 'map.accept', title: 'Map: accept suggestion', group: 'Pane keys', keys: ['A'], scope: 'map', spec: 'P1.5',
-      run: () => { const m = S().panes.map; const next = ['pathak', 'chatto'].find((x) => !m.accepted.includes(x) && !m.dismissed.includes(x)); if (next) S().setPane('map', { accepted: [...m.accepted, next] }) }
-    },
-    {
-      id: 'map.dismiss', title: 'Map: dismiss suggestion', group: 'Pane keys', keys: ['X'], scope: 'map', spec: 'P1.5',
-      run: () => { const m = S().panes.map; const next = ['pathak', 'chatto'].find((x) => !m.accepted.includes(x) && !m.dismissed.includes(x)); if (next) S().setPane('map', { dismissed: [...m.dismissed, next] }) }
-    },
     { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },
     { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes' }) },
     { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs' }) },

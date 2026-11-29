@@ -3,8 +3,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '@/state/store'
 import { useData } from '@/state/data'
 import { Keys } from '@/components/ui'
-import { SLIDES } from '@/mock/world'
-import { SlideView } from '@/panes/outputs/Outputs'
 
 export function Toasts(): ReactNode {
   const toasts = useStore((s) => s.toasts)
@@ -64,27 +62,26 @@ export function FocusStrip(): ReactNode {
 }
 
 export function Presenter(): ReactNode {
-  const i = useStore((s) => s.presenting)
+  const url = useStore((s) => s.presentUrl)
+  const on = useStore((s) => s.presenting !== null)
   useEffect(() => {
-    if (i === null) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) useStore.setState({ presenting: Math.min(SLIDES.length - 1, (useStore.getState().presenting ?? 0) + 1) })
-      if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) useStore.setState({ presenting: Math.max(0, (useStore.getState().presenting ?? 0) - 1) })
+    if (on) window.millex?.setFullScreen(true)
+    return () => {
+      if (on && !useStore.getState().focusMode) window.millex?.setFullScreen(false)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [i])
-  if (i === null) return null
-  const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * 1.0
+  }, [on])
+  useEffect(() => {
+    const m = (e: MessageEvent): void => {
+      if (e.data === 'millex:exit-present') useStore.setState({ presenting: null, presentUrl: null })
+    }
+    window.addEventListener('message', m)
+    return () => window.removeEventListener('message', m)
+  }, [])
+  if (!on || !url) return null
   return (
-    <div data-spec-id="P10.3" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#0B0D10', display: 'flex', flexDirection: 'column', padding: '28px 48px', gap: 12 }}>
-      <div className="row-flex muted" style={{ fontSize: 12, justifyContent: 'space-between' }}>
-        <span>localhost:4321/ml-weather-sparse · Presenting</span>
-        <span>{i + 1} / {SLIDES.length} · ← → to move · Esc to exit</span>
-      </div>
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }} onClick={() => useStore.setState({ presenting: Math.min(SLIDES.length - 1, i + 1) })}>
-        <SlideView s={SLIDES[i]} scale={scale * 1.6} />
-      </div>
+    <div data-spec-id="P10.3" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#0B0D10' }}>
+      <iframe src={url} style={{ width: '100%', height: '100%', border: 0 }} onLoad={(e) => (e.currentTarget as HTMLIFrameElement).contentWindow?.focus()} />
+      <button className="btn" style={{ position: 'fixed', top: 10, right: 10, opacity: 0.6 }} onClick={() => useStore.setState({ presenting: null, presentUrl: null })}>Esc · exit</button>
     </div>
   )
 }

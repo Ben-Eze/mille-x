@@ -1,0 +1,202 @@
+// P10 · Outputs: web pages from notes, slide decks from threads, PDFs (printToPDF). Files go in projects\<slug>\outputs\.
+// Maths is rendered as MathML (KaTeX), which Chromium displays natively, so outputs work offline with no CSS bundle.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { BrowserWindow, ipcMain, shell } from 'electron'
+import katex from 'katex'
+import type { Item } from '@shared/types'
+import * as D from './data'
+import { broadcast } from './ipc-data'
+import { log } from './logger'
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const math = (tex: string, display: boolean): string => {
+  try {
+    return katex.renderToString(tex, { output: 'mathml', displayMode: display, throwOnError: false })
+  } catch {
+    return `<code>${esc(tex)}</code>`
+  }
+}
+
+function inline(s: string, items: Item[]): string {
+  return esc(s)
+    .replace(/\$([^$\n]+)\$/g, (_, t) => math(t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), false))
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\[\[([^\]]+)\]\]/g, '<span class="wl">$1</span>')
+    .replace(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi, (m, k) => {
+      const it = items.find((i) => i.key === k)
+      return it ? `<span class="cite" title="${esc(it.title)}">(${esc(authorYear(it))})</span>` : m
+    })
+}
+
+function authorYear(it: Item): string {
+  const last = (a: string): string => (a.includes(',') ? a.split(',')[0] : a.trim().split(/\s+/).pop() ?? a)
+  const who = it.authors.length > 2 ? `${last(it.authors[0])} et al.` : it.authors.map(last).join(' & ') || it.site || ''
+  return `${who}${it.year ? ` ${it.year}` : ''}`
+}
+
+export function apa(it: Item): string {
+  const names = it.authors.slice(0, 20).map((a) => {
+    const p = a.includes(',') ? a.split(',').map((x) => x.trim()) : [a.trim().split(/\s+/).pop() ?? a, a.trim().split(/\s+/).slice(0, -1).join(' ')]
+    return `${p[0]}, ${(p[1] ?? '').split(/[\s-]+/).filter(Boolean).map((n) => n[0] + '.').join(' ')}`.trim()
+  })
+  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}` : names[0] ?? it.site ?? ''
+  const venue = it.venue && it.venue !== 'arXiv' ? it.venue : it.arxiv ? `arXiv:${it.arxiv}` : ''
+  return `${who} (${it.year ?? 'n.d.'}). ${it.title}.${venue ? ` ${venue}.` : ''}${it.doi ? ` https://doi.org/${it.doi}` : it.url ? ` ${it.url}` : ''}`
+}
+
+export function mdToHtml(md: string, items: Item[]): string {
+  const lines = md.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (!l.trim()) continue
+    if (l.startsWith('```')) {
+      const body: string[] = []
+      while (i + 1 < lines.length && !lines[i + 1].startsWith('```')) body.push(lines[++i])
+      i++
+      out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`)
+    } else if (l.trim().startsWith('$$')) {
+      const body = [l.trim().slice(2)]
+      if (!(l.trim().length > 2 && l.trim().endsWith('$$'))) while (i + 1 < lines.length && !lines[i].includes('$$', 2)) body.push(lines[++i])
+      out.push(`<div class="math">${math(body.join('\n').replace(/\$\$\s*$/, '').trim(), true)}</div>`)
+    } else if (/^#{1,4}\s/.test(l)) {
+      const n = l.match(/^#+/)![0].length
+      out.push(`<h${n}>${inline(l.replace(/^#+\s*/, ''), items)}</h${n}>`)
+    } else if (l.startsWith('>')) {
+      const clip = /^>\s?\[!(clip|claude)\]\s*(.*)/i.exec(l)
+      const body: string[] = clip ? [] : [l.replace(/^>\s?/, '')]
+      while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
+      out.push(clip ? `<blockquote class="clip">${inline(body.join(' '), items)}<footer>${inline(clip[2], items)}</footer></blockquote>` : `<blockquote>${inline(body.join(' '), items)}</blockquote>`)
+    } else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l)
+      const its = [l]
+      while (lines[i + 1] && /^\s*([-*]|\d+\.)\s/.test(lines[i + 1])) its.push(lines[++i])
+      const li = its.map((x) => `<li>${inline(x.replace(/^\s*([-*]|\d+\.)\s(\[( |x)\]\s)?/i, (m) => (/\[x\]/i.test(m) ? '☑ ' : /\[ \]/.test(m) ? '☐ ' : '')), items)}</li>`).join('')
+      out.push(ordered ? `<ol>${li}</ol>` : `<ul>${li}</ul>`)
+    } else {
+      const para = [l]
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
+      out.push(`<p>${inline(para.join(' '), items)}</p>`)
+    }
+  }
+  // References for everything cited
+  const keys = [...new Set([...md.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))]
+  const refs = keys.map((k) => items.find((i) => i.key === k)).filter(Boolean) as Item[]
+  if (refs.length) out.push(`<h2>References</h2><ol class="refs">${refs.map((r) => `<li>${esc(apa(r))}</li>`).join('')}</ol>`)
+  return out.join('\n')
+}
+
+const PAGE_CSS = `body{font:16px/1.65 Inter,system-ui,sans-serif;color:#1b1b1b;max-width:760px;margin:48px auto;padding:0 24px;background:#fbfaf7}
+h1{font-size:30px;line-height:1.2}h2{margin-top:2em}a{color:#2b5da8}code{font:14px Consolas,monospace;background:#efece4;padding:1px 4px;border-radius:3px}
+pre{background:#f1eee6;padding:12px;border-radius:6px;overflow:auto}blockquote{border-left:3px solid #d8d3c8;margin:0;padding-left:14px;color:#555}
+blockquote.clip{border-color:#7fb8ff;background:#f2f6fb;padding:10px 14px;border-radius:6px;color:#222}blockquote footer{font-size:13px;color:#777;margin-top:4px}
+.cite{color:#8a6a2e}.wl{color:#2b5da8}.math{text-align:center;margin:1em 0}.refs{font-size:14px;color:#333}@media print{body{margin:0;background:#fff}}`
+
+function page(title: string, body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body>${body}<footer style="margin-top:3em;font-size:12px;color:#999">Made with mille-X</footer></body></html>`
+}
+
+const outName = (title: string, ext: string): string => `${D.slugify(title) || 'output'}.${ext}`
+
+async function printPdf(htmlPath: string, pdfPath: string, landscape = false): Promise<void> {
+  const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
+  await w.loadFile(htmlPath, { query: { print: '1' } })
+  await new Promise((r) => setTimeout(r, 400))
+  const pdf = await w.webContents.printToPDF({ landscape, printBackground: true, pageSize: landscape ? { width: 13.333, height: 7.5 } : 'A4', margins: landscape ? { top: 0, bottom: 0, left: 0, right: 0 } : { top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 } })
+  writeFileSync(pdfPath, pdf)
+  w.destroy()
+}
+
+// ------------------------------------------------------------------------------------------------ decks
+
+interface Slide {
+  kicker: string
+  title: string
+  body: string
+}
+
+function deckHtml(title: string, slides: Slide[]): string {
+  const css = `*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0b0d10;font-family:Inter,system-ui,sans-serif}
+.s{display:none;position:absolute;inset:4vh 4vw;background:#f7f5f0;border-radius:18px;padding:6vh 6vw;color:#1b1b1b;flex-direction:column;gap:2.4vh;overflow:hidden}
+.s.on{display:flex}.k{font-weight:600;font-size:1.6vh;letter-spacing:.08em;color:#8a6a2e;text-transform:uppercase}.t{font-weight:700;font-size:4.6vh;line-height:1.15}
+.b{font-size:2.4vh;line-height:1.5;flex:1;min-height:0;overflow:hidden}.b ul{padding-left:1.2em;margin:0}.b li{margin:.6vh 0}.b blockquote{margin:1vh 0;border-left:4px solid #c7832e;padding-left:1.2vw;color:#333}
+.b .src{font-size:1.6vh;color:#6a665e}.n{position:fixed;right:5vw;bottom:5.5vh;font:1.5vh Inter;color:#9a958b}.refs{font-size:1.6vh;columns:2;color:#3a3833}.refs li{margin-bottom:.8vh;break-inside:avoid}
+@media print{@page{size:13.333in 7.5in;margin:0}html,body{background:#fff;height:auto}.s{display:flex!important;position:relative;inset:auto;width:13.333in;height:7.5in;border-radius:0;page-break-after:always}.n{display:none}}`
+  const js = `let i=0;const s=[...document.querySelectorAll('.s')];const n=document.querySelector('.n');function go(k){i=Math.max(0,Math.min(s.length-1,k));s.forEach((x,j)=>x.classList.toggle('on',j===i));n.textContent=(i+1)+' / '+s.length;location.hash=i+1}
+addEventListener('keydown',e=>{if(['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key))go(i+1);if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key))go(i-1);if(e.key==='Escape')parent.postMessage('millex:exit-present','*');if(e.key==='Home')go(0);if(e.key==='End')go(s.length-1)});
+addEventListener('click',e=>{if(e.clientX>innerWidth/3)go(i+1);else go(i-1)});go((+location.hash.slice(1)||1)-1)`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>${slides.map((s, i) => `<section class="s${i === 0 ? ' on' : ''}"><div class="k">${s.kicker}</div><div class="t">${s.title}</div><div class="b">${s.body}</div></section>`).join('')}<div class="n"></div><script>${js}</script></body></html>`
+}
+
+function buildDeck(threadName: string, itemIds: string[]): string {
+  const d = D.projectData()
+  const items = itemIds.map((id) => D.getItem(id)).filter(Boolean) as Item[]
+  const clips = d.shelf
+  const slides: Slide[] = [
+    { kicker: esc(d.project.name), title: esc(threadName), body: `<p>${items.length} sources, followed in order.</p><ul>${items.slice(0, 8).map((i) => `<li>${esc(i.title)} <span class="src">(${esc(authorYear(i))})</span></li>`).join('')}</ul>` }
+  ]
+  for (const [n, it] of items.entries()) {
+    const ann = D.annotations(it.id)
+    const hl = ann.highlights.slice(0, 3).map((h) => `<blockquote>${esc(h.text.slice(0, 260))}</blockquote>`).join('')
+    const cl = clips.filter((c) => c.srcItem === it.id).slice(0, 2).map((c) => `<blockquote>${esc(c.text.slice(0, 260))}</blockquote>`).join('')
+    const notes = ann.notes.slice(0, 3).map((x) => `<li>${esc(x.text)}</li>`).join('')
+    const abs = !hl && !cl && it.abstract ? `<p>${esc(it.abstract.slice(0, 420))}${it.abstract.length > 420 ? '…' : ''}</p>` : ''
+    slides.push({ kicker: `Step ${n + 1} · ${esc(authorYear(it))}`, title: esc(it.title), body: `${hl}${cl}${abs}${notes ? `<ul>${notes}</ul>` : ''}<p class="src">${esc([it.venue, it.url].filter(Boolean).join(' · '))}</p>` })
+  }
+  slides.push({ kicker: 'References', title: 'References', body: `<ol class="refs">${items.filter((i) => i.type !== 'snippet').map((i) => `<li>${esc(apa(i))}</li>`).join('')}</ol>` })
+  const name = outName(threadName, 'html')
+  writeFileSync(join(D.outputsDir(d.project.slug), name), deckHtml(threadName, slides))
+  log('info', 'P10', `deck written: ${name} (${slides.length} slides)`)
+  return name
+}
+
+export function registerOutputs(): void {
+  ipcMain.handle('outputs:fromNote', (_e, note: string) => {
+    const d = D.projectData()
+    const md = D.readNote(d.project.slug, note)
+    const title = md.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? note
+    const name = outName(title, 'html')
+    writeFileSync(join(D.outputsDir(d.project.slug), name), page(title, mdToHtml(md, d.allItems)))
+    broadcast()
+    return name
+  })
+  ipcMain.handle('outputs:notePdf', async (_e, note: string) => {
+    const d = D.projectData()
+    const md = D.readNote(d.project.slug, note)
+    const title = md.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? note
+    const html = join(D.outputsDir(d.project.slug), outName(title, 'html'))
+    writeFileSync(html, page(title, mdToHtml(md, d.allItems)))
+    const pdf = html.replace(/\.html$/, '.pdf')
+    await printPdf(html, pdf)
+    broadcast()
+    return pdf
+  })
+  ipcMain.handle('outputs:deck', (_e, threadName: string, itemIds: string[]) => {
+    const n = buildDeck(threadName, itemIds)
+    broadcast()
+    return n
+  })
+  ipcMain.handle('outputs:pdf', async (_e, name: string) => {
+    const dir = D.outputsDir(D.currentProject().slug)
+    const html = join(dir, name)
+    const isDeck = readFileSync(html, 'utf8').includes('class="s')
+    const pdf = html.replace(/\.html?$/, '.pdf')
+    await printPdf(html, pdf, isDeck)
+    broadcast()
+    return pdf
+  })
+  ipcMain.handle('outputs:path', (_e, name: string) => join(D.outputsDir(D.currentProject().slug), name))
+  ipcMain.handle('outputs:newPage', (_e, title: string) => {
+    const name = outName(title, 'md')
+    const p = join(D.outputsDir(D.currentProject().slug), name)
+    if (!existsSync(p)) writeFileSync(p, `# ${title}\n\n`)
+    broadcast()
+    return name
+  })
+  ipcMain.handle('outputs:open', (_e, name: string) => shell.openPath(join(D.outputsDir(D.currentProject().slug), name)))
+  ipcMain.handle('outputs:folder', () => shell.openPath(D.outputsDir(D.currentProject().slug)))
+}
