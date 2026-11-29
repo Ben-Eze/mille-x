@@ -6,6 +6,7 @@ import { currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { run, tooltip } from '@/commands/registry'
 import { Keys, useWindowSize } from '@/components/ui'
+import { getEnv } from '@/state/env'
 
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
   return (
@@ -73,6 +74,7 @@ export function TopBar(): ReactNode {
         ))}
       </div>
       <span className="spacer" />
+      {getEnv()?.build === 'Dev' && <span className="chip" title="You're in the Dev build (this repo). Your stable mille-X is installed by npm run promote." style={{ color: 'var(--purple)', borderColor: '#4A3F70' }}>DEV</span>}
       <button className="btn pri" data-spec-id="T.4" title={tooltip('capture.quick')} onClick={() => run('capture.quick')}>
         + Capture {w >= 1440 && <Keys k="Ctrl+Shift+Space" style={{ opacity: 0.7, transform: 'scale(.9)' }} />}
       </button>
