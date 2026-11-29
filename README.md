@@ -3,9 +3,8 @@
 A desktop research environment: papers, web pages, videos, notes, code, LaTeX and Claude in one keyboard-first
 workspace, with a research map that builds itself from the rabbit holes you follow.
 
-> **Status: UI prototype.** The whole interface exists with mock data (Phases 0–1 in
-> [docs/02-features-and-integrations.md](docs/02-features-and-integrations.md)), plus the iPad and phone companions.
-> Most buttons are placeholders; real features (PDFs, web views, the Claude terminal, sync) come next.
+> **Status: early but working.** Your library, PDFs, browser, notes, map, Claude Code terminal, outputs and the
+> phone/iPad companions all run on real files in your research folder. See *What works* and *Not yet* below.
 
 ## Run it
 
@@ -17,18 +16,47 @@ npm run dev          # desktop app (Electron) with hot reload
 npm run dev:web      # the same UI in a browser at http://localhost:5174 (no Electron features)
 npm run typecheck
 npm run build        # production bundle into out/
-npm run shots        # screenshot every scene into shots/1280x800/ for review
+npm test             # unit tests
+npm run shots        # screenshot layout scenes into shots/1280x800/ (add --sandbox to use test data)
 ```
 
-**Try the companions on your phone or iPad:** run `npm run dev:web`, then open
-`http://<your-laptop-ip>:5174/companion.html` on a device on the same Wi-Fi (Windows may ask to allow Node through
-the firewall). Inside the desktop app, Ctrl+K → "Preview iPad + phone companions" opens both in device frames.
+**Phone / iPad:** run `npm run build` once (the laptop serves the built companion app), start mille-X, then
+Devices (top bar) › Pair new device and scan the QR code on the same Wi-Fi. Windows may ask to allow mille-X
+through the firewall.
 
-## Getting around the prototype
+**Try it without touching your real folders:** `npx electron . --sandbox` uses a throwaway research folder in your
+temp directory; `npx electron . --selftest` ingests a few real papers into it and prints what happened.
+
+## What works
+
+- **Capture** (Ctrl+Shift+Space): arXiv, DOI, YouTube, GitHub, any web page, local files, text. Metadata from arXiv,
+  Crossref, YouTube, GitHub or the page itself; open-access PDFs downloaded to `papers\<citekey>.pdf`.
+- **Library and bibliography**: items as plain JSON, editable, filters, BibTeX import/export, APA/IEEE/Harvard.
+- **Reader**: PDF.js with selectable text, highlights and notes saved as sidecar files, reference list parsing,
+  hover a citation `[n]` to see and open it (the opened paper joins your trail).
+- **Browser**: real tabs with persistent sign-ins, tab groups by trail, Save / Clip on any page, download catch.
+- **Trail and map**: every "opened from" is recorded; the map builds itself, with themes, threads, manual links,
+  drag to arrange, and suggestions (papers cited by several of yours).
+- **Notes**: markdown files with maths, `@cite`, `[[links]]`, clip embeds and backlinks.
+- **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai
+  embedded, Hand over context writes CONTEXT.md, Catch reply puts Claude's answer on the shelf.
+- **Code**: project code folders, edit/save, clip lines, Open in VS Code at the line, run, clone saved repos.
+- **Write**: Overleaf embedded, Insert cite, references.bib sync.
+- **Outputs**: web pages and PDFs from notes, slide decks from a thread, present full screen.
+- **Companions**: phone capture with an offline queue, shared shelf, iPad reading list with Pencil ink that appears
+  in the laptop's Reader.
+
+## Not yet
+
+HTTPS (Tailscale) so the companions work offline and can use the iOS clipboard · phone voice/photo capture ·
+YouTube transcripts · merging projects · stable vs Dev builds and one-command promote · a search index (SQLite)
+for large libraries · the VS Code extension · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
+
+## Getting around
 
 | Key | What |
 | --- | --- |
-| Ctrl+K | Palette. Type **scene** to jump to any mockup screen (A1–A20) |
+| Ctrl+K | Palette: items, notes, clips, outputs, every command |
 | Ctrl+/ | Cheat sheet (generated from the command registry) |
 | Ctrl+Space | Leader menu |
 | Alt+1…0 | Open a pane · Alt+Shift+1…0 beside |
@@ -46,14 +74,14 @@ the firewall). Inside the desktop app, Ctrl+K → "Preview iPad + phone companio
 | `docs/02-features-and-integrations.md` | Architecture, data on disk, phases, acceptance criteria |
 | `docs/03-brief-and-decisions.md` | Why: requirements, decisions D1–D26, open questions |
 | `design/` | Mockup sources (`.dc.html`) and the HTML renderer the demo videos were made with |
-| `src/main/` | Electron main process: window, config (storage roots), logger, global shortcuts, reports |
+| `src/main/` | Electron main process: storage (`data.ts`), ingest, web views, terminals, outputs, companion server |
 | `src/preload/` | The typed bridge exposed to the UI as `window.millex` (types in `src/shared/api.ts`) |
 | `src/renderer/src/shell/` | Top bar (T), rail (L), stage + layouts (ST, ST.4), shelf (SH) |
 | `src/renderer/src/panes/` | P1–P10, one folder each |
 | `src/renderer/src/overlays/` | O1–O8 and the panels (devices, settings, projects) |
 | `src/renderer/src/commands/` | Command registry and default keys (K) |
 | `src/renderer/src/state/` | Store and the pure layout model (`layout.ts`) |
-| `src/renderer/src/mock/` | Mock research world and scenes |
+| `src/renderer/src/mock/scenes.ts` | Layout scenes used by `npm run shots` |
 | `src/renderer/src/dev/` | Developer panel (DV) |
 | `src/renderer/src/companion/` | iPad (D1) and phone (D2) companion web app |
 
