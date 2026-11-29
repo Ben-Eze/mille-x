@@ -142,7 +142,7 @@ function registerIpc(): void {
     const w = new BrowserWindow({ width: 1700, height: 1000, backgroundColor: '#0E1013', title: 'mille-X companions (preview)', autoHideMenuBar: true })
     // Load it from the companion server so it talks to the real sync API, exactly as a phone would.
     const info = serverInfo()
-    if (info) w.loadURL(`${info.pairUrl}&frame=both`)
+    if (info) w.loadURL(`${info.localPairUrl}&frame=both`)
     else load(w, 'companion', { frame: 'both' })
   })
   ipcMain.on(IPC.showInFolder, (_e, p: string) => shell.showItemInFolder(p))

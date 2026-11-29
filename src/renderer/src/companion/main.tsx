@@ -64,4 +64,6 @@ function App(): ReactNode {
 }
 
 startSync()
+// DS.1 offline: the service worker only runs over HTTPS (Tailscale secure address) or localhost.
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') void navigator.serviceWorker.register('sw.js').catch(() => undefined)
 createRoot(document.getElementById('root')!).render(<App />)
