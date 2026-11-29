@@ -10,6 +10,7 @@ import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConf
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
 import { registerViews } from './views'
+import { registerTerminals } from './terminals'
 
 const isDev = !app.isPackaged
 
@@ -181,6 +182,7 @@ app.whenReady().then(() => {
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
   registerDataIpc()
+  registerTerminals()
   createWindow()
   // O2: quick capture works from any app.
   const ok = globalShortcut.register('CommandOrControl+Shift+Space', () => {
