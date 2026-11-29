@@ -62,6 +62,8 @@ export interface ReportResult {
 export interface MillexApi {
   /** Generic request to a main-process handler (see src/main/ipc-*.ts) */
   invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>
+  /** Fire-and-forget message to main (ipcRenderer.send) */
+  send(channel: string, ...args: unknown[]): void
   /** Subscribe to a main-process event channel */
   on<T = unknown>(channel: string, cb: (v: T) => void): () => void
   /** Absolute path of a dropped File (Electron webUtils) */

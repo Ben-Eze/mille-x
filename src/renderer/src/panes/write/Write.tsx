@@ -1,69 +1,76 @@
-// P7 · Write: embedded Overleaf (P7.1) under a mille-X strip (P7.2). Phase 8 embeds the real Overleaf web view.
+// P7 · Write: embedded Overleaf (P7.1, signed in through the persistent session) under the mille-X strip (P7.2):
+// Insert cite types \cite{key} into the editor; Sync .bib writes references.bib and copies it for Overleaf.
 import { useState, type ReactNode } from 'react'
-import { PaneHeader, Placeholder, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
-import { BIB, TEX } from '@/mock/world'
-import { Lines } from '@/components/ui'
+import { api, authorsShort, useData } from '@/state/data'
+import { WebView, viewSend } from '@/components/WebView'
+
+const VIEW = 'overleaf'
 
 export function Write(): ReactNode {
   const st = useStore((s) => s.panes.write)
   const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('write', patch)
+  const data = useData((s) => s.data)
   const ctx = usePaneCtx()
+  const toast = useStore.getState().toast
   const [q, setQ] = useState('')
-  const [tex, setTex] = useState(TEX)
-  const hits = BIB.filter((b) => !q || `${b.key} ${b.title} ${b.authors}`.toLowerCase().includes(q.toLowerCase()))
-  const insert = (key: string): void => {
-    setTex(tex.replace('\\bibliography', `As shown by~\\cite{${key}}.\n\n\\bibliography`))
-    set({ citeMenu: false, cited: st.cited.includes(key) ? st.cited : [...st.cited, key], synced: 'synced just now' })
-    useStore.getState().toast(`Inserted \\cite{${key}} · added to references.bib`, 'ok')
+  const [url, setUrl] = useState('')
+  const entries = (data?.items ?? []).filter((i) => i.key)
+  const hits = entries.filter((b) => !q || `${b.key} ${b.title} ${b.authors.join(' ')} ${b.year ?? ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 8)
+
+  const insert = async (key: string): Promise<void> => {
+    set({ citeMenu: false, cited: [...new Set([...st.cited, key])] })
+    setQ('')
+    // Native view hides while the menu is open; give it a moment to come back before typing into it.
+    setTimeout(async () => {
+      const ok = await window.millex?.invoke<boolean>('view:insertText', VIEW, `\\cite{${key}}`)
+      await api('clipboard:write', `\\cite{${key}}`)
+      toast(ok ? `Inserted \\cite{${key}} · keep references.bib in sync with Sync .bib` : `Copied \\cite{${key}}`, 'ok')
+    }, 120)
   }
+
+  const syncBib = async (): Promise<void> => {
+    const path = await api<string>('bib:export')
+    await api('clipboard:write', await api<string>('bib:text'))
+    set({ synced: `synced ${new Date().toTimeString().slice(0, 5)}` })
+    toast(`references.bib written (${path.split(/[\\/]/).slice(-3).join('\\')}) and copied · in Overleaf: open references.bib, select all, paste`, 'ok')
+  }
+
   return (
     <>
-      <PaneHeader title="Write" chip="Overleaf · lab-report" research={false} spec="P7" />
+      <PaneHeader title="Write" chip={url ? url.replace(/^https:\/\/(www\.)?/, '').slice(0, 50) : 'Overleaf'} research={false} spec="P7" more={[{ label: 'Overleaf projects', run: () => viewSend('view:navigate', VIEW, 'https://www.overleaf.com/project') }, { label: 'Reload', run: () => viewSend('view:reload', VIEW) }]} />
       <div className="toolbar" data-spec-id="P7.2" style={{ background: '#1A1F25', position: 'relative', overflow: 'visible' }}>
-        <button className="btn" onClick={() => { set({ synced: 'synced just now' }); useStore.getState().toast('references.bib synced (git / Dropbox / upload · placeholder)', 'ok') }}>Sync .bib</button>
+        <button className="btn" onClick={syncBib} title="Write references.bib from this project's items and copy it">Sync .bib</button>
         {!ctx.tiny && <span style={{ fontSize: 11, color: 'var(--green)' }}>{st.synced}</span>}
         <button className="btn pri" onClick={() => set({ citeMenu: !st.citeMenu })}>Insert cite ▾</button>
-        {!ctx.narrow && <button className="btn">Drop clip as LaTeX</button>}
+        {!ctx.narrow && (
+          <button className="btn" title="Paste the newest shelf clip as a LaTeX quote" onClick={async () => {
+            const c = data?.shelf[0]
+            if (!c) return toast('The shelf is empty', 'info')
+            const tex = `\\begin{quote}\n${c.text.replace(/([&%$#_{}])/g, '\\$1')}\n\\end{quote}${c.srcItem ? `~\\cite{${data?.allItems.find((i) => i.id === c.srcItem)?.key ?? ''}}` : ''}\n`
+            await window.millex?.invoke('view:insertText', VIEW, tex)
+          }}>Drop clip as LaTeX</button>
+        )}
         <span className="grow" />
-        {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>mille-X strip · Overleaf below</span>}
+        {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>Overleaf below · sign in once, it stays signed in</span>}
         {st.citeMenu && (
-          <div className="popover fadein" style={{ position: 'absolute', top: 40, left: 120, width: 440 }}>
-            <input className="fld" autoFocus placeholder="Search your library…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) insert(hits[0].key); if (e.key === 'Escape') set({ citeMenu: false }) }} />
-            <div style={{ marginTop: 4 }}>
-              {hits.slice(0, 6).map((b, i) => (
-                <div key={b.key} className={`menu-item${i === 0 ? ' sel' : ''}`} onClick={() => insert(b.key)}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.authors.split(',')[0]} {b.year} · {b.title}</span>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto' }}>{b.key}</span>
+          <div className="popover fadein" style={{ position: 'absolute', top: 40, left: 110, width: 460 }}>
+            <input className="fld" autoFocus placeholder="Search your library…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]?.key) void insert(hits[0].key); if (e.key === 'Escape') set({ citeMenu: false }) }} />
+            <div style={{ marginTop: 4, maxHeight: 300, overflow: 'auto' }}>
+              {hits.length === 0 && <div className="muted" style={{ padding: 10, fontSize: 12 }}>No matches in this project.</div>}
+              {hits.map((b, i) => (
+                <div key={b.id} className={`menu-item${i === 0 ? ' sel' : ''}`} onClick={() => insert(b.key!)}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{authorsShort(b)} {b.year} · {b.title}</span>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto', paddingLeft: 8 }}>{b.key}</span>
                 </div>
               ))}
             </div>
           </div>
         )}
       </div>
-      <div className="pane-body" data-spec-id="P7.1" style={{ flexDirection: 'row' }}>
-        <textarea
-          className="mono"
-          value={tex}
-          onChange={(e) => setTex(e.target.value)}
-          spellCheck={false}
-          style={{ flex: 1, background: '#0F1216', padding: 16, fontSize: 13, lineHeight: '22px', color: '#C9CED4', border: 0, outline: 'none', resize: 'none', minWidth: 0 }}
-        />
-        {!ctx.tiny && (
-          <div style={{ width: '40%', background: '#2A2F36', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ flex: 1, background: '#fff', borderRadius: 3, padding: '24px 22px', display: 'flex', flexDirection: 'column', gap: 9, color: '#111', overflow: 'hidden' }}>
-              <div style={{ font: '700 15px var(--serif)' }}>1 Related work</div>
-              <Lines n={5} paper w={[100, 96, 100, 80, 92]} />
-              <div style={{ font: '12px var(--serif)', color: '#333' }}>… such as GraphCast [1] … from raw observations [2].</div>
-              <Lines n={4} paper w={[100, 80, 100, 60]} />
-              <div style={{ font: '600 12px var(--serif)', marginTop: 10 }}>References</div>
-              {st.cited.map((k, i) => (
-                <div key={k} style={{ font: '11px var(--serif)', color: '#333' }}>[{i + 1}] {BIB.find((b) => b.key === k)?.title}</div>
-              ))}
-            </div>
-            <Placeholder>Phase 8: the real Overleaf editor (signed in) replaces this mock.</Placeholder>
-          </div>
-        )}
+      <div className="pane-body" data-spec-id="P7.1">
+        <WebView id={VIEW} url="https://www.overleaf.com/project" onState={(s) => setUrl(s.url)} />
       </div>
     </>
   )

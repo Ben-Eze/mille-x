@@ -9,6 +9,7 @@ import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
+import { registerViews } from './views'
 
 const isDev = !app.isPackaged
 
@@ -73,6 +74,7 @@ function createWindow(): void {
   })
   win.webContents.on('render-process-gone', (_e, d) => log('error', 'main', `renderer gone: ${d.reason}`))
   const only = process.argv.find((x) => x.startsWith('--only='))?.split('=')[1]
+  registerViews(win)
   load(win, 'index', shotsArg ? { shots: '1', ...(only ? { only } : {}) } : undefined)
 }
 

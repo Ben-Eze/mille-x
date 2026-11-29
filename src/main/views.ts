@@ -1,0 +1,136 @@
+// Embedded web views (P3 Browser tabs, P8.3 claude.ai, P7.1 Overleaf): WebContentsViews in one persistent session
+// (persist:mille-x) so sign-ins (university SSO, Overleaf, claude.ai) survive restarts. The renderer positions each
+// view over a placeholder element and hides it while overlays are open.
+import { join } from 'node:path'
+import { BrowserWindow, WebContentsView, app, ipcMain, session, shell, type Rectangle } from 'electron'
+import type { DownloadEvent, ViewState } from '@shared/types'
+import { log } from './logger'
+
+const PARTITION = 'persist:mille-x'
+const views = new Map<string, WebContentsView>()
+let win: BrowserWindow | null = null
+
+// Reads the meta tags the ingest uses (citation_*, og:, DC) plus video time, from inside the page.
+const META_JS = `(() => {
+  const m = {};
+  for (const el of document.querySelectorAll('meta[name], meta[property]')) {
+    const k = (el.getAttribute('name') || el.getAttribute('property') || '').toLowerCase();
+    const v = el.getAttribute('content'); if (!k || !v) continue;
+    (m[k] = m[k] || []).push(v);
+  }
+  return { meta: m, title: document.title, hasVideo: !!document.querySelector('video') };
+})()`
+
+function send(channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+async function detect(id: string, v: WebContentsView): Promise<ViewState['detected']> {
+  const url = v.webContents.getURL()
+  try {
+    const r = (await v.webContents.executeJavaScript(META_JS, true)) as { meta: Record<string, string[]>; title: string; hasVideo: boolean }
+    const one = (k: string): string | undefined => r.meta[k]?.[0]
+    const arxiv = url.match(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/)?.[1] ?? one('citation_arxiv_id')
+    const doi = one('citation_doi') ?? one('dc.identifier')?.match(/10\.\d{4,9}\/\S+/)?.[0]
+    if (arxiv || doi || one('citation_title')) return { kind: 'paper', arxiv, doi, title: one('citation_title') ?? r.title, pdf: one('citation_pdf_url') }
+    if (/youtube\.com\/watch|youtu\.be\//.test(url) || (r.hasVideo && /vimeo\.com/.test(url))) return { kind: 'video', title: r.title }
+    if (/github\.com\/[^/]+\/[^/]+/.test(url)) return { kind: 'repo', title: r.title }
+    return { kind: 'web', title: r.title }
+  } catch {
+    log('debug', 'P3', `detect failed in ${id}`)
+    return { kind: 'web' }
+  }
+}
+
+function state(id: string, v: WebContentsView, detected?: ViewState['detected']): ViewState {
+  const wc = v.webContents
+  return { id, url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), detected }
+}
+
+function ensure(id: string, url: string): WebContentsView {
+  let v = views.get(id)
+  if (v) return v
+  v = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true } })
+  v.setBackgroundColor('#FFFFFF')
+  views.set(id, v)
+  win!.contentView.addChildView(v)
+  v.setVisible(false)
+  const wc = v.webContents
+  const push = (): void => send('view:state', state(id, v!))
+  wc.on('did-start-loading', push)
+  wc.on('did-stop-loading', async () => send('view:state', state(id, v!, await detect(id, v!))))
+  wc.on('page-title-updated', push)
+  wc.on('did-navigate', push)
+  wc.on('did-navigate-in-page', push)
+  wc.on('did-fail-load', (_e, code, desc, failedUrl) => code !== -3 && log('warn', 'P3', `${failedUrl}: ${desc}`))
+  // Links that open a new window become a new tab "opened from" this one (the trail rule).
+  wc.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:/.test(target)) send('view:open', { from: id, url: target })
+    else shell.openExternal(target)
+    return { action: 'deny' }
+  })
+  wc.on('before-input-event', (e, input) => {
+    // Let the app's shortcuts work while a page has focus.
+    if (input.type !== 'keyDown') return
+    const mod = input.control || input.meta
+    const appKey = (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
+    if (appKey) {
+      e.preventDefault()
+      send('view:key', { key: input.key, code: input.code, ctrl: input.control || input.meta, shift: input.shift, alt: input.alt })
+    }
+  })
+  wc.loadURL(url).catch((e) => log('warn', 'P3', `load ${url}: ${(e as Error).message}`))
+  return v
+}
+
+export function registerViews(w: BrowserWindow): void {
+  win = w
+  const ses = session.fromPartition(PARTITION)
+  // P3.4 download catch: save to Downloads as normal, then offer to file PDFs.
+  ses.on('will-download', (_e, item) => {
+    const dest = join(app.getPath('downloads'), item.getFilename())
+    item.setSavePath(dest)
+    item.once('done', (_ev, st) => {
+      if (st !== 'completed') return
+      const ev: DownloadEvent = { path: dest, name: item.getFilename(), url: item.getURL(), pdf: item.getMimeType() === 'application/pdf' || /\.pdf$/i.test(dest) }
+      log('info', 'P3.4', `downloaded ${item.getFilename()}`)
+      send('download:done', ev)
+    })
+  })
+
+  ipcMain.handle('view:ensure', (_e, id: string, url: string) => state(id, ensure(id, url)))
+  ipcMain.on('view:bounds', (_e, id: string, r: Rectangle | null) => {
+    const v = views.get(id)
+    if (!v) return
+    if (!r || r.width < 2 || r.height < 2) return v.setVisible(false)
+    v.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) })
+    v.setVisible(true)
+  })
+  ipcMain.on('view:hideAll', () => views.forEach((v) => v.setVisible(false)))
+  ipcMain.on('view:navigate', (_e, id: string, url: string) => views.get(id)?.webContents.loadURL(url).catch(() => undefined))
+  ipcMain.on('view:back', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goBack())
+  ipcMain.on('view:forward', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goForward())
+  ipcMain.on('view:reload', (_e, id: string) => views.get(id)?.webContents.reload())
+  ipcMain.on('view:focus', (_e, id: string) => views.get(id)?.webContents.focus())
+  ipcMain.on('view:destroy', (_e, id: string) => {
+    const v = views.get(id)
+    if (!v) return
+    win?.contentView.removeChildView(v)
+    v.webContents.close()
+    views.delete(id)
+  })
+  ipcMain.handle('view:exec', (_e, id: string, js: string) => views.get(id)?.webContents.executeJavaScript(js, true))
+  ipcMain.handle('view:meta', (_e, id: string) => views.get(id)?.webContents.executeJavaScript(META_JS, true))
+  ipcMain.handle('view:insertText', async (_e, id: string, text: string) => {
+    const wc = views.get(id)?.webContents
+    if (!wc) return false
+    wc.focus()
+    await wc.insertText(text)
+    return true
+  })
+  ipcMain.handle('view:capture', async (_e, id: string) => {
+    const v = views.get(id)
+    if (!v || !v.getVisible()) return null
+    return (await v.webContents.capturePage()).resize({ width: 480 }).toDataURL()
+  })
+}

@@ -10,6 +10,7 @@ function sub<T>(channel: string, cb: (v: T) => void): () => void {
 const api: MillexApi = {
   invoke: (ch, ...args) => ipcRenderer.invoke(ch, ...args),
   on: (ch, cb) => sub(ch, cb),
+  send: (ch, ...args) => ipcRenderer.send(ch, ...args),
   pathForFile: (f) => webUtils.getPathForFile(f),
   getConfig: () => ipcRenderer.invoke(IPC.getConfig),
   suggestRoots: () => ipcRenderer.invoke(IPC.suggestRoots),
