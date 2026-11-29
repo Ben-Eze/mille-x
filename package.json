@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "shots": "electron-vite build && electron . --shots",
     "postinstall": "node scripts/copy-pdfjs.cjs",
-    "test": "tsx tests/refs.unit.mts"
+    "test": "tsx tests/refs.unit.mts",
+    "package": "electron-vite build && electron-builder --dir",
+    "promote": "node scripts/promote.cjs",
+    "rollback": "node scripts/promote.cjs --rollback"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -21,6 +24,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
@@ -43,5 +47,35 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Ben-Eze/mille-x.git"
+  },
+  "productName": "mille-X",
+  "build": {
+    "appId": "io.github.millex",
+    "productName": "mille-X",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/@lydell/**"
+    ],
+    "extraResources": [
+      {
+        "from": "vscode-extension",
+        "to": "vscode-extension"
+      }
+    ],
+    "win": {
+      "target": "dir",
+      "signAndEditExecutable": false
+    },
+    "mac": {
+      "target": "dir"
+    },
+    "npmRebuild": false
   }
 }

@@ -12,3 +12,4 @@ mille-x-handoff/
 # Screenshot runs
 shots/
 src/renderer/public/pdfjs/
+release/

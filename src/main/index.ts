@@ -81,7 +81,10 @@ function createWindow(): void {
   load(win, 'index', shotsArg ? { shots: '1', ...(only ? { only } : {}) } : undefined)
 }
 
+declare const __COMMIT__: string
+
 function commit(): string {
+  if (app.isPackaged) return __COMMIT__
   try {
     return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: app.getAppPath(), encoding: 'utf8' }).trim()
   } catch {
@@ -151,7 +154,7 @@ async function runShots(ids: string[]): Promise<void> {
   if (!shotsArg || !win) return
   const [w, h] = (shotsArg.split('=')[1] ?? '1280x800').split('x').map(Number)
   win.setContentSize(w, h)
-  const dir = join(app.getAppPath(), 'shots', `${w}x${h}`)
+  const dir = join(app.isPackaged ? process.cwd() : app.getAppPath(), 'shots', `${w}x${h}`)
   mkdirSync(dir, { recursive: true })
   for (const id of ids) {
     const ready = new Promise<void>((res) => ipcMain.once(IPC.shotReady, () => res()))
@@ -163,6 +166,13 @@ async function runShots(ids: string[]): Promise<void> {
   console.log(`shots: ${ids.length} scenes → ${dir}`)
   app.quit()
 }
+
+// Stable runs once; a second launch focuses the existing window.
+if (app.isPackaged && !app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => {
+  if (win?.isMinimized()) win.restore()
+  win?.focus()
+})
 
 app.whenReady().then(() => {
   initConfig(app.getPath('userData'))

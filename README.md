@@ -20,7 +20,12 @@ npm test             # unit tests
 npm run shots        # screenshot layout scenes into shots/1280x800/ (add --sandbox to use test data)
 ```
 
-**Phone / iPad:** run `npm run build` once (the laptop serves the built companion app), start mille-X, then
+**Use a stable copy for research:** `npm run promote` builds this repo and installs it as **mille-X** (Start menu
+and desktop shortcut, in `%LOCALAPPDATA%\Programs\mille-X`). Keep using that while `npm run dev` (marked DEV in the
+top bar) changes; promote again to update, `npm run rollback` to undo. Both share your research and code folders but
+keep separate settings. Ports: stable 4321 (phones, VS Code), Dev 4331.
+
+**Phone / iPad:** start the stable mille-X (or run `npm run build` once if you use Dev), then
 Devices (top bar) › Pair new device and scan the QR code on the same Wi-Fi. Windows may ask to allow mille-X
 through the firewall.
 
@@ -52,7 +57,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 ## Not yet
 
 HTTPS (Tailscale) so the companions work offline and can use the iOS clipboard · phone voice/photo capture ·
-YouTube transcripts · merging projects · stable vs Dev builds and one-command promote · a search index (SQLite)
+YouTube transcripts · merging projects · a search index (SQLite)
 for large libraries · a richer code/notes editor (Monaco / CodeMirror) · GoodNotes import.
 
 ## Getting around
