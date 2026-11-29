@@ -1,5 +1,5 @@
 // IPC for the data layer. Every mutation broadcasts a fresh ProjectData snapshot so all panes stay in sync.
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
@@ -105,6 +105,20 @@ export const dataHandlers: Record<string, Handler> = {
     else if (it?.url) shell.openExternal(it.url)
   },
 
+  // P3.5 · transcripts live next to web snapshots: <research root>\web\<item>	ranscript.json
+  'item:transcript:save': (id: string, lines: { t: number; text: string }[]) => {
+    const dir = join(D.researchRoot(), 'web', id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'transcript.json'), JSON.stringify(lines))
+    return true
+  },
+  'item:transcript:get': (id: string) => {
+    try {
+      return JSON.parse(readFileSync(join(D.researchRoot(), 'web', id, 'transcript.json'), 'utf8'))
+    } catch {
+      return null
+    }
+  },
   'trail:add': (e: Omit<TrailEvent, 't'>) => (D.addTrail(D.currentProject().slug, e), broadcast()),
 
   'shelf:add': (c: Omit<Clip, 'id' | 'created'>) => {

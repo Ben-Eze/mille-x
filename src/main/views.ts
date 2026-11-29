@@ -21,6 +21,27 @@ const META_JS = `(() => {
   return { meta: m, title: document.title, hasVideo: !!document.querySelector('video') };
 })()`
 
+// P3.5 · reads YouTube's own transcript panel (direct caption downloads now need a token YouTube only gives its player).
+const TRANSCRIPT_JS = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const segsNow = () => [...document.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer')]
+  if (!segsNow().length) {
+    const find = () => document.querySelector('ytd-video-description-transcript-section-renderer button, button[aria-label="Show transcript"]')
+    for (let i = 0; i < 20 && !find(); i++) { document.querySelector('#description #expand, #expand')?.click(); await sleep(400) }
+    const btn = find()
+    if (!btn) return { error: 'This video has no transcript.' }
+    btn.click()
+    for (let i = 0; i < 30 && !segsNow().length; i++) await sleep(400)
+  }
+  const toSec = (ts) => ts.split(':').map(Number).reduce((a, b) => a * 60 + b, 0)
+  const lines = segsNow().map((s) => {
+    const ts = (s.querySelector('[class*="Timestamp"]:not([class*="A11y"]), .segment-timestamp')?.textContent || '').trim()
+    const text = (s.querySelector('[role="text"], .segment-text')?.textContent || '').replace(/\\s+/g, ' ').trim()
+    return { t: toSec(ts), text }
+  }).filter((l) => l.text && !isNaN(l.t))
+  return { lines }
+})()`
+
 function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
@@ -128,6 +149,7 @@ export function registerViews(w: BrowserWindow): void {
     await wc.insertText(text)
     return true
   })
+  ipcMain.handle('view:transcript', async (_e, id: string) => views.get(id)?.webContents.executeJavaScript(TRANSCRIPT_JS, true))
   ipcMain.handle('view:capture', async (_e, id: string) => {
     const v = views.get(id)
     if (!v || !v.getVisible()) return null

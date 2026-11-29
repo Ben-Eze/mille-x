@@ -115,5 +115,6 @@ export const SCENES: Scene[] = [
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
   { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },
+  { id: 'B2', title: 'Browser: YouTube lecture with transcript (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://www.youtube.com/watch?v=PD1v5PCJs_o') } },
   { id: 'A20', title: 'First run: choose storage roots', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'firstRun' } }) }
 ]
