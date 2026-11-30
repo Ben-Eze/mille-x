@@ -50,18 +50,22 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 - **Browser**: real tabs with persistent sign-ins, tab groups by trail, Save / Clip on any page, download catch.
 - **Trail and map**: every "opened from" is recorded; the map builds itself, with themes, threads, manual links,
   drag to arrange, and suggestions (papers cited by several of yours).
-- **Notes**: markdown files with maths, `@cite`, `[[links]]`, clip embeds and backlinks.
+- **Notes**: markdown files edited live in CodeMirror 6 (bullets, checklists, code blocks, KaTeX maths), `@cite`,
+  `[[links]]`, clip embeds, backlinks, photos from the phone.
 - **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai
   embedded, Hand over context writes CONTEXT.md, Catch reply puts Claude's answer on the shelf.
-- **Code**: project code folders, edit/save, clip lines, Open in VS Code at the line, run, clone saved repos.
+- **Code**: project code folders, CodeMirror 6 editor with save, clip lines, Open in VS Code at the line, run, clone saved repos.
 - **Write**: Overleaf embedded, Insert cite, references.bib sync.
 - **Outputs**: web pages and PDFs from notes, slide decks from a thread, present full screen.
-- **Companions**: phone capture with an offline queue, shared shelf, iPad reading list with Pencil ink that appears
-  in the laptop's Reader.
+- **Companions**: phone capture with an offline queue, voice notes and photos, shared shelf, iPad reading list with
+  Pencil ink that appears in the laptop's Reader; secure address via Tailscale so they work offline and over HTTPS.
+- **Search**: full-text index of papers, notes and clips (SQLite FTS5, a per-computer cache) in the palette.
+- **Also**: YouTube transcripts beside videos, merging a small project into a big one (undoable), GoodNotes export
+  folder, app icon.
 
 ## Not yet
 
-a richer code/notes editor (Monaco / CodeMirror).
+Board (P11, tickets) is in progress on `feat/board`.
 
 ## Getting around
 
