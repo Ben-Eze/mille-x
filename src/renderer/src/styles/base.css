@@ -277,6 +277,16 @@ table.grid tr.new td { background: #1e2a22; }
 .md-quote { margin: 0; border-left: 3px solid var(--line-strong); padding-left: 12px; color: var(--muted); }
 .md-clip { border: 1px solid #2F4C70; background: #151D27; border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
 .md-pre { margin: 0; background: #0F1216; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 var(--mono); overflow: auto; color: #D4D8DD; }
+.md-pre { position: relative; }
+.md-pre-lang { position: absolute; top: 6px; right: 10px; font-size: 10px; color: var(--muted); text-transform: lowercase; user-select: none; }
+/* syntax colours in preview code blocks (classHighlighter tok-*), matching the editor */
+.tok-keyword, .tok-operatorKeyword { color: #C792EA; }
+.tok-string, .tok-string2 { color: #C3E88D; }
+.tok-number, .tok-bool, .tok-null, .tok-atom { color: #F78C6C; }
+.tok-comment { color: #7D8794; font-style: italic; }
+.tok-typeName, .tok-className, .tok-namespace { color: #FFCB6B; }
+.tok-propertyName, .tok-variableName.tok-definition, .tok-variableName2 { color: #82AAFF; }
+.tok-meta { color: #7D8794; }
 .md-code { font: 12.5px var(--mono); background: var(--bg-raised); padding: 1px 5px; border-radius: 4px; }
 .md-math { text-align: center; color: var(--text); overflow-x: auto; }
 .md-cite { font: 12px var(--mono); color: var(--accent); background: #2A2116; border-radius: 4px; padding: 1px 5px; cursor: pointer; }

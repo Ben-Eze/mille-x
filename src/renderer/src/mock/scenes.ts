@@ -115,5 +115,13 @@ export const SCENES: Scene[] = [
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
   { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },
+  { id: 'E1', title: 'Notes: editing (CodeMirror)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { preview: false }) } },
+  {
+    id: 'E2', title: 'Code: first file in the project code folder (CodeMirror)',
+    apply: () => {
+      base(focus(['code']))
+      void window.millex?.invoke<{ folders: string[] }>('code:folders').then((r) => pane().setPane('code', { file: `${r.folders[0]}\\l96.py`, sel: [4, 6] }))
+    }
+  },
   { id: 'A20', title: 'First run: choose storage roots', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'firstRun' } }) }
 ]

@@ -1,0 +1,151 @@
+// CodeMirror 6 editor used by Notes (P5.2, markdown) and Code (P6.2): highlighting, undo, search (Ctrl+F),
+// bracket matching, and app-provided autocomplete (e.g. @cite and [[links]] in notes).
+import { useEffect, useRef, type ReactNode } from 'react'
+import { EditorState, Compartment, type Extension } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, placeholder as cmPlaceholder } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { bracketMatching, indentOnInput, syntaxHighlighting, HighlightStyle, foldGutter } from '@codemirror/language'
+import { autocompletion, closeBrackets, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
+import { markdown } from '@codemirror/lang-markdown'
+import { python } from '@codemirror/lang-python'
+import { javascript } from '@codemirror/lang-javascript'
+import { json } from '@codemirror/lang-json'
+import { tags as t } from '@lezer/highlight'
+
+const theme = EditorView.theme(
+  {
+    '&': { height: '100%', color: '#D4D8DD', backgroundColor: 'transparent', fontSize: '13.5px' },
+    '.cm-scroller': { fontFamily: "'JetBrains Mono', Consolas, monospace", lineHeight: '1.65' },
+    '.cm-content': { caretColor: '#F2A541', padding: '10px 0' },
+    '.cm-cursor': { borderLeftColor: '#F2A541', borderLeftWidth: '2px' },
+    '&.cm-focused': { outline: 'none' },
+    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(127,184,255,.28) !important' },
+    '.cm-activeLine': { backgroundColor: 'rgba(255,255,255,.03)' },
+    '.cm-gutters': { backgroundColor: 'transparent', color: '#5A636E', border: 'none' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#9AA3AE' },
+    '.cm-tooltip': { backgroundColor: '#161A1F', border: '1px solid #3A424D', borderRadius: '8px', overflow: 'hidden' },
+    '.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px !important', fontFamily: 'Inter, sans-serif', fontSize: '12.5px' },
+    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: '#232A33', color: '#E6E8EB' },
+    '.cm-completionDetail': { color: '#F2A541', fontFamily: "'JetBrains Mono', monospace", fontStyle: 'normal', marginLeft: '10px' },
+    '.cm-panels': { backgroundColor: '#12161A', color: '#E6E8EB', borderTop: '1px solid #2A3038' },
+    '.cm-panels input, .cm-panels button': { fontSize: '12px' },
+    '.cm-searchMatch': { backgroundColor: 'rgba(242,165,65,.3)' },
+    '.cm-foldPlaceholder': { backgroundColor: '#232A33', border: 'none', color: '#9AA3AE' }
+  },
+  { dark: true }
+)
+
+const highlight = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: '#C792EA' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#82AAFF' },
+  { tag: [t.string, t.special(t.string)], color: '#C3E88D' },
+  { tag: [t.number, t.bool, t.null], color: '#F78C6C' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: '#7D8794', fontStyle: 'italic' },
+  { tag: [t.className, t.typeName], color: '#FFCB6B' },
+  { tag: t.heading1, color: '#E6E8EB', fontWeight: '700', fontSize: '1.35em' },
+  { tag: t.heading2, color: '#E6E8EB', fontWeight: '700', fontSize: '1.15em' },
+  { tag: [t.heading3, t.heading4], color: '#E6E8EB', fontWeight: '700' },
+  { tag: t.strong, fontWeight: '700', color: '#E6E8EB' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: [t.link, t.url], color: '#7FB8FF' },
+  { tag: t.quote, color: '#9AA3AE' },
+  // Inline code in notes is styled by notesLive (.cm-md-icode); colouring t.monospace here would also tint every
+  // identifier inside fenced code blocks, which have their own language highlighting.
+  { tag: [t.processingInstruction, t.meta], color: '#7D8794' }
+])
+
+export function languageFor(file: string): Extension {
+  const ext = file.split('.').pop()?.toLowerCase() ?? ''
+  if (ext === 'md' || ext === 'markdown') return markdown()
+  if (ext === 'py') return python()
+  if (['js', 'mjs', 'cjs', 'jsx'].includes(ext)) return javascript({ jsx: true })
+  if (['ts', 'tsx'].includes(ext)) return javascript({ jsx: true, typescript: true })
+  if (ext === 'json') return json()
+  return []
+}
+
+interface Props {
+  value: string
+  onChange?: (v: string) => void
+  language?: Extension
+  readOnly?: boolean
+  gutter?: boolean
+  completions?: CompletionSource
+  placeholder?: string
+  /** Called with 1-based [from, to] lines when the selection changes */
+  onSelectLines?: (lines: [number, number] | null) => void
+  /** Scroll to and highlight this line once */
+  gotoLine?: number
+  autoFocus?: boolean
+  /** Extra extensions, fixed when the editor is created (e.g. notesLive) */
+  extensions?: Extension
+  /** Gets the EditorView once created (and null when destroyed), e.g. for toolbar commands */
+  onReady?: (view: EditorView | null) => void
+}
+
+export function CodeEditor({ value, onChange, language, readOnly, gutter = true, completions, placeholder, onSelectLines, gotoLine, autoFocus, extensions, onReady }: Props): ReactNode {
+  const host = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const cb = useRef({ onChange, onSelectLines, completions })
+  cb.current = { onChange, onSelectLines, completions }
+  const langComp = useRef(new Compartment())
+
+  useEffect(() => {
+    if (!host.current) return
+    const exts: Extension[] = [
+      theme,
+      syntaxHighlighting(highlight),
+      history(),
+      drawSelection(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      bracketMatching(),
+      closeBrackets(),
+      indentOnInput(),
+      EditorView.lineWrapping,
+      keymap.of([...completionKeymap, ...searchKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
+      langComp.current.of(language ?? []),
+      EditorState.readOnly.of(!!readOnly),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) cb.current.onChange?.(u.state.doc.toString())
+        if (u.selectionSet && cb.current.onSelectLines) {
+          const r = u.state.selection.main
+          cb.current.onSelectLines(r.empty ? null : [u.state.doc.lineAt(r.from).number, u.state.doc.lineAt(r.to).number])
+        }
+      }),
+      autocompletion({ override: [(ctx) => cb.current.completions?.(ctx) ?? null], icons: false })
+    ]
+    if (gutter) exts.push(lineNumbers(), highlightActiveLineGutter(), foldGutter())
+    if (placeholder) exts.push(cmPlaceholder(placeholder))
+    if (extensions) exts.push(extensions)
+    const v = new EditorView({ state: EditorState.create({ doc: value, extensions: exts }), parent: host.current })
+    view.current = v
+    onReady?.(v)
+    if (autoFocus) v.focus()
+    return () => {
+      onReady?.(null)
+      v.destroy()
+      view.current = null
+    }
+  }, [readOnly, gutter])
+
+  // Replace the document when the value changes from outside (switching files), keeping edits otherwise.
+  useEffect(() => {
+    const v = view.current
+    if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })
+  }, [value])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: langComp.current.reconfigure(language ?? []) })
+  }, [language])
+
+  useEffect(() => {
+    const v = view.current
+    if (!v || !gotoLine || gotoLine > v.state.doc.lines) return
+    const line = v.state.doc.line(gotoLine)
+    v.dispatch({ selection: { anchor: line.from, head: line.to }, effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
+  }, [gotoLine])
+
+  return <div ref={host} style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden' }} />
+}

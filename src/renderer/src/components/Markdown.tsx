@@ -3,6 +3,34 @@
 import type { ReactNode } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
+import { classHighlighter, highlightCode } from '@lezer/highlight'
+import type { Parser } from '@lezer/common'
+import { pythonLanguage } from '@codemirror/lang-python'
+import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
+import { jsonLanguage } from '@codemirror/lang-json'
+
+const PARSERS: Record<string, Parser> = {
+  python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
+  javascript: javascriptLanguage.parser, js: javascriptLanguage.parser, jsx: javascriptLanguage.parser,
+  typescript: typescriptLanguage.parser, ts: typescriptLanguage.parser, tsx: typescriptLanguage.parser,
+  json: jsonLanguage.parser
+}
+
+/** Fenced code block with syntax highlighting (tok-* classes, styled in base.css) for known languages. */
+function codeBlock(code: string, lang: string, k: string): ReactNode {
+  const p = PARSERS[lang.toLowerCase()]
+  const out: ReactNode[] = []
+  if (p) {
+    let i = 0
+    highlightCode(code, p.parse(code), classHighlighter, (text, cls) => out.push(cls ? <span key={i++} className={cls}>{text}</span> : text), () => out.push('\n'))
+  } else out.push(code)
+  return (
+    <pre key={k} className="md-pre">
+      {lang && <span className="md-pre-lang">{lang}</span>}
+      <code>{out}</code>
+    </pre>
+  )
+}
 
 export interface MdHandlers {
   onCite?: (key: string) => void
@@ -19,7 +47,9 @@ function math(src: string, display: boolean): ReactNode {
   }
 }
 
-const INLINE = /(\$[^$\n]+\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+// Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
+// digit straight after (so "$5 and $10" stays text).
+const INLINE = /(\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -29,7 +59,8 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     if (m.index! > last) out.push(text.slice(last, m.index))
     const t = m[0]
     const k = `${keyBase}-${i++}`
-    if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
+    if (t.startsWith('$$')) out.push(<span key={k}>{math(t.slice(2, -2), true)}</span>)
+    else if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
     else if (t.startsWith('`')) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>)
     else if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('*')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
@@ -49,6 +80,11 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   return out
 }
 
+const depthOf = (line: string): number => {
+  const ws = /^[ \t]*/.exec(line)![0]
+  return Math.min(4, Math.floor(ws.replace(/\t/g, '  ').length / 2))
+}
+
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
   const lines = src.split('\n')
   const blocks: ReactNode[] = []
@@ -60,7 +96,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       const body: string[] = []
       while (i + 1 < lines.length && !lines[i + 1].startsWith('```')) body.push(lines[++i])
       i++
-      blocks.push(<pre key={k} className="md-pre"><code>{body.join('\n')}</code></pre>)
+      blocks.push(codeBlock(body.join('\n'), l.slice(3).trim().split(/\s/)[0] ?? '', k))
     } else if (l.trim().startsWith('$$')) {
       const body: string[] = [l.trim().slice(2)]
       if (!(l.trim().length > 2 && l.trim().endsWith('$$'))) while (i + 1 < lines.length && !lines[i].includes('$$', 2)) body.push(lines[++i])
@@ -85,24 +121,29 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       const body: string[] = [l.replace(/^>\s?/, '')]
       while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
       blocks.push(<blockquote key={k} className="md-quote">{inline(body.join(' '), h, k)}</blockquote>)
-    } else if (/^\s*[-*]\s\[( |x)\]/i.test(l)) {
+    } else if (/^\s*[-*+]\s\[( |x)\]/i.test(l)) {
       const done = /\[x\]/i.test(l)
       const line = i
       blocks.push(
-        <div key={k} className="md-task" onClick={() => h.onToggleTask?.(line)}>
+        <div key={k} className="md-task" style={{ marginLeft: depthOf(l) * 22 }} onClick={() => h.onToggleTask?.(line)}>
           <span className={`md-box${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
-          <span style={{ textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--muted)' : undefined }}>{inline(l.replace(/^\s*[-*]\s\[( |x)\]\s*/i, ''), h, k)}</span>
+          <span style={{ textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--muted)' : undefined }}>{inline(l.replace(/^\s*[-*+]\s\[( |x)\]\s*/i, ''), h, k)}</span>
         </div>
       )
-    } else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
+    } else if (/^\s*([-*+]|\d+\.)\s/.test(l)) {
       const ordered = /^\s*\d+\./.test(l)
       const items: string[] = [l]
-      while (lines[i + 1] && /^\s*([-*]|\d+\.)\s/.test(lines[i + 1]) && !/^\s*[-*]\s\[/.test(lines[i + 1])) items.push(lines[++i])
-      const els = items.map((x, j) => <li key={j}>{inline(x.replace(/^\s*([-*]|\d+\.)\s/, ''), h, `${k}-${j}`)}</li>)
+      while (lines[i + 1] && /^\s*([-*+]|\d+\.)\s/.test(lines[i + 1]) && !/^\s*[-*+]\s\[( |x)\]/i.test(lines[i + 1])) items.push(lines[++i])
+      // Nested items (indented by 2+ spaces or a tab) step in and change marker: • ◦ ▪ / 1. a. i.
+      const els = items.map((x, j) => {
+        const d = depthOf(x)
+        const style = { marginLeft: d * 22, listStyleType: ordered ? ['decimal', 'lower-alpha', 'lower-roman'][d % 3] : ['disc', 'circle', 'square'][d % 3] }
+        return <li key={j} style={style}>{inline(x.replace(/^\s*([-*+]|\d+\.)\s/, ''), h, `${k}-${j}`)}</li>
+      })
       blocks.push(ordered ? <ol key={k} className="md-list">{els}</ol> : <ul key={k} className="md-list">{els}</ul>)
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*+]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
       blocks.push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }
