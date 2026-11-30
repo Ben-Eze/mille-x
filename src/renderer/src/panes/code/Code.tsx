@@ -9,6 +9,7 @@ import { pretty } from '@/state/env'
 import { Seg } from '@/components/ui'
 import { ptyWrite } from '@/components/Terminal'
 import { run } from '@/commands/registry'
+import { VSCodePane, useVSCodeWeb } from './VSCodePane'
 
 interface TreeNode {
   name: string
@@ -64,6 +65,10 @@ export function Code(): ReactNode {
     return window.millex.on<typeof vs>('vscode:active', setVs)
   }, [])
   const vsLive = vs && Date.now() - Date.parse(vs.at) < 60_000
+  const web = useVSCodeWeb()
+  // P6.6: VS Code inside the pane when it's installed; the simple editor otherwise or by choice.
+  const mode = st.mode ?? (web && !web.available ? 'simple' : 'vscode')
+  const modeSwitch = window.millex && web?.available ? <Seg options={['vscode', 'simple'] as const} value={mode} onChange={(v) => set({ mode: v })} labels={{ vscode: 'VS Code', simple: 'Simple' }} /> : null
 
   const loadTrees = async (): Promise<void> => {
     if (!window.millex) return
@@ -128,6 +133,28 @@ export function Code(): ReactNode {
       </div>
     ))
 
+  if (mode === 'vscode')
+    return (
+      <>
+        <PaneHeader
+          title="Code"
+          chip={vsLive && vs?.relative ? vs.relative : roots ? pretty(roots.folders[0]) : undefined}
+          research={false}
+          spec="P6.6"
+          actions={modeSwitch}
+          more={[
+            { label: 'Open in the VS Code app', run: () => void api('code:openVSCode', vs?.workspace || roots?.folders[0] || '') },
+            { label: 'Restart VS Code in this pane', run: async () => { await api('vscodeWeb:stop'); await api('vscodeWeb:start') } },
+            { label: 'Stop VS Code (frees memory)', run: () => void api('vscodeWeb:stop') },
+            { label: 'Link another code folder…', run: async () => { await api('project:linkCode'); await api('vscodeWeb:stop'); await api('vscodeWeb:start') } }
+          ]}
+        />
+        <div className="pane-body" data-spec-id="P6.6" style={{ flexDirection: 'column' }}>
+          <VSCodePane status={web} onSimple={() => set({ mode: 'simple' })} />
+        </div>
+      </>
+    )
+
   return (
     <>
       <PaneHeader
@@ -137,6 +164,7 @@ export function Code(): ReactNode {
         spec="P6"
         actions={
           <>
+            {modeSwitch}
             {!ctx.narrow && <button className="btn" data-spec-id="P6.4" onClick={async () => { const name = prompt('Snippet file name', 'snippet.py'); if (!name) return; const p = await api<string>('code:newSnippet', name, window.getSelection()?.toString() ?? ''); await loadTrees(); set({ file: p, side: 'Snippets' }) }}>+ Snippet</button>}
             {st.file && <button className="btn" onClick={runFile} title="Runs in the Claude Code terminal">Run ▸</button>}
             <button className="btn pri" data-spec-id="P6.3" disabled={!st.file && !roots} onClick={() => api('code:openVSCode', st.file || roots!.folders[0], sel?.[0])}>{ctx.tiny ? 'VS Code' : 'Open in VS Code'}</button>

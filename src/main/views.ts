@@ -47,11 +47,18 @@ function state(id: string, v: WebContentsView, detected?: ViewState['detected'])
   return { id, url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), detected }
 }
 
-function ensure(id: string, url: string): WebContentsView {
+export interface ViewOpts {
+  /** 'editor': the page keeps almost every key (VS Code); only pane switching, F11 and capture go to mille-X */
+  keys?: 'app' | 'editor'
+  partition?: string
+  background?: string
+}
+
+function ensure(id: string, url: string, opts: ViewOpts = {}): WebContentsView {
   let v = views.get(id)
   if (v) return v
-  v = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true } })
-  v.setBackgroundColor('#FFFFFF')
+  v = new WebContentsView({ webPreferences: { partition: opts.partition ?? PARTITION, sandbox: true, contextIsolation: true } })
+  v.setBackgroundColor(opts.background ?? '#FFFFFF')
   views.set(id, v)
   win!.contentView.addChildView(v)
   v.setVisible(false)
@@ -73,7 +80,8 @@ function ensure(id: string, url: string): WebContentsView {
     // Let the app's shortcuts work while a page has focus.
     if (input.type !== 'keyDown') return
     const mod = input.control || input.meta
-    const appKey = (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
+    const editorKey = (input.alt && !mod && /^Digit[0-9]$/.test(input.code)) || input.key === 'F11' || (mod && input.shift && input.code === 'Space')
+    const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
     if (appKey) {
       e.preventDefault()
       send('view:key', { key: input.key, code: input.code, ctrl: input.control || input.meta, shift: input.shift, alt: input.alt })
@@ -81,6 +89,25 @@ function ensure(id: string, url: string): WebContentsView {
   })
   wc.loadURL(url).catch((e) => log('warn', 'P3', `load ${url}: ${(e as Error).message}`))
   return v
+}
+
+/** For screenshots (npm run shots): images of the visible embedded pages, which window captures don't include. */
+export async function captureVisibleViews(): Promise<{ id: string; png: Buffer }[]> {
+  const out: { id: string; png: Buffer }[] = []
+  for (const [id, v] of views) {
+    if (!v.getVisible()) continue
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        // capturePage can hang (not fail) while the surface is busy, so give each try a time limit.
+        const img = await Promise.race([v.webContents.capturePage(), new Promise<never>((_r, rej) => setTimeout(() => rej(new Error('timeout')), 4000))])
+        out.push({ id, png: img.toPNG() })
+        break
+      } catch {
+        await new Promise((r) => setTimeout(r, 1000)) // "display surface not available" right after a repaint
+      }
+    }
+  }
+  return out
 }
 
 export function registerViews(w: BrowserWindow): void {
@@ -98,7 +125,7 @@ export function registerViews(w: BrowserWindow): void {
     })
   })
 
-  ipcMain.handle('view:ensure', (_e, id: string, url: string) => state(id, ensure(id, url)))
+  ipcMain.handle('view:ensure', (_e, id: string, url: string, opts?: ViewOpts) => state(id, ensure(id, url, opts)))
   ipcMain.on('view:bounds', (_e, id: string, r: Rectangle | null) => {
     const v = views.get(id)
     if (!v) return

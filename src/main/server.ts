@@ -1,9 +1,9 @@
 // D1/D2/DS · companion server: serves the iPad/phone web app and a small sync API on the local network.
 // Pairing: the QR code carries a random token; every API call must send it. The laptop is the master copy.
 // (HTTPS via Tailscale, needed for offline mode and iOS clipboard, is the next step; this is plain HTTP on your LAN.)
-import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { homedir, networkInterfaces } from 'node:os'
+import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
@@ -13,6 +13,8 @@ import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
+import { buildVsix } from './vsix'
+import { execFile } from 'node:child_process'
 
 // The sandbox (testing) uses its own port so it never clashes with the app you're using.
 // Stable (installed) = 4321, the port phones and VS Code use; Dev (npm run dev) = 4331; sandbox/selftest = 4322.
@@ -103,6 +105,25 @@ interface VSCodeActive {
 let vscodeActive: VSCodeActive | null = null
 const toWindows = (ch: string, v: unknown): void => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(ch, v))
 
+interface EmbeddedOpen {
+  file: string
+  line?: number
+}
+const embeddedQueue: EmbeddedOpen[] = []
+const embeddedWaiters = new Set<(o: EmbeddedOpen) => void>()
+
+/** Opens a file (at a line) in the VS Code inside the Code pane; queued until it asks. */
+export function openInEmbedded(file: string, line?: number): void {
+  const o = { file, line }
+  const w = embeddedWaiters.values().next().value
+  if (w) {
+    embeddedWaiters.delete(w)
+    w(o)
+  } else {
+    embeddedQueue.splice(0, embeddedQueue.length, o) // only the latest request matters
+  }
+}
+
 async function handleVSCode(route: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   // Only VS Code on this computer may talk to these endpoints.
   const ip = req.socket.remoteAddress ?? ''
@@ -125,6 +146,25 @@ async function handleVSCode(route: string, req: IncomingMessage, res: ServerResp
     toWindows('vscode:open', { file: b.file, line: b.line })
     return json(res, 200, { ok: true })
   }
+  if (route === 'next') {
+    // P6.6: the VS Code inside the Code pane long-polls here for "open this file at this line" requests.
+    const ready = embeddedQueue.shift()
+    if (ready) return json(res, 200, ready)
+    const timer = setTimeout(() => {
+      embeddedWaiters.delete(waiter)
+      json(res, 200, { none: true })
+    }, 25_000)
+    const waiter = (o: EmbeddedOpen): void => {
+      clearTimeout(timer)
+      json(res, 200, o)
+    }
+    embeddedWaiters.add(waiter)
+    res.on('close', () => { // the connection, not the request body (which ends at once for a GET)
+      clearTimeout(timer)
+      embeddedWaiters.delete(waiter)
+    })
+    return
+  }
   return json(res, 404, { error: 'unknown' })
 }
 
@@ -134,16 +174,28 @@ function extensionSource(): string {
   return existsSync(packaged) ? packaged : join(app.getAppPath(), 'vscode-extension')
 }
 
-export function installVSCodeExtension(): string {
+/** Installs the extension into your normal VS Code with its own installer (`code --install-extension x.vsix`):
+ *  VS Code ignores extension folders that are only copied in. */
+export async function installVSCodeExtension(): Promise<string> {
   const src = extensionSource()
-  const version = (JSON.parse(readFileSync(join(src, 'package.json'), 'utf8')) as { version: string }).version
-  const root = join(homedir(), '.vscode', 'extensions')
-  mkdirSync(root, { recursive: true })
-  const dest = join(root, `mille-x.mille-x-${version}`)
-  rmSync(dest, { recursive: true, force: true })
-  cpSync(src, dest, { recursive: true })
-  log('info', 'P6', `VS Code extension installed (${version})`)
-  return dest
+  const vsix = join(app.getPath('userData'), 'mille-x.vsix')
+  const version = buildVsix(src, vsix)
+  const local = process.env.LOCALAPPDATA ?? ''
+  const launchers =
+    process.platform === 'win32'
+      ? [join(local, 'Programs', 'Microsoft VS Code', 'bin', 'code.cmd'), join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Microsoft VS Code', 'bin', 'code.cmd'), 'code.cmd']
+      : ['/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code', '/usr/local/bin/code', '/usr/bin/code', 'code']
+  const q = (a: string): string => (/\s/.test(a) ? `"${a}"` : a)
+  for (const bin of launchers.filter((b) => !b.includes('/') && !b.includes('\\') ? true : existsSync(b))) {
+    const ok = await new Promise<boolean>((resolve) =>
+      execFile(q(bin), ['--install-extension', q(vsix), '--force'], { shell: process.platform === 'win32', timeout: 120_000, windowsHide: true }, (err) => resolve(!err))
+    )
+    if (ok) {
+      log('info', 'P6', `VS Code extension ${version} installed with ${bin}`)
+      return version
+    }
+  }
+  throw new Error('VS Code not found (is it installed?)')
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -198,7 +250,7 @@ export function serverInfo(): { url: string; port: number; pairUrl: string } | n
   return started ? { url: `http://${lanAddress()}:${PORT}`, port: PORT, pairUrl: `http://${lanAddress()}:${PORT}/companion.html?t=${token()}` } : null
 }
 
-export function startServer(listen = true): void {
+export function startServer(listen = true, host = '0.0.0.0'): void {
   devicesFile = join(app.getPath('userData'), 'devices.json')
   try {
     for (const d of JSON.parse(readFileSync(devicesFile, 'utf8')) as DeviceInfo[]) devices.set(d.id, d)
@@ -213,7 +265,7 @@ export function startServer(listen = true): void {
   if (!listen) return
   const srv = createServer((req, res) => void handle(req, res))
   srv.on('error', (e) => log('warn', 'DS', `companion server not started: ${(e as Error).message}`))
-  srv.listen(PORT, '0.0.0.0', () => {
+  srv.listen(PORT, host, () => {
     started = true
     log('info', 'DS', `companion server on port ${PORT}`)
   })
