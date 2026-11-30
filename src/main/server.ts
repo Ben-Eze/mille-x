@@ -13,6 +13,7 @@ import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
+import { registerTailscale, secureUrl } from './tailscale'
 
 // The sandbox (testing) uses its own port so it never clashes with the app you're using.
 // Stable (installed) = 4321, the port phones and VS Code use; Dev (npm run dev) = 4331; sandbox/selftest = 4322.
@@ -194,8 +195,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 }
 
-export function serverInfo(): { url: string; port: number; pairUrl: string } | null {
-  return started ? { url: `http://${lanAddress()}:${PORT}`, port: PORT, pairUrl: `http://${lanAddress()}:${PORT}/companion.html?t=${token()}` } : null
+export function serverInfo(): { url: string; port: number; pairUrl: string; secure: boolean; localPairUrl: string } | null {
+  if (!started) return null
+  const local = `http://${lanAddress()}:${PORT}`
+  const base = secureUrl() ?? local
+  // Prefer the Tailscale HTTPS address when it's on: offline mode and the iOS clipboard need HTTPS.
+  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}` }
 }
 
 export function startServer(listen = true): void {
@@ -209,6 +214,7 @@ export function startServer(listen = true): void {
   ipcMain.handle('devices:list', () => [...devices.values()])
   ipcMain.handle('server:info', () => serverInfo())
   ipcMain.handle('vscode:status', () => vscodeActive)
+  registerTailscale(PORT)
   ipcMain.handle('vscode:install', () => installVSCodeExtension())
   if (!listen) return
   const srv = createServer((req, res) => void handle(req, res))

@@ -69,6 +69,62 @@ interface ServerInfo {
   url: string
   port: number
   pairUrl: string
+  secure: boolean
+}
+
+type TS = { state: 'missing' } | { state: 'stopped'; detail: string } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean }
+
+function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
+  const [ts, setTs] = useState<TS | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const load = (): void => void api<TS>('tailscale:state').then(setTs).catch(() => setTs({ state: 'missing' }))
+  useEffect(load, [])
+  const open = (u: string): void => void api('shell:openExternal', u)
+  if (!ts) return <span className="muted" style={{ fontSize: 11 }}>Checking Tailscale…</span>
+  const Step = ({ n, children }: { n: number; children: ReactNode }): ReactNode => (
+    <div className="row-flex" style={{ alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5 }}>
+      <span className="k">{n}</span>
+      <span>{children}</span>
+    </div>
+  )
+  return (
+    <div className="col-flex" style={{ gap: 6, padding: 10, border: '1px solid var(--line)', borderRadius: 10 }}>
+      <strong style={{ fontSize: 12 }}>Secure address (HTTPS) · lets the phone/iPad work offline and use the clipboard</strong>
+      {ts.state === 'missing' && (
+        <>
+          <Step n={1}>Install Tailscale (free for personal use) on this laptop and on your phone/iPad, signed in with the same account. <button className="btn sm" onClick={() => open('https://tailscale.com/download')}>Download</button></Step>
+          <Step n={2}>In the Tailscale admin console › DNS, turn on MagicDNS and HTTPS certificates. <button className="btn sm" onClick={() => open('https://login.tailscale.com/admin/dns')}>Open</button></Step>
+          <Step n={3}>Come back here and press Check again.</Step>
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={load}>Check again</button>
+        </>
+      )}
+      {ts.state === 'stopped' && (
+        <>
+          <span style={{ fontSize: 12 }}>Tailscale is installed but not connected ({ts.detail}). Open Tailscale and sign in.</span>
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={load}>Check again</button>
+        </>
+      )}
+      {ts.state === 'ready' && !ts.httpsEnabled && (
+        <>
+          <span style={{ fontSize: 12 }}>Connected as {ts.host}. Turn on HTTPS certificates in the admin console › DNS, then check again.</span>
+          <div className="row-flex"><button className="btn sm" onClick={() => open('https://login.tailscale.com/admin/dns')}>Open admin console</button><button className="btn sm" onClick={load}>Check again</button></div>
+        </>
+      )}
+      {ts.state === 'ready' && ts.httpsEnabled && (
+        <div className="row-flex" style={{ flexWrap: 'wrap' }}>
+          <span className="mono" style={{ fontSize: 11, color: ts.serving ? 'var(--green)' : 'var(--text-2)' }}>https://{ts.host}</span>
+          <span className="grow" />
+          {ts.serving ? (
+            <button className="btn sm" disabled={busy} onClick={async () => { setBusy(true); try { setTs(await api<TS>('tailscale:disable')); onChange() } finally { setBusy(false) } }}>Turn off</button>
+          ) : (
+            <button className="btn sm pri" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { setTs(await api<TS>('tailscale:enable')); onChange() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }}>Turn on secure address</button>
+          )}
+        </div>
+      )}
+      {err && <span style={{ color: '#FF8A8A', fontSize: 11 }}>{err}</span>}
+    </div>
+  )
 }
 
 export function DevicesPanel(): ReactNode {
@@ -77,9 +133,10 @@ export function DevicesPanel(): ReactNode {
   const [pair, setPair] = useState(false)
   const [info, setInfo] = useState<ServerInfo | null>(null)
   const [qr, setQr] = useState('')
-  useEffect(() => {
+  const loadInfo = (): void => {
     if (window.millex) api<ServerInfo | null>('server:info').then(setInfo).catch(() => setInfo(null))
-  }, [])
+  }
+  useEffect(loadInfo, [])
   useEffect(() => {
     if (pair && info) QRCode.toDataURL(info.pairUrl, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
   }, [pair, info])
@@ -102,12 +159,13 @@ export function DevicesPanel(): ReactNode {
         ))}
         <div data-spec-id="DS.3" style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
           <strong>Address</strong> · {info ? <span className="mono" style={{ fontSize: 11 }}>{info.url}</span> : <span className="muted">companion server not running</span>}
-          <div className="muted" style={{ fontSize: 11 }}>Same Wi-Fi, plain HTTP for now. Offline mode and iOS clipboard need HTTPS (Tailscale), which comes next.</div>
+          <div className="muted" style={{ fontSize: 11 }}>{info?.secure ? 'Secure (Tailscale): works from anywhere your devices are signed in to Tailscale, offline mode on.' : 'Plain HTTP on this Wi-Fi. Set up the secure address below for offline mode and the iOS clipboard.'}</div>
         </div>
+        {window.millex && <SecureAddress onChange={() => { loadInfo(); setPair(false) }} />}
         {pair && info && (
           <div data-spec-id="DS.4" className="row-flex fadein" style={{ alignItems: 'flex-start', gap: 12 }}>
             {qr && <img src={qr} width={120} height={120} style={{ borderRadius: 6, flexShrink: 0 }} />}
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Scan with the iPad or phone camera (same Wi-Fi), then Share › Add to Home Screen.<br /><span className="mono" style={{ fontSize: 11 }}>{info.url}/companion.html</span></span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Scan with the iPad or phone camera{info.secure ? '' : ' (same Wi-Fi)'}, then Share › Add to Home Screen.<br /><span className="mono" style={{ fontSize: 11 }}>{info.url}/companion.html</span></span>
           </div>
         )}
         <div className="row-flex">
