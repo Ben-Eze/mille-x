@@ -5,6 +5,86 @@ VS Code or in mille-X Notes (it renders `- [ ]` as checkboxes). Newest merge rou
 
 ---
 
+## Round 2 · 30 Nov 2026 (later) · `feat/code-vscode` merged; `feat/board` waiting
+
+### Branch record
+
+| Branch | Spec | Branch tip | State |
+| --- | --- | --- | --- |
+| `feat/code-vscode` | P6.6 | `75f3d6b` | **Merged** into `main` as `7788dd7`. Conflicts: `src/main/index.ts` (kept GoodNotes, merge and search registrations, took the branch's `startServer` host argument), `server.ts` imports, README. |
+| `feat/board` | P11, T.7, O9 | `5a3ad88` | **Not merged** (has `main` merged in, so it merges cleanly). Try it: `npm run try -- feat/board`. |
+
+Checked before merging `feat/code-vscode`: typecheck clean · `npm test` passes · `--selftest` passes.
+Checked on `feat/board`: typecheck · `npm test` (incl. the ticket format tests) · `--selftest` (ticket files, phone
+replays, commit linking, "fixes KEY", moving back) · a scripted run with real mouse drags and key presses (15/15) ·
+phone capture → ticket over HTTP · the VS Code routes over HTTP · screenshots at 1280×800.
+
+### 13 · VS Code inside the Code pane (P6.6, `feat/code-vscode`)
+- [ ] Code pane header has a **VS Code | Simple** switch; first time shows a licence consent card
+- [ ] First start downloads the VS Code server once (uses your installed VS Code); later starts are quick
+- [ ] Workspace = the project's code folders + snippets; switching project switches the folders
+- [ ] Simplified layout: Explorer + editor + a terminal; no activity bar, minimap, menus or Copilot chat
+- [ ] Python and Jupyter notebooks (`.ipynb`) open and run
+- [ ] A `file:line` shelf card (Send to ▾ › open) opens that line in the embedded VS Code
+- [ ] Keys: inside VS Code only Alt+number, F11 and Ctrl+Shift+Space reach mille-X; Ctrl+P, Ctrl+S etc. are VS Code's
+- [ ] Quit mille-X → no VS Code server process left behind (Task Manager); your normal VS Code is untouched
+- [ ] **Install the VS Code extension** (palette) works for desktop VS Code; clipping (Ctrl+Alt+Shift+C) still works
+- [ ] Simple mode still works as before (section 2)
+
+### 14 · Board (P11, T.7, O9, `feat/board`) · try with `npm run try -- feat/board`
+**Board pane**
+- [ ] Alt+B (or the rail's Board, or leader b b) opens it: Backlog · To do · Doing · Done
+- [ ] Drag a card to another column; drag it above/below another card (an orange line shows where it lands)
+- [ ] Keys with the board active: arrows select · Enter opens · `[` `]` move column · Shift+↑↓ reorder · S star ·
+      C copy commit prefix · K send to Claude Code · / filter · Esc closes the detail
+- [ ] Filter: words, `#label`, `*star`, `!high`
+- [ ] Done shows the last two weeks; older fold into "+N done earlier"
+- [ ] Card shows key, ▲ high, ☆/★, type, labels, ☑ checklist progress, ⎇ commits, ↗ references, 📱 if from the phone
+- [ ] Side column mini shows Doing + To do
+**Detail**
+- [ ] Click a card: detail beside the columns on a wide pane, instead of them on your laptop (← Board returns)
+- [ ] Edit the title, column, star, type, ▲ High, labels; description (double-click, markdown, maths); tick a
+      checklist box in place
+- [ ] Click a reference → the paper opens **at that page** / the web page / the note / the code line
+- [ ] Copy ▾: key, commit prefix, branch name, markdown link, whole ticket; **Show the .md file**
+- [ ] → Claude: pastes "Work on ticket …" into Claude Code without sending it
+- [ ] Delete twice → gone; the file is in `tickets\_trash\`
+**New ticket from anywhere (O9)**
+- [ ] Reader: select a sentence → Ctrl+Alt+N → quote + "Lam 2023 p.4" reference; type a title, Enter → Backlog
+- [ ] Browser page selection, Code lines, a note: each gives its own reference
+- [ ] Nothing selected → the clipboard is quoted ("from the clipboard · clear")
+- [ ] From another app (e.g. a PDF in Edge): copy text, Ctrl+Alt+N → mille-X comes forward with it quoted
+- [ ] Ctrl+Enter = Add & star; Esc cancels
+- [ ] Also: shelf card → ▸ Ticket · Quick capture → Ticket · drop a shelf card on the board · Ctrl+V on the board
+- [ ] Drop a shelf card **on a card** → it becomes a reference and is quoted in the description
+**Working on (T.7)**
+- [ ] Star one ticket → top bar shows ★ KEY title ☑ n/m and a promote button (→ Doing / ✓ Done)
+- [ ] Star a second → it becomes a stack with +1; click → both as cards with → next, ☆, Copy prefix, → Claude, Open
+- [ ] Promoting to Done removes it from the top bar
+- [ ] F11 focus mode hides it
+- [ ] Leader b w opens the starred ticket, b p promotes it, b c copies its commit prefix
+**Commits**
+- [ ] Link a code folder (with git) to the project; commit "MX-1: …" (your prefix is in the board header) → it
+      appears under Commits within a minute while the board is open
+- [ ] Commit "fixes MX-1" → MX-1 moves to Done (also when committed from VS Code or Claude Code); move it back → stays
+- [ ] + Link commit lists recent commits; linking by hand works; × unlinks
+**Phone**
+- [ ] Phone capture → Attach to **Ticket** → Backlog ticket, first line = title; offline → it queues and arrives once
+**VS Code (extension 0.3.0: run "Install the VS Code extension" again)**
+- [ ] ★ KEY in VS Code's status bar for the starred ticket (+N when several)
+- [ ] Click → Start the commit message with it (fills the Source Control box) / Copy prefix / Move to next column /
+      Show on the mille-X board
+- [ ] Select code → Ctrl+Alt+Shift+N (or right-click › New ticket from selection) → Backlog ticket with the code and
+      file:line; clicking that reference opens the line in the Code pane
+**Claude**
+- [ ] Hand over context has "Working on · KEY" ticked when a ticket is starred; CONTEXT.md lists it with the commit
+      convention
+**Files**
+- [ ] `projects\<project>\tickets\MX-1.md` opens in VS Code; editing the title or description there shows on the board
+- [ ] Palette (Ctrl+K) finds tickets by key, title or label
+
+---
+
 ## Round 1 · 30 Nov 2026 · nine branches merged into `main`
 
 ### Branch record
