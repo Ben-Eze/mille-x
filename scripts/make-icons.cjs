@@ -1,5 +1,5 @@
 // Renders the app icon SVGs to the raster files Windows and phones need. Run: npx electron scripts/make-icons.cjs
-// Sources: src/renderer/public/icon.svg (full mark, X + 1/0/0/0) and favicon.svg (X only, for 32 px and below,
+// Sources: src/renderer/public/icon.svg (full mark, X + 1/0/0/0) and favicon.svg (X only, for 16 px,
 // where the digits can't be read). Outputs: build/icon.ico + build/icon.png (electron-builder picks these up),
 // src/renderer/public/icon-192.png, icon-512.png, apple-touch-icon.png (companion PWA).
 const { app, BrowserWindow } = require('electron')
@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..')
 const pub = path.join(root, 'src/renderer/public')
 const full = fs.readFileSync(path.join(pub, 'icon.svg'), 'utf8')
 const small = fs.readFileSync(path.join(pub, 'favicon.svg'), 'utf8')
-const svgFor = (size) => (size <= 32 ? small : full)
+const svgFor = (size) => (size <= 16 ? small : full)
 
 app.disableHardwareAcceleration()
 

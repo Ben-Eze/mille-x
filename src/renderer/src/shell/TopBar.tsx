@@ -1,5 +1,5 @@
 // T · top bar: project (T.1), search (T.2), trail (T.3), capture (T.4), devices (T.5), settings (T.6).
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { DeviceInfo } from '@shared/types'
 import { useStore } from '@/state/store'
 import { currentTrail, itemById, shortLabel, useData } from '@/state/data'
@@ -9,20 +9,24 @@ import { Keys, useWindowSize } from '@/components/ui'
 import { getEnv } from '@/state/env'
 
 /** The mille-X mark: a light X on a dark tile with 1 / 0 0 / 0 in its gaps (src/renderer/public/icon.svg).
- *  Below 48 px the digits can't be read, so it draws the X alone (favicon.svg). */
+ *  Below 24 px the digits can't be read, so it draws the X alone (favicon.svg). */
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
-  const digits = size >= 48
+  const clip = useId()
+  const digits = size >= 24
   return (
     <svg width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="mille-X">
       <rect width="512" height="512" rx={digits ? 48 : 72} fill="#111418" />
       {digits ? (
         <>
-          <path d="M121 121L391 391M391 121L121 391" stroke="#F4F4F1" strokeWidth="37" strokeLinecap="square" />
-          <g fill="none" stroke="#F4F4F1" strokeWidth="11">
-            <path d="M242 125L258 113V160M241 155.5H275" />
-            <rect x="120.5" y="236.5" width="25" height="39" rx="12.5" />
-            <rect x="366.5" y="236.5" width="25" height="39" rx="12.5" />
-            <rect x="243.5" y="359.5" width="25" height="39" rx="12.5" />
+          <clipPath id={clip}>
+            <rect width="512" height="512" rx="48" />
+          </clipPath>
+          <path clipPath={`url(#${clip})`} d="M0 0L512 512M512 0L0 512" stroke="#F4F4F1" strokeWidth="40" />
+          <g fill="none" stroke="#F4F4F1" strokeWidth="24">
+            <path d="M226 68L262 46V144M216 156H296" />
+            <rect x="70" y="202" width="64" height="108" rx="32" />
+            <rect x="378" y="202" width="64" height="108" rx="32" />
+            <rect x="224" y="356" width="64" height="108" rx="32" />
           </g>
         </>
       ) : (
