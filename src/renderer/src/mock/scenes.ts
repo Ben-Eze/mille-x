@@ -4,6 +4,7 @@ import { DEFAULT_LAYOUT, DEFAULT_PANES, useStore, type State } from '@/state/sto
 import type { Layout } from '@/state/layout'
 import type { PaneType } from '@/panes/registry'
 import { useTabs } from '@/state/browser'
+import { useData } from '@/state/data'
 
 export interface Scene {
   id: string
@@ -18,7 +19,7 @@ const focus = (slots: PaneType[], preset: Layout['focus']['preset'] = slots.leng
 function columnsWithout(f: Layout['focus']): Pick<Layout, 'left' | 'right' | 'pinned'> {
   const used = [...f.slots, f.cutout?.pane]
   const left = (['reader', 'map', 'library', 'bib'] as PaneType[]).filter((p) => !used.includes(p))
-  const right = (['browser', 'claude', 'notes', 'code', 'outputs', 'write'] as PaneType[]).filter((p) => !used.includes(p) && !left.includes(p))
+  const right = (['browser', 'claude', 'notes', 'code', 'outputs', 'write', 'board'] as PaneType[]).filter((p) => !used.includes(p) && !left.includes(p))
   return { left, right, pinned: [] }
 }
 
@@ -115,6 +116,9 @@ export const SCENES: Scene[] = [
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
   { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },
+  { id: 'C1', title: 'Board: four columns with a ticket open (P11)', apply: () => { base(focus(['board'])); const t = useData.getState().data?.tickets.find((x) => x.star) ?? useData.getState().data?.tickets[0]; useStore.getState().setPane('board', { sel: t?.key ?? null, detail: t?.key ?? null }) } },
+  { id: 'C3', title: 'Board: columns only (P11.1)', apply: () => { base(focus(['board'])); const t = useData.getState().data?.tickets.find((x) => x.status === 'todo'); useStore.getState().setPane('board', { sel: t?.key ?? null, detail: null }) } },
+  { id: 'C2', title: 'Board beside the Reader, new ticket from a selection (O9)', apply: () => { base(focus(['reader', 'board'])); useStore.getState().open({ id: 'newTicket', props: { draft: { title: 'Implement this', body: '> Half the stations are enough to recover the full state.\n>\n> — Lam 2023 p.4\n', refs: [{ kind: 'item', label: 'Lam 2023 p.4', page: 4 }], from: 'Lam 2023 p.4' } } }) } },
   { id: 'B2', title: 'Browser: YouTube lecture with transcript (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://www.youtube.com/watch?v=PD1v5PCJs_o') } },
   { id: 'E1', title: 'Notes: editing (CodeMirror)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { preview: false }) } },
   {

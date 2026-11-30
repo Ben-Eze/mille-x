@@ -8,9 +8,10 @@ import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@
 import { openItem } from '@/state/open'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
+import * as TK from '@/state/tickets'
 
 const S = useStore.getState
-const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o' }
+const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j' }
 const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', twoThirds: '2', bigStack: 'b', cutoutStrip: 'e' }
 
 const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
@@ -137,6 +138,55 @@ export function registerDefaults(): void {
         }
       }
     }
+  )
+
+  // ---------------------------------------------------------------- board (P11)
+  const selTicket = (): ReturnType<typeof TK.ticketByKey> => TK.ticketByKey(S().panes.board.sel)
+  const onSel = (f: (t: NonNullable<ReturnType<typeof TK.ticketByKey>>) => unknown) => () => {
+    const t = selTicket()
+    if (t) void f(t)
+  }
+  cmds.push(
+    { id: 'board.new', title: 'New ticket (quotes the selection / clipboard)', group: 'Capture', keys: ['Ctrl+Alt+N'], leader: 'b n', spec: 'O9', run: () => void TK.newTicket() },
+    { id: 'board.open', title: 'Open the board', group: 'Research', leader: 'b b', spec: 'P11', run: () => S().openPane('board') },
+    {
+      id: 'board.working', title: 'Working on: open the starred ticket', group: 'Research', leader: 'b w', spec: 'T.7',
+      run: () => {
+        const t = TK.starred()[0]
+        if (!t) return S().toast('No starred ticket · S on a card stars it', 'info')
+        S().setPane('board', { sel: t.key, detail: t.key })
+        S().openPane('board')
+      }
+    },
+    {
+      id: 'board.promoteStarred', title: 'Promote the starred ticket (→ next column)', group: 'Research', leader: 'b p', spec: 'T.7',
+      run: () => {
+        const list = TK.starred()
+        if (list.length !== 1) return S().toast(list.length ? 'Several starred tickets · promote one from the top-right stack' : 'No starred ticket', 'info')
+        void TK.promote(list[0])
+      }
+    },
+    {
+      id: 'board.copyPrefix', title: 'Copy commit prefix of the starred ticket', group: 'Research', leader: 'b c', spec: 'P11.5',
+      run: () => {
+        const t = S().layout.focus.active === 'board' ? selTicket() ?? TK.starred()[0] : TK.starred()[0]
+        if (!t) return S().toast('Star a ticket first', 'info')
+        TK.copyTicket(t, 'commit')
+      }
+    },
+    { id: 'board.left', title: 'Board: select left', group: 'Pane keys', keys: ['Left'], scope: 'board', spec: 'P11', run: () => TK.moveSelection(-1, 0) },
+    { id: 'board.right', title: 'Board: select right', group: 'Pane keys', keys: ['Right'], scope: 'board', spec: 'P11', run: () => TK.moveSelection(1, 0) },
+    { id: 'board.up', title: 'Board: select up', group: 'Pane keys', keys: ['Up'], scope: 'board', spec: 'P11', run: () => TK.moveSelection(0, -1) },
+    { id: 'board.down', title: 'Board: select down', group: 'Pane keys', keys: ['Down'], scope: 'board', spec: 'P11', run: () => TK.moveSelection(0, 1) },
+    { id: 'board.moveUp', title: 'Board: move card up', group: 'Pane keys', keys: ['Shift+Up'], scope: 'board', spec: 'P11', run: () => void TK.reorderSelected(-1) },
+    { id: 'board.moveDown', title: 'Board: move card down', group: 'Pane keys', keys: ['Shift+Down'], scope: 'board', spec: 'P11', run: () => void TK.reorderSelected(1) },
+    { id: 'board.toNext', title: 'Board: move card to next column', group: 'Pane keys', keys: [']'], scope: 'board', spec: 'P11', run: onSel((t) => { const n = TK.nextStatus(t.status); if (n) return TK.moveTo(t, n) }) },
+    { id: 'board.toPrev', title: 'Board: move card to previous column', group: 'Pane keys', keys: ['['], scope: 'board', spec: 'P11', run: onSel((t) => { const p = TK.prevStatus(t.status); if (p) return TK.moveTo(t, p) }) },
+    { id: 'board.star', title: 'Board: star / unstar (working on it)', group: 'Pane keys', keys: ['S'], scope: 'board', spec: 'T.7', run: onSel(TK.toggleStar) },
+    { id: 'board.detail', title: 'Board: open ticket', group: 'Pane keys', keys: ['Enter'], scope: 'board', spec: 'P11.3', run: onSel((t) => S().setPane('board', { detail: t.key })) },
+    { id: 'board.copy', title: 'Board: copy commit prefix', group: 'Pane keys', keys: ['C'], scope: 'board', spec: 'P11.5', run: onSel((t) => TK.copyTicket(t, 'commit')) },
+    { id: 'board.claude', title: 'Board: send ticket to Claude Code', group: 'Pane keys', keys: ['K'], scope: 'board', spec: 'P8', run: onSel(TK.sendToClaude) },
+    { id: 'board.filter', title: 'Board: filter', group: 'Pane keys', keys: ['/'], scope: 'board', spec: 'P11.4', run: () => (document.querySelector('[data-spec-id="P11.4"] input') as HTMLInputElement | null)?.focus() }
   )
 
   // ---------------------------------------------------------------- research

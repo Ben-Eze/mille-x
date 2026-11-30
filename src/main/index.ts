@@ -16,6 +16,7 @@ import { serverInfo, startServer } from './server'
 import { registerGoodNotes } from './goodnotes'
 import { registerMerge } from './merge'
 import { registerSearch } from './search'
+import { registerBoard } from './board'
 
 /** Window/taskbar icon: build/icon.ico from source, resources/icon.ico when packaged (the .exe itself isn't stamped,
  *  since signAndEditExecutable is off). Regenerate with `npm run icons`. */
@@ -208,6 +209,7 @@ app.whenReady().then(() => {
     registerDataIpc()
     registerOutputs()
     registerSearch()
+    registerBoard()
     return runSelftest()
   }
   const cfg = ensureDefaultRoots()
@@ -219,6 +221,7 @@ app.whenReady().then(() => {
   registerGoodNotes()
   registerMerge()
   registerSearch()
+  registerBoard()
   startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
@@ -231,6 +234,15 @@ app.whenReady().then(() => {
     win.webContents.send(IPC.command, 'capture.quick')
   })
   if (!ok) log('warn', 'main', 'Ctrl+Shift+Space is taken by another app; quick capture works inside mille-X only')
+  // O9: New ticket from any app (the text you copied there is quoted); inside mille-X it quotes the selection.
+  const okTicket = globalShortcut.register('CommandOrControl+Alt+N', () => {
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send(IPC.command, 'board.new')
+  })
+  if (!okTicket) log('warn', 'main', 'Ctrl+Alt+N is taken by another app; New ticket works inside mille-X only')
 })
 
 /** npx electron . --selftest : ingest real sources into a temporary research root and print what happened. */
@@ -317,6 +329,49 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
   for (const q of ['reservoir', 'graph neural', 'ERA5 reanalysis', 'thinned']) {
     const hits = S.search(q, 'all', 5)
     console.log(`search "${q}": ${hits.length} hits · ${hits.slice(0, 3).map((h) => `${h.kind}${h.page ? ' p.' + h.page : ''}: ${h.snippet.slice(0, 60)}`).join(' | ')}`)
+  }
+  // P11 acceptance: tickets as .md files, keys in commit messages link them, "fixes KEY" moves the ticket to Done.
+  {
+    const B = await import('./board')
+    const fs = await import('node:fs')
+    const pth = await import('node:path')
+    const { execFileSync } = await import('node:child_process')
+    const slug = D2.currentProject().slug
+    const prefix = B.ticketPrefix(slug)
+    const existing = D2.listTickets(slug)
+    const mk = (title: string, extra: Partial<Parameters<typeof B.createTicket>[1]> = {}): string => (existing.find((t) => t.title === title) ?? B.createTicket(slug, { title, ...extra })).key
+    const a = mk('Implement thinned ERA5 sensors', { body: '> Half the stations are enough\n>\n> — Lam 2023 p.4\n\n- [x] read the section\n- [ ] write the sampler', refs: [{ kind: 'item', label: 'Lam 2023 p.4', item: d.items[0]?.id, page: 4 }], star: true, status: 'doing', labels: ['l96'] })
+    const b = mk('Compare against WeatherBench 2 baselines', { status: 'todo', type: 'idea' })
+    const c = mk('Reader loses the page on reload', { type: 'bug', high: true })
+    mk('Write up the half-sensor result', { status: 'backlog' })
+    const ph = B.createTicket(slug, { title: 'from the phone', device: 'phone', capture: 'selftest-cap-1' })
+    const ph2 = B.createTicket(slug, { title: 'from the phone', device: 'phone', capture: 'selftest-cap-1' })
+    console.log(`board: prefix ${prefix} · ${D2.listTickets(slug).length} tickets · phone replay idempotent: ${ph.key === ph2.key}`)
+    // A throwaway git repo as the project's code folder.
+    const repo = pth.join(D2.researchRoot(), '..', 'code', 'selftest-board-repo')
+    fs.rmSync(repo, { recursive: true, force: true })
+    fs.mkdirSync(repo, { recursive: true })
+    const g = (...args: string[]): string => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' })
+    g('init', '-q')
+    g('config', 'user.email', 'selftest@example.invalid')
+    g('config', 'user.name', 'selftest')
+    fs.writeFileSync(pth.join(repo, 'a.txt'), '1')
+    g('add', '.')
+    g('commit', '-qm', `${a}: thinned sampler skeleton`)
+    fs.writeFileSync(pth.join(repo, 'a.txt'), '2')
+    g('commit', '-qam', `fixes ${c}: keep the page`)
+    const p = D2.getProject(slug)
+    D2.saveProject({ ...p, codeFolders: [...new Set([...p.codeFolders, repo])] })
+    const found = await B.scanCommits(slug)
+    const after = D2.listTickets(slug)
+    console.log(`board: ${a} commits ${found[a]?.length ?? 0}, ${c} closed by commit: ${after.find((t) => t.key === c)?.status === 'done'}, ${b} untouched: ${after.find((t) => t.key === b)?.status}`)
+    // Moving it back sticks (the closing commit is recorded on the ticket).
+    B.updateTicket(slug, c, { status: 'todo' })
+    await B.scanCommits(slug)
+    console.log(`board: moved back stays: ${D2.listTickets(slug).find((t) => t.key === c)?.status === 'todo'} · file ${pth.join(D2.ticketsDir(slug), a + '.md')}`)
+    console.log(fs.readFileSync(pth.join(D2.ticketsDir(slug), a + '.md'), 'utf8').split('\n').slice(0, 8).join('\n'))
+    D2.saveProject({ ...D2.getProject(slug), codeFolders: p.codeFolders })
+    B.deleteTicket(slug, ph.key)
   }
   app.quit()
 }

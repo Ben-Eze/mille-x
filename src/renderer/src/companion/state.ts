@@ -7,7 +7,7 @@ import { doneUpload, pendingUploads } from './media'
 export interface Capture {
   id: string
   text: string
-  attach: 'Inbox' | 'Current trail' | 'Pick item'
+  attach: 'Inbox' | 'Current trail' | 'Pick item' | 'Ticket'
   item?: string
   status: 'queued' | 'on laptop'
   time: string

@@ -12,6 +12,7 @@ import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
 import { broadcast } from './ipc-data'
+import { createTicket } from './board'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
 
@@ -158,6 +159,23 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname === '/api/capture' && req.method === 'POST') {
       const b = await body<{ id: string; text: string; attach: string; item?: string }>(req)
       const slug = D.currentProject().slug
+      if (b.attach === 'Ticket') {
+        // P11 from the phone: a Backlog ticket (idempotent by capture id). First line = title, the rest = description.
+        const text = b.text.trim()
+        const [first, ...rest] = text.split('\n')
+        const url = first.match(/^https?:\/\/\S+/)?.[0]
+        const kind = devices.get(device)?.kind === 'ipad' ? 'ipad' : 'phone'
+        const t = createTicket(slug, {
+          title: url ? `Look at ${new URL(url).hostname.replace(/^www\./, '')}` : first.slice(0, 140),
+          body: url ? text : rest.join('\n').trim(),
+          refs: url ? [{ kind: 'url', label: new URL(url).hostname.replace(/^www\./, ''), url }] : [],
+          device: kind,
+          capture: b.id
+        })
+        log('info', 'D2', `ticket ${t.key} from ${devices.get(device)?.name}`)
+        broadcast()
+        return json(res, 200, { ok: true, ticket: t.key })
+      }
       if (D.shelf(slug).some((c) => c.locator === `capture:${b.id}`)) return json(res, 200, { ok: true, duplicate: true }) // idempotent replay
       const isUrl = /^(https?:\/\/|10\.\d{4,}|arxiv:|\d{4}\.\d{4,5})/i.test(b.text.trim())
       D.addClip(slug, { tag: isUrl ? 'LINK' : 'PHONE', text: b.text.slice(0, 4000), src: `From ${devices.get(device)?.name ?? 'phone'}`, device: devices.get(device)?.kind === 'ipad' ? 'ipad' : 'phone', locator: `capture:${b.id}`, srcItem: b.attach === 'Pick item' ? b.item : undefined })

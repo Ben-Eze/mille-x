@@ -7,6 +7,7 @@ import { Keys, Menu, Seg, useWindowSize } from '@/components/ui'
 import type { Clip } from '@shared/types'
 import { TAG_COLOURS } from '@/components/colours'
 import { useData } from '@/state/data'
+import { draftFromClip } from '@/state/tickets'
 
 const FILTERS = ['All', 'Text', 'Images', 'Code', 'Links', 'From phone'] as const
 const match = (c: Clip, f: string): boolean =>
@@ -119,7 +120,8 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
   const hover = useStore((s) => s.hoverClip?.id === c.id)
   const s = useStore.getState
   const send = (to: string): void => {
-    if (to === 'Note') s().dropClip('notes', c.id)
+    if (to === 'Ticket') s().open({ id: 'newTicket', props: { draft: draftFromClip(c) } })
+    else if (to === 'Note') s().dropClip('notes', c.id)
     else if (to === 'Claude Code') s().dropClip('claude', c.id)
     else if (to === 'Map') s().dropClip('map', c.id)
     else s().toast(`Sent to ${to}`, 'ok')
@@ -165,7 +167,7 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
               {c.locator && /:\d+$/.test(c.locator) && c.srcPane === 'code' && (
                 <div className="menu-item" onClick={() => { const m = c.locator!.match(/^(.*):(\d+)$/)!; void window.millex?.invoke('code:openVSCode', m[1], Number(m[2])); close() }}>Open in VS Code at the line</div>
               )}
-              {['Note', 'Map', 'Claude Code', 'claude.ai', 'iPad', 'Phone'].map((t) => (
+              {['Ticket', 'Note', 'Map', 'Claude Code', 'claude.ai', 'iPad', 'Phone'].map((t) => (
                 <div key={t} className="menu-item" onClick={() => { send(t); close() }}>{t}</div>
               ))}
               <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={() => { s().removeClip(c.id); close() }}>Remove</div>

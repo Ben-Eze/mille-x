@@ -6,6 +6,7 @@ import { api, authorsShort, itemById, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { TYPE_LABEL } from '@/components/colours'
 import { Keys, Seg } from '@/components/ui'
+import { STATUS_LABEL } from '@shared/tickets'
 
 interface Row {
   group: string
@@ -47,6 +48,9 @@ export function Palette(): ReactNode {
     }
     for (const n of (data?.notes ?? []).filter((n) => fuzzy(q, n.title))) out.push({ group: 'Notes', title: n.title, sub: n.name, go: (b) => { s.closeOverlay(); s.setPane('notes', { note: n.name }); s.openPane('notes', b ? 'beside' : 'focus') } })
     for (const c of (data?.shelf ?? []).filter((c) => fuzzy(q, c.text + ' ' + c.src))) out.push({ group: 'Clips', title: c.text, sub: c.src, go: () => { s.closeOverlay(); useStore.setState({ shelfOpen: true, shelfQuery: c.text.slice(0, 20) }) } })
+    for (const t of (data?.tickets ?? []).filter((t) => fuzzy(q, `${t.key} ${t.title} ${t.labels.join(' ')}`)).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done')).slice(0, q ? 30 : 6)) {
+      out.push({ group: 'Tickets', title: `${t.star ? '★ ' : ''}${t.key} · ${t.title}`, sub: STATUS_LABEL[t.status], go: (b) => { s.closeOverlay(); s.setPane('board', { sel: t.key, detail: t.key }); s.openPane('board', b ? 'beside' : 'focus') } })
+    }
     for (const o of (data?.outputs ?? []).filter((o) => fuzzy(q, o.name))) out.push({ group: 'Outputs', title: o.name, sub: o.kind, go: (b) => { s.closeOverlay(); s.setPane('outputs', { sel: o.name }); s.openPane('outputs', b ? 'beside' : 'focus') } })
     for (const c of allCommands().filter((c) => !c.hidden && !c.scope && fuzzy(q, `${c.title} ${c.group} ${c.id}`))) {
       out.push({ group: c.group === 'Scenes' ? 'Scenes (mock artboards)' : 'Commands', title: c.title, sub: c.group === 'Scenes' ? undefined : c.group, keys: primaryKey(c.id), go: () => { s.closeOverlay(); run(c.id, 'palette') } })

@@ -1,5 +1,6 @@
 // Data model shared by main and renderer (docs/02 §0 "Data on disk"). Everything here is stored as plain JSON / MD
 // files in the research root; nothing lives only in an app cache.
+import type { Ticket } from './tickets'
 
 export type ItemType = 'paper' | 'web' | 'video' | 'repo' | 'pdf' | 'snippet'
 export type Status = 'unread' | 'reading' | 'read' | 'key'
@@ -55,6 +56,8 @@ export interface Project {
   codeFolders: string[]
   themes: Theme[]
   archived?: boolean
+  /** P11 ticket key prefix ("MX" → MX-12), fixed on first use */
+  ticketPrefix?: string
 }
 
 export type TrailHow = 'start' | 'cited' | 'link' | 'search' | 'capture' | 'open' | 'phone'
@@ -148,6 +151,8 @@ export interface ProjectData {
   map: MapState
   notes: NoteMeta[]
   outputs: OutputMeta[]
+  /** P11 board tickets, one .md each in projects\<slug>\tickets\ */
+  tickets: Ticket[]
   /** every item in the pool (for "All projects" scope) */
   allItems: Item[]
   researchRoot: string
