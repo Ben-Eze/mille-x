@@ -14,6 +14,10 @@ import { registerTerminals } from './terminals'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
 
+/** Window/taskbar icon: build/icon.ico from source, resources/icon.ico when packaged (the .exe itself isn't stamped,
+ *  since signAndEditExecutable is off). Regenerate with `npm run icons`. */
+const appIcon = (): string => (app.isPackaged ? join(process.resourcesPath, 'icon.ico') : join(app.getAppPath(), 'build', 'icon.ico'))
+
 const isDev = !app.isPackaged
 
 // millex-file://local/<encoded absolute path>: lets PDF.js and the UI read local files, limited to the research
@@ -51,6 +55,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#0E1013',
     title: 'mille-X',
+    icon: appIcon(),
     // Integrated title bar: the top bar (T) is the drag region; window buttons sit at its right edge.
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#0B0D10', symbolColor: '#9AA3AE', height: 40 },
@@ -139,7 +144,7 @@ function registerIpc(): void {
     return { path, screenshotPath }
   })
   ipcMain.on(IPC.companionPreview, () => {
-    const w = new BrowserWindow({ width: 1700, height: 1000, backgroundColor: '#0E1013', title: 'mille-X companions (preview)', autoHideMenuBar: true })
+    const w = new BrowserWindow({ width: 1700, height: 1000, backgroundColor: '#0E1013', icon: appIcon(), title: 'mille-X companions (preview)', autoHideMenuBar: true })
     // Load it from the companion server so it talks to the real sync API, exactly as a phone would.
     const info = serverInfo()
     if (info) w.loadURL(`${info.pairUrl}&frame=both`)

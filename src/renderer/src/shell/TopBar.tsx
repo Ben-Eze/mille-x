@@ -8,10 +8,26 @@ import { run, tooltip } from '@/commands/registry'
 import { Keys, useWindowSize } from '@/components/ui'
 import { getEnv } from '@/state/env'
 
+/** The mille-X mark: a light X on a dark tile with 1 / 0 0 / 0 in its gaps (src/renderer/public/icon.svg).
+ *  Below 48 px the digits can't be read, so it draws the X alone (favicon.svg). */
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
+  const digits = size >= 48
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-label="mille-X">
-      <path d="M5 5l14 14M19 5L5 19" stroke="#F2A541" strokeWidth="3" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="mille-X">
+      <rect width="512" height="512" rx={digits ? 48 : 72} fill="#111418" />
+      {digits ? (
+        <>
+          <path d="M121 121L391 391M391 121L121 391" stroke="#F4F4F1" strokeWidth="37" strokeLinecap="square" />
+          <g fill="none" stroke="#F4F4F1" strokeWidth="11">
+            <path d="M242 125L258 113V160M241 155.5H275" />
+            <rect x="120.5" y="236.5" width="25" height="39" rx="12.5" />
+            <rect x="366.5" y="236.5" width="25" height="39" rx="12.5" />
+            <rect x="243.5" y="359.5" width="25" height="39" rx="12.5" />
+          </g>
+        </>
+      ) : (
+        <path d="M128 128L384 384M384 128L128 384" stroke="#F4F4F1" strokeWidth="76" strokeLinecap="square" />
+      )}
     </svg>
   )
 }

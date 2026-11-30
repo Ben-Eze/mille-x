@@ -15,6 +15,7 @@
     "test": "tsx tests/refs.unit.mts",
     "package": "electron-vite build && electron-builder --dir",
     "promote": "node scripts/promote.cjs",
+    "icons": "electron scripts/make-icons.cjs",
     "rollback": "node scripts/promote.cjs --rollback"
   },
   "devDependencies": {
@@ -67,10 +68,15 @@
       {
         "from": "vscode-extension",
         "to": "vscode-extension"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
       }
     ],
     "win": {
       "target": "dir",
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "mac": {
