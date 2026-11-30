@@ -97,7 +97,8 @@ export function isAllowedFile(abs: string): boolean {
   if ([r.research, r.code].some((root) => a.startsWith(norm(root) + sep))) return true
   return allItems().some((i) => {
     const f = itemFile(i)
-    return f !== null && norm(f) === a
+    const g = i.annotated ? (isAbsolute(i.annotated) ? i.annotated : join(researchRoot(), i.annotated)) : null
+    return (f !== null && norm(f) === a) || (g !== null && norm(g) === a)
   })
 }
 

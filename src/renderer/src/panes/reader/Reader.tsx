@@ -36,6 +36,8 @@ export function Reader(): ReactNode {
   const [refs, setRefs] = useState<Ref[] | null>(null)
   const [outline, setOutline] = useState<{ title: string; page: number }[]>([])
   const scroller = useRef<HTMLDivElement>(null)
+  // D1/P5.4: show the annotated copy exported from GoodNotes instead of the original.
+  const [goodnotes, setGoodnotes] = useState(false)
 
   useEffect(() => {
     if (it && it.id !== useData.getState().current) useData.getState().setCurrent(it.id)
@@ -50,7 +52,7 @@ export function Reader(): ReactNode {
     setAnn(EMPTY)
     if (!it || !window.millex) return
     let cancelled = false
-    api<string | null>('item:file', it.id).then(async (f) => {
+    api<string | null>(goodnotes && it.annotated ? 'item:annotatedFile' : 'item:file', it.id).then(async (f) => {
       if (cancelled) return
       setFile(f)
       if (!f) return
@@ -85,7 +87,7 @@ export function Reader(): ReactNode {
     return () => {
       cancelled = true
     }
-  }, [it?.id, it?.file])
+  }, [it?.id, it?.file, goodnotes])
 
   const saveAnn = useCallback(
     (a: Annotations) => {
@@ -183,6 +185,7 @@ export function Reader(): ReactNode {
           </>
         )}
         {!ctx.tiny && <button className="btn" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}>{ctx.narrow ? 'iPad' : 'Send to iPad'}</button>}
+        {it.annotated && <Seg options={['original', 'goodnotes'] as const} value={goodnotes ? 'goodnotes' : 'original'} onChange={(v) => setGoodnotes(v === 'goodnotes')} labels={{ original: 'Original', goodnotes: 'GoodNotes' }} />}
         <button className={`btn${st.strip ? ' on' : ''}`} title="Outline · your highlights (P4.3)" onClick={() => set({ strip: st.strip ? null : 'outline' })}>☰</button>
         <span className="grow" />
         <div data-spec-id="P4.4" className="row-flex" style={{ gap: 6 }}>

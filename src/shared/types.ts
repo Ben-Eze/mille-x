@@ -32,6 +32,8 @@ export interface Item {
   site?: string
   /** map theme id (P1.2 Themes) */
   theme?: string
+  /** an annotated copy exported from GoodNotes (attached from the watched folder) */
+  annotated?: string
   /** pages read, for progress */
   page?: number
   pages?: number

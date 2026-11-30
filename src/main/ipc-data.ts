@@ -1,6 +1,6 @@
 // IPC for the data layer. Every mutation broadcasts a fresh ProjectData snapshot so all panes stay in sync.
 import { mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
@@ -91,6 +91,11 @@ export const dataHandlers: Record<string, Handler> = {
   'item:file': (id: string) => {
     const it = D.getItem(id)
     return it ? D.itemFile(it) : null
+  },
+  'item:annotatedFile': (id: string) => {
+    const it = D.getItem(id)
+    if (!it?.annotated) return null
+    return isAbsolute(it.annotated) ? it.annotated : join(D.researchRoot(), it.annotated)
   },
   'item:showInFolder': (id: string) => {
     const it = D.getItem(id)

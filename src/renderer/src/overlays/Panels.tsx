@@ -137,6 +137,7 @@ export function Settings(): ReactNode {
         <div className="col-flex" style={{ gap: 10 }}>
           <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
           <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} open={cfg?.roots?.codeRoot} />
+          <GoodNotesFolder />
           <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Items are plain JSON in items\, PDFs in papers\, each project in projects\&lt;name&gt;\ (notes, outputs, trails, shelf, map). Everything stays readable without mille-X.</span>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('firstRun')}>Change folders…</button>
         </div>
@@ -171,6 +172,23 @@ export function Settings(): ReactNode {
         </div>
       )}
     </Modal>
+  )
+}
+
+function GoodNotesFolder(): ReactNode {
+  const [folder, setFolder] = useState<string | null>(null)
+  useEffect(() => {
+    if (window.millex) api<string | null>('goodnotes:folder').then(setFolder).catch(() => setFolder(null))
+  }, [])
+  return (
+    <div className="col-flex" style={{ gap: 3 }}>
+      <span className="label">GoodNotes export folder</span>
+      <div className="row-flex">
+        <span className="mono grow" style={{ fontSize: 12, color: folder ? 'var(--text-2)' : 'var(--muted)', background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px' }}>{folder ? pretty(folder) : 'Not set · exported PDFs get attached to the matching paper'}</span>
+        <button className="btn" onClick={async () => setFolder(await api<string | null>('goodnotes:pick'))}>Choose…</button>
+        {folder && <button className="btn ghost" onClick={async () => { await api('goodnotes:clear'); setFolder(null) }}>Clear</button>}
+      </div>
+    </div>
   )
 }
 

@@ -17,6 +17,8 @@ export interface AppConfig {
   /** True when the roots were picked automatically on first run */
   autoRoots?: boolean
   currentProject?: string
+  /** folder GoodNotes exports PDFs to; watched for new exports */
+  goodnotesFolder?: string
 }
 
 export interface RootSuggestions {

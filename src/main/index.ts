@@ -13,6 +13,7 @@ import { registerViews } from './views'
 import { registerTerminals } from './terminals'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
+import { registerGoodNotes } from './goodnotes'
 
 const isDev = !app.isPackaged
 
@@ -207,6 +208,7 @@ app.whenReady().then(() => {
   registerDataIpc()
   registerTerminals()
   registerOutputs()
+  registerGoodNotes()
   startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
