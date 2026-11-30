@@ -7,16 +7,40 @@ const path = require('path')
 
 let status
 let lastActive = ''
+let found = 0
 
-function port() {
-  return vscode.workspace.getConfiguration('millex').get('port') || 4321
+// Which mille-X to talk to: a port you set (millex.port), the one that started this VS Code (inside the Code pane),
+// or whichever is running: the installed app (4321) or Dev (4331).
+function candidates() {
+  const env = Number(process.env.MILLEX_PORT) || 0
+  if (env) return [env] // inside a mille-X Code pane: only ever that mille-X
+  const cfg = vscode.workspace.getConfiguration('millex').inspect('port')
+  const set = cfg && (cfg.workspaceValue || cfg.globalValue)
+  return [...new Set([set, env, found, 4321, 4331].filter(Boolean))]
 }
 
-function post(route, body) {
+function port() {
+  return candidates()[0]
+}
+
+const embedded = () => !!process.env.MILLEX_PORT || vscode.workspace.getConfiguration('millex').get('embedded') === true
+
+async function post(route, body) {
+  for (const p of candidates()) {
+    const r = await request(p, 'POST', route, body)
+    if (r) {
+      found = p
+      return r
+    }
+  }
+  return null
+}
+
+function request(p, method, route, body, timeout = 3000) {
   return new Promise((resolve) => {
-    const data = Buffer.from(JSON.stringify(body))
+    const data = Buffer.from(body ? JSON.stringify(body) : '')
     const req = http.request(
-      { host: '127.0.0.1', port: port(), path: `/api/vscode/${route}`, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': data.length }, timeout: 3000 },
+      { host: '127.0.0.1', port: p, path: `/api/vscode/${route}`, method, headers: { 'Content-Type': 'application/json', 'Content-Length': data.length }, timeout },
       (res) => {
         let s = ''
         res.on('data', (c) => (s += c))
@@ -96,8 +120,65 @@ function activate(ctx) {
   reportActive()
   const t = setInterval(reportActive, 20000)
   ctx.subscriptions.push({ dispose: () => clearInterval(t) })
+  if (embedded()) startEmbedded(ctx)
 }
 
-function deactivate() {}
+// Inside mille-X's Code pane: lay out Explorer + editor + terminal, and open files mille-X asks for (file:line
+// links on the shelf, "Open" in the Code pane).
+let stopped = false
+// Settings VS Code keeps per browser profile (not in mille-X's settings file): no Copilot chat panel (Claude Code
+// is next door). Applied once, only where you haven't set them yourself; one reload, never more.
+const EMBEDDED_SETTINGS = {
+  'chat.disableAIFeatures': true,
+  'workbench.secondarySideBar.defaultVisibility': 'hidden'
+}
+
+async function startEmbedded(ctx) {
+  if (!ctx.globalState.get('millex.embeddedSetup')) {
+    await ctx.globalState.update('millex.embeddedSetup', true)
+    const cfg = vscode.workspace.getConfiguration()
+    let changed = false
+    for (const [k, v] of Object.entries(EMBEDDED_SETTINGS)) {
+      const i = cfg.inspect(k)
+      if (i && i.globalValue === undefined) {
+        try {
+          await cfg.update(k, v, vscode.ConfigurationTarget.Global)
+          changed = true
+        } catch {
+          /* unknown setting in this VS Code version */
+        }
+      }
+    }
+    if (changed) return void vscode.commands.executeCommand('workbench.action.reloadWindow')
+  }
+  setTimeout(async () => {
+    await vscode.commands.executeCommand('workbench.view.explorer')
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar').then(undefined, () => undefined)
+    if (vscode.window.terminals.length === 0) vscode.window.createTerminal({ name: 'terminal' }).show(true)
+  }, 800)
+  while (!stopped) {
+    const o = await request(Number(process.env.MILLEX_PORT) || port(), 'GET', 'next', null, 30000)
+    if (!o) {
+      await new Promise((r) => setTimeout(r, 3000))
+      continue
+    }
+    if (!o.file) continue
+    try {
+      const uri = vscode.Uri.file(o.file)
+      if (/\.ipynb$/i.test(o.file)) await vscode.commands.executeCommand('vscode.openWith', uri, 'jupyter-notebook')
+      else {
+        const line = Math.max(0, (o.line || 1) - 1)
+        const pos = new vscode.Position(line, 0)
+        await vscode.window.showTextDocument(uri, { selection: new vscode.Range(pos, pos), preview: false })
+      }
+    } catch (e) {
+      vscode.window.showWarningMessage(`mille-X couldn't open ${o.file}: ${e.message}`)
+    }
+  }
+}
+
+function deactivate() {
+  stopped = true
+}
 
 module.exports = { activate, deactivate, _lastActive: () => lastActive }

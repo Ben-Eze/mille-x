@@ -34,8 +34,15 @@ your normal app aren't touched; merge a branch into main only when you're happy 
 Devices (top bar) › Pair new device and scan the QR code on the same Wi-Fi. Windows may ask to allow mille-X
 through the firewall.
 
-**VS Code:** Ctrl+K › “Install the VS Code extension”, then reload VS Code. Select code and press Ctrl+Alt+Shift+C
-(or right-click › Clip selection) to put it on the mille-X shelf with file:line; the Code pane shows your active file.
+**Code pane = your VS Code, simplified.** If VS Code is installed, the Code pane runs it inside mille-X (`code
+serve-web`, which every VS Code has): Explorer, editor, terminal and Jupyter notebooks, with its own settings separate
+from your normal VS Code. The first start asks you to accept the VS Code Server licence and downloads its web server
+and the Python/Jupyter extensions once (shared by every mille-X copy, in `%LOCALAPPDATA%\mille-x\`). It listens on
+this computer only. **VS Code | Simple** in the pane header switches to the built-in lightweight editor.
+
+**Your normal VS Code:** Ctrl+K › “Install the VS Code extension” (installs it properly, as a .vsix), then reload
+VS Code. Select code and press Ctrl+Alt+Shift+C (or right-click › Clip selection) to put it on the mille-X shelf with
+file:line; the Code pane shows your active file. It finds mille-X by itself (installed app or Dev).
 
 **Try it without touching your real folders:** `npx electron . --sandbox` uses a throwaway research folder in your
 temp directory; `npx electron . --selftest` ingests a few real papers into it and prints what happened.
@@ -54,7 +61,8 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
   `[[links]]`, clip embeds, backlinks, photos from the phone.
 - **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai
   embedded, Hand over context writes CONTEXT.md, Catch reply puts Claude's answer on the shelf.
-- **Code**: project code folders, CodeMirror 6 editor with save, clip lines, Open in VS Code at the line, run, clone saved repos.
+- **Code**: VS Code inside the pane (Explorer, editor, terminal, notebooks; file:line links from the shelf open in
+  it), or the simple editor: project code folders, CodeMirror 6 editor with save, clip lines, Open in VS Code at the line, run, clone repos.
 - **Write**: Overleaf embedded, Insert cite, references.bib sync.
 - **Outputs**: web pages and PDFs from notes, slide decks from a thread, present full screen.
 - **Companions**: phone capture with an offline queue, voice notes and photos, shared shelf, iPad reading list with

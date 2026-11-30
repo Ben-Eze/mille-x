@@ -2,13 +2,15 @@
   "name": "mille-x",
   "displayName": "mille-X",
   "description": "Clip code to the mille-X shelf and let mille-X know what you're working on.",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "publisher": "mille-x",
   "license": "MIT",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Other"],
   "activationEvents": ["onStartupFinished"],
   "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
     "commands": [
       { "command": "millex.clip", "title": "mille-X: Clip selection to shelf" },
@@ -27,7 +29,8 @@
     "configuration": {
       "title": "mille-X",
       "properties": {
-        "millex.port": { "type": "number", "default": 4321, "description": "Port of the mille-X app on this computer." }
+        "millex.port": { "type": "number", "default": 4321, "description": "Port of the mille-X app on this computer. Leave unset to find it: the installed app (4321) or Dev (4331)." },
+        "millex.embedded": { "type": "boolean", "default": false, "description": "Set by mille-X for the VS Code inside its Code pane." }
       }
     }
   }
