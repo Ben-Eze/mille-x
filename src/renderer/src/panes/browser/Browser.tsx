@@ -10,6 +10,7 @@ import { host, rootOf, useTabs, type Tab } from '@/state/browser'
 import { WebView, viewSend } from '@/components/WebView'
 import { run, tooltip } from '@/commands/registry'
 import { Menu } from '@/components/ui'
+import { Transcript } from './Transcript'
 
 const GROUP_COLOURS = ['#7FB8FF', '#F2A541', '#B59CFF', '#5FD39A', '#E58B6B', '#FF7AC6']
 // Default search: plain Google web search. Google Scholar stays one click away on the start page.
@@ -41,6 +42,7 @@ export function Browser(): ReactNode {
   const [editing, setEditing] = useState(false)
   const [dl, setDl] = useState<DownloadEvent | null>(null)
   const [busy, setBusy] = useState(false)
+  const [transcript, setTranscript] = useState(true)
 
   const tab = tabs.find((t) => t.id === active) ?? tabs[0]
   const item = tab && data ? itemForUrl(data.allItems, tab) : undefined
@@ -218,6 +220,7 @@ export function Browser(): ReactNode {
             {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? '#24533A' : '#5A4520', maxWidth: 170 }}>● {status.text}</span>}
             <button className="btn pri" disabled={busy} title={tooltip('item.save')} onClick={() => (item ? openItem(item) : save())}>{busy ? 'Saving…' : item ? (item.file ? 'Read PDF' : '✓ Saved') : 'Save'}</button>
             <button className="btn" title={tooltip('clip')} onClick={clip}>{tab.detected?.kind === 'video' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'}</button>
+            {tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && <button className={`btn${transcript ? ' on' : ''}`} onClick={() => setTranscript(!transcript)}>Transcript</button>}
           </div>
         )}
       </div>
@@ -244,6 +247,9 @@ export function Browser(): ReactNode {
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {st.tree && <TabTree tabs={tabs} active={tab?.id} onPick={activate} />}
         {tab ? <WebView key={tab.id} id={tab.id} url={tab.url} onState={onState} /> : <Start onGo={(u) => open(toUrl(u), { from: useData.getState().current ?? undefined })} />}
+        {tab && transcript && !ctx.narrow && tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && !tab.loading && (
+          <Transcript key={tab.url} tabId={tab.id} url={tab.url} title={tab.title} itemId={item?.id} onClose={() => setTranscript(false)} />
+        )}
       </div>
     </>
   )

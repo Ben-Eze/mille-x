@@ -172,3 +172,5 @@
 .pane[data-reserve='tr'] .pane-col > .toolbar:nth-child(2) { margin-right: var(--rw); }
 .pane[data-reserve='tl'] .pane-col > .toolbar:nth-child(2) { margin-left: var(--rw); }
 .reserve-float { float: right; shape-outside: margin-box; }
+.tr-line .tr-acts { visibility: hidden; }
+.tr-line:hover .tr-acts { visibility: visible; }

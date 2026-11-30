@@ -115,6 +115,7 @@ export const SCENES: Scene[] = [
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
   { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },
+  { id: 'B2', title: 'Browser: YouTube lecture with transcript (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://www.youtube.com/watch?v=PD1v5PCJs_o') } },
   { id: 'E1', title: 'Notes: editing (CodeMirror)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { preview: false }) } },
   {
     id: 'E2', title: 'Code: first file in the project code folder (CodeMirror)',

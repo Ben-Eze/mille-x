@@ -61,7 +61,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 
 ## Not yet
 
-YouTube transcripts · a richer code/notes editor (Monaco / CodeMirror).
+a richer code/notes editor (Monaco / CodeMirror).
 
 ## Getting around
 
