@@ -12,13 +12,14 @@ import { run, tooltip } from '@/commands/registry'
 import { Menu } from '@/components/ui'
 
 const GROUP_COLOURS = ['#7FB8FF', '#F2A541', '#B59CFF', '#5FD39A', '#E58B6B', '#FF7AC6']
-const START = 'https://scholar.google.com'
+// Default search: plain Google web search. Google Scholar stays one click away on the start page.
+const START = 'https://www.google.com'
 
 function toUrl(s: string): string {
   const t = s.trim()
   if (/^https?:\/\//i.test(t)) return t
   if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t)) return `https://${t}`
-  return `https://scholar.google.com/scholar?q=${encodeURIComponent(t)}`
+  return `https://www.google.com/search?q=${encodeURIComponent(t)}`
 }
 
 /** Library item matching a page (saved before, or same arXiv id / DOI). */
@@ -289,7 +290,7 @@ function Start({ onGo }: { onGo: (u: string) => void }): ReactNode {
   ]
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 30 }}>
-      <input className="fld" autoFocus style={{ maxWidth: 520, fontSize: 15, padding: '10px 14px' }} placeholder="Search Google Scholar or enter an address" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && onGo(q)} />
+      <input className="fld" autoFocus style={{ maxWidth: 520, fontSize: 15, padding: '10px 14px' }} placeholder="Search Google or enter an address" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && onGo(q)} />
       <div className="row-flex" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
         {sites.map(([n, u]) => <button key={u} className="btn" onClick={() => onGo(u)}>{n}</button>)}
       </div>
