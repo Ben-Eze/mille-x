@@ -97,6 +97,14 @@ export function Reader(): ReactNode {
     [it?.id]
   )
 
+  // Jump to a page when asked (e.g. a full-text search hit).
+  useEffect(() => {
+    if (!doc || !st.gotoPage) return
+    const p = st.gotoPage
+    set({ gotoPage: undefined })
+    setTimeout(() => goto(p), 300)
+  }, [doc, st.gotoPage])
+
   // iPad ink arrives live (D1.3 → DS.2).
   useEffect(() => {
     if (!it || !window.millex) return
