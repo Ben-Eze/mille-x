@@ -1,5 +1,5 @@
 // Renders the app icon SVGs to the raster files Windows and phones need. Run: npx electron scripts/make-icons.cjs
-// Sources: src/renderer/public/icon.svg (full mark, X + 1/0/0/0) and favicon.svg (X only, for 16 px,
+// Sources: src/renderer/public/icon.svg (full mark, logo H: X + 1/0/0/0 as IBM Plex Mono Bold outlines) and favicon.svg (X only, for 16 px,
 // where the digits can't be read). Outputs: build/icon.ico + build/icon.png (electron-builder picks these up),
 // src/renderer/public/icon-192.png, icon-512.png, apple-touch-icon.png (companion PWA).
 const { app, BrowserWindow } = require('electron')
