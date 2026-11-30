@@ -1,7 +1,7 @@
 // D1/D2/DS · companion server: serves the iPad/phone web app and a small sync API on the local network.
 // Pairing: the QR code carries a random token; every API call must send it. The laptop is the master copy.
 // (HTTPS via Tailscale, needed for offline mode and iOS clipboard, is the next step; this is plain HTTP on your LAN.)
-import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { homedir, networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
@@ -166,6 +166,29 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         save(b.text.trim(), { openedFrom: trailFrom, how: 'phone', tags: ['phone', ...(b.attach === 'Inbox' ? ['inbox'] : [])] }).then(broadcast).catch((e) => log('warn', 'D2', `capture ingest failed: ${(e as Error).message}`))
       }
       log('info', 'D2', `capture from ${devices.get(device)?.name}: ${b.text.slice(0, 40)}`)
+      broadcast()
+      return json(res, 200, { ok: true })
+    }
+    if (url.pathname === '/api/upload' && req.method === 'POST') {
+      // D2.2 / D2.3: voice notes and photos from the phone → research root inbox\ + a shelf card. Idempotent by id.
+      const b = await body<{ id: string; kind: 'photo' | 'voice'; mime: string; data: string; caption?: string; transcript?: string; seconds?: number }>(req)
+      const slug = D.currentProject().slug
+      if (D.shelf(slug).some((c) => c.locator?.endsWith(`${b.id}.${b.kind === 'photo' ? 'jpg' : 'm4a'}`) || c.locator?.includes(b.id))) return json(res, 200, { ok: true, duplicate: true })
+      const ext = b.kind === 'photo' ? 'jpg' : /webm/.test(b.mime) ? 'webm' : /ogg/.test(b.mime) ? 'ogg' : 'm4a'
+      const dir = join(D.researchRoot(), 'inbox')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, `${b.id}.${ext}`)
+      writeFileSync(file, Buffer.from(b.data, 'base64'))
+      const who = devices.get(device)
+      const secs = b.seconds ? ` (${Math.floor(b.seconds / 60)}:${String(Math.round(b.seconds % 60)).padStart(2, '0')})` : ''
+      D.addClip(slug, {
+        tag: b.kind === 'photo' ? 'IMG' : 'PHONE',
+        text: b.kind === 'photo' ? b.caption || 'Photo from phone' : b.transcript || `Voice note${secs}`,
+        src: `${b.kind === 'photo' ? 'Photo' : 'Voice note' + secs} · ${who?.name ?? 'phone'}`,
+        device: who?.kind === 'ipad' ? 'ipad' : 'phone',
+        locator: file
+      })
+      log('info', 'D2', `${b.kind} from ${who?.name ?? 'phone'} → inbox\${b.id}.${ext}`)
       broadcast()
       return json(res, 200, { ok: true })
     }

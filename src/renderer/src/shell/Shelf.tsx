@@ -144,7 +144,7 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
     >
       {n && <span className="k num">{n}</span>}
       {c.pinned && <span className="pinmark">📌</span>}
-      <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>
+      {c.tag === 'IMG' && c.locator ? <img src={`millex-file://local/${encodeURIComponent(c.locator)}`} style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 5, flexShrink: 0 }} /> : <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>}
       <div className="txt">
         <span>{c.text}</span>
         <span className="src">{c.src}{c.device && c.device !== 'laptop' ? ` · from ${c.device}` : ''} · {when(c)}</span>
@@ -161,6 +161,7 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
           {(close) => (
             <>
               <div className="grp">Send to</div>
+              {c.locator && /\.(jpg|m4a|webm|ogg)$/i.test(c.locator) && <div className="menu-item" onClick={() => { void window.millex?.invoke('shell:openPath', c.locator); close() }}>{c.tag === 'IMG' ? 'Open photo' : 'Play voice note'}</div>}
               {c.locator && /:\d+$/.test(c.locator) && c.srcPane === 'code' && (
                 <div className="menu-item" onClick={() => { const m = c.locator!.match(/^(.*):(\d+)$/)!; void window.millex?.invoke('code:openVSCode', m[1], Number(m[2])); close() }}>Open in VS Code at the line</div>
               )}

@@ -58,6 +58,12 @@ export function Notes(): ReactNode {
     const onDrop = (e: Event): void => {
       const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
       if (pane !== 'notes' || !name) return
+      if (clip.tag === 'IMG' && clip.locator && data) {
+        // Photos from the phone live in <research root>\inbox\; embed them by a path relative to the root.
+        const rel = clip.locator.startsWith(data.researchRoot) ? clip.locator.slice(data.researchRoot.length + 1).replace(/\\/g, '/') : clip.locator
+        write(`${text.trimEnd()}\n\n![${clip.text}](${rel})\n`)
+        return toast('Photo embedded in the note', 'ok')
+      }
       const key = clip.srcItem ? data?.allItems.find((i) => i.id === clip.srcItem)?.key : undefined
       const src = key ? `${clip.src} @${key}` : clip.url ? `[${clip.src}](${clip.url})` : clip.src
       write(`${text.trimEnd()}\n\n> [!${clip.tag === 'CLAUDE' ? 'claude' : 'clip'}] ${src}\n${clip.text.split('\n').map((l) => `> ${l}`).join('\n')}\n`)
@@ -134,6 +140,7 @@ export function Notes(): ReactNode {
               src={text}
               h={{
                 citeExists: (k) => !!data?.allItems.some((i) => i.key === k),
+                resolveImg: (p) => `millex-file://local/${encodeURIComponent(`${data?.researchRoot}\\${p.replace(/\//g, '\\')}`)}`,
                 onCite: (k) => { const it = data?.allItems.find((i) => i.key === k); if (it) openItem(it, { beside: true }) },
                 onLink: (t) => { const n = notes.find((x) => x.title === t); if (n) set({ note: n.name }); else void create(t) },
                 onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) }

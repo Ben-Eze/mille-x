@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { TAG_COLOURS } from '@/components/colours'
 import { copyText, pdfUrl, sync, useCmp } from './state'
+import { canRecord, preparePhoto, queueUpload, VoiceRecorder } from './media'
 
 type Tab = 'Capture' | 'Shelf' | 'Read'
 
@@ -68,7 +69,9 @@ function CaptureTab(): ReactNode {
         <span className="muted" style={{ fontSize: 13 }}>Paste a link, text or a Claude reply</span>
         <textarea data-spec-id="D2.1" className="capture-box" value={text} onChange={(e) => setText(e.target.value)} placeholder="https://arxiv.org/abs/… or any text" />
         <div className="row-flex" style={{ gap: 10 }}>
-          <button className="btn big grow" data-spec-id="D2.2" onClick={async () => { try { const t = await navigator.clipboard.readText(); if (t) setText(t) } catch { say('Long-press the box and choose Paste') } }}>📋 Paste</button>
+          <button className="btn big grow" onClick={async () => { try { const t = await navigator.clipboard.readText(); if (t) setText(t) } catch { say('Long-press the box and choose Paste') } }}>📋 Paste</button>
+          <Voice />
+          <Photo caption={text} onDone={() => setText('')} />
         </div>
         <span className="muted" style={{ fontSize: 13 }}>Attach to</span>
         <div className="seg" data-spec-id="D2.4">
@@ -152,5 +155,66 @@ function ReadTab(): ReactNode {
         ))}
       </div>
     </>
+  )
+}
+
+function Photo({ caption, onDone }: { caption: string; onDone: () => void }): ReactNode {
+  const { say } = useCmp()
+  return (
+    <label className="btn big grow" data-spec-id="D2.3" style={{ cursor: 'pointer' }}>
+      📷 Photo
+      <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={async (e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        const { data, thumb } = await preparePhoto(f)
+        await queueUpload({ id: `ph-${Date.now()}`, kind: 'photo', mime: 'image/jpeg', data, thumb, caption: caption.trim() || undefined, time: new Date().toTimeString().slice(0, 5) })
+        useCmp.setState((s) => ({ uploadsPending: s.uploadsPending + 1 }))
+        onDone()
+        say('Photo saved · goes to the laptop inbox')
+        void sync()
+      }} />
+    </label>
+  )
+}
+
+function Voice(): ReactNode {
+  const { say } = useCmp()
+  const [rec, setRec] = useState<VoiceRecorder | null>(null)
+  const [secs, setSecs] = useState(0)
+  const [live, setLive] = useState('')
+  const start = async (): Promise<void> => {
+    if (!canRecord()) return say('Voice needs the secure address (Devices › Secure address on the laptop)')
+    const r = new VoiceRecorder()
+    r.onTranscript = setLive
+    try {
+      await r.start()
+    } catch {
+      return say('Microphone access was blocked')
+    }
+    setRec(r)
+    setSecs(0)
+    setLive('')
+    const t0 = Date.now()
+    const t = setInterval(() => (r ? setSecs(Math.round((Date.now() - t0) / 1000)) : clearInterval(t)), 500)
+    ;(r as unknown as { _t: ReturnType<typeof setInterval> })._t = t
+  }
+  const stop = async (): Promise<void> => {
+    if (!rec) return
+    clearInterval((rec as unknown as { _t: ReturnType<typeof setInterval> })._t)
+    const out = await rec.stop()
+    setRec(null)
+    await queueUpload({ id: `vo-${Date.now()}`, kind: 'voice', mime: out.mime, data: out.data, transcript: out.transcript || undefined, seconds: out.seconds, time: new Date().toTimeString().slice(0, 5) })
+    useCmp.setState((s) => ({ uploadsPending: s.uploadsPending + 1 }))
+    say(out.transcript ? 'Voice note + transcript saved' : 'Voice note saved')
+    void sync()
+  }
+  return rec ? (
+    <button className="btn big grow" data-spec-id="D2.2" onClick={stop} style={{ borderColor: '#FF5C5C', color: '#FF8A8A', flexDirection: 'column', gap: 2 }}>
+      ■ Stop · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+      {live && <span style={{ fontSize: 11, color: 'var(--muted)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live}</span>}
+    </button>
+  ) : (
+    <button className="btn big grow" data-spec-id="D2.2" onClick={start} title={canRecord() ? 'Record a voice note' : 'Needs the secure address (HTTPS)'}>🎙 Voice</button>
   )
 }

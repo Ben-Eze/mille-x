@@ -61,7 +61,6 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 
 ## Not yet
 
-phone voice/photo capture ·
 YouTube transcripts · a search index (SQLite)
 for large libraries · a richer code/notes editor (Monaco / CodeMirror).
 
