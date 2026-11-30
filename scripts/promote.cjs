@@ -21,7 +21,7 @@ function shortcuts() {
   if (process.platform !== 'win32') return
   const ps = `$s=New-Object -ComObject WScript.Shell;
 foreach($p in @([Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('Desktop'))){
-  $l=$s.CreateShortcut((Join-Path $p 'mille-X.lnk'));$l.TargetPath='${exe.replace(/'/g, "''")}';$l.WorkingDirectory='${target.replace(/'/g, "''")}';$l.Description='mille-X research environment';$l.Save()}`
+  $l=$s.CreateShortcut((Join-Path $p 'mille-X.lnk'));$l.TargetPath='${exe.replace(/'/g, "''")}';$l.WorkingDirectory='${target.replace(/'/g, "''")}';$l.Description='mille-X research environment';$l.IconLocation='${join(target, 'resources', 'icon.ico').replace(/'/g, "''")},0';$l.Save()}`
   spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'inherit' })
 }
 
