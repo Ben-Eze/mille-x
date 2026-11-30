@@ -182,7 +182,7 @@ function Canvas({ filters, notes, suggestions }: { filters: Record<string, boole
     const add = (n: Node): void => void byTheme.set(n.theme, [...(byTheme.get(n.theme) ?? []), n])
     for (const it of data.items.filter(keep)) {
       const label = shortLabel(it)
-      add({ id: it.id, label, x: 0, y: 0, w: nodeW(label), kind: 'item', item: it, theme: themeOf(defaultTheme(it)), status: it.status })
+      add({ id: it.id, label, x: 0, y: 0, w: nodeW(label), kind: 'item', item: it, theme: themeOf(map.themeOf?.[it.id] ?? defaultTheme(it)), status: it.status })
     }
     if (filters.notes)
       for (const nt of notes) {
@@ -394,7 +394,7 @@ function Canvas({ filters, notes, suggestions }: { filters: Record<string, boole
           {menu.node.item && (
             <>
               <div className="grp">Move to theme</div>
-              {themes.map((t) => <div key={t.id} className="menu-item" onClick={() => { void api('item:update', menu.node.item!.id, { theme: t.id }); setMenu(null) }}>{t.name}</div>)}
+              {themes.map((t) => <div key={t.id} className="menu-item" onClick={() => { saveMap({ themeOf: { ...(map.themeOf ?? {}), [menu.node.id]: t.id } }); setMenu(null) }}>{t.name}</div>)}
               <div className="grp">Status</div>
               <div className="row-flex" style={{ padding: '4px 10px' }}>{(['unread', 'reading', 'read', 'key'] as const).map((s) => <span key={s} title={s} className="dot" style={{ width: 14, height: 14, background: STATUS_COLOURS[s], cursor: 'pointer' }} onClick={() => { void api('item:update', menu.node.item!.id, { status: s }); setMenu(null) }} />)}</div>
               <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={() => { void api('item:removeFromProject', menu.node.item!.id); setMenu(null) }}>Remove from this project</div>

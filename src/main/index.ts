@@ -14,6 +14,7 @@ import { registerTerminals } from './terminals'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
 import { registerGoodNotes } from './goodnotes'
+import { registerMerge } from './merge'
 
 const isDev = !app.isPackaged
 
@@ -209,6 +210,7 @@ app.whenReady().then(() => {
   registerTerminals()
   registerOutputs()
   registerGoodNotes()
+  registerMerge()
   startServer(!shotsArg)
   createWindow()
   // O2: quick capture works from any app.
@@ -226,6 +228,10 @@ app.whenReady().then(() => {
 /** npx electron . --selftest : ingest real sources into a temporary research root and print what happened. */
 async function runSelftest(): Promise<void> {
   const { save } = await import('./ingest')
+  {
+    const D0 = await import('./data')
+    if (D0.listProjects().some((p) => p.slug === 'my-research')) D0.setCurrentProject('my-research')
+  }
   const { projectData } = await import('./data')
   const inputs = ['https://arxiv.org/abs/2212.12794', 'arXiv:2308.15560', '10.1038/s41586-025-08897-0', 'https://www.youtube.com/watch?v=PD1v5PCJs_o', 'https://github.com/google-deepmind/graphcast', 'https://deepmind.google/discover/blog/graphcast-ai-model-for-faster-and-more-accurate-global-weather-forecasting/']
   let prev: string | undefined
@@ -256,6 +262,42 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
   console.log('deck:', deck)
   console.log('deck pdf:', await call('outputs:pdf', deck))
   console.log('outputs:', D2.listOutputs(d.project.slug).map((o) => o.name).join(', '))
+  // PR.5 acceptance: merge then undo restores both projects exactly.
+  {
+    const M = await import('./merge')
+    const { createHash } = await import('node:crypto')
+    const fs = await import('node:fs')
+    const pth = await import('node:path')
+    const snap = (slug: string): string => {
+      const root = pth.join(D2.researchRoot(), 'projects', slug)
+      const walk = (dir: string): string[] => fs.readdirSync(dir).flatMap((f) => (fs.statSync(pth.join(dir, f)).isDirectory() ? walk(pth.join(dir, f)) : [pth.join(dir, f)]))
+      return createHash('sha1').update(walk(root).sort().map((f) => pth.relative(root, f) + ':' + createHash('sha1').update(fs.readFileSync(f)).digest('hex')).join('|')).digest('hex')
+    }
+    const smallP = D2.listProjects().find((p) => p.slug === 'weekend-merge-test') ?? D2.createProject('Weekend merge test', 'Small')
+    D2.saveProject({ ...D2.getProject(smallP.slug), size: 'Small', members: d.items.slice(0, 2).map((i) => i.id) })
+    if (!D2.listNotes(smallP.slug).length) D2.createNote(smallP.slug, 'Weekend idea', 'Koopman @' + k)
+    if (!D2.shelf(smallP.slug).length) D2.addClip(smallP.slug, { tag: 'TEXT', text: 'weekend clip', src: 'test' })
+    D2.saveProject({ ...D2.getProject(d.project.slug), size: 'Big' })
+    const filesBefore = (slug: string): Record<string, string> => { const root = pth.join(D2.researchRoot(), 'projects', slug); const walk = (dir: string): string[] => fs.readdirSync(dir).flatMap((f) => (fs.statSync(pth.join(dir, f)).isDirectory() ? walk(pth.join(dir, f)) : [pth.join(dir, f)])); return Object.fromEntries(walk(root).map((f) => [pth.relative(root, f), fs.readFileSync(f, 'utf8')])) }
+    const fb = [filesBefore(smallP.slug), filesBefore(d.project.slug)]
+    const before = [snap(smallP.slug), snap(d.project.slug)]
+    const mf = M.mergeProject(smallP.slug, d.project.slug)
+    const big = D2.getProject(d.project.slug)
+    console.log(`merge: moved ${mf.movedNotes.length} notes, theme ${mf.theme.name}, big has ${big.members.length} items, small archived: ${!fs.existsSync(pth.join(D2.researchRoot(), 'projects', smallP.slug))}`)
+    M.undoMerge(smallP.slug)
+    const after = [snap(smallP.slug), snap(d.project.slug)]
+    const fa = [filesBefore(smallP.slug), filesBefore(d.project.slug)]
+    for (const i of [0, 1]) for (const k2 of new Set([...Object.keys(fb[i]), ...Object.keys(fa[i])])) if (fb[i][k2] !== fa[i][k2]) console.log(`diff ${i ? 'big' : 'small'} ${k2}:
+  before: ${String(fb[i][k2]).slice(0, 300)}
+  after:  ${String(fa[i][k2]).slice(0, 300)}`)
+    console.log(`undo restores both exactly: small ${before[0] === after[0]}, big ${before[1] === after[1]}`)
+    const files = (slug: string): Record<string, string> => {
+      const root = pth.join(D2.researchRoot(), 'projects', slug)
+      const walk = (dir: string): string[] => fs.readdirSync(dir).flatMap((f) => (fs.statSync(pth.join(dir, f)).isDirectory() ? walk(pth.join(dir, f)) : [pth.join(dir, f)]))
+      return Object.fromEntries(walk(root).map((f) => [pth.relative(root, f), fs.readFileSync(f, 'utf8').slice(0, 400)]))
+    }
+    ;(globalThis as Record<string, unknown>).__files = files
+  }
   app.quit()
 }
 
