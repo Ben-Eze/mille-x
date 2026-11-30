@@ -12,7 +12,8 @@ import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
 import { broadcast } from './ipc-data'
-import { createTicket } from './board'
+import { createTicket, updateTicket } from './board'
+import { STATUSES } from '@shared/tickets'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
 import { buildVsix } from './vsix'
@@ -126,6 +127,14 @@ export function openInEmbedded(file: string, line?: number): void {
   }
 }
 
+function starredTickets(): { key: string; title: string; status: string }[] {
+  try {
+    return D.listTickets(D.currentProject().slug).filter((t) => t.star && t.status !== 'done').map((t) => ({ key: t.key, title: t.title, status: t.status }))
+  } catch {
+    return []
+  }
+}
+
 async function handleVSCode(route: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   // Only VS Code on this computer may talk to these endpoints.
   const ip = req.socket.remoteAddress ?? ''
@@ -134,7 +143,30 @@ async function handleVSCode(route: string, req: IncomingMessage, res: ServerResp
   if (route === 'active') {
     vscodeActive = { workspace: b.workspace ?? '', file: b.file, relative: b.relative, line: b.line, language: b.language, at: new Date().toISOString() }
     toWindows('vscode:active', vscodeActive)
-    return json(res, 200, { ok: true, project: D.currentProject().name })
+    return json(res, 200, { ok: true, project: D.currentProject().name, tickets: starredTickets() })
+  }
+  // P11 from VS Code: the starred ticket(s) in its status bar, new ticket from a selection, promote, show.
+  if (route === 'ticket') {
+    const where = `${b.relative ?? b.file?.split(/[\\/]/).pop()}:${b.line}${b.endLine && b.endLine > (b.line ?? 0) ? '-' + b.endLine : ''}`
+    const title = String((b as { title?: string }).title ?? '').trim() || `Look at ${where}`
+    const fence = b.text ? '```' + (b.language ?? '') + '\n' + b.text.replace(/\s+$/, '') + '\n```\n\n— ' + where + '\n' : ''
+    const t = createTicket(D.currentProject().slug, { title, body: fence, refs: b.file ? [{ kind: 'code', label: where, file: b.file, line: b.line }] : [], device: 'laptop' })
+    log('info', 'P11', `ticket ${t.key} from VS Code: ${where}`)
+    broadcast()
+    return json(res, 200, { ok: true, key: t.key })
+  }
+  if (route === 'promote') {
+    const key = String((b as { key?: string }).key ?? '')
+    const t = D.listTickets(D.currentProject().slug).find((x) => x.key === key)
+    if (!t) return json(res, 404, { error: `No ticket ${key}` })
+    const next = STATUSES[STATUSES.indexOf(t.status) + 1]
+    if (next) updateTicket(D.currentProject().slug, key, { status: next })
+    broadcast()
+    return json(res, 200, { ok: true, status: next ?? t.status, tickets: starredTickets() })
+  }
+  if (route === 'showTicket') {
+    toWindows('board:show', String((b as { key?: string }).key ?? ''))
+    return json(res, 200, { ok: true })
   }
   if (route === 'clip') {
     const where = `${b.relative ?? b.file?.split(/[\\/]/).pop()}:${b.line}${b.endLine && b.endLine > (b.line ?? 0) ? '-' + b.endLine : ''}`

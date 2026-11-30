@@ -74,7 +74,12 @@ export function App(): ReactNode {
       useStore.getState().setPane('code', { file: o.file, sel: o.line ? [o.line, o.line] : null })
       useStore.getState().openPane('code')
     })
+    const offBoard = window.millex?.on<string>('board:show', (key) => {
+      useStore.getState().setPane('board', { sel: key, detail: key })
+      useStore.getState().openPane('board')
+    })
     return () => {
+      offBoard?.()
       offCmd?.()
       offClip?.()
       offOpen?.()

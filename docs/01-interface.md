@@ -360,6 +360,9 @@ P6
 A small VS Code extension reports the active project and lets you clip to the shelf from VS Code; the same extension
 runs inside the P6.6 VS Code (lays out Explorer + terminal, opens files mille-X asks for). In VS Code mode only Alt+number,
 F11 and quick capture go to mille-X; every other key belongs to VS Code. Simple mode is P6.1–P6.4.
+P11 in VS Code: a ★ KEY status-bar item for the starred ticket(s) → {Start the commit message with it | Copy commit
+prefix | Move to next column | Show on the mille-X board}; "mille-X: New ticket from selection" (Ctrl+Alt+Shift+N,
+editor menu) adds a Backlog ticket quoting the code with a file:line reference.
 
 ### P7 · Write
 ```
