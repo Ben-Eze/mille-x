@@ -37,7 +37,13 @@ export function onViewState(id: string, cb: (s: ViewState) => void): () => void 
   return () => listeners.get(id)?.delete(cb)
 }
 
-export function WebView({ id, url, onState, style }: { id: string; url: string; onState?: (s: ViewState) => void; style?: React.CSSProperties }): ReactNode {
+export interface ViewOpts {
+  keys?: 'app' | 'editor'
+  partition?: string
+  background?: string
+}
+
+export function WebView({ id, url, onState, style, opts }: { id: string; url: string; onState?: (s: ViewState) => void; style?: React.CSSProperties; opts?: ViewOpts }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const covered = useCovered((s) => s.covered)
   const [ready, setReady] = useState(false)
@@ -46,7 +52,7 @@ export function WebView({ id, url, onState, style }: { id: string; url: string; 
     installCoverWatch()
     if (!window.millex) return
     let alive = true
-    window.millex.invoke<ViewState>('view:ensure', id, url).then((s) => {
+    window.millex.invoke<ViewState>('view:ensure', id, url, opts).then((s) => {
       if (!alive) return
       setReady(true)
       onState?.(s)
@@ -90,7 +96,7 @@ export function WebView({ id, url, onState, style }: { id: string; url: string; 
   }, [ready, covered, id])
 
   return (
-    <div ref={ref} style={{ flex: 1, minHeight: 0, background: '#fff', position: 'relative', ...style }}>
+    <div ref={ref} style={{ flex: 1, minHeight: 0, background: opts?.background ?? '#fff', position: 'relative', ...style }}>
       {!window.millex && <div className="muted" style={{ padding: 20 }}>Web pages open in the desktop app.</div>}
       {covered && <div style={{ position: 'absolute', inset: 0, background: '#e9eaec', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', fontSize: 12 }}>page hidden while a menu is open</div>}
     </div>

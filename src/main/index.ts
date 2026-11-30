@@ -9,8 +9,9 @@ import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
-import { registerViews } from './views'
+import { captureVisibleViews, registerViews } from './views'
 import { registerTerminals } from './terminals'
+import { registerVSCodeWeb } from './vscode-web'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
 import { registerGoodNotes } from './goodnotes'
@@ -175,6 +176,7 @@ async function runShots(ids: string[]): Promise<void> {
     await ready
     await new Promise((r) => setTimeout(r, Number(process.argv.find((x) => x.startsWith('--shot-delay='))?.split('=')[1] ?? 250)))
     writeFileSync(join(dir, `${id}.png`), (await win.webContents.capturePage()).toPNG())
+    for (const v of await captureVisibleViews()) writeFileSync(join(dir, `${id}.view-${v.id}.png`), v.png)
   }
   console.log(`shots: ${ids.length} scenes → ${dir}`)
   app.quit()
@@ -217,12 +219,14 @@ app.whenReady().then(() => {
   registerIpc()
   registerDataIpc()
   registerTerminals()
+  registerVSCodeWeb()
   registerOutputs()
   registerGoodNotes()
   registerMerge()
   registerSearch()
   registerBoard()
-  startServer(!shotsArg)
+  // Screenshots of the sandbox keep the API for tests, but on this computer only (no phones joining in).
+  startServer(!shotsArg || sandbox, shotsArg ? '127.0.0.1' : '0.0.0.0')
   createWindow()
   // O2: quick capture works from any app.
   if (sandbox) return // the sandbox never grabs global shortcuts from the app you're using

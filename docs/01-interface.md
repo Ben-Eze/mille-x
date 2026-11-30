@@ -353,9 +353,13 @@ P6
 ├─ P6.2 Editor   Monaco, read + light edit; select lines → [Clip → shelf] [Annotate] [Link to paper]
 ├─ P6.3 [Open in VS Code]  real VS Code at folder/file:line
 ├─ P6.4 [+ Snippet] [Clone repo] [Run ▸] (runs in P8 terminal)
-└─ P6.5 Linked items  "implements" paper / notes; VS Code extension status
+├─ P6.5 Linked items  "implements" paper / notes; VS Code extension status
+└─ P6.6 {VS Code | Simple}  VS Code mode: your own VS Code inside the pane (code serve-web in a native view):
+        Explorer · editor · terminal below · Jupyter notebooks; own simplified settings; shelf file:line links open in it
 ```
-A small VS Code extension reports the active project and lets you clip to the shelf from VS Code.
+A small VS Code extension reports the active project and lets you clip to the shelf from VS Code; the same extension
+runs inside the P6.6 VS Code (lays out Explorer + terminal, opens files mille-X asks for). In VS Code mode only Alt+number,
+F11 and quick capture go to mille-X; every other key belongs to VS Code. Simple mode is P6.1–P6.4.
 
 ### P7 · Write
 ```
