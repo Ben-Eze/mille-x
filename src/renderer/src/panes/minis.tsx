@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { copySuffix, typeOf, type PaneId } from './registry'
-import { useStore, type PaneStates } from '@/state/store'
+import { DEFAULT_PANES, useStore, type PaneStates } from '@/state/store'
 import { authorsShort, itemById, shortLabel, useData } from '@/state/data'
 import { host, useTabs } from '@/state/browser'
 import { STATUS_COLOURS } from '@/components/colours'
@@ -42,7 +42,7 @@ export function paneSubtitle(id: PaneId): string {
 /** Reads a copy's state under its type's key, so `p.reader.doc` is this copy's paper. */
 function copyStates(all: PaneStates & Record<PaneId, unknown>, id: PaneId): PaneStates {
   const t = typeOf(id)
-  return { ...all, [t]: (all as Record<PaneId, unknown>)[id] ?? all[t] } as PaneStates
+  return { ...all, [t]: (all as Record<PaneId, unknown>)[id] ?? (id === t ? all[t] : DEFAULT_PANES[t]) } as PaneStates
 }
 
 export function MiniBody({ id }: { id: PaneId }): ReactNode {

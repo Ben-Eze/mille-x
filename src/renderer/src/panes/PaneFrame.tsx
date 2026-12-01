@@ -1,7 +1,7 @@
 // PH · pane header (same everywhere) + the frame every pane renders in.
 import { createContext, useContext, type ReactNode } from 'react'
 import { META, canCopy, copyNo, type PaneId, type PaneType } from './registry'
-import { useStore, type PaneStates } from '@/state/store'
+import { DEFAULT_PANES, useStore, type PaneStates } from '@/state/store'
 import { PRESETS } from '@/state/layout'
 import { primaryKey, run, tooltip } from '@/commands/registry'
 import { Keys, Menu } from '@/components/ui'
@@ -30,7 +30,8 @@ export const usePaneCtx = (): PaneCtx => useContext(PaneContext)
 export function usePaneState<K extends PaneType>(t: K): [PaneStates[K], (patch: Partial<PaneStates[K]>) => void] {
   const ctx = usePaneCtx()
   const id: PaneId = ctx.type === t ? ctx.id : t
-  const st = useStore((s) => ((s.panes as Record<PaneId, unknown>)[id] ?? s.panes[t]) as PaneStates[K])
+  // A copy without its own state yet starts from the defaults (never from the first copy's state).
+  const st = useStore((s) => ((s.panes as Record<PaneId, unknown>)[id] ?? (id === t ? s.panes[t] : DEFAULT_PANES[t])) as PaneStates[K])
   return [st, (patch) => useStore.getState().setCopy(id, patch as Record<string, unknown>)]
 }
 

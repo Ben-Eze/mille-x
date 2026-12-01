@@ -458,5 +458,5 @@ export const claudeTerminal = (): string => `claude-code${copySuffix(resolveCopy
 /** A copy's state, typed. */
 export const copyState = <K extends PaneType>(id: PaneId, t: K): PaneStates[K] => {
   const p = useStore.getState().panes as Record<PaneId, unknown>
-  return (p[id] ?? p[t]) as PaneStates[K]
+  return (p[id] ?? (id === t ? p[t] : DEFAULT_PANES[t])) as PaneStates[K]
 }
