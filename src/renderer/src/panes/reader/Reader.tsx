@@ -327,7 +327,8 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
   const [selBar, setSelBar] = useState<{ x: number; y: number } | null>(null)
-  const [cite, setCite] = useState<{ x: number; y: number; nums: number[] } | null>(null)
+  const [cite, setCite] = useState<CiteAt | null>(null)
+  const citeHover = useCiteHover(setCite)
   const [hlMenu, setHlMenu] = useState<{ id: string; x: number; y: number } | null>(null)
 
   useEffect(() => {
@@ -353,19 +354,8 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
         if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) setSelBar({ x: e.clientX, y: e.clientY })
         else setSelBar(null)
       }}
-      onMouseOver={(e) => {
-        const t = e.target as HTMLElement
-        if (t.tagName !== 'SPAN' || !t.closest('.textLayer')) return
-        const m = t.textContent?.match(/\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/)
-        if (!m || !refs.length) return
-        const nums = m[1].split(/\s*,\s*/).flatMap((p) => {
-          const [a, b] = p.split(/\s*[–-]\s*/).map(Number)
-          return b ? Array.from({ length: Math.min(b - a + 1, 6) }, (_, i) => a + i) : [a]
-        })
-        t.classList.add('cite-hot')
-        const r = t.getBoundingClientRect()
-        setCite({ x: r.left, y: r.bottom + 4, nums })
-      }}
+      onMouseMove={(e) => refs.length && citeHover.move(e.clientX, e.clientY)}
+      onMouseLeave={() => citeHover.away()}
     >
       {base &&
         Array.from({ length: doc.numPages }, (_, i) => (
@@ -380,7 +370,8 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
           <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }}>Note</button>
         </div>
       )}
-      {cite && <CiteCard cite={cite} refs={refs} item={item} onClose={() => setCite(null)} />}
+      {cite && <div className="cite-mark" style={{ left: cite.box.left - 2, top: cite.box.top - 1, width: cite.box.width + 4, height: cite.box.height + 2 }} />}
+      {cite && <CiteCard cite={cite} refs={refs} item={item} onEnter={citeHover.stay} onLeave={citeHover.away} />}
       {hlMenu && ann.highlights.some((h) => h.id === hlMenu.id) && (
         <HlMenu
           hl={ann.highlights.find((h) => h.id === hlMenu.id)!}
@@ -466,7 +457,7 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
       }}
       onMouseLeave={() => setHoverHl(null)}
       onClick={(e) => {
-        if (!window.getSelection()?.isCollapsed || (e.target as HTMLElement).closest('.cite-hot')) return
+        if (!window.getSelection()?.isCollapsed) return
         const hit = hitHighlight(hls, e)
         if (hit) onClickHl(hit.id, e.clientX, e.clientY)
       }}
@@ -591,22 +582,111 @@ async function openRef(r: Ref, from: Item): Promise<void> {
   } else openUrl(r.url ?? `https://scholar.google.com/scholar?q=${encodeURIComponent(r.title ?? r.text.slice(0, 160))}`, { from: from.id })
 }
 
-function CiteCard({ cite, refs, item, onClose }: { cite: { x: number; y: number; nums: number[] }; refs: Ref[]; item: Item; onClose: () => void }): ReactNode {
+// ------------------------------------------------------------------------------------------------ citation hover (P4.2)
+// A card with the cited references opens only while the pointer rests on the citation itself ("[227, 229]"), not on
+// the rest of its line (a PDF text run is often a whole line), and closes shortly after the pointer leaves it.
+
+const CITATION = /\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g
+interface CiteAt {
+  nums: number[]
+  /** the citation's box on screen */
+  box: { left: number; top: number; width: number; height: number }
+  key: string
+}
+
+const citeNums = (inner: string): number[] =>
+  inner.split(/\s*,\s*/).flatMap((p) => {
+    const [a, b] = p.split(/\s*[–-]\s*/).map(Number)
+    return b ? Array.from({ length: Math.min(b - a + 1, 6) }, (_, i) => a + i) : [a]
+  })
+
+/** The citation under the pointer, if the pointer is on one. */
+function citationAt(x: number, y: number): CiteAt | null {
+  const caret = document.caretRangeFromPoint?.(x, y)
+  const node = caret?.startContainer
+  if (!node || node.nodeType !== Node.TEXT_NODE || !node.parentElement?.closest('.textLayer')) return null
+  const text = node.textContent ?? ''
+  const at = caret!.startOffset
+  for (const m of text.matchAll(CITATION)) {
+    const from = m.index!
+    const to = from + m[0].length
+    if (at < from || at > to) continue
+    const r = document.createRange()
+    r.setStart(node, from)
+    r.setEnd(node, to)
+    const b = r.getBoundingClientRect()
+    // caretRangeFromPoint snaps to the nearest character: make sure the pointer is really over the citation.
+    if (x < b.left - 2 || x > b.right + 2 || y < b.top - 2 || y > b.bottom + 2) return null
+    return { nums: citeNums(m[1]), box: { left: b.left, top: b.top, width: b.width, height: b.height }, key: `${b.left.toFixed(0)},${b.top.toFixed(0)}` }
+  }
+  return null
+}
+
+/** Opens after a short rest on a citation; closes ~0.3 s after leaving both the citation and the card. */
+function useCiteHover(setCite: (c: CiteAt | null) => void): { move: (x: number, y: number) => void; away: () => void; stay: () => void } {
+  const open = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const shut = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const shown = useRef<string | null>(null)
+  const pending = useRef<string | null>(null)
+  const clear = (t: typeof open): void => {
+    if (t.current) clearTimeout(t.current)
+    t.current = null
+  }
+  useEffect(() => () => (clear(open), clear(shut)), [])
+  const away = (): void => {
+    clear(open)
+    pending.current = null
+    if (!shut.current && shown.current)
+      shut.current = setTimeout(() => {
+        shut.current = null
+        shown.current = null
+        setCite(null)
+      }, 300)
+  }
+  return {
+    move: (x, y) => {
+      const c = citationAt(x, y)
+      if (!c) return away()
+      clear(shut)
+      if (c.key === shown.current || c.key === pending.current) return
+      clear(open)
+      pending.current = c.key
+      open.current = setTimeout(() => {
+        shown.current = c.key
+        pending.current = null
+        setCite(c)
+      }, 250)
+    },
+    away,
+    stay: () => clear(shut)
+  }
+}
+
+/** At most this many references in the card; the rest are counted. */
+const CARD_MAX = 4
+
+function CiteCard({ cite, refs, item, onEnter, onLeave }: { cite: CiteAt; refs: Ref[]; item: Item; onEnter: () => void; onLeave: () => void }): ReactNode {
   const data = useData((s) => s.data)
-  const list = cite.nums.map((n) => refs.find((r) => r.n === n)).filter(Boolean) as Ref[]
-  if (!list.length) return null
+  const all = cite.nums.map((n) => refs.find((r) => r.n === n)).filter(Boolean) as Ref[]
+  if (!all.length) return null
+  const list = all.slice(0, CARD_MAX)
+  const below = cite.box.top + cite.box.height + 6
+  const top = below + 270 > window.innerHeight ? Math.max(8, cite.box.top - 276) : below
   return (
-    <div className="overlay cite-card fadein" style={{ left: Math.min(cite.x, window.innerWidth - 400), top: Math.min(cite.y, window.innerHeight - 220) }} onMouseLeave={onClose}>
+    <div className="overlay cite-card fadein" style={{ left: Math.max(8, Math.min(cite.box.left, window.innerWidth - 350)), top }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      {all.length > CARD_MAX && <span className="muted" style={{ fontSize: 11 }}>{all.length} references · showing the first {CARD_MAX}</span>}
       {list.map((r) => {
         const lib = inLibrary(r, data?.allItems ?? [])
         return (
-          <div key={r.n} className="col-flex" style={{ gap: 6 }}>
-            <span className="label">Reference [{r.n}]</span>
-            <span style={{ fontSize: 12.5, lineHeight: 1.4, userSelect: 'text' }}>{r.text.slice(0, 300)}</span>
-            <span style={{ fontSize: 11, color: lib ? 'var(--green)' : 'var(--muted)' }}>{lib ? '✓ In library' : 'Not in library yet'}</span>
-            <div className="row-flex">
-              <button className="btn" onClick={() => (lib ? openItem(lib, { from: item.id, how: 'cited' }) : openRef(r, item))}>Open</button>
-              {!lib && (r.arxiv || r.doi) && <button className="btn" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited' }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
+          <div key={r.n} className="cite-ref">
+            <span className="cite-text" title={r.text}>
+              <span className="muted">[{r.n}]</span> {r.text.length > 170 ? r.text.slice(0, 170) + '…' : r.text}
+            </span>
+            <div className="row-flex" style={{ gap: 6 }}>
+              <span style={{ fontSize: 10.5, color: lib ? 'var(--green)' : 'var(--muted)' }}>{lib ? '✓ In library' : 'Not in library'}</span>
+              <span className="grow" />
+              <button className="btn sm" onClick={() => (lib ? openItem(lib, { from: item.id, how: 'cited' }) : openRef(r, item))}>Open</button>
+              {!lib && (r.arxiv || r.doi) && <button className="btn sm" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited' }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
             </div>
           </div>
         )
