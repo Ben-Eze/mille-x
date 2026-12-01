@@ -2,18 +2,20 @@
 // makes them easy to unit-test later (docs/02 §3).
 import { META, type PaneType } from '@/panes/registry'
 
-export type Preset = 'single' | 'halves' | 'twoThirds' | 'thirds' | 'grid' | 'bigStack' | 'cutoutCorner' | 'cutoutStrip'
+export type Preset = 'single' | 'halves' | 'thirds' | 'grid' | 'bigStack' | 'cutoutCorner'
+/** Presets that existed before the six below; saved and current layouts using them are migrated (migrateFocus). */
+type LegacyPreset = 'twoThirds' | 'cutoutStrip'
 export type Corner = 'tl' | 'tr' | 'bl' | 'br'
 
-export const PRESETS: { id: Preset; name: string; slots: number; cutout?: 'corner' | 'strip' }[] = [
+// The six layouts: the drag-and-drop picker shows one tile per preset, the layout page (Ctrl+Alt+L) one button each.
+// 2/3 + 1/3 is halves with the divider moved; the old cutout strip is halves too.
+export const PRESETS: { id: Preset; name: string; slots: number; cutout?: 'corner' }[] = [
   { id: 'single', name: 'Single', slots: 1 },
   { id: 'halves', name: 'Halves', slots: 2 },
-  { id: 'twoThirds', name: '2/3 + 1/3', slots: 2 },
   { id: 'thirds', name: 'Thirds', slots: 3 },
   { id: 'grid', name: '2×2', slots: 4 },
   { id: 'bigStack', name: 'Big + stack', slots: 3 },
-  { id: 'cutoutCorner', name: 'Cutout corner', slots: 1, cutout: 'corner' },
-  { id: 'cutoutStrip', name: 'Cutout strip', slots: 1, cutout: 'strip' }
+  { id: 'cutoutCorner', name: 'Cutout corner', slots: 1, cutout: 'corner' }
 ]
 export const presetInfo = (p: Preset) => PRESETS.find((x) => x.id === p)!
 
@@ -35,7 +37,18 @@ export interface Layout {
 }
 
 export const defaultRatios = (p: Preset): number[] =>
-  p === 'twoThirds' || p === 'bigStack' ? [2, 1] : p === 'halves' || p === 'grid' ? [1, 1] : p === 'thirds' ? [1, 1, 1] : [1]
+  p === 'bigStack' ? [2, 1] : p === 'halves' || p === 'grid' ? [1, 1] : p === 'thirds' ? [1, 1, 1] : [1]
+
+/** Old presets → the six: 2/3 + 1/3 becomes halves with the same split; a cutout strip becomes halves (big | strip). */
+export function migrateFocus(f: Focus): Focus {
+  const p = f.preset as Preset | LegacyPreset
+  if (p === 'twoThirds') return { ...f, preset: 'halves', ratios: f.ratios.length === 2 ? f.ratios : [2, 1] }
+  if (p === 'cutoutStrip') {
+    const slots = [f.slots[0] ?? null, f.cutout?.pane ?? null]
+    return { preset: 'halves', slots, ratios: [7, 3], rowRatio: 1, cutout: null, active: f.active }
+  }
+  return PRESETS.some((x) => x.id === p) ? f : { ...f, preset: presetForCount(f.slots.length), ratios: defaultRatios(presetForCount(f.slots.length)) }
+}
 
 export const focusPanes = (f: Focus): PaneType[] =>
   [...f.slots, f.cutout?.pane ?? null].filter((p): p is PaneType => !!p)
@@ -161,7 +174,7 @@ export function applyPreset(l: Layout, p: Preset): PresetResult {
     return {
       layout: {
         ...next,
-        focus: { preset: p, slots: [big], ratios: [1], rowRatio: 1, cutout: { pane: small, corner: info.cutout === 'strip' ? 'tr' : f.cutout?.corner ?? 'tr' }, active: small ?? big }
+        focus: { preset: p, slots: [big], ratios: [1], rowRatio: 1, cutout: { pane: small, corner: f.cutout?.corner ?? 'tr' }, active: small ?? big }
       }
     }
   }
@@ -185,6 +198,51 @@ export function fillSlot(l: Layout, slot: number | 'cutout', t: PaneType): Layou
   if (existing >= 0) slots[existing] = null
   slots[slot] = t
   return { ...next, focus: { ...f, slots, active: t } }
+}
+
+// ------------------------------------------------------------------------------------------------ drag-and-drop picker
+
+/** A drop target in the picker: a slot of a preset, or the cutout corner. */
+export type DropSlot = number | 'cutout'
+
+/** Why a pane can't go there (shown as a red "no" sign), or null if it can. D5: a cutout only sits over a native pane. */
+export function cantPlace(l: Layout, t: PaneType, p: Preset, slot: DropSlot): string | null {
+  if (p !== 'cutoutCorner') return null
+  const others = focusPanes(l.focus).filter((x) => x !== t)
+  const active = l.focus.active && l.focus.active !== t ? l.focus.active : null
+  if (slot === 'cutout') {
+    const base = (active && l.focus.slots.includes(active) ? active : others[0]) ?? null
+    return base && !META[base].native ? `${META[base].name} shows a web page or terminal, so nothing can sit over it` : null
+  }
+  return META[t].native ? null : `${META[t].name} shows a web page or terminal, so nothing can sit over it`
+}
+
+/**
+ * Drop pane `t` into one rectangle of a preset tile. The other panes in focus keep their order and fill the
+ * remaining rectangles (the active one first for a cutout); any that don't fit go to the right column.
+ */
+export function placeIn(l: Layout, t: PaneType, p: Preset, slot: DropSlot): PresetResult {
+  const reason = cantPlace(l, t, p, slot)
+  if (reason) return { layout: l, note: reason }
+  const f = l.focus
+  const others = [...f.slots, f.cutout?.pane ?? null].filter((x): x is PaneType => !!x && x !== t)
+  let next = stripFromColumns(l, t)
+  const info = presetInfo(p)
+  const keepRatios = f.preset === p && !info.cutout
+  if (info.cutout) {
+    const active = f.active && f.active !== t ? f.active : null
+    const pick = active && others.includes(active) ? active : others[0] ?? null
+    const rest = others.filter((x) => x !== pick)
+    for (const x of rest) next = pushSide(next, x, 'right')
+    const [base, corner] = slot === 'cutout' ? [pick, t] : [t, pick]
+    return { layout: { ...next, focus: { preset: p, slots: [base], ratios: [1], rowRatio: 1, cutout: { pane: corner, corner: f.cutout?.corner ?? 'tr' }, active: t } } }
+  }
+  const slots: (PaneType | null)[] = Array(info.slots).fill(null)
+  slots[slot as number] = t
+  const queue = [...others]
+  for (let i = 0; i < slots.length; i++) if (!slots[i]) slots[i] = queue.shift() ?? null
+  for (const x of queue) next = pushSide(next, x, 'right')
+  return { layout: { ...next, focus: { preset: p, slots, ratios: keepRatios ? f.ratios : defaultRatios(p), rowRatio: keepRatios ? f.rowRatio : 1, cutout: null, active: t } } }
 }
 
 export type SnapZone = 'left' | 'right' | 'top' | 'center' | `slot-${number}`

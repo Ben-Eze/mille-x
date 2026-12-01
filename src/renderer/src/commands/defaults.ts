@@ -12,7 +12,7 @@ import * as TK from '@/state/tickets'
 
 const S = useStore.getState
 const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j' }
-const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', twoThirds: '2', bigStack: 'b', cutoutStrip: 'e' }
+const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', bigStack: 'b' }
 
 const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
 

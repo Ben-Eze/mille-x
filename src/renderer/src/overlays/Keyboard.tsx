@@ -152,7 +152,7 @@ export function KeymapEditor(): ReactNode {
 
 function PresetIcon({ id }: { id: string }): ReactNode {
   const box = (s: React.CSSProperties = {}): ReactNode => <div style={{ background: '#262C34', borderRadius: 3, ...s }} />
-  const cols: Record<string, string> = { single: '1fr', halves: '1fr 1fr', twoThirds: '2fr 1fr', thirds: '1fr 1fr 1fr', grid: '1fr 1fr', bigStack: '2fr 1fr' }
+  const cols: Record<string, string> = { single: '1fr', halves: '1fr 1fr', thirds: '1fr 1fr 1fr', grid: '1fr 1fr', bigStack: '2fr 1fr' }
   return (
     <div style={{ width: '100%', height: 58, border: '1px solid var(--line-strong)', borderRadius: 6, padding: 3, display: 'grid', gap: 3, gridTemplateColumns: cols[id] ?? '1fr', gridTemplateRows: id === 'grid' ? '1fr 1fr' : '1fr', position: 'relative', background: 'var(--bg)' }}>
       {id === 'grid' ? [1, 2, 3, 4].map((i) => <span key={i} style={{ display: 'contents' }}>{box()}</span>) : id === 'bigStack' ? (
@@ -163,7 +163,7 @@ function PresetIcon({ id }: { id: string }): ReactNode {
       ) : id.startsWith('cutout') ? (
         <>
           {box()}
-          <div style={{ position: 'absolute', ...(id === 'cutoutStrip' ? { right: 3, top: 3, bottom: 3, width: '26%' } : { right: 3, top: 3, width: '38%', height: '46%' }), background: 'var(--purple)', borderRadius: 3, outline: '3px solid var(--bg)' }} />
+          <div style={{ position: 'absolute', right: 3, top: 3, width: '38%', height: '46%', background: 'var(--purple)', borderRadius: 3, outline: '3px solid var(--bg)' }} />
         </>
       ) : (
         (cols[id] ?? '1fr').split(' ').map((_, i) => <span key={i} style={{ display: 'contents' }}>{box()}</span>)
@@ -184,7 +184,7 @@ export function LayoutPicker(): ReactNode {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const n = Number(e.key)
-      if (n >= 1 && n <= 8 && !e.ctrlKey && !e.altKey) {
+      if (n >= 1 && n <= PRESETS.length && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
         e.stopPropagation()
         apply(n - 1)
@@ -195,8 +195,8 @@ export function LayoutPicker(): ReactNode {
   })
   return (
     <Modal width={620} spec="ST.4">
-      <Title sub="Press 1–8. Or drag any pane header / side card into the focus area to snap it. Cutouts only sit over native panes (Map, Reader, Notes, Library, Bibliography, Outputs).">Layout</Title>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+      <Title sub="Press 1–6. The quicker way: drag a pane header or side card, then drop it into a rectangle of one of these layouts. Cutouts only sit over native panes (Map, Reader, Notes, Library, Bibliography, Outputs, Board).">Layout</Title>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
         {PRESETS.map((p, i) => (
           <div key={p.id} onClick={() => apply(i)} style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center', fontSize: 11, color: 'var(--text-2)', cursor: 'pointer', padding: 4, borderRadius: 8, outline: p.id === preset ? '2px solid var(--accent)' : undefined, outlineOffset: 2 }}>
             <PresetIcon id={p.id} />

@@ -79,7 +79,7 @@ export const DEFAULT_LAYOUT: L.Layout = {
 const SAVED_DEFAULTS: (SavedLayout | null)[] = [
   { name: 'Reading', focusMode: false, layout: { ...DEFAULT_LAYOUT, focus: { preset: 'halves', slots: ['reader', 'notes'], ratios: [1, 1], rowRatio: 1, cutout: null, active: 'reader' } } },
   { name: 'Coding', focusMode: false, layout: { ...DEFAULT_LAYOUT, focus: { preset: 'halves', slots: ['code', 'claude'], ratios: [1, 1], rowRatio: 1, cutout: null, active: 'code' } } },
-  { name: 'Writing', focusMode: false, layout: { ...DEFAULT_LAYOUT, focus: { preset: 'twoThirds', slots: ['write', 'bib'], ratios: [2, 1], rowRatio: 1, cutout: null, active: 'write' } } },
+  { name: 'Writing', focusMode: false, layout: { ...DEFAULT_LAYOUT, focus: { preset: 'halves', slots: ['write', 'bib'], ratios: [2, 1], rowRatio: 1, cutout: null, active: 'write' } } },
   { name: 'Mapping', focusMode: false, layout: DEFAULT_LAYOUT },
   null, null, null, null, null
 ]
@@ -95,6 +95,9 @@ function loadJson<T>(key: string, fallback: T): T {
 const saveJson = (key: string, v: unknown): void => localStorage.setItem(key, JSON.stringify(v))
 
 /** Rebuild a saved layout against the current column contents so every pane still appears exactly once. */
+/** Layouts saved before the six presets (2/3 + 1/3, cutout strip) become halves. */
+const migrateLayout = (l: L.Layout): L.Layout => ({ ...l, focus: L.migrateFocus(l.focus) })
+
 function normaliseLayout(target: L.Layout): L.Layout {
   const focus = L.focusPanes(target.focus)
   const all: PaneType[] = ['map', 'library', 'browser', 'reader', 'notes', 'code', 'write', 'claude', 'bib', 'outputs', 'board']
@@ -145,6 +148,8 @@ export interface State {
   setActive(t: PaneType): void
   preset(p: L.Preset): void
   snapTo(t: PaneType, zone: L.SnapZone): void
+  /** ST.4 drag-and-drop picker: drop pane t into one rectangle of a preset tile */
+  placeIn(t: PaneType, p: L.Preset, slot: L.DropSlot): void
   fillSlot(slot: number | 'cutout', t: PaneType): void
   cycle(dir: 1 | -1): void
   moveZone(dir: 1 | -1): void
@@ -179,7 +184,7 @@ export interface State {
 let toastId = 1
 
 export const useStore = create<State>((set, get) => ({
-  layout: loadJson('millex.layout', DEFAULT_LAYOUT),
+  layout: migrateLayout(loadJson('millex.layout', DEFAULT_LAYOUT)),
   panes: {
     ...DEFAULT_PANES,
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
@@ -197,7 +202,7 @@ export const useStore = create<State>((set, get) => ({
   focusMode: false,
   fmPill: 0,
   sideMode: loadJson<SideMode>('millex.sideMode', 'auto'),
-  savedLayouts: loadJson('millex.savedLayouts', SAVED_DEFAULTS),
+  savedLayouts: loadJson<(SavedLayout | null)[]>('millex.savedLayouts', SAVED_DEFAULTS).map((x) => (x ? { ...x, layout: migrateLayout(x.layout) } : x)),
   lastLayoutName: 'Mapping',
   badges: {},
   devOpen: false,
@@ -258,6 +263,12 @@ export const useStore = create<State>((set, get) => ({
     const r = L.snap(get().layout, t, zone)
     get().setLayout(r.layout, r.note)
     action('ST.4', `snap ${t} → ${zone}`)
+  },
+  placeIn: (t, p, slot) => {
+    const r = L.placeIn(get().layout, t, p, slot)
+    get().setLayout(r.layout, r.note)
+    set({ lastLayoutName: L.presetInfo(p).name })
+    action('ST.4', `drop ${t} → ${p} ${slot}`)
   },
   fillSlot: (slot, t) => get().setLayout(L.fillSlot(get().layout, slot, t)),
   cycle: (dir) => get().setLayout(L.cycle(get().layout, dir)),

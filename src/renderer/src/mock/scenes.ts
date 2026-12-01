@@ -30,6 +30,7 @@ function base(f: Layout['focus'], extra: Partial<State> = {}): void {
   useStore.setState({
     panes: structuredClone(DEFAULT_PANES),
     overlay: null,
+    dragging: null,
     focusMode: false,
     devOpen: false,
     shelfOpen: false,
@@ -61,6 +62,7 @@ export const SCENES: Scene[] = [
       pane().setPane('reader', { doc: 'aardvark', strip: 'highlights', tab: 'notes', side: true })
     }
   },
+  { id: 'A10d', title: 'Layout: drag-and-drop picker while dragging the Browser (ST.4)', apply: () => { base(focus(['reader', 'claude'])); useStore.setState({ dragging: { kind: 'pane', pane: 'browser' } }) } },
   {
     id: 'A3', title: 'Browser with tab groups + quick capture',
     apply: () => base(focus(['browser']), { overlay: { id: 'capture', props: { value: 'https://arxiv.org/abs/2308.15560' } } })
@@ -68,7 +70,7 @@ export const SCENES: Scene[] = [
   {
     id: 'A4', title: 'Library + Bibliography (split focus)',
     apply: () => {
-      base(focus(['library', 'bib'], 'twoThirds', [2, 1]))
+      base(focus(['library', 'bib'], 'halves', [2, 1]))
       pane().setPane('library', { sel: 'aa' })
     }
   },
@@ -80,7 +82,7 @@ export const SCENES: Scene[] = [
     }
   },
   { id: 'A6', title: 'Code + Claude Code (split focus)', apply: () => base(focus(['code', 'claude'])) },
-  { id: 'A7', title: 'Write (Overleaf) + Outputs', apply: () => base(focus(['write', 'outputs'], 'twoThirds', [2, 1])) },
+  { id: 'A7', title: 'Write (Overleaf) + Outputs', apply: () => base(focus(['write', 'outputs'], 'halves', [2, 1])) },
   {
     id: 'A8', title: 'Notes in focus + command palette + open shelf',
     apply: () => base(focus(['notes']), { shelfOpen: true, overlay: { id: 'palette', props: { q: 'aard' } } })
