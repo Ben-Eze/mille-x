@@ -39,7 +39,7 @@ Notation: `[Button]`, `{segmented | control}`, `Ctrl+K` shortcut, `→` "opens /
 | A7 | Split focus: Write (Overleaf) + Outputs | P7, P10 |
 | A8 | Notes in focus with palette, trail and open shelf | P5, O1, O3, SH |
 | A9 | iPad and phone | D1, D2 |
-| A10 | Layouts: snap zones, fill the rest, cutouts, saved layouts | ST.4 |
+| A10 | Layouts: layout page, fill the rest, cutouts, saved layouts (A10d: drag-and-drop picker) | ST.4 |
 | A11 | Focus mode with a Reader + Notes split | FM |
 | A12 | Keyboard: cheat sheet, leader, hints, keymap | K, O5–O8 |
 | A13 | Sync, offline and the shared shelf | DS, T.5 |
@@ -156,7 +156,7 @@ SHELL
 │        most recent = tall live preview · older = short live preview · oldest = one-line chips, then "+N more"
 │      nothing overlaps, nothing hides behind anything
 │      side panes stay live: scroll, click, drop clips onto them
-│      click a side pane → swaps into focus · drag into focus → snap zones (ST.4)
+│      click a side pane → swaps into focus · drag into focus → layout tiles to drop into (ST.4)
 │      Ctrl+← / Ctrl+→ → cycle panes through focus · [Pin] keeps a slot at the top of its column
 │      narrow screen (<1600px) → columns shrink to chip stacks
 │
@@ -187,10 +187,14 @@ copies from other apps (setting, Q7). Shelf syncs to the phone and iPad (DS.5).
 
 ```
 ST.4
-├─ presets   Single · Halves · 2/3 + 1/3 · Thirds · 2×2 · Big + stack · Cutout corner · Cutout strip (keys 1–8)
+├─ presets   Single · Halves · Thirds · 2×2 · Big + stack · Cutout corner (keys 1–6; uneven splits = halves + divider;
+│            old 2/3 + 1/3 and cutout-strip layouts open as halves)
 ├─ ways in
-│   drag a pane to an edge/corner → zones light up, drop to snap (centre zone = cutout)
-│   PH [Layout ▾] or Ctrl+Alt+L → preset picker
+│   main way: drag a pane (header, side card, launcher) → the focus area shows the six layouts as tiles, each with
+│   its own drop rectangles; hover previews where every pane lands, drop to apply. Other panes keep their order
+│   and fill the remaining rectangles; extras go to the right column. A cutout spot over a web page / terminal
+│   shows a red no-sign and can't be dropped on (D5). Esc cancels; drop on a side column to park the pane
+│   PH [Layout ▾] or Ctrl+Alt+L → layout page (six presets + saved layouts)
 │   shift+click in L or a side column → open beside the focus (halves)
 │   Ctrl+Alt+← → ↑ ↓ → snap focused pane
 ├─ fill the rest  after a snap, the empty zone lists side-column panes, recent items and [New pane]; 1–9 picks

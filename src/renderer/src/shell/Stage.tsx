@@ -5,7 +5,7 @@ import { PANE_COMPONENTS } from '@/panes'
 import { MiniBody, paneSubtitle } from '@/panes/minis'
 import { PaneContext } from '@/panes/PaneFrame'
 import { useStore, type SideMode } from '@/state/store'
-import { focusPanes, type Focus, type SnapZone } from '@/state/layout'
+import { PRESETS, cantPlace, focusPanes, placeIn, type DropSlot, type Focus, type Preset } from '@/state/layout'
 import { useWindowSize } from '@/components/ui'
 import { isTyping } from '@/commands/keyboard'
 
@@ -324,16 +324,13 @@ export function FocusArea({ focus }: { focus: Focus }): ReactNode {
       )
   } else if (focus.cutout) {
     const c = focus.cutout
-    const strip = preset === 'cutoutStrip'
-    const cw = strip ? Math.round(Math.min(420, Math.max(260, size.w * 0.3))) : Math.round(Math.min(520, Math.max(300, size.w * 0.36)))
-    const ch = strip ? size.h - 54 : Math.round(Math.min(420, Math.max(220, size.h * 0.45)))
-    const pos: CSSProperties = strip
-      ? { top: 46, right: 8, bottom: 8, width: cw }
-      : { width: cw, height: ch, ...(c.corner.startsWith('t') ? { top: 46 } : { bottom: 8 }), ...(c.corner.endsWith('r') ? { right: 8 } : { left: 8 }) }
+    const cw = Math.round(Math.min(520, Math.max(300, size.w * 0.36)))
+    const ch = Math.round(Math.min(420, Math.max(220, size.h * 0.45)))
+    const pos: CSSProperties = { width: cw, height: ch, ...(c.corner.startsWith('t') ? { top: 46 } : { bottom: 8 }), ...(c.corner.endsWith('r') ? { right: 8 } : { left: 8 }) }
     body = (
       <div className="focus-row" style={{ position: 'relative' }}>
         {slots[0] ? (
-          <PaneSlotWithReserve type={slots[0]} reserve={{ w: cw + 16, h: ch + 54, corner: strip ? 'strip' : c.corner }} />
+          <PaneSlotWithReserve type={slots[0]} reserve={{ w: cw + 16, h: ch + 54, corner: c.corner }} />
         ) : (
           <FillRest slot={0} listen />
         )}
@@ -357,7 +354,7 @@ export function FocusArea({ focus }: { focus: Focus }): ReactNode {
   return (
     <div className="focus-area" ref={ref} data-spec-id="ST.1">
       {body}
-      {dragging?.kind === 'pane' && <SnapLayer pane={dragging.pane} />}
+      {dragging?.kind === 'pane' && <DropPicker pane={dragging.pane} />}
     </div>
   )
 }
@@ -369,36 +366,81 @@ function PaneSlotWithReserve({ type, reserve }: { type: PaneType; reserve: { w: 
 
 // ------------------------------------------------------------------------------------------------ snap zones + fill the rest
 
-function SnapLayer({ pane }: { pane: PaneType }): ReactNode {
-  const [over, setOver] = useState<SnapZone | null>(null)
-  const snap = useStore((s) => s.snapTo)
-  const zones: { z: SnapZone; label: string; style: CSSProperties; cls?: string }[] = [
-    { z: 'left', label: 'Left half', style: { left: 8, top: 60, bottom: 8, width: 'calc(50% - 12px)' } },
-    { z: 'right', label: 'Right half', style: { right: 8, top: 60, bottom: 8, width: 'calc(50% - 12px)' } },
-    { z: 'top', label: 'Fill the focus', style: { left: 8, right: 8, top: 8, height: 44 } },
-    { z: 'center', label: 'Centre: cutout', style: { left: '50%', top: '50%', width: 200, height: 130, transform: 'translate(-50%,-50%)' }, cls: 'centre' }
-  ]
+// ST.4 · Drag-and-drop picker. While a pane is dragged, the focus area shows the six layouts as tiles; each tile has
+// its own rectangles to drop into. Hovering a rectangle previews where every pane ends up. A cutout spot that would
+// sit over a web page / terminal shows a red "no" sign and can't be dropped on (D5).
+const TILE_RECTS: Record<Preset, { slot: DropSlot; r: [number, number, number, number] }[]> = {
+  single: [{ slot: 0, r: [0, 0, 1, 1] }],
+  halves: [{ slot: 0, r: [0, 0, 0.5, 1] }, { slot: 1, r: [0.5, 0, 0.5, 1] }],
+  thirds: [0, 1, 2].map((i) => ({ slot: i, r: [i / 3, 0, 1 / 3, 1] as [number, number, number, number] })),
+  grid: [{ slot: 0, r: [0, 0, 0.5, 0.5] }, { slot: 1, r: [0.5, 0, 0.5, 0.5] }, { slot: 2, r: [0, 0.5, 0.5, 0.5] }, { slot: 3, r: [0.5, 0.5, 0.5, 0.5] }],
+  bigStack: [{ slot: 0, r: [0, 0, 0.62, 1] }, { slot: 1, r: [0.62, 0, 0.38, 0.5] }, { slot: 2, r: [0.62, 0.5, 0.38, 0.5] }],
+  cutoutCorner: [{ slot: 0, r: [0, 0, 1, 1] }, { slot: 'cutout', r: [0.58, 0.07, 0.38, 0.46] }]
+}
+
+function DropPicker({ pane }: { pane: PaneType }): ReactNode {
+  const layout = useStore((s) => s.layout)
+  const [over, setOver] = useState<{ p: Preset; slot: DropSlot } | null>(null)
+  // Where everything would land if dropped on the hovered rectangle (labels for that tile).
+  const preview = over ? placeIn(layout, pane, over.p, over.slot).layout.focus : null
+  const occupant = (p: Preset, slot: DropSlot): PaneType | null => {
+    if (!preview || over?.p !== p) return null
+    return slot === 'cutout' ? preview.cutout?.pane ?? null : preview.slots[slot] ?? null
+  }
+  const drop = (p: Preset, slot: DropSlot): void => {
+    useStore.setState({ dragging: null })
+    useStore.getState().placeIn(pane, p, slot)
+  }
   return (
-    <div className="snap-layer" data-spec-id="ST.4">
-      {zones.map((z) => (
-        <div
-          key={z.z}
-          className={`snap-zone ${z.cls ?? ''}${over === z.z ? ' over' : ''}`}
-          style={z.style}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setOver(z.z)
-          }}
-          onDragLeave={() => setOver((o) => (o === z.z ? null : o))}
-          onDrop={(e) => {
-            e.preventDefault()
-            useStore.setState({ dragging: null })
-            snap(pane, z.z)
-          }}
-        >
-          {z.label}
-        </div>
-      ))}
+    <div className="snap-layer drop-picker" data-spec-id="ST.4" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
+      <div className="drop-hint">
+        Drop <b style={{ color: META[pane].color }}>{META[pane].name}</b> into a layout · Esc to cancel · side columns to park it
+      </div>
+      <div className="drop-tiles">
+        {PRESETS.map((info) => (
+          <div key={info.id} className={`drop-tile${layout.focus.preset === info.id ? ' current' : ''}${over?.p === info.id ? ' hot' : ''}`}>
+            <span className="drop-name">{info.name}</span>
+            <div className="drop-mini">
+              {TILE_RECTS[info.id].map(({ slot, r }) => {
+                const banned = cantPlace(layout, pane, info.id, slot)
+                const hot = over?.p === info.id && over.slot === slot
+                const who = occupant(info.id, slot)
+                return (
+                  <div
+                    key={String(slot)}
+                    className={`drop-rect${slot === 'cutout' ? ' cut' : info.cutout ? ' under-cut' : ''}${hot ? ' hot' : ''}${banned ? ' banned' : ''}`}
+                    style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }}
+                    title={banned ?? `${META[pane].name} → ${info.name}`}
+                    onDragOver={(e) => {
+                      e.stopPropagation()
+                      if (banned) {
+                        e.dataTransfer.dropEffect = 'none'
+                        return setOver(null)
+                      }
+                      e.preventDefault()
+                      if (!hot) setOver({ p: info.id, slot })
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (!banned) drop(info.id, slot)
+                    }}
+                  >
+                    {banned ? (
+                      <svg className="no-sign" viewBox="0 0 24 24" aria-label="Can't drop here">
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.4" />
+                        <line x1="5.6" y1="18.4" x2="18.4" y2="5.6" stroke="currentColor" strokeWidth="2.4" />
+                      </svg>
+                    ) : who ? (
+                      <span className="drop-who" style={{ color: META[who].color }}>{META[who].name}</span>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
