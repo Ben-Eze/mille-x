@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from 'react'
 import './styles/shell.css'
 import { useStore } from './state/store'
-import { run } from './commands/registry'
+import { run, tooltip } from './commands/registry'
 import { log } from './state/logs'
 import { TopBar } from './shell/TopBar'
 import { Rail } from './shell/Rail'
-import { Stage } from './shell/Stage'
+import { FocusArea, Stage } from './shell/Stage'
+import { isWorkspace, localPanes, returnToMain, useWindows } from './state/windows'
 import { Shelf } from './shell/Shelf'
 import { FocusPill, FocusStrip, HintBubble, Presenter, Toasts } from './shell/Chrome'
 import { DevPanel, snap } from './dev/DevPanel'
@@ -39,7 +40,36 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   about: About
 }
 
+/** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail / shelf. */
+function WorkspaceShell(): ReactNode {
+  const n = useWindows((s) => s.n)
+  const focus = useStore((s) => s.layout.focus)
+  const overlay = useStore((s) => s.overlay)
+  const Overlay = overlay ? OVERLAYS[overlay.id] : undefined
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div className="topbar ws-bar" data-spec-id="ST.6">
+        <span className="ws-title">mille-X · window {n ?? ''}</span>
+        <button className="btn" title={`${tooltip('layout.picker')} (this window)`} onClick={() => useStore.getState().open('layoutPicker')}>Layout ▾</button>
+        <button className="btn" title="Send every pane in this window back to the main window's side column (the window then closes)" onClick={() => localPanes().forEach(returnToMain)}>All back to main window</button>
+        <span className="spacer" />
+      </div>
+      <div className="stage" data-spec-id="ST.6" style={{ flex: 1, minHeight: 0 }}>
+        <FocusArea focus={focus} />
+      </div>
+      {Overlay && <Overlay />}
+      <Toasts />
+      <HintBubble />
+    </div>
+  )
+}
+
 export function App(): ReactNode {
+  if (isWorkspace) return <WorkspaceShell />
+  return <MainShell />
+}
+
+function MainShell(): ReactNode {
   const overlay = useStore((s) => s.overlay)
   const focusMode = useStore((s) => s.focusMode)
   const devOpen = useStore((s) => s.devOpen)

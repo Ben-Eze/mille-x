@@ -8,6 +8,8 @@ import { log } from './logger'
 
 const PARTITION = 'persist:mille-x'
 const views = new Map<string, WebContentsView>()
+/** ST.6: the window each view is attached to (views move with their pane between windows) */
+const owner = new Map<string, BrowserWindow>()
 let win: BrowserWindow | null = null
 
 // Reads the meta tags the ingest uses (citation_*, og:, DC) plus video time, from inside the page.
@@ -45,6 +47,20 @@ const TRANSCRIPT_JS = `(async () => {
 function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
+/** Send a view's event to the window it is in. */
+function sendFor(id: string, channel: string, payload: unknown): void {
+  const w = owner.get(id)
+  if (w && !w.isDestroyed()) w.webContents.send(channel, payload)
+  else send(channel, payload)
+}
+/** Attach a view to a window, moving it from the window it was in (the page keeps running, no reload). */
+function attach(id: string, v: WebContentsView, to: BrowserWindow): void {
+  const from = owner.get(id)
+  if (from === to) return
+  if (from && !from.isDestroyed()) from.contentView.removeChildView(v)
+  to.contentView.addChildView(v)
+  owner.set(id, to)
+}
 
 async function detect(id: string, v: WebContentsView): Promise<ViewState['detected']> {
   const url = v.webContents.getURL()
@@ -75,25 +91,28 @@ export interface ViewOpts {
   background?: string
 }
 
-function ensure(id: string, url: string, opts: ViewOpts = {}): WebContentsView {
+function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWindow = win!): WebContentsView {
   let v = views.get(id)
-  if (v) return v
+  if (v) {
+    attach(id, v, target)
+    return v
+  }
   v = new WebContentsView({ webPreferences: { partition: opts.partition ?? PARTITION, sandbox: true, contextIsolation: true } })
   v.setBackgroundColor(opts.background ?? '#FFFFFF')
   views.set(id, v)
-  win!.contentView.addChildView(v)
+  attach(id, v, target)
   v.setVisible(false)
   const wc = v.webContents
-  const push = (): void => send('view:state', state(id, v!))
+  const push = (): void => sendFor(id, 'view:state', state(id, v!))
   wc.on('did-start-loading', push)
-  wc.on('did-stop-loading', async () => send('view:state', state(id, v!, await detect(id, v!))))
+  wc.on('did-stop-loading', async () => sendFor(id, 'view:state', state(id, v!, await detect(id, v!))))
   wc.on('page-title-updated', push)
   wc.on('did-navigate', push)
   wc.on('did-navigate-in-page', push)
   wc.on('did-fail-load', (_e, code, desc, failedUrl) => code !== -3 && log('warn', 'P3', `${failedUrl}: ${desc}`))
   // Links that open a new window become a new tab "opened from" this one (the trail rule).
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:/.test(target)) send('view:open', { from: id, url: target })
+    if (/^https?:/.test(target)) sendFor(id, 'view:open', { from: id, url: target })
     else shell.openExternal(target)
     return { action: 'deny' }
   })
@@ -105,7 +124,7 @@ function ensure(id: string, url: string, opts: ViewOpts = {}): WebContentsView {
     const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
     if (appKey) {
       e.preventDefault()
-      send('view:key', { key: input.key, code: input.code, ctrl: input.control || input.meta, shift: input.shift, alt: input.alt })
+      sendFor(id, 'view:key', { key: input.key, code: input.code, ctrl: input.control || input.meta, shift: input.shift, alt: input.alt })
     }
   })
   wc.loadURL(url).catch((e) => log('warn', 'P3', `load ${url}: ${(e as Error).message}`))
@@ -146,15 +165,18 @@ export function registerViews(w: BrowserWindow): void {
     })
   })
 
-  ipcMain.handle('view:ensure', (_e, id: string, url: string, opts?: ViewOpts) => state(id, ensure(id, url, opts)))
-  ipcMain.on('view:bounds', (_e, id: string, r: Rectangle | null) => {
+  const senderWin = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): BrowserWindow => BrowserWindow.fromWebContents(e.sender) ?? win!
+  ipcMain.handle('view:ensure', (e, id: string, url: string, opts?: ViewOpts) => state(id, ensure(id, url, opts, senderWin(e))))
+  ipcMain.on('view:bounds', (e, id: string, r: Rectangle | null) => {
     const v = views.get(id)
     if (!v) return
-    if (!r || r.width < 2 || r.height < 2) return v.setVisible(false)
+    // Hiding only counts from the window the view is in (the old window hides it after it has moved on).
+    if (!r || r.width < 2 || r.height < 2) return owner.get(id) === senderWin(e) && v.setVisible(false)
+    attach(id, v, senderWin(e))
     v.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) })
     v.setVisible(true)
   })
-  ipcMain.on('view:hideAll', () => views.forEach((v) => v.setVisible(false)))
+  ipcMain.on('view:hideAll', (e) => views.forEach((v, id) => owner.get(id) === senderWin(e) && v.setVisible(false)))
   ipcMain.on('view:navigate', (_e, id: string, url: string) => views.get(id)?.webContents.loadURL(url).catch(() => undefined))
   ipcMain.on('view:back', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goBack())
   ipcMain.on('view:forward', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goForward())
@@ -163,9 +185,11 @@ export function registerViews(w: BrowserWindow): void {
   ipcMain.on('view:destroy', (_e, id: string) => {
     const v = views.get(id)
     if (!v) return
-    win?.contentView.removeChildView(v)
+    const w = owner.get(id)
+    if (w && !w.isDestroyed()) w.contentView.removeChildView(v)
     v.webContents.close()
     views.delete(id)
+    owner.delete(id)
   })
   ipcMain.handle('view:exec', (_e, id: string, js: string) => views.get(id)?.webContents.executeJavaScript(js, true))
   ipcMain.handle('view:meta', (_e, id: string) => views.get(id)?.webContents.executeJavaScript(META_JS, true))

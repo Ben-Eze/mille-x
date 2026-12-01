@@ -1,7 +1,9 @@
 // PH · pane header (same everywhere) + the frame every pane renders in.
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { META, canCopy, copyNo, type PaneId, type PaneType } from './registry'
 import { DEFAULT_PANES, useStore, type PaneStates } from '@/state/store'
+import { afterPaneDrag, isWorkspace, returnToMain, undock, WORKSPACE } from '@/state/windows'
+import { api } from '@/state/data'
 import { PRESETS } from '@/state/layout'
 import { primaryKey, run, tooltip } from '@/commands/registry'
 import { Keys, Menu } from '@/components/ui'
@@ -109,7 +111,10 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
           e.dataTransfer.setData('text/millex-pane', ctx.id)
           setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: ctx.id } }))
         }}
-        onDragEnd={() => useStore.setState({ dragging: null })}
+        onDragEnd={() => {
+          useStore.setState({ dragging: null })
+          void afterPaneDrag(ctx.id) // ST.6: dropped outside every mille-X window → a window of its own
+        }}
       >
         <span className="sq" style={{ background: m.color }} />
         <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>
@@ -161,7 +166,13 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
                 </div>
               ))}
               {canCopy(ctx.type) && <div className="menu-item" onClick={() => { s().newCopy(ctx.type, 'beside'); close() }}>New {m.name} beside<Keys k={primaryKey('pane.newCopy')} /></div>}
-              <div className="menu-item" onClick={() => { s().sendToSide(ctx.id); close() }}>Send to side column<Keys k={primaryKey('pane.toSide')} /></div>
+              {isWorkspace ? (
+                <div className="menu-item" onClick={() => { returnToMain(ctx.id); close() }}>Back to main window</div>
+              ) : (
+                <div className="menu-item" onClick={() => { s().sendToSide(ctx.id); close() }}>Send to side column<Keys k={primaryKey('pane.toSide')} /></div>
+              )}
+              <div className="menu-item" onClick={() => { void undock(ctx.id); close() }}>Move to a new window<Keys k={primaryKey('pane.toNewWindow')} /></div>
+              <WindowTargets id={ctx.id} close={close} />
               <div className="menu-item" onClick={() => { useStore.setState({ devOpen: true, picking: true }); close() }}>Report a problem with this pane…</div>
             </>
           )}
@@ -171,6 +182,23 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
         </button>
       </div>
     </div>
+  )
+}
+
+/** ST.6 · "Move to window N" for each other extra window (asked when the menu opens). */
+function WindowTargets({ id, close }: { id: PaneId; close: () => void }): ReactNode {
+  const [list, setList] = useState<{ id: string; n: number }[]>([])
+  useEffect(() => {
+    if (window.millex) void api<{ id: string; n: number }[]>('win:list').then((l) => setList(l.filter((w) => w.id !== WORKSPACE)))
+  }, [])
+  return (
+    <>
+      {list.map((w) => (
+        <div key={w.id} className="menu-item" onClick={() => { window.millex?.send('win:moveTo', { id, to: w.id }); close() }}>
+          Move to window {w.n}
+        </div>
+      ))}
+    </>
   )
 }
 

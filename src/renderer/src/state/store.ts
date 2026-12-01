@@ -6,6 +6,7 @@ import type { Clip } from '@shared/types'
 import { api, useData } from './data'
 import * as L from './layout'
 import { action, log } from './logs'
+import { claim, isLocal, isRemote, isWorkspace, returnToMain, useWindows } from './windows'
 
 export type OverlayId =
   | 'palette' | 'capture' | 'trail' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
@@ -103,13 +104,15 @@ function normaliseLayout(target: L.Layout): L.Layout {
   const all: PaneType[] = PANES.map((p) => p.type)
   const left = target.left.filter((p) => !focus.includes(p))
   const right = target.right.filter((p) => !focus.includes(p) && !left.includes(p))
-  for (const p of all) if (!focus.includes(p) && !left.includes(p) && !right.includes(p)) right.push(p)
-  return { ...target, left, right }
+  const away = useWindows.getState().away
+  for (const p of all) if (!focus.includes(p) && !left.includes(p) && !right.includes(p) && !(p in away)) right.push(p)
+  return { ...target, left: left.filter((p) => !(p in away)), right: right.filter((p) => !(p in away)) }
 }
 
 /** Extra copies' pane state (ids with #), kept across restarts with the layout that shows them. */
 const loadCopies = (): Record<PaneId, unknown> => loadJson<Record<PaneId, unknown>>('millex.copies', {})
 function saveCopies(panes: Record<PaneId, unknown>, layout: L.Layout): void {
+  if (isWorkspace) return // extra windows are saved by the main process (ST.6)
   const open = new Set([...L.focusPanes(layout.focus), ...layout.left, ...layout.right])
   saveJson('millex.copies', Object.fromEntries(Object.entries(panes).filter(([id]) => id.includes('#') && open.has(id))))
 }
@@ -200,12 +203,15 @@ export interface State {
 let toastId = 1
 
 export const useStore = create<State>((set, get) => ({
-  layout: migrateLayout(loadJson('millex.layout', DEFAULT_LAYOUT)),
+  // ST.6: an extra window starts empty (its panes arrive from main), never with the main window's saved layout.
+  layout: isWorkspace
+    ? { focus: { preset: 'single', slots: [null], ratios: [1], rowRatio: 1, cutout: null, active: null }, left: [], right: [], pinned: [] }
+    : migrateLayout(loadJson('millex.layout', DEFAULT_LAYOUT)),
   panes: {
     ...DEFAULT_PANES,
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
     notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
-    ...loadCopies()
+    ...(isWorkspace ? {} : loadCopies())
   } as State['panes'],
   lastOf: {},
   trailPos: null,
@@ -236,11 +242,19 @@ export const useStore = create<State>((set, get) => ({
 
   setLayout: (layout, note) => {
     set({ layout })
-    saveJson('millex.layout', layout)
     if (note) get().toast(note, 'warn')
+    if (!isWorkspace) return saveJson('millex.layout', layout)
+    // ST.6: a workspace window has no side columns; panes pushed out of its focus go back to the main window.
+    for (const id of [...layout.left, ...layout.right]) returnToMain(id)
   },
   openPane: (t, how = 'focus') => {
     const id = resolveCopy(t)
+    // ST.6: in another window → the main window focuses it there; a workspace brings it here.
+    if (isRemote(id)) {
+      if (isWorkspace) claim(id, how)
+      else window.millex?.send('win:focusPane', id)
+      return
+    }
     const l = get().layout
     get().setLayout(how === 'beside' ? L.openBeside(l, id) : L.open(l, id))
     set((s) => ({ badges: { ...s.badges, [typeOf(id)]: 0 }, lastOf: { ...s.lastOf, [typeOf(id)]: id } }))
@@ -259,6 +273,8 @@ export const useStore = create<State>((set, get) => ({
     return id
   },
   closePane: (t) => {
+    // ST.6: closing a first copy in a workspace sends it back to the main window (it always has a home there).
+    if (isWorkspace && !t.includes('#')) return returnToMain(t)
     get().setLayout(L.close(get().layout, t))
     if (t.includes('#')) {
       // An extra copy is gone for good once closed (with its terminal and web views); the first copy of each type
@@ -298,6 +314,7 @@ export const useStore = create<State>((set, get) => ({
   },
   sendToSide: (t) => {
     const p = t ?? get().layout.focus.active
+    if (p && isWorkspace) return returnToMain(p)
     if (p) get().setLayout(L.removeFromFocus(get().layout, p, 'left'))
   },
   setActive: (t) => {
@@ -316,12 +333,16 @@ export const useStore = create<State>((set, get) => ({
     action('ST.4', `snap ${t} → ${zone}`)
   },
   placeIn: (t, p, slot) => {
+    if (isWorkspace ? !isLocal(t) : isRemote(t)) return claim(t, 'place', { preset: p, slot }) // dropped here from another window
     const r = L.placeIn(get().layout, t, p, slot)
     get().setLayout(r.layout, r.note)
     set({ lastLayoutName: L.presetInfo(p).name })
     action('ST.4', `drop ${t} → ${p} ${slot}`)
   },
-  fillSlot: (slot, t) => get().setLayout(L.fillSlot(get().layout, slot, t)),
+  fillSlot: (slot, t) => {
+    if (isWorkspace ? !isLocal(t) : isRemote(t)) return claim(t, 'fill', { slot })
+    get().setLayout(L.fillSlot(get().layout, slot, t))
+  },
   cycle: (dir) => get().setLayout(L.cycle(get().layout, dir)),
   moveZone: (dir) => get().setLayout(L.moveZone(get().layout, dir)),
   cutoutCorner: () => {
@@ -348,6 +369,7 @@ export const useStore = create<State>((set, get) => ({
     get().toast(`Saved layout “${name}” · Ctrl+${slot + 1}`, 'ok')
   },
   applySaved: (slot) => {
+    if (isWorkspace) return get().toast('Saved layouts apply to the main window', 'info')
     const s = get().savedLayouts[slot]
     if (!s) return get().toast(`No layout saved on Ctrl+${slot + 1} yet · Ctrl+Alt+S saves the current one`, 'info')
     get().setLayout(normaliseLayout(s.layout))
@@ -367,7 +389,12 @@ export const useStore = create<State>((set, get) => ({
     saveJson('millex.sideMode', m)
   },
 
-  setPane: (t, patch) => get().setCopy(resolveCopy(t), patch),
+  setPane: (t, patch) => {
+    const id = resolveCopy(t)
+    // ST.6: that copy lives in another window: change it there.
+    if (isRemote(id)) return window.millex?.send('win:setPane', { id, patch })
+    get().setCopy(id, patch)
+  },
   setCopy: (id, patch) => {
     const t = typeOf(id)
     if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
@@ -446,7 +473,7 @@ export function resolveCopy(t: PaneId): PaneId {
   const active = s.layout.focus.active
   if (active && typeOf(active) === type) return active
   const last = s.lastOf[type]
-  const open = [...L.focusPanes(s.layout.focus), ...s.layout.left, ...s.layout.right]
+  const open = [...L.focusPanes(s.layout.focus), ...s.layout.left, ...s.layout.right, ...Object.keys(useWindows.getState().away)]
   if (last && open.includes(last)) return last
   const inFocus = L.focusPanes(s.layout.focus).find((x) => typeOf(x) === type)
   return inFocus ?? type

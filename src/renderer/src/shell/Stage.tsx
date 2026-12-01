@@ -8,6 +8,7 @@ import { useStore, type SideMode } from '@/state/store'
 import { PRESETS, cantPlace, focusPanes, placeIn, type DropSlot, type Focus, type Preset } from '@/state/layout'
 import { useWindowSize } from '@/components/ui'
 import { isTyping } from '@/commands/keyboard'
+import { afterPaneDrag, isWorkspace, undock, useWindows } from '@/state/windows'
 
 export function resolveSideMode(mode: SideMode, w: number, split: boolean): Exclude<SideMode, 'auto'> {
   if (mode !== 'auto') return mode
@@ -38,7 +39,7 @@ export function Stage(): ReactNode {
 
 function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneId[]; mode: Exclude<SideMode, 'auto' | 'hidden'> }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
-  const [h, setH] = useState(600)
+  const [colH, setH] = useState(600)
   const [over, setOver] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const pinned = useStore((s) => s.layout.pinned)
@@ -52,6 +53,9 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneId
     return () => ro.disconnect()
   }, [])
 
+  // ST.6: the "In other windows" list at the bottom of the right column takes its share of the height.
+  const awayN = useWindows((st) => (side === 'right' ? Object.keys(st.away).length : 0))
+  const h = colH - (awayN ? 30 + awayN * 40 : 0)
   // Sizes shrink with age: tall live preview → short preview → one-line chips → "+N more" (D3).
   const sizes: ('tall' | 'short' | 'chip')[] = []
   let used = 0
@@ -94,6 +98,7 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneId
       {list.slice(0, shown).map((t, i) => (
         <SideItem key={t} type={t} size={sizes[i]} mode={mode} side={side} pinned={pinned.includes(t)} pulse={hoverClip?.srcPane === t} tallPx={Math.min(340, Math.max(200, h * 0.46))} shortPx={Math.min(230, Math.max(150, h * 0.3))} />
       ))}
+      {side === 'right' && <AwayChips />}
       {hidden.length > 0 && (
         <div style={{ position: 'relative' }}>
           <div className="more" onClick={() => setMoreOpen((v) => !v)} title={hidden.map((t) => paneLabel(t)).join(', ')}>
@@ -115,6 +120,25 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneId
   )
 }
 
+/** ST.6 · panes that live in another window: one chip each; click to go to it. */
+function AwayChips(): ReactNode {
+  const away = useWindows((s) => s.away)
+  const ids = Object.keys(away)
+  if (!ids.length) return null
+  return (
+    <div className="away" data-spec-id="ST.6">
+      <span className="label">In other windows</span>
+      {ids.map((id) => (
+        <div key={id} className="side-chip" title={`${paneLabel(id)} is in window ${away[id]} · click to go there`} onClick={() => window.millex?.send('win:focusPane', id)}>
+          <span className="dot" style={{ background: META[typeOf(id)].color }} />
+          <span className="t">{paneLabel(id)}</span>
+          <span className="sub">⧉ {away[id]}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function SideItem({ type: id, size, mode, side, pinned, pulse, tallPx, shortPx }: { type: PaneId; size: 'tall' | 'short' | 'chip'; mode: string; side: 'left' | 'right'; pinned: boolean; pulse: boolean; tallPx: number; shortPx: number }): ReactNode {
   const type = typeOf(id)
   const m = META[type]
@@ -127,7 +151,10 @@ function SideItem({ type: id, size, mode, side, pinned, pulse, tallPx, shortPx }
       e.dataTransfer.setData('text/millex-pane', id)
       setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: id } }))
     },
-    onDragEnd: () => useStore.setState({ dragging: null }),
+    onDragEnd: () => {
+      useStore.setState({ dragging: null })
+      void afterPaneDrag(id) // ST.6: dropped outside every mille-X window → its own window
+    },
     onClick: (e: React.MouseEvent) => s().openPane(id, e.shiftKey ? 'beside' : 'focus'),
     title: `${label} (Alt+${m.key})${sub ? ' · ' + sub : ''} · click: swap into focus · shift+click: beside · drag: drop into a layout`
   }
@@ -355,7 +382,15 @@ export function FocusArea({ focus }: { focus: Focus }): ReactNode {
   }
 
   return (
-    <div className="focus-area" ref={ref} data-spec-id="ST.1">
+    <div
+      className="focus-area"
+      ref={ref}
+      data-spec-id="ST.1"
+      onDragEnter={(e) => {
+        // ST.6: a pane dragged over from another mille-X window (no drag started here): show the picker for it.
+        if (!dragging && e.dataTransfer.types.includes('text/millex-pane')) useStore.setState({ dragging: { kind: 'pane', pane: '' } })
+      }}
+    >
       {body}
       {dragging?.kind === 'pane' && <DropPicker pane={dragging.pane} />}
     </div>
@@ -384,20 +419,31 @@ const TILE_RECTS: Record<Preset, { slot: DropSlot; r: [number, number, number, n
 function DropPicker({ pane }: { pane: PaneId }): ReactNode {
   const layout = useStore((s) => s.layout)
   const [over, setOver] = useState<{ p: Preset; slot: DropSlot } | null>(null)
+  const [newWin, setNewWin] = useState(false)
   // Where everything would land if dropped on the hovered rectangle (labels for that tile).
-  const preview = over ? placeIn(layout, pane, over.p, over.slot).layout.focus : null
+  const preview = over && pane ? placeIn(layout, pane, over.p, over.slot).layout.focus : null
   const occupant = (p: Preset, slot: DropSlot): PaneId | null => {
     if (!preview || over?.p !== p) return null
     return slot === 'cutout' ? preview.cutout?.pane ?? null : preview.slots[slot] ?? null
   }
-  const drop = (p: Preset, slot: DropSlot): void => {
+  const drop = (p: Preset, slot: DropSlot, e: React.DragEvent): void => {
     useStore.setState({ dragging: null })
-    useStore.getState().placeIn(pane, p, slot)
+    // A pane from another window is only known by its id once dropped (ST.6).
+    const id = pane || (e.dataTransfer.getData('text/millex-pane') as PaneId)
+    if (id) useStore.getState().placeIn(id, p, slot)
   }
   return (
-    <div className="snap-layer drop-picker" data-spec-id="ST.4" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
+    <div
+      className="snap-layer drop-picker"
+      data-spec-id="ST.4"
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return
+        setOver(null)
+        if (!pane && !e.relatedTarget) useStore.setState({ dragging: null }) // a pane from another window left again
+      }}
+    >
       <div className="drop-hint">
-        Drop <b style={{ color: META[typeOf(pane)].color }}>{paneLabel(pane)}</b> into a layout · Esc to cancel · side columns to park it
+        Drop {pane ? <b style={{ color: META[typeOf(pane)].color }}>{paneLabel(pane)}</b> : 'the pane'} into a layout · Esc to cancel{isWorkspace ? '' : ' · side columns to park it'}
       </div>
       <div className="drop-tiles">
         {PRESETS.map((info) => (
@@ -405,7 +451,7 @@ function DropPicker({ pane }: { pane: PaneId }): ReactNode {
             <span className="drop-name">{info.name}</span>
             <div className="drop-mini">
               {TILE_RECTS[info.id].map(({ slot, r }) => {
-                const banned = cantPlace(layout, pane, info.id, slot)
+                const banned = pane ? cantPlace(layout, pane, info.id, slot) : null
                 const hot = over?.p === info.id && over.slot === slot
                 const who = occupant(info.id, slot)
                 return (
@@ -413,7 +459,7 @@ function DropPicker({ pane }: { pane: PaneId }): ReactNode {
                     key={String(slot)}
                     className={`drop-rect${slot === 'cutout' ? ' cut' : info.cutout ? ' under-cut' : ''}${hot ? ' hot' : ''}${banned ? ' banned' : ''}`}
                     style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }}
-                    title={banned ?? `${paneLabel(pane)} → ${info.name}`}
+                    title={banned ?? `${pane ? paneLabel(pane) : 'Pane'} → ${info.name}`}
                     onDragOver={(e) => {
                       e.stopPropagation()
                       if (banned) {
@@ -426,7 +472,7 @@ function DropPicker({ pane }: { pane: PaneId }): ReactNode {
                     onDrop={(e) => {
                       e.preventDefault()
                       e.stopPropagation()
-                      if (!banned) drop(info.id, slot)
+                      if (!banned) drop(info.id, slot, e)
                     }}
                   >
                     {banned ? (
@@ -444,6 +490,26 @@ function DropPicker({ pane }: { pane: PaneId }): ReactNode {
           </div>
         ))}
       </div>
+      {pane && (
+        <div
+          className={`drop-window${newWin ? ' hot' : ''}`}
+          data-spec-id="ST.6"
+          onDragOver={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setNewWin(true)
+            setOver(null)
+          }}
+          onDragLeave={() => setNewWin(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            useStore.setState({ dragging: null })
+            void undock(pane)
+          }}
+        >
+          ⧉ New window: drop here to open {paneLabel(pane)} in its own window (on your other screen if you have one) · or drag it right out of mille-X
+        </div>
+      )}
     </div>
   )
 }

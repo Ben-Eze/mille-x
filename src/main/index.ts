@@ -10,6 +10,7 @@ import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConf
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
 import { captureVisibleViews, registerViews } from './views'
+import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
 import { registerOutputs } from './outputs'
@@ -54,16 +55,12 @@ function load(w: BrowserWindow, page: 'index' | 'companion', query?: Record<stri
   else w.loadFile(r.file!, { query })
 }
 
-function createWindow(): void {
-  const work = screen.getPrimaryDisplay().workAreaSize
-  win = new BrowserWindow({
-    width: Math.min(1920, work.width),
-    height: Math.min(1080, work.height),
-    minWidth: 1024,
-    minHeight: 640,
-    show: false,
+/** Options every mille-X window shares (main window and ST.6 workspace windows). */
+function windowOptions(): Electron.BrowserWindowConstructorOptions {
+  return {
+    minWidth: 640,
+    minHeight: 420,
     backgroundColor: '#0E1013',
-    title: tryBranch ? `mille-X · trying ${tryBranch}` : 'mille-X',
     icon: appIcon(),
     // Integrated title bar: the top bar (T) is the drag region; window buttons sit at its right edge.
     titleBarStyle: 'hidden',
@@ -73,6 +70,19 @@ function createWindow(): void {
       sandbox: true,
       contextIsolation: true
     }
+  }
+}
+
+function createWindow(): void {
+  const work = screen.getPrimaryDisplay().workAreaSize
+  win = new BrowserWindow({
+    ...windowOptions(),
+    width: Math.min(1920, work.width),
+    height: Math.min(1080, work.height),
+    minWidth: 1024,
+    minHeight: 640,
+    show: false,
+    title: tryBranch ? `mille-X · trying ${tryBranch}` : 'mille-X'
   })
   win.once('ready-to-show', () => {
     if (shotsArg) return win!.show()
@@ -92,6 +102,9 @@ function createWindow(): void {
   win.webContents.on('render-process-gone', (_e, d) => log('error', 'main', `renderer gone: ${d.reason}`))
   const only = process.argv.find((x) => x.startsWith('--only='))?.split('=')[1]
   registerViews(win)
+  // ST.6: extra windows on other monitors; they reopen once the main window has loaded.
+  registerWindows(win, (w, q) => load(w, 'index', q), windowOptions)
+  if ((!shotsArg || process.argv.includes('--restore-windows')) && !selftest) win.webContents.once('did-finish-load', () => setTimeout(restoreWindows, 300))
   load(win, 'index', shotsArg ? { shots: '1', ...(only ? { only } : {}) } : undefined)
 }
 
@@ -177,6 +190,7 @@ async function runShots(ids: string[]): Promise<void> {
     await new Promise((r) => setTimeout(r, Number(process.argv.find((x) => x.startsWith('--shot-delay='))?.split('=')[1] ?? 250)))
     writeFileSync(join(dir, `${id}.png`), (await win.webContents.capturePage()).toPNG())
     for (const v of await captureVisibleViews()) writeFileSync(join(dir, `${id}.view-${v.id}.png`), v.png)
+    for (const w of await captureSpaces()) writeFileSync(join(dir, `${id}.window-${w.n}.png`), w.png)
   }
   console.log(`shots: ${ids.length} scenes → ${dir}`)
   app.quit()

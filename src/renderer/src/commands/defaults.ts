@@ -2,6 +2,7 @@
 import { META, PANES, canCopy, paneLabel, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import { PRESETS } from '@/state/layout'
 import { useStore, activePane, activeType, resolveCopy, type PaneStates } from '@/state/store'
+import { undock } from '@/state/windows'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
@@ -31,6 +32,13 @@ export function registerDefaults(): void {
     // ST.5: another copy (not for Map, Library, Bibliography, Board)
     if (canCopy(p.type)) cmds.push({ id: `pane.new.${p.type}`, title: `New ${p.name} (another copy, beside)`, group: 'Panes', spec: 'ST.5', run: () => void S().newCopy(p.type, 'beside') })
   }
+  cmds.push({
+    id: 'pane.toNewWindow', title: 'Move this pane to a new window (other screen)', group: 'Panes', keys: ['Alt+W'], spec: 'ST.6',
+    run: () => {
+      const a = activePane()
+      if (a) void undock(a)
+    }
+  })
   cmds.push({
     id: 'pane.newCopy', title: 'New copy of this pane, beside it', group: 'Panes', keys: ['Alt+N'], spec: 'ST.5',
     run: () => {

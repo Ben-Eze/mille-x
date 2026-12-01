@@ -16,6 +16,7 @@ names and commit messages.
 | PH | Pane header (shared by all panes) |
 | ST.4 | Layouts: split screen, cutouts, saved layouts |
 | ST.5 | Copies: several panes of the same type (two Readers, two Notes…) |
+| ST.6 | Windows: undock panes onto other monitors |
 | TG | Tab groups |
 | FM | Focus mode |
 | K | Keyboard layer |
@@ -226,6 +227,27 @@ ST.5
 │             only show in one place: picking a tab another visible copy shows offers "Show it here instead"
 ├─ closing    × closes an extra copy for good; the first copy of each type always stays in a side column
 └─ kept       extra copies and their state survive restarts with the layout (localStorage millex.copies)
+```
+
+### ST.6 · Windows on other monitors
+
+```
+ST.6
+├─ window     an extra window is its own workspace: focus area with the six layouts, dividers and drag-and-drop;
+│             a slim bar (window N · Layout ▾ · All back to main window). Side columns, rail, top bar and shelf stay
+│             in the main window
+├─ undock     drag a pane (header or side card) out of mille-X → a new window opens where you dropped it
+│             or drop it on "⧉ New window" at the bottom of the layout picker → opens on your other screen
+│             or ⋯ › Move to a new window · Alt+W · ⋯ › Move to window N
+├─ between    drag a pane from one window into another's focus area: the picker appears there; drop into a layout
+├─ in main    panes in other windows are listed at the bottom of the right column ("In other windows", ⧉ N);
+│             click → that window comes forward with the pane active. Opening a paper / note in a copy that's in
+│             another window changes it there
+├─ back       ⋯ › Back to main window · × on a first copy · All back to main window · closing the window: its
+│             panes return to the main window's right column, state kept. An emptied window closes itself
+├─ follow     web pages move with their pane (no reload); terminals reattach with their output
+└─ kept       quitting keeps the extra windows: they reopen where they were, with their layout and panes
+              (userData\windows.json). Saved layouts (Ctrl+1…9) apply to the main window
 ```
 
 ### TG · Tab groups (Browser, Reader, Notes)
