@@ -311,6 +311,8 @@ O9  New ticket  Ctrl+Alt+N from anywhere (also other apps: then the copied text 
     title (the only thing to type) · description · references (×) · {Backlog | To do | Doing} · {Task | Bug | Idea}
     · ★ Working on it · labels · [Add ↵] [Add & star Ctrl ↵]
     also from: shelf card → Ticket · O2 [→ Ticket] · drop a shelf card on the board · Ctrl+V on the board · phone D2.4
+    draft: Esc / [Close · keep draft] / clicking outside keeps what you wrote as the one draft (per project); the
+    next New ticket opens it with [Clear draft] (and [Use the new selection instead] when it came with a new quote)
 O3  Trail (expanded)  click T.3
     depth-indented list of the current rabbit hole: item · time · how (cited [n] / link / search)
     [Jump back] [Start new trail here] [Name this thread] [Show on map]
