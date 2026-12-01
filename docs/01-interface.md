@@ -331,6 +331,8 @@ P4
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 └─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
 ```
+P4.5 and P4.6 share one right-hand panel. Hide or show it with the toolbar ◨ button, the panel's ×, or `P`; `R`, `N`
+and [Note] reopen it on that tab. Whether it's hidden is remembered across restarts.
 Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations in sidecar files
 (`.millex/annotations/` per project or alongside the pool), flatten on export (Q4).
 

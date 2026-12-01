@@ -42,7 +42,8 @@ export interface PaneStates {
   map: { view: 'web' | 'tree' | 'list'; zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'; detail: string | null; accepted: string[]; dismissed: string[]; focusTrail: boolean; pulse: string | null; region: string | null }
   library: { filter: string; sel: string | null; scope: 'project' | 'all'; downloadToast: boolean }
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[] }
-  reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
+  /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
+  reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   notes: { note: string; preview: boolean; kind: string; atMenu: boolean }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }
   write: { citeMenu: boolean; synced: string; cited: string[] }
@@ -57,7 +58,7 @@ export const DEFAULT_PANES: PaneStates = {
   map: { view: 'web', zoom: 'Items', detail: null, accepted: [], dismissed: [], focusTrail: false, pulse: null, region: null },
   library: { filter: 'All', sel: null, scope: 'project', downloadToast: true },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
-  reader: { doc: '', tab: 'refs', status: 'Reading', hover: false, strip: null, hlOutline: false },
+  reader: { doc: '', tab: 'refs', side: true, status: 'Reading', hover: false, strip: null, hlOutline: false },
   notes: { note: 'toy', preview: true, kind: 'All', atMenu: false },
   code: { file: '', side: 'Projects', sel: null, out: false },
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },
@@ -178,7 +179,7 @@ let toastId = 1
 
 export const useStore = create<State>((set, get) => ({
   layout: loadJson('millex.layout', DEFAULT_LAYOUT),
-  panes: DEFAULT_PANES,
+  panes: { ...DEFAULT_PANES, reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) } },
   trailPos: null,
   shelfOpen: false,
   shelfFilter: 'All',
@@ -299,7 +300,10 @@ export const useStore = create<State>((set, get) => ({
     saveJson('millex.sideMode', m)
   },
 
-  setPane: (t, patch) => set((s) => ({ panes: { ...s.panes, [t]: { ...s.panes[t], ...patch } } })),
+  setPane: (t, patch) => {
+    if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
+    set((s) => ({ panes: { ...s.panes, [t]: { ...s.panes[t], ...patch } } }))
+  },
 
   open: (o) => {
     const ov = typeof o === 'string' ? { id: o } : o

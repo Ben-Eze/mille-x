@@ -158,7 +158,8 @@ export function Reader(): ReactNode {
   }, [pulseHl])
 
   if (!it || !window.millex) return <NoDoc />
-  const showSide = !ctx.tiny && !(ctx.reserve && ctx.width < 900)
+  const roomForSide = !ctx.tiny && !(ctx.reserve && ctx.width < 900)
+  const showSide = st.side && roomForSide
 
   return (
     <>
@@ -179,7 +180,7 @@ export function Reader(): ReactNode {
             <span key={c} onClick={() => setColour(c)} style={{ width: 14, height: 14, borderRadius: 4, background: c, cursor: 'pointer', outline: c === colour ? '2px solid var(--text)' : undefined, outlineOffset: 1 }} />
           ))}
         </div>
-        <button className="btn" title={tooltip('reader.note')} onClick={() => set({ tab: 'notes' })}>Note</button>
+        <button className="btn" title={tooltip('reader.note')} onClick={() => set({ tab: 'notes', side: true })}>Note</button>
         {findOpen ? (
           <input className="fld" autoFocus placeholder="Find in PDF" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setFindOpen(false), setFind(''))} style={{ width: 160, padding: '3px 8px' }} />
         ) : (
@@ -200,9 +201,10 @@ export function Reader(): ReactNode {
           <Seg options={['unread', 'reading', 'read', 'key'] as const} value={it.status} onChange={(v) => api('item:update', it.id, { status: v })} labels={{ unread: 'Unread', reading: 'Reading', read: 'Read', key: 'Key' }} />
           {!ctx.narrow && doc && <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>p.{page} / {doc.numPages}</span>}
         </div>
+        {roomForSide && <button className={`btn${st.side ? ' on' : ''}`} title={`${tooltip('reader.side')} (P4.5/P4.6)`} onClick={() => set({ side: !st.side })}>◨</button>}
       </div>
       <div className="pane-body" style={{ flexDirection: 'row' }}>
-        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })}tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
+        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
         <div
           ref={scroller}
           data-reader-scroll
@@ -221,7 +223,7 @@ export function Reader(): ReactNode {
           {!file && <NoFile it={it} />}
           {doc && <Pages doc={doc} zoom={zoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onHighlight={addHighlight} item={it} />}
         </div>
-        {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
+        {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} onHide={() => set({ side: false })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
       </div>
     </>
   )
@@ -484,7 +486,7 @@ function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title:
   )
 }
 
-function SidePanel({ tab, onTab, refs, ann, onAnn, item, onGo }: { tab: 'refs' | 'notes'; onTab: (t: 'refs' | 'notes') => void; refs: Ref[] | null; ann: Annotations; onAnn: (a: Annotations) => void; item: Item; onGo: (n: number) => void }): ReactNode {
+function SidePanel({ tab, onTab, onHide, refs, ann, onAnn, item, onGo }: { tab: 'refs' | 'notes'; onTab: (t: 'refs' | 'notes') => void; onHide: () => void; refs: Ref[] | null; ann: Annotations; onAnn: (a: Annotations) => void; item: Item; onGo: (n: number) => void }): ReactNode {
   const ctx = usePaneCtx()
   const data = useData((s) => s.data)
   const [draft, setDraft] = useState('')
@@ -499,6 +501,7 @@ function SidePanel({ tab, onTab, refs, ann, onAnn, item, onGo }: { tab: 'refs' |
         <button className="btn ghost" data-spec-id="P4.6" style={{ flex: 1, borderRadius: 0, justifyContent: 'center', ...(tab === 'notes' ? { background: 'var(--line)', color: 'var(--text)' } : {}) }} onClick={() => onTab('notes')}>
           Notes · {ann.notes.length + ann.highlights.length}
         </button>
+        <button className="btn ghost" style={{ borderRadius: 0, padding: '0 10px' }} title={`Hide this panel · ${tooltip('reader.side')}`} onClick={onHide}>×</button>
       </div>
       {tab === 'refs' && refs && refs.length > 8 && <input className="fld" style={{ margin: 8, width: 'auto', padding: '4px 8px' }} placeholder="Filter references" value={q} onChange={(e) => setQ(e.target.value)} />}
       <div className="scroll">

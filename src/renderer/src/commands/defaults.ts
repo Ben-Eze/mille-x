@@ -323,8 +323,9 @@ export function registerDefaults(): void {
     { id: 'map.list', title: 'Map: List view', group: 'Pane keys', keys: ['L'], scope: 'map', spec: 'P1.1', run: map({ view: 'list' }) },
     { id: 'map.trail', title: 'Map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'map', spec: 'P1.4', run: () => S().setPane('map', { focusTrail: !S().panes.map.focusTrail }) },
     { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },
-    { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes' }) },
-    { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs' }) },
+    { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes', side: true }) },
+    { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs', side: true }) },
+    { id: 'reader.side', title: 'Reader: show / hide references and notes', group: 'Pane keys', keys: ['P'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { side: !S().panes.reader.side }) },
     {
       id: 'reader.status', title: 'Reader: cycle status', group: 'Pane keys', keys: ['S'], scope: 'reader', spec: 'P4.4',
       run: () => { const it = cur(); if (!it) return; const o = ['unread', 'reading', 'read', 'key'] as const; void api('item:update', it.id, { status: o[(o.indexOf(it.status) + 1) % 4] }) }
