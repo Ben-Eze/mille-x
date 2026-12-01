@@ -154,7 +154,7 @@ export interface TrashedNote {
 
 export interface OutputMeta {
   name: string
-  kind: 'Web' | 'PDF' | 'LaTeX' | 'Markdown' | 'Code' | 'Other'
+  kind: 'Deck' | 'Web' | 'PDF' | 'LaTeX' | 'Markdown' | 'Code' | 'Other'
   updated: string
   size: number
 }

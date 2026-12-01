@@ -14,7 +14,7 @@ const DEFAULT_THEMES: Theme[] = [
   { id: 'code', name: 'Code', colour: 'rgba(229,139,107,.07)' }
 ]
 
-function roots(): { research: string; code: string } {
+export function roots(): { research: string; code: string } {
   const c = readConfig()
   if (!c.roots) throw new Error('Storage folders are not set yet (Settings › Storage).')
   return { research: c.roots.researchRoot, code: c.roots.codeRoot }
@@ -340,11 +340,14 @@ export function listOutputs(slug: string): OutputMeta[] {
     return e === '.html' ? 'Web' : e === '.pdf' ? 'PDF' : e === '.tex' || e === '.bib' ? 'LaTeX' : e === '.md' ? 'Markdown' : ['.py', '.js', '.ts', '.ipynb'].includes(e) ? 'Code' : 'Other'
   }
   return readdirSync(dir)
-    .filter((f) => !f.startsWith('.') && statSync(join(dir, f)).isFile())
+    .filter((f) => !f.startsWith('.') && (statSync(join(dir, f)).isFile() || f.endsWith('.deck')))
     .map((f) => {
-      const st = statSync(join(dir, f))
-      return { name: f, kind: kind(f), updated: st.mtime.toISOString(), size: st.size }
+      // P10: a deck is a folder (name.deck\index.html + assets); it lists as one entry.
+      const deck = f.endsWith('.deck') && existsSync(join(dir, f, 'index.html'))
+      const st = statSync(deck ? join(dir, f, 'index.html') : join(dir, f))
+      return { name: f, kind: deck ? ('Deck' as const) : kind(f), updated: st.mtime.toISOString(), size: st.size }
     })
+    .filter((o) => o.kind !== 'Other' || !o.name.endsWith('.deck'))
     .sort((a, b) => b.updated.localeCompare(a.updated))
 }
 

@@ -3,6 +3,7 @@ import { META, PANES, canCopy, paneLabel, typeOf, type PaneId, type PaneType } f
 import { PRESETS } from '@/state/layout'
 import { useStore, activePane, activeType, resolveCopy, type PaneStates } from '@/state/store'
 import { undock } from '@/state/windows'
+import { deckEditing } from '@/panes/outputs/DeckEditor'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
@@ -345,6 +346,10 @@ export function registerDefaults(): void {
     { id: 'notes.h1', title: 'Notes: heading 1 (#)', group: 'Pane keys', keys: ['Ctrl+Alt+1'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 1)) },
     { id: 'notes.h2', title: 'Notes: heading 2 (##)', group: 'Pane keys', keys: ['Ctrl+Alt+2'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 2)) },
     { id: 'notes.h3', title: 'Notes: heading 3 (###)', group: 'Pane keys', keys: ['Ctrl+Alt+3'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 3)) },
+    // P10.5: while editing a text box in a deck
+    { id: 'deck.bold', title: 'Deck: bold', group: 'Pane keys', keys: ['Ctrl+B'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('bold') },
+    { id: 'deck.italic', title: 'Deck: italic', group: 'Pane keys', keys: ['Ctrl+I'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('italic') },
+    { id: 'deck.underline', title: 'Deck: underline', group: 'Pane keys', keys: ['Ctrl+U'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('underline') },
     { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) }
   )
 
