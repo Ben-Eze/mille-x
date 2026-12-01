@@ -127,6 +127,8 @@ export const SCENES: Scene[] = [
   { id: 'C3', title: 'Board: columns only (P11.1)', apply: () => { base(focus(['board'])); const t = useData.getState().data?.tickets.find((x) => x.status === 'todo'); useStore.getState().setPane('board', { sel: t?.key ?? null, detail: null }) } },
   { id: 'C2', title: 'Board beside the Reader, new ticket from a selection (O9)', apply: () => { base(focus(['reader', 'board'])); useStore.getState().open({ id: 'newTicket', props: { draft: { title: 'Implement this', body: '> Half the stations are enough to recover the full state.\n>\n> — Lam 2023 p.4\n', refs: [{ kind: 'item', label: 'Lam 2023 p.4', page: 4 }], from: 'Lam 2023 p.4' } } }) } },
   { id: 'B2', title: 'Browser: YouTube lecture with transcript (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://www.youtube.com/watch?v=PD1v5PCJs_o') } },
+  { id: 'E1m', title: 'Notes: preview with $$ maths blocks (P5.2)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { note: 'bayes-test.md', preview: true, trash: false }) } },
+  { id: 'E1t', title: 'Notes: Recently deleted (P5.1)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { trash: true, trashSel: null }) } },
   { id: 'E1', title: 'Notes: editing (CodeMirror)', apply: () => { base(focus(['notes'])); pane().setPane('notes', { preview: false }) } },
   {
     id: 'E2', title: 'Code: first file in the project code folder (CodeMirror)',

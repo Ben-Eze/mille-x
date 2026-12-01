@@ -18,6 +18,9 @@ export interface Command {
   scope?: PaneType
   /** hide from the palette (still in the cheat sheet) */
   hidden?: boolean
+  /** key only applies while this is true (e.g. the notes editor has focus); such commands win over others with the
+   *  same key, so Ctrl+I is italic in a note and Send to iPad elsewhere */
+  when?: () => boolean
   run: () => void
 }
 

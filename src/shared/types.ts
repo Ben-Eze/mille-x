@@ -138,6 +138,18 @@ export interface NoteMeta {
   size: number
 }
 
+/** P5.1 · a deleted note, kept in notes\.trash\ for 30 days */
+export interface TrashedNote {
+  /** file name in the trash folder: <deleted ms>__<name> */
+  id: string
+  name: string
+  title: string
+  deleted: string
+  /** ISO time it will be removed for good */
+  expires: string
+  size: number
+}
+
 export interface OutputMeta {
   name: string
   kind: 'Web' | 'PDF' | 'LaTeX' | 'Markdown' | 'Code' | 'Other'

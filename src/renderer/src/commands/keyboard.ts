@@ -42,8 +42,11 @@ export function installKeyboard(): () => void {
     if (typing && TEXT_NAV.test(key)) return
 
     const active = s.layout.focus.active
-    for (const c of allCommands()) {
+    // Contextual commands (with `when`) first, so they can take a key that is global elsewhere.
+    const cmds = allCommands().sort((a, b) => Number(!!b.when) - Number(!!a.when))
+    for (const c of cmds) {
       if (c.scope && (typing || s.overlay || c.scope !== active)) continue
+      if (c.when && !c.when()) continue
       if (keysFor(c.id).includes(key)) {
         e.preventDefault()
         e.stopPropagation()

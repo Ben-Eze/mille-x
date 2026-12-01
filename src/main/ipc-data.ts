@@ -158,6 +158,14 @@ export const dataHandlers: Record<string, Handler> = {
     return n
   },
   'notes:delete': (name: string) => (D.deleteNote(D.currentProject().slug, name), broadcast()),
+  'notes:trash': () => D.listTrash(D.currentProject().slug),
+  'notes:trashRead': (id: string) => D.readTrashed(D.currentProject().slug, id),
+  'notes:restore': (id: string) => {
+    const n = D.restoreNote(D.currentProject().slug, id)
+    broadcast()
+    return n
+  },
+  'notes:purge': (id: string) => (D.purgeNote(D.currentProject().slug, id), broadcast()),
   'notes:saveImage': (bytes: Uint8Array, ext: string) => D.saveNoteImage(D.currentProject().slug, bytes, ext),
   'notes:all': () => {
     const slug = D.currentProject().slug

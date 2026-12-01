@@ -45,7 +45,7 @@ export interface PaneStates {
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
   reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   /** list: the notes list (P5.1) is shown; remembered across restarts */
-  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean }
+  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }
   write: { citeMenu: boolean; synced: string; cited: string[] }
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }

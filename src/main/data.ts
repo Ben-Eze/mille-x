@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent } from '@shared/types'
+import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
@@ -253,8 +253,59 @@ export function saveNoteImage(slug: string, bytes: Uint8Array, ext: string): str
   return `images/${name}`
 }
 
+// P5.1 · Recently deleted: deleting a note moves it to notes\.trash\<deleted ms>__<name>; it can be restored or
+// deleted for good there, and is removed automatically after 30 days. A plain folder, so it syncs like the notes.
+const trashDir = (slug: string): string => join(notesDir(slug), '.trash')
+const TRASH_MS = 30 * 24 * 3600 * 1000
+const TRASHED = /^(\d{10,})__(.+\.md)$/
+
 export function deleteNote(slug: string, name: string): void {
-  unlinkSync(join(notesDir(slug), safeName(name)))
+  mkdirSync(trashDir(slug), { recursive: true })
+  renameSync(join(notesDir(slug), safeName(name)), join(trashDir(slug), `${Date.now()}__${safeName(name)}`))
+}
+
+export function listTrash(slug: string): TrashedNote[] {
+  const dir = trashDir(slug)
+  if (!existsSync(dir)) return []
+  const out: TrashedNote[] = []
+  for (const f of readdirSync(dir)) {
+    const m = TRASHED.exec(f)
+    if (!m) continue
+    const deleted = Number(m[1])
+    const p = join(dir, f)
+    if (Date.now() - deleted > TRASH_MS) {
+      unlinkSync(p) // older than 30 days: gone for good
+      continue
+    }
+    const first = readFileSync(p, 'utf8').split('\n').find((l) => l.trim())
+    out.push({
+      id: f,
+      name: m[2],
+      title: first?.replace(/^#+\s*/, '').trim() || m[2].replace(/\.md$/, ''),
+      deleted: new Date(deleted).toISOString(),
+      expires: new Date(deleted + TRASH_MS).toISOString(),
+      size: statSync(p).size
+    })
+  }
+  return out.sort((a, b) => b.deleted.localeCompare(a.deleted))
+}
+
+export const readTrashed = (slug: string, id: string): string => readFileSync(join(trashDir(slug), basename(id)), 'utf8')
+
+/** Put a deleted note back; returns its name (with -restored if a note of that name exists again). */
+export function restoreNote(slug: string, id: string): string {
+  const m = TRASHED.exec(basename(id))
+  if (!m) throw new Error('Not a deleted note')
+  const stem = m[2].replace(/\.md$/, '')
+  let name = m[2]
+  for (let i = 1; existsSync(join(notesDir(slug), name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}.md`
+  renameSync(join(trashDir(slug), basename(id)), join(notesDir(slug), name))
+  return name
+}
+
+export function purgeNote(slug: string, id: string): void {
+  if (!TRASHED.test(basename(id))) throw new Error('Not a deleted note')
+  unlinkSync(join(trashDir(slug), basename(id)))
 }
 
 // ------------------------------------------------------------------------------------------------ tickets (P11)

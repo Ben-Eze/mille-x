@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import katex from 'katex'
 import type { Item } from '@shared/types'
+import { readMathBlock } from '@shared/mathBlock'
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
@@ -61,9 +62,11 @@ export function mdToHtml(md: string, items: Item[]): string {
       i++
       out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`)
     } else if (l.trim().startsWith('$$')) {
-      const body = [l.trim().slice(2)]
-      if (!(l.trim().length > 2 && l.trim().endsWith('$$'))) while (i + 1 < lines.length && !lines[i].includes('$$', 2)) body.push(lines[++i])
-      out.push(`<div class="math">${math(body.join('\n').replace(/\$\$\s*$/, '').trim(), true)}</div>`)
+      const m = readMathBlock(lines, i)
+      if (m) {
+        out.push(`<div class="math">${math(m.tex, true)}</div>`)
+        i = m.end
+      } else out.push(`<p class="math-err">Maths block opened with $$ but never closed: add a $$ line after the maths.</p>`)
     } else if (/^#{1,4}\s/.test(l)) {
       const n = l.match(/^#+/)![0].length
       out.push(`<h${n}>${inline(l.replace(/^#+\s*/, ''), items)}</h${n}>`)

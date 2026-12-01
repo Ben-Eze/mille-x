@@ -356,12 +356,22 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
 
 - **P5.1 list:** hide or show it with the header ☰ or `Ctrl+Shift+L` (remembered across restarts). Delete a note with
   the × on its row (shown on hover) or ⋯ › Delete this note.
+- **P5.1 Recently deleted** (bottom of the list, or ⋯): deleting moves a note to `notes\.trash\<ms>__<name>.md`. There
+  you can preview it, **Restore** it (renamed `-restored` if the name is taken again) or **Delete forever**. Notes
+  older than 30 days are removed automatically when the list is read.
 - **P5.2 images:** paste or drop an image into the editor. It's saved to `notes\images\pasted-<time>.png` and embedded as
   `![](images/…)`, a path relative to the note. Root-relative paths (`inbox/…`) still work for phone photos.
 - **P5.2 emphasis:** `*single asterisks*` are **bold** in mille-X (editor, preview, export) and `_underscores_` are
   italic. Other markdown apps will show `*x*` as italic.
 - **P5.2 keys** (any text field): Ctrl(+Shift)+←/→ move/select by word, overriding pane cycling while you type. In notes:
   `Ctrl+L` selects the line, `Alt+←/→` go to the line start/end, `Alt+Shift+←/→` select to there.
+  `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note), `Ctrl+Alt+1/2/3` make
+  the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text).
+- **P5.2 `\` commands:** type `\` and a few letters, then Enter: `\codeblock`, `\code`, `\inline` (maths), `\maths`
+  (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`. Not
+  offered inside code or maths, where `\` is LaTeX.
+- **P5.2 maths in preview/export:** `$$` blocks end at the next `$$` (own line or same line). A TeX mistake shows its
+  source and a one-line reason; a `$$` that's never closed shows "Line N: … never closed" and the rest still renders.
 
 ### P6 · Code
 ```
