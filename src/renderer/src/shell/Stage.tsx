@@ -247,9 +247,11 @@ function Divider({ onDrag, row, onReset }: { onDrag: (delta: number, size: numbe
           setDrag(false)
           el.removeEventListener('pointermove', move)
           el.removeEventListener('pointerup', up)
+          el.removeEventListener('lostpointercapture', up)
         }
         el.addEventListener('pointermove', move)
         el.addEventListener('pointerup', up)
+        el.addEventListener('lostpointercapture', up)
       }}
     >
       <i />
@@ -278,16 +280,23 @@ export function FocusArea({ focus }: { focus: Focus }): ReactNode {
   const multi = focusPanes(focus).length > 1
   const firstEmpty = slots.indexOf(null)
   const flex = (i: number): CSSProperties => ({ flex: `${ratios[i] ?? 1} 1 0`, minWidth: 0, minHeight: 0 })
+  // ST.4: the divider's pointermove handler keeps the callback from the render where the drag started, so read the
+  // current ratios from the store on every move (closed-over values would reset each step and the divider wouldn't move).
+  const live = (): Focus => useStore.getState().layout.focus
   const resize = (i: number) => (d: number, total: number) => {
-    const sum = ratios.reduce((a, b) => a + b, 0)
+    const cur = live().ratios
+    const sum = cur.reduce((a, b) => a + b, 0)
     const dr = (d / total) * sum
-    const next = [...ratios]
+    const next = [...cur]
     next[i] = Math.max(0.25, next[i] + dr)
     next[i + 1] = Math.max(0.25, next[i + 1] - dr)
     setRatios(next)
   }
-  const even = (): void => setRatios(ratios.map(() => 1), 1)
-  const rowResize = (d: number, total: number): void => setRatios(ratios, Math.max(0.25, Math.min(4, focus.rowRatio * (1 + (2 * d) / total))))
+  const even = (): void => setRatios(live().ratios.map(() => 1), 1)
+  const rowResize = (d: number, total: number): void => {
+    const f = live()
+    setRatios(f.ratios, Math.max(0.25, Math.min(4, f.rowRatio * (1 + (2 * d) / total))))
+  }
   const slot = (i: number, style?: CSSProperties): ReactNode => <SlotOrFill key={i} t={slots[i]} index={i} style={style} multi={multi} firstEmpty={firstEmpty === i} />
 
   let body: ReactNode

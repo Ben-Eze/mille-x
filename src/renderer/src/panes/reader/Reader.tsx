@@ -202,7 +202,7 @@ export function Reader(): ReactNode {
         </div>
       </div>
       <div className="pane-body" style={{ flexDirection: 'row' }}>
-        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
+        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })}tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
         <div
           ref={scroller}
           data-reader-scroll
@@ -384,13 +384,28 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl }: { doc:
   }, [find, rendered])
 
   return (
-    <div ref={ref} className="pdf-page" data-page={n} style={{ width: w, height: h }}>
+    <div
+      ref={ref}
+      className="pdf-page"
+      data-page={n}
+      style={{ width: w, height: h }}
+      onContextMenu={(e) => {
+        // The text layer sits above the highlights (so text stays selectable), so hit-test highlights here.
+        const r = e.currentTarget.getBoundingClientRect()
+        const px = (e.clientX - r.left) / r.width
+        const py = (e.clientY - r.top) / r.height
+        const hit = [...hls].reverse().find((hl) => hl.rects.some(([x, y, rw, rh]) => px >= x && px <= x + rw && py >= y && py <= y + rh))
+        if (!hit) return
+        e.preventDefault()
+        onDeleteHl(hit.id)
+      }}
+    >
       <canvas ref={canvas} />
       {!rendered && <div className="placeholder">p.{n}</div>}
       <div className="hl-layer">
         {hls.flatMap((hl) =>
           hl.rects.map(([x, y, rw, rh], i) => (
-            <div key={hl.id + i} className={`hl-rect${pulse === hl.id ? ' pulse-hl' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%`, background: hl.colour, opacity: 0.55 }} title={`${hl.text.slice(0, 120)}\n(right-click to remove)`} onContextMenu={(e) => { e.preventDefault(); onDeleteHl(hl.id) }} />
+            <div key={hl.id + i} className={`hl-rect${pulse === hl.id ? ' pulse-hl' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%`, background: hl.colour, opacity: 0.55 }} />
           ))
         )}
       </div>
@@ -447,7 +462,7 @@ function CiteCard({ cite, refs, item, onClose }: { cite: { x: number; y: number;
 
 // ------------------------------------------------------------------------------------------------ strip + side panel
 
-function Strip({ outline, ann, onGo, tab, onTab }: { outline: { title: string; page: number }[]; ann: Annotations; onGo: (n: number) => void; tab: 'outline' | 'highlights'; onTab: (t: 'outline' | 'highlights') => void }): ReactNode {
+function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title: string; page: number }[]; ann: Annotations; onGo: (n: number) => void; onDelete: (id: string) => void; tab: 'outline' | 'highlights'; onTab: (t: 'outline' | 'highlights') => void }): ReactNode {
   return (
     <div data-spec-id="P4.3" style={{ width: 200, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
       <div className="seg" style={{ margin: 8, display: 'flex' }}>
@@ -458,7 +473,12 @@ function Strip({ outline, ann, onGo, tab, onTab }: { outline: { title: string; p
       <div className="scroll" style={{ padding: '0 8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {tab === 'outline' && (outline.length ? outline.map((o, i) => <div key={i} className="list-row" style={{ fontSize: 12, padding: '4px 6px' }} onClick={() => onGo(o.page)}><span className="grow">{o.title}</span><span className="muted" style={{ fontSize: 10 }}>{o.page}</span></div>) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>This PDF has no outline.</span>)}
         {tab === 'highlights' &&
-          (ann.highlights.length ? ann.highlights.map((h) => <div key={h.id} onClick={() => onGo(h.page)} style={{ fontSize: 11.5, borderLeft: `3px solid ${h.colour}`, paddingLeft: 7, color: 'var(--text-2)', cursor: 'pointer', lineHeight: 1.4 }}>p.{h.page} · {h.text.slice(0, 140)}</div>) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>Select text and press H or pick a colour.</span>)}
+          (ann.highlights.length ? ann.highlights.map((h) => (
+            <div key={h.id} onClick={() => onGo(h.page)} style={{ fontSize: 11.5, borderLeft: `3px solid ${h.colour}`, paddingLeft: 7, color: 'var(--text-2)', cursor: 'pointer', lineHeight: 1.4, display: 'flex', gap: 4 }}>
+              <span className="grow">p.{h.page} · {h.text.slice(0, 140)}</span>
+              <button className="btn sm ghost" title="Remove highlight" onClick={(e) => { e.stopPropagation(); onDelete(h.id) }}>×</button>
+            </div>
+          )) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>Select text and press H or pick a colour.</span>)}
       </div>
     </div>
   )
@@ -516,8 +536,9 @@ function SidePanel({ tab, onTab, refs, ann, onAnn, item, onGo }: { tab: 'refs' |
               </div>
             ))}
             {ann.highlights.map((h) => (
-              <div key={h.id} onClick={() => onGo(h.page)} style={{ padding: '8px 12px', borderBottom: '1px solid var(--line-soft)', fontSize: 11.5, lineHeight: 1.45, borderLeft: `3px solid ${h.colour}`, cursor: 'pointer', color: 'var(--text-2)' }}>
-                <span className="muted">p.{h.page}</span> {h.text.slice(0, 200)}
+              <div key={h.id} onClick={() => onGo(h.page)} style={{ padding: '8px 12px', borderBottom: '1px solid var(--line-soft)', fontSize: 11.5, lineHeight: 1.45, borderLeft: `3px solid ${h.colour}`, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', gap: 6 }}>
+                <span className="grow"><span className="muted">p.{h.page}</span> {h.text.slice(0, 200)}</span>
+                <button className="btn sm ghost" title="Remove highlight" onClick={(e) => { e.stopPropagation(); onAnn({ ...ann, highlights: ann.highlights.filter((x) => x.id !== h.id) }) }}>×</button>
               </div>
             ))}
             {ann.ink.length > 0 && <div className="muted" style={{ padding: 12, fontSize: 11 }}>{ann.ink.length} ink strokes from the iPad</div>}
