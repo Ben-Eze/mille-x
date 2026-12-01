@@ -13,6 +13,7 @@ import { Picker, SpecTags } from './dev/SpecOverlay'
 import { FirstRun } from './overlays/FirstRun'
 import { Palette } from './overlays/Palette'
 import { QuickCapture } from './overlays/Capture'
+import { NewTicket } from './overlays/NewTicket'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
@@ -22,6 +23,7 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
   palette: Palette,
   capture: QuickCapture,
+  newTicket: NewTicket,
   cheatsheet: CheatSheet,
   leader: Leader,
   keymap: KeymapEditor,
@@ -72,7 +74,12 @@ export function App(): ReactNode {
       useStore.getState().setPane('code', { file: o.file, sel: o.line ? [o.line, o.line] : null })
       useStore.getState().openPane('code')
     })
+    const offBoard = window.millex?.on<string>('board:show', (key) => {
+      useStore.getState().setPane('board', { sel: key, detail: key })
+      useStore.getState().openPane('board')
+    })
     return () => {
+      offBoard?.()
       offCmd?.()
       offClip?.()
       offOpen?.()

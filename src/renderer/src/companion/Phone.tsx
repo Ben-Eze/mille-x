@@ -48,7 +48,7 @@ function Status(): ReactNode {
 
 function CaptureTab(): ReactNode {
   const [text, setText] = useState('')
-  const [attach, setAttach] = useState<'Inbox' | 'Current trail' | 'Pick item'>('Inbox')
+  const [attach, setAttach] = useState<'Inbox' | 'Current trail' | 'Pick item' | 'Ticket'>('Inbox')
   const [item, setItem] = useState('')
   const [saved, setSaved] = useState(false)
   const { captures, capture, online, say, remote } = useCmp()
@@ -75,10 +75,11 @@ function CaptureTab(): ReactNode {
         </div>
         <span className="muted" style={{ fontSize: 13 }}>Attach to</span>
         <div className="seg" data-spec-id="D2.4">
-          {(['Inbox', 'Current trail', 'Pick item'] as const).map((a) => (
+          {(['Inbox', 'Current trail', 'Pick item', 'Ticket'] as const).map((a) => (
             <button key={a} className={a === attach ? 'on' : ''} onClick={() => setAttach(a)}>{a}</button>
           ))}
         </div>
+        {attach === 'Ticket' && <span style={{ fontSize: 13, color: 'var(--text-2)' }}>New Backlog ticket on the laptop's board · first line is the title</span>}
         {attach === 'Current trail' && <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{remote?.trail ? `After: ${remote.trail}` : 'The laptop’s current trail'}</span>}
         {attach === 'Pick item' && (
           <select className="fld" value={item} onChange={(e) => setItem(e.target.value)}>

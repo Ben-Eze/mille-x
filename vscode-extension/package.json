@@ -1,8 +1,8 @@
 {
   "name": "mille-x",
   "displayName": "mille-X",
-  "description": "Clip code to the mille-X shelf and let mille-X know what you're working on.",
-  "version": "0.2.2",
+  "description": "Clip code to the mille-X shelf, see the ticket you're working on, and let mille-X know what you're working on.",
+  "version": "0.3.0",
   "publisher": "mille-x",
   "license": "MIT",
   "engines": { "vscode": "^1.80.0" },
@@ -15,15 +15,19 @@
     "commands": [
       { "command": "millex.clip", "title": "mille-X: Clip selection to shelf" },
       { "command": "millex.clipLink", "title": "mille-X: Send file:line to shelf" },
-      { "command": "millex.openInMillex", "title": "mille-X: Show this file in mille-X" }
+      { "command": "millex.openInMillex", "title": "mille-X: Show this file in mille-X" },
+      { "command": "millex.newTicket", "title": "mille-X: New ticket from selection" },
+      { "command": "millex.ticketActions", "title": "mille-X: Working-on ticket…" }
     ],
     "keybindings": [
-      { "command": "millex.clip", "key": "ctrl+alt+shift+c", "mac": "cmd+alt+shift+c", "when": "editorTextFocus" }
+      { "command": "millex.clip", "key": "ctrl+alt+shift+c", "mac": "cmd+alt+shift+c", "when": "editorTextFocus" },
+      { "command": "millex.newTicket", "key": "ctrl+alt+shift+n", "mac": "cmd+alt+shift+n" }
     ],
     "menus": {
       "editor/context": [
         { "command": "millex.clip", "group": "9_cutcopypaste@9", "when": "editorHasSelection" },
-        { "command": "millex.clipLink", "group": "9_cutcopypaste@10" }
+        { "command": "millex.clipLink", "group": "9_cutcopypaste@10" },
+        { "command": "millex.newTicket", "group": "9_cutcopypaste@11" }
       ]
     },
     "configuration": {

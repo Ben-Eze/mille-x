@@ -6,6 +6,10 @@ const http = require('http')
 const path = require('path')
 
 let status
+let ticketItem
+let starred = []
+const LABEL = { backlog: 'Backlog', todo: 'To do', doing: 'Doing', done: 'Done' }
+const NEXT = { backlog: 'todo', todo: 'doing', doing: 'done' }
 let lastActive = ''
 let found = 0
 
@@ -86,6 +90,7 @@ async function reportActive() {
   const key = JSON.stringify([body.file, body.workspace])
   const r = await post('active', body)
   setStatus(!!r, r && r.project ? r.project : '')
+  showTickets(r ? r.tickets || [] : [])
   lastActive = key
 }
 
@@ -101,13 +106,81 @@ async function clip(asLink) {
   else vscode.window.showWarningMessage(`mille-X isn't running (port ${port()}). Start mille-X and try again.`)
 }
 
+// P11 · the ticket you're working on (starred on the mille-X board), next to the mille-X item.
+function showTickets(list) {
+  starred = list
+  if (!list.length) return ticketItem.hide()
+  const t = list[0]
+  ticketItem.text = `$(star-full) ${t.key}${list.length > 1 ? ` +${list.length - 1}` : ''}`
+  ticketItem.tooltip = `${list.map((x) => `${x.key}: ${x.title} (${LABEL[x.status]})`).join('\n')}\nClick: commit message, promote, show on the board`
+  ticketItem.show()
+}
+
+function gitInput() {
+  const git = vscode.extensions.getExtension('vscode.git')
+  const api = git && git.isActive ? git.exports.getAPI(1) : null
+  const ed = vscode.window.activeTextEditor
+  const repo = api && ((ed && api.getRepository(ed.document.uri)) || api.repositories[0])
+  return repo ? repo.inputBox : null
+}
+
+async function ticketActions() {
+  if (!starred.length) return
+  let t = starred[0]
+  if (starred.length > 1) {
+    const pick = await vscode.window.showQuickPick(starred.map((x) => ({ label: x.key, description: x.title, detail: LABEL[x.status], t: x })), { placeHolder: 'Which ticket?' })
+    if (!pick) return
+    t = pick.t
+  }
+  const next = NEXT[t.status]
+  const items = [
+    { label: '$(git-commit) Start the commit message with it', id: 'commit' },
+    { label: '$(copy) Copy commit prefix', description: `${t.key}: ${t.title}`, id: 'copy' },
+    ...(next ? [{ label: `$(arrow-right) Move to ${LABEL[next]}`, id: 'promote' }] : []),
+    { label: '$(link-external) Show on the mille-X board', id: 'open' }
+  ]
+  const a = await vscode.window.showQuickPick(items, { placeHolder: `${t.key}: ${t.title}` })
+  if (!a) return
+  if (a.id === 'copy') return vscode.env.clipboard.writeText(`${t.key}: ${t.title}`)
+  if (a.id === 'commit') {
+    const box = gitInput()
+    if (!box) return vscode.env.clipboard.writeText(`${t.key}: `).then(() => vscode.window.showInformationMessage(`No git repository here · copied "${t.key}: "`))
+    if (!box.value.includes(t.key)) box.value = `${t.key}: ${box.value}`
+    return vscode.commands.executeCommand('workbench.view.scm')
+  }
+  if (a.id === 'promote') {
+    const r = await post('promote', { key: t.key })
+    if (r) {
+      showTickets(r.tickets || [])
+      vscode.window.setStatusBarMessage(`$(check) ${t.key} → ${LABEL[r.status]}`, 3000)
+    }
+    return
+  }
+  if (a.id === 'open') await post('showTicket', { key: t.key })
+}
+
+async function newTicket() {
+  const ed = vscode.window.activeTextEditor
+  const title = await vscode.window.showInputBox({ prompt: 'New mille-X ticket (Backlog)', placeHolder: 'Implement this…' })
+  if (title === undefined) return
+  const body = ed ? { ...context(ed), title, text: ed.selection.isEmpty ? '' : ed.document.getText(ed.selection), line: ed.selection.start.line + 1, endLine: ed.selection.end.line + 1 } : { title }
+  const r = await post('ticket', body)
+  if (r) vscode.window.setStatusBarMessage(`$(check) ${r.key} added to the mille-X Backlog`, 4000)
+  else vscode.window.showWarningMessage(`mille-X isn't running (port ${port()}).`)
+}
+
 function activate(ctx) {
+  ticketItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49)
+  ticketItem.command = 'millex.ticketActions'
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50)
   status.command = 'millex.clip'
   setStatus(false)
   status.show()
   ctx.subscriptions.push(
     status,
+    ticketItem,
+    vscode.commands.registerCommand('millex.ticketActions', ticketActions),
+    vscode.commands.registerCommand('millex.newTicket', newTicket),
     vscode.commands.registerCommand('millex.clip', () => clip(false)),
     vscode.commands.registerCommand('millex.clipLink', () => clip(true)),
     vscode.commands.registerCommand('millex.openInMillex', async () => {

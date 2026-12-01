@@ -40,6 +40,8 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
 - `projects\<slug>\trails.json` (ordered opened-from events with time and method)
 - `projects\<slug>\shelf.json` + `clips\` (clip payloads, images)
 - `projects\<slug>\notes\*.md`, `ink\*.inklog` (change log), `outputs\…`
+- `projects\<slug>\tickets\<KEY>.md` (P11): one file per ticket, YAML frontmatter (values written as JSON) + markdown
+  description; deleted tickets go to `tickets\_trash\`. The key prefix is fixed in `project.json` (`ticketPrefix`).
 - Item records: `items\<itemId>.json` at the research root (metadata, source URL/path, citekey, annotations path).
   Annotations: `annotations\<itemId>.json` (sidecar, Q4).
 
@@ -179,6 +181,21 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - From thread: one section per thread step with its clips and notes; references from P9.
 - PDF: Electron `printToPDF` of the deck/note.
 - **Accept:** the 4-slide deck from the long demo video can be produced from its thread.
+
+### P11 · Board
+- `src/shared/tickets.ts` (format, keys, commit-message matching; unit tests in `tests/tickets.unit.mts`),
+  `src/main/board.ts` (files, git, IPC), `src/renderer/src/panes/board/`, `shell/ActiveTickets.tsx` (T.7),
+  `overlays/NewTicket.tsx` (O9), `state/tickets.ts` (context capture, open a reference, copy, Claude).
+- Drag and drop: Atlassian's `@atlaskit/pragmatic-drag-and-drop` (Apache-2.0); ranks are numbers, a drop takes the
+  midpoint of its neighbours.
+- Commits: `git log --all --grep=<PREFIX>-[0-9]+` over the project's code folders when the board opens, every minute
+  while it's open and every 3 minutes in the background. "fixes KEY" moves the ticket to Done once (the commit is
+  recorded on the ticket, so moving it back sticks).
+- Phone: capture with Attach to = Ticket → `POST /api/capture` creates a Backlog ticket, idempotent by capture id.
+- Claude: Hand over context has "Working on" (starred tickets, with the commit-message convention); [→ Claude]
+  pastes a one-line instruction pointing at the ticket file into Claude Code (not submitted).
+- **Accept:** select text in a paper → Ctrl+Alt+N → title → Enter: Backlog ticket quoting it with a link back to the
+  page; star it → T.7 shows it; commit "fixes KEY" in a linked repo → Done; phone Ticket capture lands in Backlog.
 
 ### D1 / D2 / DS · Companions and sync
 - Companion PWA (Vite) served by the laptop's Fastify server over HTTPS.

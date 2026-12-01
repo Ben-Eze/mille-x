@@ -9,7 +9,7 @@ import { action, log } from './logs'
 
 export type OverlayId =
   | 'palette' | 'capture' | 'trail' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
-  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about'
+  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket'
 
 export interface Overlay {
   id: OverlayId
@@ -49,6 +49,8 @@ export interface PaneStates {
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
   bib: { style: 'BibTeX' | 'APA' | 'IEEE' | 'Harvard'; fixed: boolean }
   outputs: { sel: string; newMenu: boolean }
+  /** P11: selected card, open detail, filter text, show every Done card */
+  board: { sel: string | null; detail: string | null; filter: string; allDone: boolean }
 }
 
 export const DEFAULT_PANES: PaneStates = {
@@ -61,13 +63,14 @@ export const DEFAULT_PANES: PaneStates = {
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },
   claude: { tab: 'code', ctxOpen: false, chat: 2, term: 1 },
   bib: { style: 'BibTeX', fixed: false },
-  outputs: { sel: 'deck', newMenu: false }
+  outputs: { sel: 'deck', newMenu: false },
+  board: { sel: null, detail: null, filter: '', allDone: false }
 }
 
 export const DEFAULT_LAYOUT: L.Layout = {
   focus: { preset: 'cutoutCorner', slots: ['map'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'map' },
   left: ['reader', 'library', 'bib'],
-  right: ['browser', 'claude', 'code', 'outputs', 'write'],
+  right: ['browser', 'claude', 'code', 'outputs', 'write', 'board'],
   pinned: []
 }
 
@@ -92,7 +95,7 @@ const saveJson = (key: string, v: unknown): void => localStorage.setItem(key, JS
 /** Rebuild a saved layout against the current column contents so every pane still appears exactly once. */
 function normaliseLayout(target: L.Layout): L.Layout {
   const focus = L.focusPanes(target.focus)
-  const all: PaneType[] = ['map', 'library', 'browser', 'reader', 'notes', 'code', 'write', 'claude', 'bib', 'outputs']
+  const all: PaneType[] = ['map', 'library', 'browser', 'reader', 'notes', 'code', 'write', 'claude', 'bib', 'outputs', 'board']
   const left = target.left.filter((p) => !focus.includes(p))
   const right = target.right.filter((p) => !focus.includes(p) && !left.includes(p))
   for (const p of all) if (!focus.includes(p) && !left.includes(p) && !right.includes(p)) right.push(p)
@@ -225,7 +228,8 @@ export const useStore = create<State>((set, get) => ({
       claude: 'pasted into the Claude Code terminal',
       write: 'dropped into Overleaf as LaTeX',
       map: 'attached to the selected map node',
-      reader: 'attached as a side note'
+      reader: 'attached as a side note',
+      board: 'turned into a Backlog ticket'
     }
     get().toast(`Clip ${what[t] ?? `dropped on ${META[t].name}`}`, 'ok')
     action('SH', `drop clip ${id} on ${t}`)

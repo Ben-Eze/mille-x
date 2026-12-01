@@ -18,8 +18,8 @@ names and commit messages.
 | TG | Tab groups |
 | FM | Focus mode |
 | K | Keyboard layer |
-| O1–O8 | Overlays: palette, quick capture, trail, provenance, cheat sheet, leader, learning hints, keymap |
-| P1–P10 | Panes: Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs |
+| O1–O9 | Overlays: palette, quick capture, trail, provenance, cheat sheet, leader, learning hints, keymap, new ticket |
+| P1–P11 | Panes: Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs, Board |
 | D1, D2, DS | iPad, phone, sync |
 | DV | Developer panel |
 | PR | Projects and folders |
@@ -136,10 +136,13 @@ SHELL
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
 │   ├─ T.5 Devices                one icon per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   └─ T.6 [⚙]                    settings: roots, devices, Claude, keymap
+│   ├─ T.6 [⚙]                    settings: roots, devices, Claude, keymap
+│   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
+│                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
+│                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
 │
 ├─ L   Launcher rail (56px, left)
-│   └─ Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs (Alt+1…0)
+│   └─ Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs (Alt+1…0), Board (Alt+B)
 │      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
 │      [</>] at the very bottom → DV (red badge = new errors)
 │
@@ -256,6 +259,12 @@ O2  Quick capture  Ctrl+Shift+Space from anywhere, even other apps
     field: URL / DOI / arXiv id / text / dropped file → detected type {Paper|Web page|Video|Local PDF|Repo|Snippet}
     metadata preview · "Opened from" (defaults to current focus item) [change ▾] [none] · tags · one-line note
     [Save] [Save & open  Ctrl+Enter]
+O9  New ticket  Ctrl+Alt+N from anywhere (also other apps: then the copied text is quoted) · leader b n
+    the selection (or the clipboard when nothing is selected) arrives as a quote, with a reference to its source:
+    Reader → paper + page · Browser → page or library item · Code → file:line · Notes → note · else the current item
+    title (the only thing to type) · description · references (×) · {Backlog | To do | Doing} · {Task | Bug | Idea}
+    · ★ Working on it · labels · [Add ↵] [Add & star Ctrl ↵]
+    also from: shelf card → Ticket · O2 [→ Ticket] · drop a shelf card on the board · Ctrl+V on the board · phone D2.4
 O3  Trail (expanded)  click T.3
     depth-indented list of the current rabbit hole: item · time · how (cited [n] / link / search)
     [Jump back] [Start new trail here] [Name this thread] [Show on map]
@@ -351,6 +360,9 @@ P6
 A small VS Code extension reports the active project and lets you clip to the shelf from VS Code; the same extension
 runs inside the P6.6 VS Code (lays out Explorer + terminal, opens files mille-X asks for). In VS Code mode only Alt+number,
 F11 and quick capture go to mille-X; every other key belongs to VS Code. Simple mode is P6.1–P6.4.
+P11 in VS Code: a ★ KEY status-bar item for the starred ticket(s) → {Start the commit message with it | Copy commit
+prefix | Move to next column | Show on the mille-X board}; "mille-X: New ticket from selection" (Ctrl+Alt+Shift+N,
+editor menu) adds a Backlog ticket quoting the code with a file:line reference.
 
 ### P7 · Write
 ```
@@ -394,6 +406,27 @@ P10
 ```
 "From thread" builds an outline/deck with one section per thread step and references from P9.
 
+### P11 · Board
+Jira-like, far shallower: four fixed columns, no assignees, sprints, points, epics or workflows.
+```
+P11
+├─ P11.1 Columns  {Backlog | To do | Doing | Done}; drag cards between and within columns
+│                 Done keeps the last two weeks, older fold into "+N done earlier"
+├─ P11.2 Card     KEY (e.g. MX-12) · ▲ high · [→ promote] · ☆/★ star · title · type tag · #labels · ☑ 2/5 · ⎇ commits
+│                 · ↗ references · 📱 made on the phone; drop a shelf card on it → reference + quote
+├─ P11.3 Detail   beside the columns (wide pane) or instead of them (narrow): title · column · ★ · {Task|Bug|Idea}
+│                 · ▲ High · labels · description (markdown, tick checklists in place) · References (click → back
+│                 to the source) · Commits · Activity · [Copy ▾] key / commit prefix / branch / markdown / text ·
+│                 [→ Claude] · Delete (to tickets\_trash\)
+├─ P11.4 Filter   words, #label, *star, !high
+└─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
+                  moves it to Done once; [+ Link commit] picks from recent commits
+keys (board active, not typing): arrows select · Enter open · [ ] previous / next column · Shift+↑↓ reorder ·
+S star · C copy commit prefix · K send to Claude Code · / filter · Esc close detail · Ctrl+V new ticket from clipboard
+leader b: b board · n new ticket · w open starred · p promote starred · c copy starred commit prefix
+```
+Tickets are plain `.md` files (`projects\<slug>\tickets\MX-12.md`, YAML frontmatter + markdown), editable in VS Code.
+
 ## 7. Companion devices
 
 Offline-first web apps (PWAs) served by the laptop. Open the address once in Safari, Share › Add to Home Screen;
@@ -416,7 +449,7 @@ D2
 ├─ tabs {Capture | Shelf | Read}
 ├─ D2.1 Capture box  paste link / text / Claude summary · [Save]
 ├─ D2.2 [Voice note] (transcript later) · D2.3 [Photo]
-├─ D2.4 Attach to {Inbox | Current trail | Pick item}
+├─ D2.4 Attach to {Inbox | Current trail | Pick item | Ticket}  (Ticket → Backlog ticket, first line = title)
 └─ D2.5 Recent captures with status (on laptop ✓ / queued)
 ```
 

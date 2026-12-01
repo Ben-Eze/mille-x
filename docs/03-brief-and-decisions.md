@@ -128,6 +128,7 @@ listed, with the reason.
 | D24 | Spec IDs | Every component carries its spec ID (T.1, P4.5…) in code; used by Dev overlay and reports | Makes reports point at the right file |
 | D25 | Look | Dark, calm, dense, IDE-like (open: Q8) | Default |
 | D26 | Cost | Everything free on Windows (Electron, Node, SQLite, PDF.js, Monaco, xterm.js, Tailscale personal, PWAs, Shortcuts); only Claude plan | The user's constraint |
+| D27 | Board (P11) | Jira-lite board in mille-X: 4 fixed columns, one .md per ticket in the project, keys linked to commits, starred tickets in the top bar (T.7), new ticket from anywhere (O9) and from the phone; no assignees, sprints, points or epics | The user's request (30 Nov 2026): a research-to-code todo flow, not a team tracker |
 
 ## 4. Open questions (still the user's call)
 

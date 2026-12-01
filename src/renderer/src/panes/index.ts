@@ -10,6 +10,7 @@ import { Write } from './write/Write'
 import { Claude } from './claude/Claude'
 import { Bibliography } from './bib/Bibliography'
 import { Outputs } from './outputs/Outputs'
+import { Board } from './board/Board'
 
 export const PANE_COMPONENTS: Record<PaneType, ComponentType> = {
   map: MapPane,
@@ -21,5 +22,6 @@ export const PANE_COMPONENTS: Record<PaneType, ComponentType> = {
   write: Write,
   claude: Claude,
   bib: Bibliography,
-  outputs: Outputs
+  outputs: Outputs,
+  board: Board
 }

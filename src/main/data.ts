@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent } from '@shared/types'
+import { parseTicket, type Ticket } from '@shared/tickets'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
 
@@ -242,6 +243,26 @@ export function deleteNote(slug: string, name: string): void {
   unlinkSync(join(notesDir(slug), safeName(name)))
 }
 
+// ------------------------------------------------------------------------------------------------ tickets (P11)
+
+export const ticketsDir = (slug: string): string => join(projDir(slug), 'tickets')
+
+/** One markdown file per ticket (shared/tickets.ts); writes live in board.ts. */
+export function listTickets(slug: string): Ticket[] {
+  const dir = ticketsDir(slug)
+  if (!existsSync(dir)) return []
+  const out: Ticket[] = []
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.md')) continue
+    try {
+      out.push(parseTicket(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')))
+    } catch (e) {
+      log('warn', 'P11', `unreadable ticket ${f}: ${(e as Error).message}`)
+    }
+  }
+  return out.sort((a, b) => a.rank - b.rank)
+}
+
 // ------------------------------------------------------------------------------------------------ outputs
 
 export const outputsDir = (slug: string): string => join(projDir(slug), 'outputs')
@@ -282,6 +303,7 @@ export function projectData(): ProjectData {
     map: mapState(project.slug),
     notes: listNotes(project.slug),
     outputs: listOutputs(project.slug),
+    tickets: listTickets(project.slug),
     allItems: all,
     researchRoot: researchRoot(),
     codeRoot: codeRoot()

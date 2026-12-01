@@ -115,6 +115,19 @@ export function QuickCapture(): ReactNode {
         <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
           {busy && <span className="muted" style={{ fontSize: 12, marginRight: 'auto' }}>Fetching metadata and PDF…</span>}
           <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>
+          <button
+            className="btn"
+            title="Make it a Backlog ticket instead (O9)"
+            disabled={!value.trim() || busy}
+            onClick={() => {
+              const v = value.trim()
+              const isUrl = /^https?:\/\//.test(v)
+              const it = from ? itemById(from) : undefined
+              s.open({ id: 'newTicket', props: { draft: { title: note, body: isUrl ? '' : `${v}\n`, refs: [...(isUrl ? [{ kind: 'url' as const, label: d?.title?.slice(0, 50) || v, url: v }] : []), ...(it ? [{ kind: 'item' as const, label: shortLabel(it).split(' · ')[0], item: it.id }] : [])], from: 'Quick capture' } } })
+            }}
+          >
+            → Ticket
+          </button>
           <button className="btn" disabled={!d || busy} onClick={() => save(false)}>Save</button>
           <button className="btn pri" disabled={!d || busy} onClick={() => save(true)}>
             Save &amp; open <span className="mono" style={{ fontSize: 10, opacity: 0.7 }}>Ctrl ↵</span>

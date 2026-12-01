@@ -31,6 +31,10 @@ export function paneSubtitle(t: PaneType): string {
     case 'outputs': return `${d?.outputs.length ?? 0} files`
     case 'write': return 'Overleaf'
     case 'map': return p.map.zoom
+    case 'board': {
+      const t = d?.tickets ?? []
+      return `${t.filter((x) => x.status === 'doing').length} doing · ${t.filter((x) => x.status === 'todo').length} to do`
+    }
   }
 }
 
@@ -113,6 +117,20 @@ export function MiniBody({ type }: { type: PaneType }): ReactNode {
           {!data?.outputs.length && <span className="muted" style={{ fontSize: 10 }}>No outputs yet</span>}
         </div>
       )
+    case 'board': {
+      const t = (data?.tickets ?? []).filter((x) => x.status === 'doing' || x.status === 'todo').sort((a, b) => (a.status === b.status ? a.rank - b.rank : a.status === 'doing' ? -1 : 1)).slice(0, 9)
+      return (
+        <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {t.map((x) => (
+            <div key={x.key} className="row-flex" style={{ gap: 6, fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+              <span className="mono" style={{ color: x.status === 'doing' ? 'var(--accent)' : 'var(--muted)' }}>{x.star ? '★' : ''}{x.key}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-2)' }}>{x.title}</span>
+            </div>
+          ))}
+          {!t.length && <span className="muted" style={{ fontSize: 10 }}>Nothing in To do or Doing</span>}
+        </div>
+      )
+    }
     case 'code':
       return <div className="mono" style={{ padding: 8, fontSize: 10, color: 'var(--muted)' }}>{p.code.file || 'No file open'}</div>
     case 'write': {

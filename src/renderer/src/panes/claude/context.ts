@@ -3,9 +3,10 @@
 import type { Annotations, Clip } from '@shared/types'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { useStore } from '@/state/store'
+import { ticketAsText } from '@shared/tickets'
 
 export interface ContextChoice {
-  id: 'trail' | 'item' | 'clips' | 'note' | 'reply'
+  id: 'trail' | 'item' | 'clips' | 'note' | 'reply' | 'tickets'
   label: string
   on: boolean
   available: boolean
@@ -18,7 +19,9 @@ export function contextChoices(): ContextChoice[] {
   const clips = (d?.shelf ?? []).filter((c) => c.tag !== 'CLAUDE').slice(0, 5)
   const note = d?.notes.find((n) => n.name === useStore.getState().panes.notes.note)
   const reply = d?.shelf.find((c) => c.tag === 'CLAUDE')
+  const star = (d?.tickets ?? []).filter((t) => t.star && t.status !== 'done')
   return [
+    { id: 'tickets', label: star.length ? `Working on · ${star.map((t) => t.key).join(', ')}` : 'Working on (no starred ticket)', on: star.length > 0, available: star.length > 0 },
     { id: 'trail', label: trail.length ? `Current trail · ${trail.map((t) => shortLabel(t!).split(' · ')[0]).join(' › ')}` : 'Current trail (none yet)', on: trail.length > 0, available: trail.length > 0 },
     { id: 'item', label: cur ? `Current item · ${shortLabel(cur)}${cur.file ? ' (PDF path, highlights, notes)' : ''}` : 'Current item (nothing open)', on: !!cur, available: !!cur },
     { id: 'clips', label: `Shelf clips · latest ${clips.length}`, on: clips.length > 0, available: clips.length > 0 },
@@ -33,6 +36,10 @@ export async function buildContext(on: Set<ContextChoice['id']>): Promise<string
   const d = useData.getState().data
   if (!d) return ''
   const out: string[] = [`# Context from mille-X`, '', `Project: ${d.project.name} · written ${new Date().toLocaleString()}`, '']
+  if (on.has('tickets')) {
+    const star = (d.tickets ?? []).filter((t) => t.star && t.status !== 'done')
+    if (star.length) out.push("## What I'm working on (mille-X board)", '', ...star.map((t) => ticketAsText(t) + '\n'), `Start commit messages with the ticket key (e.g. "${star[0].key}: …"); "fixes ${star[0].key}" moves it to Done.`, '')
+  }
   if (on.has('trail')) {
     const trail = currentTrail(d.trails).map((id) => itemById(id)).filter(Boolean)
     out.push('## Trail (how I got here)', '', ...trail.map((t, i) => `${i + 1}. ${t!.title}${t!.authors.length ? ` — ${t!.authors.slice(0, 3).join(', ')}${t!.authors.length > 3 ? ' et al.' : ''}` : ''}${t!.year ? ` (${t!.year})` : ''}${t!.url ? ` · ${t!.url}` : ''}`), '')
