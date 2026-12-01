@@ -58,6 +58,15 @@ Electron + TypeScript; React (or Solid) + Vite; WebContentsView (persistent part
 PDF.js; Monaco; CodeMirror 6 or TipTap for notes; KaTeX; xterm.js + node-pty; better-sqlite3 (FTS5); chokidar;
 Fastify (HTTPS) for companion PWAs; Tailscale for the secure address (fallback mkcert); citeproc-js; electron-builder.
 
+## Branches
+
+- **Every change goes on a branch, never straight onto `main`.** Before the first edit, `git switch -c <type>/<name>`
+  (`feat/…`, `fix/…`, `docs/…`, `chore/…`; spec IDs welcome, e.g. `feat/p5-notes-images`). One branch per request or
+  topic. Commit there.
+- Merge into `main` (`git merge --no-ff <branch>`) only when the user asks; push only when asked.
+- Enforced by `.claude/hooks/require-branch.mjs` (PreToolUse): file edits and `git commit` on `main` are refused.
+  Merging, pushing and resolving a merge in progress on `main` are allowed.
+
 ## Working with the user
 
 - The user sends reports from the developer panel (`.millex/dev/reports/*.md` + screenshot) once DV exists: they contain
