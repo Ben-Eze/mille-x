@@ -8,6 +8,7 @@ import type { Parser } from '@lezer/common'
 import { pythonLanguage } from '@codemirror/lang-python'
 import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
 import { jsonLanguage } from '@codemirror/lang-json'
+import { mathError, readMathBlock } from '@shared/mathBlock'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -43,9 +44,14 @@ export interface MdHandlers {
 
 function math(src: string, display: boolean): ReactNode {
   try {
-    return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(src, { displayMode: display, throwOnError: false }) }} />
-  } catch {
-    return <code>{src}</code>
+    return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(src, { displayMode: display, throwOnError: true, strict: 'ignore' }) }} />
+  } catch (e) {
+    // A mistake in the TeX (the user's to fix): show the source plus one short reason, not KaTeX's red dump.
+    return (
+      <span className="md-math-err" title={src}>
+        <code>{display ? `$$ ${src} $$` : `$${src}$`}</code> · {mathError(e)}
+      </span>
+    )
   }
 }
 
@@ -106,10 +112,14 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       i++
       blocks.push(codeBlock(body.join('\n'), l.slice(3).trim().split(/\s/)[0] ?? '', k))
     } else if (l.trim().startsWith('$$')) {
-      const body: string[] = [l.trim().slice(2)]
-      if (!(l.trim().length > 2 && l.trim().endsWith('$$'))) while (i + 1 < lines.length && !lines[i].includes('$$', 2)) body.push(lines[++i])
-      const tex = body.join('\n').replace(/\$\$\s*$/, '').trim()
-      blocks.push(<div key={k} className="md-math">{math(tex, true)}</div>)
+      const m = readMathBlock(lines, i)
+      if (m) {
+        blocks.push(<div key={k} className="md-math">{math(m.tex, true)}</div>)
+        i = m.end
+      } else {
+        // The user's to fix: say so briefly and carry on rendering the rest of the note normally.
+        blocks.push(<div key={k} className="md-math-err">Line {i + 1}: maths block opened with $$ but never closed. Add a line with $$ after the maths.</div>)
+      }
     } else if (/^#{1,4}\s/.test(l)) {
       const lvl = l.match(/^#+/)![0].length
       blocks.push(<div key={k} className={`md-h md-h${lvl}`}>{inline(l.replace(/^#+\s*/, ''), h, k)}</div>)
