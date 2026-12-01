@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { CodeEditor } from '@/components/CodeEditor'
-import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages } from '@/components/notesLive'
+import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages, slashCompletions } from '@/components/notesLive'
 import { run, tooltip } from '@/commands/registry'
-import type { Clip, Item } from '@shared/types'
+import type { Clip, Item, TrashedNote } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, shortLabel, useData } from '@/state/data'
@@ -31,6 +31,13 @@ export function Notes(): ReactNode {
   const [loadedFor, setLoadedFor] = useState('')
   const [all, setAll] = useState<NoteFull[]>([])
   const [q, setQ] = useState('')
+  // P5.1 Recently deleted: the list column swaps to deleted notes; picking one previews it read-only.
+  const trashView = !!st.trash
+  const setTrashView = (v: boolean): void => set({ trash: v })
+  const trashSel = st.trashSel ?? null
+  const setTrashSel = (id: string | null): void => set({ trashSel: id })
+  const [trash, setTrash] = useState<TrashedNote[]>([])
+  const [trashText, setTrashText] = useState('')
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -45,6 +52,13 @@ export function Notes(): ReactNode {
   useEffect(() => {
     if (window.millex) api<NoteFull[]>('notes:all').then(setAll)
   }, [data?.notes.length, loadedFor])
+
+  const loadTrash = (): void => void (window.millex && api<TrashedNote[]>('notes:trash').then(setTrash))
+  useEffect(loadTrash, [data?.notes.length, data?.project.slug])
+  const sel = trash.find((t) => t.id === trashSel) ?? null
+  useEffect(() => {
+    if (sel) void api<string>('notes:trashRead', sel.id).then(setTrashText)
+  }, [sel?.id])
 
   const write = (t: string): void => {
     setText(t)
@@ -78,7 +92,7 @@ export function Notes(): ReactNode {
   const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
   const shown = notes.filter((n) => !q || n.title.toLowerCase().includes(q.toLowerCase()))
   const roomForList = ctx.width > 620 && !ctx.inCutout
-  const showList = st.list && roomForList
+  const showList = roomForList && (st.list || trashView)
   const showSide = ctx.width > 980 && !ctx.reserve
 
   // Images: paths are relative to the note (pasted ones go to notes\images\), or to the research root for photos
@@ -96,29 +110,52 @@ export function Notes(): ReactNode {
     set({ note: n, preview: false })
   }
   const remove = async (n: { name: string; title: string }): Promise<void> => {
-    if (!confirm(`Delete the note “${n.title}”? This deletes ${n.name} from the project's notes folder.`)) return
     await api('notes:delete', n.name)
     if (n.name === name) set({ note: '' })
-    toast(`Deleted “${n.title}”`, 'ok')
+    loadTrash()
+    toast(`“${n.title}” moved to Recently deleted · kept for 30 days`, 'ok')
   }
+  const restore = async (t: TrashedNote): Promise<void> => {
+    const n = await api<string>('notes:restore', t.id)
+    setTrashSel(null)
+    setTrashView(false)
+    loadTrash()
+    set({ note: n })
+    toast(`Restored “${t.title}”`, 'ok')
+  }
+  const purge = async (t: TrashedNote): Promise<void> => {
+    if (!confirm(`Delete “${t.title}” for good? This can't be undone.`)) return
+    await api('notes:purge', t.id)
+    if (trashSel === t.id) setTrashSel(null)
+    loadTrash()
+  }
+  const purgeAll = async (): Promise<void> => {
+    if (!confirm(`Delete all ${trash.length} notes in Recently deleted for good? This can't be undone.`)) return
+    for (const t of trash) await api('notes:purge', t.id)
+    setTrashSel(null)
+    loadTrash()
+  }
+  const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const daysLeft = (t: TrashedNote): number => Math.max(0, Math.ceil((Date.parse(t.expires) - Date.now()) / 86400000))
 
   return (
     <>
       <PaneHeader
         title="Notes"
-        chip={name ? title : undefined}
+        chip={trashView ? 'Recently deleted' : name ? title : undefined}
         research={false}
         spec="P5"
         more={[
           ...(roomForList ? [{ label: st.list ? 'Hide notes list' : 'Show notes list', run: () => set({ list: !st.list }), keys: 'Ctrl+Shift+L' }] : []),
-          ...(name ? [{ label: 'Delete this note…', run: () => void remove({ name, title }) }] : [])
+          ...(name ? [{ label: 'Delete this note (to Recently deleted)', run: () => void remove({ name, title }) }] : []),
+          ...(roomForList ? [{ label: `Recently deleted · ${trash.length}`, run: () => setTrashView(true) }] : [])
         ]}
         actions={
           <>
             {roomForList && <button className={`btn${st.list ? ' on' : ''}`} data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: !st.list })}>☰</button>}
-            {name && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
-            {name && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
-            {!ctx.tiny && name && (
+            {name && !trashView && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
+            {name && !trashView && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
+            {!ctx.tiny && name && !trashView && (
               <Menu align="right" width={240} trigger={(o) => <button className="btn" data-spec-id="P5.5" onClick={o}>Export ▾</button>}>
                 {(close) => (
                   <>
@@ -135,6 +172,22 @@ export function Notes(): ReactNode {
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {showList && (
           <div data-spec-id="P5.1" style={{ width: 210, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
+            {trashView ? (
+              <>
+                <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginBottom: 4 }} onClick={() => { setTrashView(false); setTrashSel(null) }}>← Notes</button>
+                <strong style={{ fontSize: 13, padding: '0 4px' }}>Recently deleted</strong>
+                <span className="muted" style={{ fontSize: 11, padding: '0 4px 6px', lineHeight: 1.4 }}>Deleted notes are kept for 30 days, then removed for good.</span>
+                {trash.length === 0 && <span className="muted" style={{ fontSize: 12, padding: '6px 4px' }}>Nothing here.</span>}
+                {trash.map((t) => (
+                  <div key={t.id} className={`list-row${t.id === trashSel ? ' sel' : ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 9px' }} onClick={() => setTrashSel(t.id)}>
+                    <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{t.title}</span>
+                    <span className="muted" style={{ fontSize: 10 }}>deleted {day(t.deleted)} · {daysLeft(t)} days left</span>
+                  </div>
+                ))}
+                {trash.length > 1 && <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginTop: 6, color: '#FF8A8A' }} onClick={() => void purgeAll()}>Empty Recently deleted…</button>}
+              </>
+            ) : (
+              <>
             <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
             {shown.map((n) => (
               <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} onClick={() => set({ note: n.name })}>
@@ -149,11 +202,33 @@ export function Notes(): ReactNode {
               <button className="btn sm" onClick={() => create('Untitled note')}>+ Note</button>
               <button className="btn sm" onClick={() => { const d = new Date().toISOString().slice(0, 10); const ex = notes.find((n) => n.title === `Daily · ${d}`); if (ex) set({ note: ex.name }); else void create(`Daily · ${d}`) }}>Daily</button>
             </div>
+            <div className="list-row" data-spec-id="P5.1" style={{ marginTop: 'auto', padding: '7px 9px', gap: 7, fontSize: 12, color: 'var(--text-2)' }} title="Deleted notes, kept for 30 days: restore or delete for good" onClick={() => setTrashView(true)}>
+              <span aria-hidden>🗑</span>
+              <span className="grow">Recently deleted</span>
+              {trash.length > 0 && <span className="muted" style={{ fontSize: 11 }}>{trash.length}</span>}
+            </div>
+              </>
+            )}
           </div>
         )}
         <div className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}>
           {ctx.reserve && ctx.reserve.corner !== 'strip' && st.preview && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (showList ? 220 : 20)), height: ctx.reserve.h - 70 }} />}
-          {!name ? (
+          {trashView ? (
+            sel ? (
+              <div className="col-flex" style={{ gap: 14 }}>
+                <div className="row-flex" style={{ gap: 8, padding: '9px 12px', border: '1px solid var(--line-strong)', borderRadius: 9, background: 'var(--bg-hover)', flexWrap: 'wrap' }}>
+                  <span className="grow" style={{ fontSize: 12.5 }}>Deleted {day(sel.deleted)} · removed for good on {day(sel.expires)} ({daysLeft(sel)} days left)</span>
+                  <button className="btn pri sm" onClick={() => void restore(sel)}>Restore</button>
+                  <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={() => void purge(sel)}>Delete forever</button>
+                </div>
+                <div style={{ opacity: 0.85 }}>
+                  <Markdown src={trashText} h={{ resolveImg: imgUrl }} />
+                </div>
+              </div>
+            ) : (
+              <span className="muted">{trash.length ? 'Pick a deleted note to preview it, then restore it or delete it for good.' : 'No deleted notes.'}</span>
+            )
+          ) : !name ? (
             <div className="col-flex" style={{ maxWidth: 480, gap: 12 }}>
               <strong style={{ fontSize: 16 }}>No notes yet</strong>
               <span className="muted">Notes are markdown files in this project's notes\ folder. Use @ to cite from your library and [[ to link notes.</span>
@@ -191,6 +266,8 @@ export function Notes(): ReactNode {
 function Editor({ value, onChange, items, noteTitles }: { value: string; onChange: (v: string) => void; items: Item[]; noteTitles: string[] }): ReactNode {
   // @ cites from the library, [[ links notes and items (P5.2).
   const complete: CompletionSource = (ctx) => {
+    const slash = slashCompletions(ctx)
+    if (slash) return slash
     const at = ctx.matchBefore(/@[\w-]*/)
     if (at && (at.from === 0 || /\s|\(/.test(ctx.state.sliceDoc(at.from - 1, at.from)))) {
       return { from: at.from, validFor: /^@[\w-]*$/, options: items.filter((i) => i.key).map((i) => ({ label: `@${i.key}`, detail: shortLabel(i).slice(0, 48), apply: `@${i.key} ` })) }

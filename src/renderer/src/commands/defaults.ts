@@ -311,6 +311,16 @@ export function registerDefaults(): void {
     { id: 'notes.list', title: 'Notes: show / hide the notes list', group: 'Pane keys', keys: ['Ctrl+Shift+L'], spec: 'P5.1', run: () => S().setPane('notes', { list: !S().panes.notes.list }) },
     { id: 'notes.mathBlock', title: 'Notes: maths block $$…$$', group: 'Pane keys', keys: ['Ctrl+Alt+M'], spec: 'P5.2', run: fmt(NL.insertMathBlock) }
   )
+  // Only while you're typing in a note (they share keys with app commands such as Ctrl+I = Send to iPad).
+  const inNote = (): boolean => !!NL.activeNotesView()?.hasFocus
+  cmds.push(
+    { id: 'notes.bold', title: 'Notes: bold *…*', group: 'Pane keys', keys: ['Ctrl+B'], spec: 'P5.2', when: inNote, run: fmt(NL.toggleBold) },
+    { id: 'notes.italic', title: 'Notes: italic _…_', group: 'Pane keys', keys: ['Ctrl+I'], spec: 'P5.2', when: inNote, run: fmt(NL.toggleItalic) },
+    { id: 'notes.h1', title: 'Notes: heading 1 (#)', group: 'Pane keys', keys: ['Ctrl+Alt+1'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 1)) },
+    { id: 'notes.h2', title: 'Notes: heading 2 (##)', group: 'Pane keys', keys: ['Ctrl+Alt+2'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 2)) },
+    { id: 'notes.h3', title: 'Notes: heading 3 (###)', group: 'Pane keys', keys: ['Ctrl+Alt+3'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 3)) },
+    { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) }
+  )
 
   // ---------------------------------------------------------------- pane keys (when not typing)
   const map = (patch: Partial<PaneStates['map']>) => () => S().setPane('map', patch)

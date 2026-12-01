@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "shots": "electron-vite build && electron . --shots",
     "postinstall": "node scripts/copy-pdfjs.cjs",
-    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts",
+    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts && tsx tests/mathblock.unit.mts",
     "package": "electron-vite build && electron-builder --dir",
     "promote": "node scripts/promote.cjs",
     "icons": "electron scripts/make-icons.cjs",

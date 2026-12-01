@@ -286,6 +286,23 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
   console.log('deck:', deck)
   console.log('deck pdf:', await call('outputs:pdf', deck))
   console.log('outputs:', D2.listOutputs(d.project.slug).map((o) => o.name).join(', '))
+  {
+    // P5.1 Recently deleted: delete → listed in the trash, not in notes; restore → back (renamed if taken); purge → gone.
+    const s = d.project.slug
+    const t = D2.createNote(s, 'Selftest trash note', 'body')
+    D2.deleteNote(s, t)
+    const inTrash = D2.listTrash(s).find((x) => x.name === t)
+    const gone = !D2.listNotes(s).some((n) => n.name === t)
+    D2.createNote(s, 'Selftest trash note', 'newer') // same name taken again
+    const back = D2.restoreNote(s, inTrash!.id)
+    const restoredText = D2.readNote(s, back).includes('body')
+    D2.deleteNote(s, back)
+    const again = D2.listTrash(s).find((x) => x.name === back)!
+    D2.purgeNote(s, again.id)
+    console.log(`trash: listed ${!!inTrash} (expires ${inTrash?.expires.slice(0, 10)}), hidden from notes ${gone}, restored as ${back} ${restoredText}, purged ${!D2.listTrash(s).some((x) => x.id === again.id)}`)
+    D2.deleteNote(s, t)
+    D2.purgeNote(s, D2.listTrash(s).find((x) => x.name === t)!.id)
+  }
   // PR.5 acceptance: merge then undo restores both projects exactly.
   {
     const M = await import('./merge')

@@ -13,6 +13,8 @@ import { EditorSelection, Prec, StateField, type EditorState, type Extension, ty
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
+import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
+import type { SyntaxNode } from '@lezer/common'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
 import { javascript } from '@codemirror/lang-javascript'
@@ -392,6 +394,14 @@ function wrap(view: EditorView, open: string, close: string): boolean {
         const inner = sel.slice(open.length, sel.length - close.length)
         return { changes: { from: r.from, to: r.to, insert: inner }, range: EditorSelection.range(r.from, r.from + inner.length) }
       }
+      // The markers sit just outside the selection (e.g. select a bold word and press Ctrl+B again): remove them.
+      const doc = view.state.doc
+      if (!r.empty && r.from >= open.length && r.to + close.length <= doc.length && view.state.sliceDoc(r.from - open.length, r.from) === open && view.state.sliceDoc(r.to, r.to + close.length) === close) {
+        return {
+          changes: [{ from: r.from - open.length, to: r.from }, { from: r.to, to: r.to + close.length }],
+          range: EditorSelection.range(r.from - open.length, r.to - open.length)
+        }
+      }
       return {
         changes: [{ from: r.from, insert: open }, { from: r.to, insert: close }],
         range: r.empty ? EditorSelection.cursor(r.from + open.length) : EditorSelection.range(r.from + open.length, r.to + open.length)
@@ -433,6 +443,92 @@ export const insertCodeBlock = (v: EditorView): boolean => {
   return block(v, '```python', '```')
 }
 export const insertMathBlock = (v: EditorView): boolean => block(v, '$$', '$$')
+/** Ctrl+B / Ctrl+I: *bold* (single asterisks are bold in mille-X) and _italic_; again to remove. */
+export const toggleBold = (v: EditorView): boolean => wrap(v, '*', '*')
+export const toggleItalic = (v: EditorView): boolean => wrap(v, '_', '_')
+
+/** Ctrl+Alt+1/2/3: make the selected lines # / ## / ### headings (the same level again, or 0, makes them plain). */
+export function setHeading(view: EditorView, level: number): boolean {
+  const { state } = view
+  const lines = new Set<number>()
+  for (const r of state.selection.ranges) for (let l = state.doc.lineAt(r.from).number; l <= state.doc.lineAt(r.to).number; l++) lines.add(l)
+  const all = level > 0 && [...lines].every((n) => new RegExp(`^#{${level}}\\s`).test(state.doc.line(n).text))
+  const changes = [...lines].map((n) => {
+    const line = state.doc.line(n)
+    const m = /^#{1,6}\s+/.exec(line.text)
+    return { from: line.from, to: line.from + (m ? m[0].length : 0), insert: all || level === 0 ? '' : '#'.repeat(level) + ' ' }
+  })
+  view.dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input.format' }))
+  return true
+}
+
+const prefixLine = (prefix: string) => (view: EditorView): boolean => {
+  const line = view.state.doc.lineAt(view.state.selection.main.head)
+  view.dispatch({ changes: { from: line.from, insert: prefix }, userEvent: 'input.format' })
+  return true
+}
+const insertText = (text: string) => (view: EditorView): boolean => {
+  const r = view.state.selection.main
+  view.dispatch({ changes: { from: r.from, to: r.to, insert: text }, selection: EditorSelection.cursor(r.from + text.length), userEvent: 'input' })
+  return true
+}
+
+// ------------------------------------------------------------------ \ commands
+
+/** Type \ and a few letters, Enter: \codeblock, \inline (maths), \maths (block), \code, \h1, \bullet, \task, … */
+const SLASH: { name: string; detail: string; run: (v: EditorView) => boolean }[] = [
+  { name: 'codeblock', detail: '``` code block', run: insertCodeBlockFenced },
+  { name: 'code', detail: '`inline code`', run: insertInlineCode },
+  { name: 'inline', detail: '$ inline maths $', run: insertInlineMath },
+  { name: 'maths', detail: '$$ maths block $$', run: insertMathBlock },
+  { name: 'h1', detail: '# Heading 1', run: (v) => setHeading(v, 1) },
+  { name: 'h2', detail: '## Heading 2', run: (v) => setHeading(v, 2) },
+  { name: 'h3', detail: '### Heading 3', run: (v) => setHeading(v, 3) },
+  { name: 'bullet', detail: '• bullet list', run: toggleBullet },
+  { name: 'numbered', detail: '1. numbered list', run: toggleNumbered },
+  { name: 'task', detail: '☐ checklist', run: toggleTask },
+  { name: 'quote', detail: '> quote', run: prefixLine('> ') },
+  { name: 'bold', detail: '*bold*', run: toggleBold },
+  { name: 'italic', detail: '_italic_', run: toggleItalic },
+  { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
+  { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) }
+]
+
+function insertCodeBlockFenced(v: EditorView): boolean {
+  return block(v, '```python', '```')
+}
+
+/** True inside code or maths, where a backslash is LaTeX or code, not a command. */
+function inCodeOrMaths(state: EditorState, pos: number): boolean {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
+    if (['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText'].includes(n.name)) return true
+  }
+  const before = state.sliceDoc(0, pos)
+  if (((before.match(/(?<!\\)\$\$/g) ?? []).length & 1) === 1) return true // inside a $$ … $$ block
+  const line = state.doc.lineAt(pos)
+  const onLine = state.sliceDoc(line.from, pos).replace(/(?<!\\)\$\$/g, '')
+  return ((onLine.match(/(?<!\\)\$/g) ?? []).length & 1) === 1 // inside $ … $
+}
+
+/** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
+export function slashCompletions(ctx: CompletionContext): CompletionResult | null {
+  const m = ctx.matchBefore(/\\[a-z0-9]*/i)
+  if (!m) return null
+  if (m.from > 0 && !/\s/.test(ctx.state.sliceDoc(m.from - 1, m.from))) return null
+  if (inCodeOrMaths(ctx.state, m.from)) return null
+  return {
+    from: m.from,
+    validFor: /^\\[a-z0-9]*$/i,
+    options: SLASH.map((c) => ({
+      label: `\\${c.name}`,
+      detail: c.detail,
+      apply: (view: EditorView, _c: unknown, from: number, to: number) => {
+        view.dispatch({ changes: { from, to, insert: '' } })
+        c.run(view)
+      }
+    }))
+  }
+}
 
 // ------------------------------------------------------------------ the editor the commands act on
 
