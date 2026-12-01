@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { allCommands, keysFor, leaderTree, primaryKey, run, type LeaderNode } from '@/commands/registry'
 import { eventToKey } from '@/commands/keys'
+import { isWorkspace } from '@/state/windows'
 import { useStore } from '@/state/store'
 import { PRESETS } from '@/state/layout'
 import { Keys } from '@/components/ui'
@@ -204,6 +205,7 @@ export function LayoutPicker(): ReactNode {
           </div>
         ))}
       </div>
+      {!isWorkspace && <>
       <div className="label" style={{ marginTop: 6 }}>Saved layouts</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {saved.map((s, i) => (
@@ -216,6 +218,7 @@ export function LayoutPicker(): ReactNode {
       <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
         <button className="btn" onClick={() => useStore.getState().open('saveLayout')}>Save current… <Keys k="Ctrl+Alt+S" /></button>
       </div>
+      </>}
     </Modal>
   )
 }

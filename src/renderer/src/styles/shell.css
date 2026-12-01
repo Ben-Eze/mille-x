@@ -190,3 +190,15 @@
 .reserve-float { float: right; shape-outside: margin-box; }
 .tr-line .tr-acts { visibility: hidden; }
 .tr-line:hover .tr-acts { visibility: visible; }
+
+/* ST.6 · extra window: slim bar (drag region; the window buttons sit at its right edge) */
+.ws-bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 150px 0 12px; }
+.ws-title { font: 600 13px var(--font); color: var(--text-2); margin-right: 6px; }
+.drop-window {
+  flex-shrink: 0; padding: 12px; border: 1.5px dashed var(--line-strong); border-radius: 10px; text-align: center;
+  font: 600 12.5px var(--font); color: var(--text-2); background: rgba(20, 24, 29, 0.9);
+}
+.drop-window.hot { border: 2px solid var(--accent); color: var(--accent); background: rgba(242, 165, 65, 0.12); }
+/* main window: panes that are in other windows */
+.away { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.away .label { padding: 0 4px; }

@@ -5,6 +5,7 @@ import type { Layout } from '@/state/layout'
 import type { PaneId, PaneType } from '@/panes/registry'
 import { useTabs } from '@/state/browser'
 import { useData } from '@/state/data'
+import { claim, undock } from '@/state/windows'
 
 export interface Scene {
   id: string
@@ -77,6 +78,9 @@ export const SCENES: Scene[] = [
     }
   },
   { id: 'A10b', title: 'Copies: two Browsers side by side, the new one on the start page (ST.5)', apply: () => base(focus(['browser', 'browser#2'])) },
+  { id: 'W1', title: 'Windows: Notes undocked to its own window (ST.6)', apply: () => { base(focus(['reader', 'notes'])); setTimeout(() => void undock('notes'), 300) } },
+  { id: 'W2', title: 'Windows: Browser undocked, its page moves to the new window (ST.6)', apply: () => { base(focus(['reader', 'browser'])); setTimeout(() => void undock('browser'), 300) } },
+  { id: 'W1b', title: 'Windows: Notes brought back into the main window (ST.6)', apply: () => { useStore.setState({ overlay: null }); claim('notes', 'beside') } },
   { id: 'A10d', title: 'Layout: drag-and-drop picker while dragging the Browser (ST.4)', apply: () => { base(focus(['reader', 'claude'])); useStore.setState({ dragging: { kind: 'pane', pane: 'browser' } }) } },
   {
     id: 'A3', title: 'Browser with tab groups + quick capture',

@@ -8,6 +8,7 @@ import './styles/base.css'
 import { createRoot } from 'react-dom/client'
 import { registerDefaults } from './commands/defaults'
 import { installKeyboard } from './commands/keyboard'
+import { installWindows } from './state/windows'
 import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
 import { installShots } from './shots'
@@ -19,6 +20,7 @@ import { paneLabel, typeOf } from './panes/registry'
 installErrorHooks()
 registerDefaults()
 installKeyboard()
+installWindows() // ST.6
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()
 installDataSync()
