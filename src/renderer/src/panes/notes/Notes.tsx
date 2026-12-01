@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { CodeEditor } from '@/components/CodeEditor'
-import { notesLive, notesMarkdown, setActiveNotesView } from '@/components/notesLive'
+import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages } from '@/components/notesLive'
 import { run, tooltip } from '@/commands/registry'
 import type { Clip, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
@@ -77,12 +77,29 @@ export function Notes(): ReactNode {
   const backlinks = all.filter((n) => n.name !== name && n.text.includes(`[[${title}]]`))
   const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
   const shown = notes.filter((n) => !q || n.title.toLowerCase().includes(q.toLowerCase()))
-  const showList = ctx.width > 620 && !ctx.inCutout
+  const roomForList = ctx.width > 620 && !ctx.inCutout
+  const showList = st.list && roomForList
   const showSide = ctx.width > 980 && !ctx.reserve
+
+  // Images: paths are relative to the note (pasted ones go to notes\images\), or to the research root for photos
+  // from the phone (inbox/…). Set before the editor below is created, so it shows images straight away.
+  const imgUrl = (p: string): string => {
+    if (/^(https?|millex-file|data):/.test(p)) return p
+    const root = data?.researchRoot ?? ''
+    const abs = /^(inbox|papers|web|projects)\//.test(p) ? `${root}\\${p}` : `${root}\\projects\\${data?.project.slug ?? ''}\\notes\\${p}`
+    return `millex-file://local/${encodeURIComponent(abs.replace(/\//g, '\\'))}`
+  }
+  setNoteImages(data ? { resolve: imgUrl, save: (bytes, ext) => api<string>('notes:saveImage', bytes, ext) } : null)
 
   const create = async (t: string, body = ''): Promise<void> => {
     const n = await api<string>('notes:create', t, body)
     set({ note: n, preview: false })
+  }
+  const remove = async (n: { name: string; title: string }): Promise<void> => {
+    if (!confirm(`Delete the note “${n.title}”? This deletes ${n.name} from the project's notes folder.`)) return
+    await api('notes:delete', n.name)
+    if (n.name === name) set({ note: '' })
+    toast(`Deleted “${n.title}”`, 'ok')
   }
 
   return (
@@ -92,8 +109,13 @@ export function Notes(): ReactNode {
         chip={name ? title : undefined}
         research={false}
         spec="P5"
+        more={[
+          ...(roomForList ? [{ label: st.list ? 'Hide notes list' : 'Show notes list', run: () => set({ list: !st.list }), keys: 'Ctrl+Shift+L' }] : []),
+          ...(name ? [{ label: 'Delete this note…', run: () => void remove({ name, title }) }] : [])
+        ]}
         actions={
           <>
+            {roomForList && <button className={`btn${st.list ? ' on' : ''}`} data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: !st.list })}>☰</button>}
             {name && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
             {name && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
             {!ctx.tiny && name && (
@@ -103,7 +125,6 @@ export function Notes(): ReactNode {
                     <div className="menu-item" onClick={() => { void api('clipboard:write', text); toast('Markdown copied', 'ok'); close() }}>Copy as markdown</div>
                     <div className="menu-item" onClick={async () => { await api('outputs:fromNote', name); toast('Web page written to outputs\\', 'ok'); close() }}>Web page → Outputs</div>
                     <div className="menu-item" onClick={async () => { await api('outputs:notePdf', name); toast('PDF written to outputs\\', 'ok'); close() }}>PDF → Outputs</div>
-                    <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={async () => { if (confirm(`Delete ${name}?`)) { await api('notes:delete', name); set({ note: '' }) } close() }}>Delete note</div>
                   </>
                 )}
               </Menu>
@@ -116,9 +137,12 @@ export function Notes(): ReactNode {
           <div data-spec-id="P5.1" style={{ width: 210, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
             <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
             {shown.map((n) => (
-              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 9px' }} onClick={() => set({ note: n.name })}>
-                <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
-                <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} onClick={() => set({ note: n.name })}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+                  <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
+                  <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+                <button className="btn sm ghost row-del" title="Delete this note" onClick={(e) => { e.stopPropagation(); void remove(n) }}>×</button>
               </div>
             ))}
             <div className="row-flex" style={{ marginTop: 6, flexWrap: 'wrap' }}>
@@ -140,7 +164,7 @@ export function Notes(): ReactNode {
               src={text}
               h={{
                 citeExists: (k) => !!data?.allItems.some((i) => i.key === k),
-                resolveImg: (p) => `millex-file://local/${encodeURIComponent(`${data?.researchRoot}\\${p.replace(/\//g, '\\')}`)}`,
+                resolveImg: imgUrl,
                 onCite: (k) => { const it = data?.allItems.find((i) => i.key === k); if (it) openItem(it, { beside: true }) },
                 onLink: (t) => { const n = notes.find((x) => x.title === t); if (n) set({ note: n.name }); else void create(t) },
                 onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) }

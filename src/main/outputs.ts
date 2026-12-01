@@ -23,7 +23,8 @@ function inline(s: string, items: Item[]): string {
     .replace(/\$([^$\n]+)\$/g, (_, t) => math(t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), false))
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
+    .replace(/\*([^*\s][^*]*)\*/g, '<strong>$1</strong>') // *x* is bold in mille-X notes; _x_ is italic
+    .replace(/(?<![\w/])_([^_\s][^_\n]*?)_(?![\w/])/g, '<em>$1</em>')
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>')
     .replace(/\[\[([^\]]+)\]\]/g, '<span class="wl">$1</span>')
     .replace(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi, (m, k) => {

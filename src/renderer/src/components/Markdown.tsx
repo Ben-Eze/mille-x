@@ -51,7 +51,7 @@ function math(src: string, display: boolean): ReactNode {
 
 // Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
 // digit straight after (so "$5 and $10" stays text).
-const INLINE = /(!\[[^\]]*\]\([^)]+\)|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -69,7 +69,9 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     else if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
     else if (t.startsWith('`')) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>)
     else if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
-    else if (t.startsWith('*')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
+    // *single asterisks* are bold in mille-X notes (as in the editor); _underscores_ are italic.
+    else if (t.startsWith('*')) out.push(<strong key={k}>{t.slice(1, -1)}</strong>)
+    else if (t.startsWith('_')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
     else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
     else if (t.startsWith('[')) {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!

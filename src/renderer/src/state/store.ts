@@ -44,7 +44,8 @@ export interface PaneStates {
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[] }
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
   reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
-  notes: { note: string; preview: boolean; kind: string; atMenu: boolean }
+  /** list: the notes list (P5.1) is shown; remembered across restarts */
+  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }
   write: { citeMenu: boolean; synced: string; cited: string[] }
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
@@ -59,7 +60,7 @@ export const DEFAULT_PANES: PaneStates = {
   library: { filter: 'All', sel: null, scope: 'project', downloadToast: true },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
   reader: { doc: '', tab: 'refs', side: true, status: 'Reading', hover: false, strip: null, hlOutline: false },
-  notes: { note: 'toy', preview: true, kind: 'All', atMenu: false },
+  notes: { note: 'toy', preview: true, kind: 'All', atMenu: false, list: true },
   code: { file: '', side: 'Projects', sel: null, out: false },
   write: { citeMenu: false, synced: 'synced 2 min ago', cited: ['lam2023graphcast', 'allen2025aardvark'] },
   claude: { tab: 'code', ctxOpen: false, chat: 2, term: 1 },
@@ -179,7 +180,11 @@ let toastId = 1
 
 export const useStore = create<State>((set, get) => ({
   layout: loadJson('millex.layout', DEFAULT_LAYOUT),
-  panes: { ...DEFAULT_PANES, reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) } },
+  panes: {
+    ...DEFAULT_PANES,
+    reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
+    notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) }
+  },
   trailPos: null,
   shelfOpen: false,
   shelfFilter: 'All',
@@ -302,6 +307,7 @@ export const useStore = create<State>((set, get) => ({
 
   setPane: (t, patch) => {
     if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
+    if (t === 'notes' && 'list' in patch) saveJson('millex.notesList', (patch as Partial<PaneStates['notes']>).list)
     set((s) => ({ panes: { ...s.panes, [t]: { ...s.panes[t], ...patch } } }))
   },
 

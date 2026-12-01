@@ -6,8 +6,12 @@
 //   - maths: $x^2$ renders inline and $$…$$ on its own lines renders as a display block (KaTeX); while the cursor is
 //     inside a block, a live preview sits under it
 // Formatting commands (bullets, tasks, code, maths) are exported for the Notes toolbar and the command registry.
+//   - *bold* (single asterisks) is bold, like **bold**; _underscores_ are italic
+//   - images: ![alt](path) shows the picture; paste or drop an image to save it next to the note and embed it
+// Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Prec, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
+import { cursorLineBoundaryBackward, cursorLineBoundaryForward, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
@@ -117,6 +121,95 @@ class TaskWidget extends WidgetType {
   }
 }
 
+// ------------------------------------------------------------------ images
+
+/** Set by the Notes pane: turns a path written in the note into a URL, and saves pasted/dropped image bytes. */
+interface NoteImages {
+  resolve: (path: string) => string
+  save: (bytes: Uint8Array, ext: string) => Promise<string>
+}
+let images: NoteImages | null = null
+export const setNoteImages = (h: NoteImages | null): void => {
+  images = h
+}
+
+class ImageWidget extends WidgetType {
+  constructor(readonly src: string, readonly alt: string) {
+    super()
+  }
+  eq(o: ImageWidget): boolean {
+    return o.src === this.src && o.alt === this.alt
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-md-img'
+    const img = document.createElement('img')
+    img.src = this.src
+    img.alt = this.alt
+    img.title = 'Click to edit the link'
+    img.onload = img.onerror = () => view.requestMeasure()
+    wrap.appendChild(img)
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return false
+  }
+}
+
+const IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)/g
+
+const imageFiles = (dt: DataTransfer | null): File[] => (dt ? [...dt.files].filter((f) => f.type.startsWith('image/')) : [])
+
+async function insertImages(view: EditorView, files: File[], at: number | null): Promise<void> {
+  if (!images) return
+  const links: string[] = []
+  for (const f of files) {
+    const ext = (f.type.split('/')[1] ?? 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg')
+    try {
+      const rel = await images.save(new Uint8Array(await f.arrayBuffer()), ext)
+      const alt = f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.\w+$/, '').replace(/[[\]]/g, '') : 'image'
+      links.push(`![${alt}](${rel})`)
+    } catch (e) {
+      console.error('saving pasted image failed', e)
+    }
+  }
+  if (!links.length) return
+  const { state } = view
+  const r = at === null ? state.selection.main : EditorSelection.cursor(Math.min(at, state.doc.length))
+  const line = state.doc.lineAt(r.from)
+  const lead = state.sliceDoc(line.from, r.from).trim() ? '\n' : ''
+  const insert = `${lead}${links.join('\n')}\n`
+  view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: EditorSelection.cursor(r.from + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
+}
+
+const imageInput = EditorView.domEventHandlers({
+  paste(e, view) {
+    const files = imageFiles(e.clipboardData)
+    // Office apps put a picture of copied text on the clipboard too: when there's text, paste the text.
+    if (!files.length || e.clipboardData?.getData('text/plain').trim()) return false
+    e.preventDefault()
+    void insertImages(view, files, null)
+    return true
+  },
+  drop(e, view) {
+    const files = imageFiles(e.dataTransfer)
+    if (!files.length) return false
+    e.preventDefault()
+    void insertImages(view, files, view.posAtCoords({ x: e.clientX, y: e.clientY }))
+    return true
+  }
+})
+
+// ------------------------------------------------------------------ keys
+
+const notesKeys = Prec.high(
+  keymap.of([
+    { key: 'Mod-l', run: selectLine, preventDefault: true },
+    { key: 'Alt-ArrowLeft', run: cursorLineBoundaryBackward, shift: selectLineBoundaryBackward, preventDefault: true },
+    { key: 'Alt-ArrowRight', run: cursorLineBoundaryForward, shift: selectLineBoundaryForward, preventDefault: true }
+  ])
+)
+
 // ------------------------------------------------------------------ decorations
 
 const touches = (state: EditorState, from: number, to: number): boolean =>
@@ -125,6 +218,7 @@ const touches = (state: EditorState, from: number, to: number): boolean =>
 const lineDeco = (cls: string): Decoration => Decoration.line({ class: cls })
 const inlineCodeMark = Decoration.mark({ class: 'cm-md-icode' })
 const doneMark = Decoration.mark({ class: 'cm-md-done' })
+const boldMark = Decoration.mark({ class: 'cm-md-bold' })
 
 // $x^2$ · not "$5 and $10": no space just inside the dollars, no digit straight after the closing one.
 const INLINE_MATH = /(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?![$\d])|(?<![\\$])\$([^\s$\\])\$(?![$\d])/g
@@ -154,6 +248,8 @@ function build(state: EditorState): DecorationSet {
         out.push(inlineCodeMark.range(n.from, n.to))
         return false
       }
+      // *single asterisks* are bold here (markdown would make them italic); _underscores_ stay italic.
+      if (n.name === 'Emphasis' && doc.sliceString(n.from, n.from + 1) === '*') out.push(boldMark.range(n.from, n.to))
       if (n.name === 'ListMark' && n.node.parent?.parent?.name === 'BulletList') {
         const item = n.node.parent
         let depth = 0
@@ -204,6 +300,19 @@ function build(state: EditorState): DecorationSet {
     out.push(Decoration.replace({ widget: new MathWidget(m[1] ?? m[2], false) }).range(from, to))
   }
 
+  if (images) {
+    for (const m of text.matchAll(IMAGE)) {
+      const from = m.index!
+      const to = from + m[0].length
+      if (inSkip(from, to)) continue
+      const line = doc.lineAt(from)
+      const w = new ImageWidget(images.resolve(m[2]), m[1])
+      // An image on its own line replaces the line until the cursor goes there; otherwise it shows under the line.
+      if (line.text.trim() === m[0] && !touches(state, line.from, line.to)) out.push(Decoration.replace({ widget: w, block: true }).range(line.from, line.to))
+      else out.push(Decoration.widget({ widget: w, block: true, side: 1 }).range(line.to))
+    }
+  }
+
   return Decoration.set(out, true)
 }
 
@@ -229,6 +338,10 @@ const liveTheme = EditorView.theme({
   },
   '.cm-md-task.on': { backgroundColor: '#7FD48A', borderColor: '#7FD48A' },
   '.cm-md-done': { color: '#7D8794', textDecoration: 'line-through' },
+  '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: '#E6E8EB' },
+  '.cm-md-bold span': { fontStyle: 'normal' },
+  '.cm-md-img': { padding: '6px 0' },
+  '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid #2A3038', display: 'block', cursor: 'text' },
   '.cm-md-math': { cursor: 'text', padding: '0 1px' },
   '.cm-md-math .katex': { fontSize: '1.08em' },
   '.cm-md-math-block': { cursor: 'text', padding: '6px 0', overflowX: 'auto', overflowY: 'hidden' },
@@ -239,7 +352,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, Prec.high(liveTheme)]
+  return [livePreview, Prec.high(liveTheme), notesKeys, imageInput]
 }
 
 // ------------------------------------------------------------------ formatting commands

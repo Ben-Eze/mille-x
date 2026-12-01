@@ -308,6 +308,7 @@ export function registerDefaults(): void {
     { id: 'notes.inlineCode', title: 'Notes: inline code', group: 'Pane keys', keys: ['Ctrl+E'], spec: 'P5.2', run: fmt(NL.insertInlineCode) },
     { id: 'notes.codeBlock', title: 'Notes: code block', group: 'Pane keys', keys: ['Ctrl+Shift+K'], spec: 'P5.2', run: fmt(NL.insertCodeBlock) },
     { id: 'notes.inlineMath', title: 'Notes: inline maths $…$', group: 'Pane keys', keys: ['Ctrl+Shift+M'], spec: 'P5.2', run: fmt(NL.insertInlineMath) },
+    { id: 'notes.list', title: 'Notes: show / hide the notes list', group: 'Pane keys', keys: ['Ctrl+Shift+L'], spec: 'P5.1', run: () => S().setPane('notes', { list: !S().panes.notes.list }) },
     { id: 'notes.mathBlock', title: 'Notes: maths block $$…$$', group: 'Pane keys', keys: ['Ctrl+Alt+M'], spec: 'P5.2', run: fmt(NL.insertMathBlock) }
   )
 

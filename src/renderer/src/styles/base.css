@@ -199,6 +199,9 @@ button { font: inherit; color: inherit; }
 }
 .list-row:hover { background: var(--bg-hover); }
 .list-row.sel { background: var(--bg-sel); }
+/* a remove button that shows on the hovered or selected row */
+.list-row .row-del { visibility: hidden; }
+.list-row:hover .row-del, .list-row.sel .row-del { visibility: visible; }
 
 .fld {
   background: var(--bg);

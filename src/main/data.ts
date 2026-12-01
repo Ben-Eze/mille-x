@@ -239,6 +239,20 @@ export function createNote(slug: string, title: string, body = ''): string {
   return name
 }
 
+/** P5.2 · a pasted or dropped image, saved in notes\images\; returns the path to write in the note (relative to it). */
+export function saveNoteImage(slug: string, bytes: Uint8Array, ext: string): string {
+  const dir = join(notesDir(slug), 'images')
+  mkdirSync(dir, { recursive: true })
+  const e = /^(png|jpg|gif|webp|bmp|svg)$/.test(ext) ? ext : 'png'
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')
+  let name = `pasted-${stamp}.${e}`
+  for (let i = 2; existsSync(join(dir, name)); i++) name = `pasted-${stamp}-${i}.${e}`
+  const p = join(dir, name)
+  writeFileSync(p + '.tmp', bytes)
+  renameSync(p + '.tmp', p)
+  return `images/${name}`
+}
+
 export function deleteNote(slug: string, name: string): void {
   unlinkSync(join(notesDir(slug), safeName(name)))
 }

@@ -9,6 +9,10 @@ export const isTyping = (t: EventTarget | null): boolean => {
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
 }
 
+/** Text-editing moves (word / line jumps and selections). While typing they belong to the field, even when an app
+ *  command uses the same key (Ctrl+←/→ cycles panes, Ctrl+Shift+←/→ moves zones). Ctrl+Alt+arrows stay app keys. */
+const TEXT_NAV = /^(Ctrl\+(Shift\+)?|Alt\+(Shift\+)?|Shift\+)(Left|Right|Up|Down|Home|End|Backspace|Delete)$/
+
 /** Overlays that take over the keyboard (they handle their own keys, incl. Esc). */
 const MODAL_KEYS = new Set(['leader', 'keymap'])
 
@@ -35,6 +39,7 @@ export function installKeyboard(): () => void {
     const hasMod = e.ctrlKey || e.altKey || e.metaKey
     const isF = /^F\d+$/.test(key)
     if (typing && !hasMod && !isF) return
+    if (typing && TEXT_NAV.test(key)) return
 
     const active = s.layout.focus.active
     for (const c of allCommands()) {

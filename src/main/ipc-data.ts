@@ -158,6 +158,7 @@ export const dataHandlers: Record<string, Handler> = {
     return n
   },
   'notes:delete': (name: string) => (D.deleteNote(D.currentProject().slug, name), broadcast()),
+  'notes:saveImage': (bytes: Uint8Array, ext: string) => D.saveNoteImage(D.currentProject().slug, bytes, ext),
   'notes:all': () => {
     const slug = D.currentProject().slug
     return D.listNotes(slug).map((n) => ({ ...n, text: D.readNote(slug, n.name) }))
