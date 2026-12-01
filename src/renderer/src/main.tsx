@@ -14,7 +14,7 @@ import { installShots } from './shots'
 import { loadEnv } from './state/env'
 import { installDataSync, itemById, shortLabel, useData } from './state/data'
 import { useStore } from './state/store'
-import { META } from './panes/registry'
+import { paneLabel, typeOf } from './panes/registry'
 
 installErrorHooks()
 registerDefaults()
@@ -29,6 +29,6 @@ document.addEventListener('copy', () => {
   if (!text || text.length < 2 || (document.activeElement as HTMLElement | null)?.closest('.fld, textarea, input')) return
   const pane = useStore.getState().layout.focus.active
   const it = itemById(useData.getState().current)
-  useStore.getState().addClip({ tag: pane === 'code' ? 'CODE' : 'TEXT', text: text.slice(0, 4000), src: it ? shortLabel(it) : pane ? META[pane].name : 'mille-X', srcPane: pane ?? undefined, srcItem: it?.id })
+  useStore.getState().addClip({ tag: pane && typeOf(pane) === 'code' ? 'CODE' : 'TEXT', text: text.slice(0, 4000), src: it ? shortLabel(it) : pane ? paneLabel(pane) : 'mille-X', srcPane: pane ?? undefined, srcItem: it?.id })
 })
 loadEnv().finally(() => createRoot(document.getElementById('root')!).render(<App />))

@@ -1,7 +1,7 @@
 // P10 · Outputs: files in the project's outputs\ folder (P10.1); New from thread / note / blank (P10.2); preview and
 // Present full screen (P10.3); Build PDF, open folder (P10.4).
 import { useEffect, useState, type ReactNode } from 'react'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { fileUrl } from '../reader/pdf'
@@ -10,8 +10,7 @@ import { Menu } from '@/components/ui'
 const KIND_COLOUR: Record<string, string> = { Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' }
 
 export function Outputs(): ReactNode {
-  const st = useStore((s) => s.panes.outputs)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('outputs', patch)
+  const [st, set] = usePaneState('outputs') // ST.5: this copy's state
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast

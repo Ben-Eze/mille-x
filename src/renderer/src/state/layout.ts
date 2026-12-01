@@ -1,6 +1,6 @@
 // ST.4 layout model: pure functions over the focus area + side columns. The store calls these; keeping them pure
 // makes them easy to unit-test later (docs/02 §3).
-import { META, type PaneType } from '@/panes/registry'
+import { META, typeOf, type PaneId } from '@/panes/registry'
 
 export type Preset = 'single' | 'halves' | 'thirds' | 'grid' | 'bigStack' | 'cutoutCorner'
 /** Presets that existed before the six below; saved and current layouts using them are migrated (migrateFocus). */
@@ -21,19 +21,19 @@ export const presetInfo = (p: Preset) => PRESETS.find((x) => x.id === p)!
 
 export interface Focus {
   preset: Preset
-  slots: (PaneType | null)[]
+  slots: (PaneId | null)[]
   /** column ratios (or row ratios for the stack in bigStack) */
   ratios: number[]
   rowRatio: number
-  cutout: { pane: PaneType | null; corner: Corner } | null
-  active: PaneType | null
+  cutout: { pane: PaneId | null; corner: Corner } | null
+  active: PaneId | null
 }
 
 export interface Layout {
   focus: Focus
-  left: PaneType[]
-  right: PaneType[]
-  pinned: PaneType[]
+  left: PaneId[]
+  right: PaneId[]
+  pinned: PaneId[]
 }
 
 export const defaultRatios = (p: Preset): number[] =>
@@ -50,17 +50,17 @@ export function migrateFocus(f: Focus): Focus {
   return PRESETS.some((x) => x.id === p) ? f : { ...f, preset: presetForCount(f.slots.length), ratios: defaultRatios(presetForCount(f.slots.length)) }
 }
 
-export const focusPanes = (f: Focus): PaneType[] =>
-  [...f.slots, f.cutout?.pane ?? null].filter((p): p is PaneType => !!p)
+export const focusPanes = (f: Focus): PaneId[] =>
+  [...f.slots, f.cutout?.pane ?? null].filter((p): p is PaneId => !!p)
 
-const without = (list: PaneType[], t: PaneType | null): PaneType[] => list.filter((x) => x !== t)
+const without = (list: PaneId[], t: PaneId | null): PaneId[] => list.filter((x) => x !== t)
 
-function stripFromColumns(l: Layout, t: PaneType): Layout {
+function stripFromColumns(l: Layout, t: PaneId): Layout {
   return { ...l, left: without(l.left, t), right: without(l.right, t) }
 }
 
 /** Put a pane on top of a column, below any pinned panes. */
-function pushSide(l: Layout, t: PaneType | null, side: 'left' | 'right'): Layout {
+function pushSide(l: Layout, t: PaneId | null, side: 'left' | 'right'): Layout {
   if (!t) return l
   const s = stripFromColumns(l, t)
   const col = s[side]
@@ -75,7 +75,7 @@ export function presetForCount(n: number): Preset {
 }
 
 /** Rebuild the focus with the given panes, dropping empty slots (used after close / send to side). */
-function compact(f: Focus, panes: PaneType[]): Focus {
+function compact(f: Focus, panes: PaneId[]): Focus {
   const keepPreset = presetInfo(f.preset).slots === panes.length && !presetInfo(f.preset).cutout
   const preset = keepPreset ? f.preset : presetForCount(panes.length)
   return {
@@ -84,11 +84,11 @@ function compact(f: Focus, panes: PaneType[]): Focus {
     ratios: keepPreset ? f.ratios : defaultRatios(preset),
     rowRatio: 1,
     cutout: null,
-    active: panes.includes(f.active as PaneType) ? f.active : panes[0] ?? null
+    active: panes.includes(f.active as PaneId) ? f.active : panes[0] ?? null
   }
 }
 
-export function open(l: Layout, t: PaneType, from?: 'left' | 'right'): Layout {
+export function open(l: Layout, t: PaneId, from?: 'left' | 'right'): Layout {
   const f = l.focus
   if (focusPanes(f).includes(t)) return { ...l, focus: { ...f, active: t } }
   const cameFrom = from ?? (l.left.includes(t) ? 'left' : l.right.includes(t) ? 'right' : 'right')
@@ -96,7 +96,7 @@ export function open(l: Layout, t: PaneType, from?: 'left' | 'right'): Layout {
   if (f.cutout && f.active === f.cutout.pane) {
     const displaced = f.cutout.pane
     next = pushSide(next, displaced, cameFrom)
-    if (META[f.slots[0] ?? 'map'].native || !META[t].native) {
+    if (META[typeOf(f.slots[0] ?? 'map')].native || !META[typeOf(t)].native) {
       return { ...next, focus: { ...f, cutout: { ...f.cutout, pane: t }, active: t } }
     }
   }
@@ -109,13 +109,13 @@ export function open(l: Layout, t: PaneType, from?: 'left' | 'right'): Layout {
   next = pushSide(next, displaced, cameFrom)
   let focus: Focus = { ...f, slots, active: t }
   // D5: a cutout over an embedded pane becomes an ordinary split.
-  if (focus.cutout && slot === 0 && !META[t].native) {
+  if (focus.cutout && slot === 0 && !META[typeOf(t)].native) {
     focus = { preset: 'halves', slots: [t, focus.cutout.pane], ratios: [1, 1], rowRatio: 1, cutout: null, active: t }
   }
   return { ...next, focus }
 }
 
-export function openBeside(l: Layout, t: PaneType): Layout {
+export function openBeside(l: Layout, t: PaneId): Layout {
   const f = l.focus
   const panes = focusPanes(f)
   if (panes.includes(t) && panes.length > 1) return { ...l, focus: { ...f, active: t } }
@@ -126,7 +126,7 @@ export function openBeside(l: Layout, t: PaneType): Layout {
   return { ...next, focus: { preset: 'halves', slots: [keep, t], ratios: [1, 1], rowRatio: 1, cutout: null, active: t } }
 }
 
-export function removeFromFocus(l: Layout, t: PaneType, to: 'left' | 'right' | 'close'): Layout {
+export function removeFromFocus(l: Layout, t: PaneId, to: 'left' | 'right' | 'close'): Layout {
   const f = l.focus
   let focus: Focus
   if (f.cutout?.pane === t) {
@@ -145,7 +145,7 @@ export function removeFromFocus(l: Layout, t: PaneType, to: 'left' | 'right' | '
   return next
 }
 
-export function close(l: Layout, t: PaneType): Layout {
+export function close(l: Layout, t: PaneId): Layout {
   if (focusPanes(l.focus).includes(t)) return removeFromFocus(l, t, 'close')
   return { ...stripFromColumns(l, t), pinned: without(l.pinned, t) }
 }
@@ -163,11 +163,11 @@ export function applyPreset(l: Layout, p: Preset): PresetResult {
   const ordered = first ? [first, ...current.filter((x) => x !== first)] : current
   let next: Layout = l
   if (info.cutout) {
-    const big = ordered.find((x) => META[x].native) ?? null
+    const big = ordered.find((x) => META[typeOf(x)].native) ?? null
     if (!big) {
       // D5: cutouts only over native panes; fall back to a split.
       const r = applyPreset(l, 'halves')
-      return { layout: r.layout, note: `Cutouts work over native panes only; ${first ? META[first].name : 'this pane'} became a split instead.` }
+      return { layout: r.layout, note: `Cutouts work over native panes only; ${first ? META[typeOf(first)].name : 'this pane'} became a split instead.` }
     }
     const small = ordered.find((x) => x !== big) ?? null
     for (const x of ordered) if (x !== big && x !== small) next = pushSide(next, x, 'right')
@@ -178,13 +178,13 @@ export function applyPreset(l: Layout, p: Preset): PresetResult {
       }
     }
   }
-  const slots: (PaneType | null)[] = ordered.slice(0, info.slots)
+  const slots: (PaneId | null)[] = ordered.slice(0, info.slots)
   for (const x of ordered.slice(info.slots)) next = pushSide(next, x, 'right')
   while (slots.length < info.slots) slots.push(null)
   return { layout: { ...next, focus: { preset: p, slots, ratios: defaultRatios(p), rowRatio: 1, cutout: null, active: first } } }
 }
 
-export function fillSlot(l: Layout, slot: number | 'cutout', t: PaneType): Layout {
+export function fillSlot(l: Layout, slot: number | 'cutout', t: PaneId): Layout {
   const f = l.focus
   let next = stripFromColumns(l, t)
   if (slot === 'cutout') {
@@ -206,26 +206,26 @@ export function fillSlot(l: Layout, slot: number | 'cutout', t: PaneType): Layou
 export type DropSlot = number | 'cutout'
 
 /** Why a pane can't go there (shown as a red "no" sign), or null if it can. D5: a cutout only sits over a native pane. */
-export function cantPlace(l: Layout, t: PaneType, p: Preset, slot: DropSlot): string | null {
+export function cantPlace(l: Layout, t: PaneId, p: Preset, slot: DropSlot): string | null {
   if (p !== 'cutoutCorner') return null
   const others = focusPanes(l.focus).filter((x) => x !== t)
   const active = l.focus.active && l.focus.active !== t ? l.focus.active : null
   if (slot === 'cutout') {
     const base = (active && l.focus.slots.includes(active) ? active : others[0]) ?? null
-    return base && !META[base].native ? `${META[base].name} shows a web page or terminal, so nothing can sit over it` : null
+    return base && !META[typeOf(base)].native ? `${META[typeOf(base)].name} shows a web page or terminal, so nothing can sit over it` : null
   }
-  return META[t].native ? null : `${META[t].name} shows a web page or terminal, so nothing can sit over it`
+  return META[typeOf(t)].native ? null : `${META[typeOf(t)].name} shows a web page or terminal, so nothing can sit over it`
 }
 
 /**
  * Drop pane `t` into one rectangle of a preset tile. The other panes in focus keep their order and fill the
  * remaining rectangles (the active one first for a cutout); any that don't fit go to the right column.
  */
-export function placeIn(l: Layout, t: PaneType, p: Preset, slot: DropSlot): PresetResult {
+export function placeIn(l: Layout, t: PaneId, p: Preset, slot: DropSlot): PresetResult {
   const reason = cantPlace(l, t, p, slot)
   if (reason) return { layout: l, note: reason }
   const f = l.focus
-  const others = [...f.slots, f.cutout?.pane ?? null].filter((x): x is PaneType => !!x && x !== t)
+  const others = [...f.slots, f.cutout?.pane ?? null].filter((x): x is PaneId => !!x && x !== t)
   let next = stripFromColumns(l, t)
   const info = presetInfo(p)
   const keepRatios = f.preset === p && !info.cutout
@@ -237,7 +237,7 @@ export function placeIn(l: Layout, t: PaneType, p: Preset, slot: DropSlot): Pres
     const [base, corner] = slot === 'cutout' ? [pick, t] : [t, pick]
     return { layout: { ...next, focus: { preset: p, slots: [base], ratios: [1], rowRatio: 1, cutout: { pane: corner, corner: f.cutout?.corner ?? 'tr' }, active: t } } }
   }
-  const slots: (PaneType | null)[] = Array(info.slots).fill(null)
+  const slots: (PaneId | null)[] = Array(info.slots).fill(null)
   slots[slot as number] = t
   const queue = [...others]
   for (let i = 0; i < slots.length; i++) if (!slots[i]) slots[i] = queue.shift() ?? null
@@ -248,7 +248,7 @@ export function placeIn(l: Layout, t: PaneType, p: Preset, slot: DropSlot): Pres
 export type SnapZone = 'left' | 'right' | 'top' | 'center' | `slot-${number}`
 
 /** Drop a pane on a snap zone (drag from a side column / header, or Ctrl+Alt+arrows). */
-export function snap(l: Layout, t: PaneType, zone: SnapZone): PresetResult {
+export function snap(l: Layout, t: PaneId, zone: SnapZone): PresetResult {
   const f = l.focus
   if (zone.startsWith('slot-')) return { layout: fillSlot(l, Number(zone.slice(5)), t) }
   const other = (f.active && f.active !== t ? f.active : focusPanes(f).find((x) => x !== t)) ?? null
@@ -259,13 +259,13 @@ export function snap(l: Layout, t: PaneType, zone: SnapZone): PresetResult {
     return { layout: { ...next, focus: { preset: 'single', slots: [t], ratios: [1], rowRatio: 1, cutout: null, active: t } } }
   }
   if (zone === 'center') {
-    if (!other || !META[other].native) {
+    if (!other || !META[typeOf(other)].native) {
       const r = snap(l, t, 'right')
       return { layout: r.layout, note: 'Cutouts work over native panes only (Map, Reader, Notes, Library, Bibliography, Outputs), so this became a split.' }
     }
     return { layout: { ...next, focus: { preset: 'cutoutCorner', slots: [other], ratios: [1], rowRatio: 1, cutout: { pane: t, corner: 'tr' }, active: t } } }
   }
-  const slots: (PaneType | null)[] = zone === 'left' ? [t, other] : [other, t]
+  const slots: (PaneId | null)[] = zone === 'left' ? [t, other] : [other, t]
   return { layout: { ...next, focus: { preset: 'halves', slots, ratios: [1, 1], rowRatio: 1, cutout: null, active: t } } }
 }
 
@@ -294,7 +294,7 @@ export function cycle(l: Layout, dir: 1 | -1): Layout {
 export function moveZone(l: Layout, dir: 1 | -1): Layout {
   const panes = focusPanes(l.focus)
   if (panes.length < 2) return l
-  const i = panes.indexOf(l.focus.active as PaneType)
+  const i = panes.indexOf(l.focus.active as PaneId)
   const j = (i + dir + panes.length) % panes.length
   return { ...l, focus: { ...l.focus, active: panes[j] } }
 }
@@ -306,7 +306,7 @@ export function cycleCutoutCorner(l: Layout): Layout {
   return { ...l, focus: { ...l.focus, cutout: { ...c, corner: order[(order.indexOf(c.corner) + 1) % 4] } } }
 }
 
-export function togglePin(l: Layout, t: PaneType): Layout {
+export function togglePin(l: Layout, t: PaneId): Layout {
   const pinned = l.pinned.includes(t) ? without(l.pinned, t) : [...l.pinned, t]
   let next: Layout = { ...l, pinned }
   for (const side of ['left', 'right'] as const) {
@@ -316,10 +316,10 @@ export function togglePin(l: Layout, t: PaneType): Layout {
 }
 
 /** Drag a pane onto a side column. */
-export function moveToColumn(l: Layout, t: PaneType, side: 'left' | 'right'): Layout {
+export function moveToColumn(l: Layout, t: PaneId, side: 'left' | 'right'): Layout {
   if (focusPanes(l.focus).includes(t)) return removeFromFocus(l, t, side)
   return pushSide(l, t, side)
 }
 
-export const isOpen = (l: Layout, t: PaneType): boolean =>
+export const isOpen = (l: Layout, t: PaneId): boolean =>
   focusPanes(l.focus).includes(t) || l.left.includes(t) || l.right.includes(t)

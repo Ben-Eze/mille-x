@@ -354,7 +354,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, Prec.high(liveTheme), notesKeys, imageInput]
+  return [livePreview, Prec.high(liveTheme), notesKeys, imageInput, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands

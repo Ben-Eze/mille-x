@@ -2,6 +2,7 @@
 import { useStore } from '@/state/store'
 import { allCommands, keysFor, run } from './registry'
 import { eventToKey } from './keys'
+import { typeOf } from '@/panes/registry'
 
 export const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null
@@ -45,7 +46,7 @@ export function installKeyboard(): () => void {
     // Contextual commands (with `when`) first, so they can take a key that is global elsewhere.
     const cmds = allCommands().sort((a, b) => Number(!!b.when) - Number(!!a.when))
     for (const c of cmds) {
-      if (c.scope && (typing || s.overlay || c.scope !== active)) continue
+      if (c.scope && (typing || s.overlay || !active || typeOf(active) !== c.scope)) continue
       if (c.when && !c.when()) continue
       if (keysFor(c.id).includes(key)) {
         e.preventDefault()

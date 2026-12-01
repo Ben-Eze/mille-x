@@ -26,6 +26,9 @@ interface BrowserState {
   close(id: string): void
   activate(id: string): void
   update(id: string, patch: Partial<Tab>): void
+  /** ST.5: which Browser copy shows each tab (a page can only be in one place at a time) */
+  shownBy: Record<string, string>
+  show(tabId: string, pane: string): void
 }
 
 const load = (): { tabs: Tab[]; active: string | null } => {
@@ -40,6 +43,10 @@ const persist = (s: { tabs: Tab[]; active: string | null }): void =>
 
 export const useTabs = create<BrowserState>((set, get) => ({
   ...load(),
+  shownBy: {},
+  show: (tabId, pane) => {
+    if (get().shownBy[tabId] !== pane) set((s) => ({ shownBy: { ...s.shownBy, [tabId]: pane } }))
+  },
   open: (url, o = {}) => {
     const existing = get().tabs.find((t) => t.url === url)
     if (existing && !o.opener) {

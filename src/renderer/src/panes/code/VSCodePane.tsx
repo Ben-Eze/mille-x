@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { WebView, viewSend } from '@/components/WebView'
 import { api, useData } from '@/state/data'
-import { useStore } from '@/state/store'
+import { usePaneCtx, usePaneState } from '../PaneFrame'
+import { copySuffix } from '../registry'
 
 export interface VSCodeWebStatus {
   available: boolean
@@ -29,9 +30,9 @@ export function useVSCodeWeb(): VSCodeWebStatus | null {
 }
 
 export function VSCodePane({ status, onSimple }: { status: VSCodeWebStatus | null; onSimple: () => void }): ReactNode {
+  const viewId = `vscode${copySuffix(usePaneCtx().id)}` // ST.5: each Code copy has its own VS Code window
   const slug = useData((s) => s.data?.project.slug)
-  const file = useStore((s) => s.panes.code.file)
-  const sel = useStore((s) => s.panes.code.sel)
+  const [{ file, sel }] = usePaneState('code') // this copy's file
   const [url, setUrl] = useState<string | null>(null)
   const shown = url ?? status?.url ?? null
 
@@ -47,7 +48,7 @@ export function VSCodePane({ status, onSimple }: { status: VSCodeWebStatus | nul
     if (status?.phase !== 'ready') return
     void api<string | null>('vscodeWeb:url').then((u) => {
       if (!u) return
-      if (lastLoaded && u !== lastLoaded) viewSend('view:navigate', 'vscode', u)
+      if (lastLoaded && u !== lastLoaded) viewSend('view:navigate', viewId, u)
       lastLoaded = u
       setUrl(u)
     })
@@ -113,7 +114,7 @@ export function VSCodePane({ status, onSimple }: { status: VSCodeWebStatus | nul
         <span className="muted">This only takes long the first time.</span>
       </Note>
     )
-  return <WebView id="vscode" url={shown} opts={VIEW_OPTS} />
+  return <WebView id={viewId} url={shown} opts={VIEW_OPTS} />
 }
 
 function Note({ children }: { children: ReactNode }): ReactNode {

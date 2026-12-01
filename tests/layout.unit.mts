@@ -62,3 +62,24 @@ assert.equal(strip.cutout, null)
 assert.equal(migrateFocus(halves.focus), halves.focus, 'current presets are untouched')
 
 console.log('layout: all passed')
+
+// ---------------------------------------------------------------- ST.5 copies
+import { canCopy, copyNo, copySuffix, nextCopyId, paneLabel, typeOf } from '../src/renderer/src/panes/registry.ts'
+assert.equal(typeOf('reader#2'), 'reader')
+assert.equal(typeOf('reader'), 'reader')
+assert.equal(copyNo('notes#3'), 3)
+assert.equal(paneLabel('reader#2'), 'Reader 2')
+assert.equal(paneLabel('reader'), 'Reader')
+assert.equal(copySuffix('claude#2'), '-2')
+assert.equal(copySuffix('claude'), '')
+assert.equal(nextCopyId('reader', ['reader', 'reader#2', 'reader#4']), 'reader#3')
+for (const t of ['map', 'library', 'bib', 'board'] as const) assert.equal(canCopy(t), false)
+for (const t of ['reader', 'notes', 'browser', 'code', 'claude', 'write', 'outputs'] as const) assert.equal(canCopy(t), true)
+
+// Copies behave like any pane in layouts: two Readers side by side, a copy as a cutout over a native pane.
+const twoReaders = placeIn(halves, "reader#2", "halves", 1).layout
+assert.deepEqual(twoReaders.focus.slots, ["reader", "reader#2"])
+assert.equal(cantPlace(halves, 'reader#2', 'cutoutCorner', 0), null, 'a Reader copy is native')
+assert.match(cantPlace(halves, 'claude#2', 'cutoutCorner', 0) ?? '', /Claude/)
+
+console.log('copies: all passed')

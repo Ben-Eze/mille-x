@@ -1,16 +1,16 @@
 // P7 · Write: embedded Overleaf (P7.1, signed in through the persistent session) under the mille-X strip (P7.2):
 // Insert cite types \cite{key} into the editor; Sync .bib writes references.bib and copies it for Overleaf.
 import { useState, type ReactNode } from 'react'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
+import { copySuffix } from '../registry'
 import { useStore } from '@/state/store'
 import { api, authorsShort, useData } from '@/state/data'
 import { WebView, viewSend } from '@/components/WebView'
 
-const VIEW = 'overleaf'
 
 export function Write(): ReactNode {
-  const st = useStore((s) => s.panes.write)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('write', patch)
+  const [st, set] = usePaneState('write') // ST.5: this copy's state
+  const VIEW = `overleaf${copySuffix(usePaneCtx().id)}` // each copy has its own Overleaf view
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast

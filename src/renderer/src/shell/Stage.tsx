@@ -1,6 +1,6 @@
 // ST · stage: left column (ST.2), focus area (ST.1), right column (ST.3) and the ST.4 layout machinery.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { META, PANES, type PaneType } from '@/panes/registry'
+import { META, PANES, paneLabel, typeOf, type PaneId } from '@/panes/registry'
 import { PANE_COMPONENTS } from '@/panes'
 import { MiniBody, paneSubtitle } from '@/panes/minis'
 import { PaneContext } from '@/panes/PaneFrame'
@@ -36,7 +36,7 @@ export function Stage(): ReactNode {
 
 // ------------------------------------------------------------------------------------------------ side columns
 
-function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneType[]; mode: Exclude<SideMode, 'auto' | 'hidden'> }): ReactNode {
+function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneId[]; mode: Exclude<SideMode, 'auto' | 'hidden'> }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [h, setH] = useState(600)
   const [over, setOver] = useState(false)
@@ -72,7 +72,7 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneTy
 
   const onDrop = (e: React.DragEvent): void => {
     setOver(false)
-    const t = e.dataTransfer.getData('text/millex-pane') as PaneType
+    const t = e.dataTransfer.getData('text/millex-pane') as PaneId
     if (t) s().moveToColumn(t, side)
     useStore.setState({ dragging: null })
   }
@@ -96,15 +96,15 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneTy
       ))}
       {hidden.length > 0 && (
         <div style={{ position: 'relative' }}>
-          <div className="more" onClick={() => setMoreOpen((v) => !v)} title={hidden.map((t) => META[t].name).join(', ')}>
+          <div className="more" onClick={() => setMoreOpen((v) => !v)} title={hidden.map((t) => paneLabel(t)).join(', ')}>
             {mode === 'strip' ? `+${hidden.length}` : `+${hidden.length} more`}
           </div>
           {moreOpen && (
             <div className="popover" style={{ position: 'absolute', [side === 'left' ? 'left' : 'right']: 0, top: 26, width: 200 }} onMouseLeave={() => setMoreOpen(false)}>
               {hidden.map((t) => (
                 <div key={t} className="menu-item" onClick={() => { s().openPane(t); setMoreOpen(false) }}>
-                  <span className="dot" style={{ background: META[t].color }} />
-                  {META[t].name}
+                  <span className="dot" style={{ background: META[typeOf(t)].color }} />
+                  {paneLabel(t)}
                 </div>
               ))}
             </div>
@@ -115,19 +115,21 @@ function SideColumn({ side, list, mode }: { side: 'left' | 'right'; list: PaneTy
   )
 }
 
-function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { type: PaneType; size: 'tall' | 'short' | 'chip'; mode: string; side: 'left' | 'right'; pinned: boolean; pulse: boolean; tallPx: number; shortPx: number }): ReactNode {
+function SideItem({ type: id, size, mode, side, pinned, pulse, tallPx, shortPx }: { type: PaneId; size: 'tall' | 'short' | 'chip'; mode: string; side: 'left' | 'right'; pinned: boolean; pulse: boolean; tallPx: number; shortPx: number }): ReactNode {
+  const type = typeOf(id)
   const m = META[type]
   const s = useStore.getState
-  const sub = paneSubtitle(type)
+  const label = paneLabel(id)
+  const sub = paneSubtitle(id)
   const common = {
     draggable: true,
     onDragStart: (e: React.DragEvent) => {
-      e.dataTransfer.setData('text/millex-pane', type)
-      setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: type } }))
+      e.dataTransfer.setData('text/millex-pane', id)
+      setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: id } }))
     },
     onDragEnd: () => useStore.setState({ dragging: null }),
-    onClick: (e: React.MouseEvent) => s().openPane(type, e.shiftKey ? 'beside' : 'focus'),
-    title: `${m.name} (Alt+${m.key})${sub ? ' · ' + sub : ''} · click: swap into focus · shift+click: beside · drag: snap zones`
+    onClick: (e: React.MouseEvent) => s().openPane(id, e.shiftKey ? 'beside' : 'focus'),
+    title: `${label} (Alt+${m.key})${sub ? ' · ' + sub : ''} · click: swap into focus · shift+click: beside · drag: drop into a layout`
   }
   if (mode === 'strip') {
     return (
@@ -142,7 +144,7 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
       <div className={`side-chip${pulse ? ' pulse' : ''}`} {...common} data-spec-id={`${side === 'left' ? 'ST.2' : 'ST.3'}`}>
         <span className="dot" style={{ background: m.color }} />
         <span className="pane-key">{m.key}</span>
-        <span className="t">{m.name}</span>
+        <span className="t">{label}</span>
         {sub && mode === 'full' && <span className="sub">{sub}</span>}
         {pinned && <span style={{ color: 'var(--accent)', fontSize: 10 }}>📌</span>}
       </div>
@@ -153,21 +155,21 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
       <div className="mph">
         <span className="sq" style={{ width: 8, height: 8, background: m.color }} />
         <span className="pane-key">{m.key}</span>
-        {m.name}
+        {label}
         {sub && <span className="chip" style={{ fontSize: 10, padding: '1px 6px' }}>{sub}</span>}
         <span
           className={`pin${pinned ? ' on' : ''}`}
           title={pinned ? 'Unpin' : 'Pin to the top of this column'}
           onClick={(e) => {
             e.stopPropagation()
-            s().pin(type)
+            s().pin(id)
           }}
         >
           {pinned ? '📌' : 'pin'}
         </span>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', position: 'relative' }}>
-        <MiniBody type={type} />
+        <MiniBody id={id} />
       </div>
     </div>
   )
@@ -175,12 +177,13 @@ function SideItem({ type, size, mode, side, pinned, pulse, tallPx, shortPx }: { 
 
 // ------------------------------------------------------------------------------------------------ focus area
 
-function PaneSlot({ type, style, inCutout, reserve, multi }: { type: PaneType; style?: CSSProperties; inCutout?: boolean; reserve?: { w: number; h: number; corner: string } | null; multi: boolean }): ReactNode {
+function PaneSlot({ type: id, style, inCutout, reserve, multi }: { type: PaneId; style?: CSSProperties; inCutout?: boolean; reserve?: { w: number; h: number; corner: string } | null; multi: boolean }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(900)
   const [clipOver, setClipOver] = useState(false)
-  const active = useStore((s) => s.layout.focus.active === type)
-  const pulse = useStore((s) => s.hoverClip?.srcPane === type)
+  const type = typeOf(id)
+  const active = useStore((s) => s.layout.focus.active === id)
+  const pulse = useStore((s) => s.hoverClip?.srcPane === id)
   const Comp = PANE_COMPONENTS[type]
   useEffect(() => {
     if (!ref.current) return
@@ -190,14 +193,14 @@ function PaneSlot({ type, style, inCutout, reserve, multi }: { type: PaneType; s
   }, [])
   const strip = reserve?.corner === 'strip'
   return (
-    <PaneContext.Provider value={{ type, width: w, narrow: w < 720, tiny: w < 480, tbNarrow: w - (reserve && reserve.corner !== 'strip' && reserve.corner.startsWith('t') ? reserve.w : 0) < 760, inCutout: !!inCutout, reserve: reserve ?? null }}>
+    <PaneContext.Provider value={{ id, type, width: w, narrow: w < 720, tiny: w < 480, tbNarrow: w - (reserve && reserve.corner !== 'strip' && reserve.corner.startsWith('t') ? reserve.w : 0) < 760, inCutout: !!inCutout, reserve: reserve ?? null }}>
       <div
         ref={ref}
         className={`pane in-focus${active ? ' active' : ''}${multi ? ' multi' : ''}${inCutout ? ' cutout-box' : ''}${pulse ? ' pulse' : ''}${clipOver ? ' drop-target' : ''}`}
         style={{ ...style, ...(reserve && !strip ? ({ '--rw': `${reserve.w}px` } as CSSProperties) : {}) }}
         data-spec-id={META[type].spec}
         data-reserve={reserve ? reserve.corner : undefined}
-        onMouseDownCapture={() => useStore.getState().setActive(type)}
+        onMouseDownCapture={() => useStore.getState().setActive(id)}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('text/millex-clip')) {
             e.preventDefault()
@@ -206,11 +209,11 @@ function PaneSlot({ type, style, inCutout, reserve, multi }: { type: PaneType; s
         }}
         onDragLeave={() => setClipOver(false)}
         onDrop={(e) => {
-          const id = e.dataTransfer.getData('text/millex-clip')
+          const clipId = e.dataTransfer.getData('text/millex-clip')
           setClipOver(false)
-          if (id) {
+          if (clipId) {
             e.preventDefault()
-            useStore.getState().dropClip(type, id)
+            useStore.getState().dropClip(id, clipId)
             useStore.setState({ dragging: null })
           }
         }}
@@ -259,7 +262,7 @@ function Divider({ onDrag, row, onReset }: { onDrag: (delta: number, size: numbe
   )
 }
 
-function SlotOrFill({ t, index, style, multi, firstEmpty }: { t: PaneType | null; index: number | 'cutout'; style?: CSSProperties; multi: boolean; firstEmpty: boolean }): ReactNode {
+function SlotOrFill({ t, index, style, multi, firstEmpty }: { t: PaneId | null; index: number | 'cutout'; style?: CSSProperties; multi: boolean; firstEmpty: boolean }): ReactNode {
   if (t) return <PaneSlot type={t} style={style} multi={multi} />
   return <FillRest slot={index} style={style} listen={firstEmpty} />
 }
@@ -359,9 +362,9 @@ export function FocusArea({ focus }: { focus: Focus }): ReactNode {
   )
 }
 
-function PaneSlotWithReserve({ type, reserve }: { type: PaneType; reserve: { w: number; h: number; corner: string } }): ReactNode {
+function PaneSlotWithReserve({ type, reserve }: { type: PaneId; reserve: { w: number; h: number; corner: string } }): ReactNode {
   // D5: only native panes host a cutout; the layout code already turns other cases into splits.
-  return <PaneSlot type={type} reserve={META[type].native ? reserve : null} multi style={{ flex: 1 }} />
+  return <PaneSlot type={type} reserve={META[typeOf(type)].native ? reserve : null} multi style={{ flex: 1 }} />
 }
 
 // ------------------------------------------------------------------------------------------------ snap zones + fill the rest
@@ -378,12 +381,12 @@ const TILE_RECTS: Record<Preset, { slot: DropSlot; r: [number, number, number, n
   cutoutCorner: [{ slot: 0, r: [0, 0, 1, 1] }, { slot: 'cutout', r: [0.58, 0.07, 0.38, 0.46] }]
 }
 
-function DropPicker({ pane }: { pane: PaneType }): ReactNode {
+function DropPicker({ pane }: { pane: PaneId }): ReactNode {
   const layout = useStore((s) => s.layout)
   const [over, setOver] = useState<{ p: Preset; slot: DropSlot } | null>(null)
   // Where everything would land if dropped on the hovered rectangle (labels for that tile).
   const preview = over ? placeIn(layout, pane, over.p, over.slot).layout.focus : null
-  const occupant = (p: Preset, slot: DropSlot): PaneType | null => {
+  const occupant = (p: Preset, slot: DropSlot): PaneId | null => {
     if (!preview || over?.p !== p) return null
     return slot === 'cutout' ? preview.cutout?.pane ?? null : preview.slots[slot] ?? null
   }
@@ -394,7 +397,7 @@ function DropPicker({ pane }: { pane: PaneType }): ReactNode {
   return (
     <div className="snap-layer drop-picker" data-spec-id="ST.4" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
       <div className="drop-hint">
-        Drop <b style={{ color: META[pane].color }}>{META[pane].name}</b> into a layout · Esc to cancel · side columns to park it
+        Drop <b style={{ color: META[typeOf(pane)].color }}>{paneLabel(pane)}</b> into a layout · Esc to cancel · side columns to park it
       </div>
       <div className="drop-tiles">
         {PRESETS.map((info) => (
@@ -410,7 +413,7 @@ function DropPicker({ pane }: { pane: PaneType }): ReactNode {
                     key={String(slot)}
                     className={`drop-rect${slot === 'cutout' ? ' cut' : info.cutout ? ' under-cut' : ''}${hot ? ' hot' : ''}${banned ? ' banned' : ''}`}
                     style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }}
-                    title={banned ?? `${META[pane].name} → ${info.name}`}
+                    title={banned ?? `${paneLabel(pane)} → ${info.name}`}
                     onDragOver={(e) => {
                       e.stopPropagation()
                       if (banned) {
@@ -432,7 +435,7 @@ function DropPicker({ pane }: { pane: PaneType }): ReactNode {
                         <line x1="5.6" y1="18.4" x2="18.4" y2="5.6" stroke="currentColor" strokeWidth="2.4" />
                       </svg>
                     ) : who ? (
-                      <span className="drop-who" style={{ color: META[who].color }}>{META[who].name}</span>
+                      <span className="drop-who" style={{ color: META[typeOf(who)].color }}>{paneLabel(who)}</span>
                     ) : null}
                   </div>
                 )
@@ -449,7 +452,7 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
   const layout = useStore((s) => s.layout)
   const fill = useStore((s) => s.fillSlot)
   const inFocus = focusPanes(layout.focus)
-  const options: PaneType[] = [...layout.right, ...layout.left, ...PANES.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i).slice(0, 9)
+  const options: PaneId[] = [...layout.right, ...layout.left, ...PANES.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i).slice(0, 9)
   useEffect(() => {
     if (!listen) return
     const onKey = (e: KeyboardEvent): void => {
@@ -470,8 +473,8 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
       {options.map((t, i) => (
         <div key={t} className={`list-row${i === 0 ? ' sel' : ''}`} onClick={() => fill(slot, t)}>
           <span className="k">{i + 1}</span>
-          <span className="dot" style={{ background: META[t].color }} />
-          {META[t].name}
+          <span className="dot" style={{ background: META[typeOf(t)].color }} />
+          {paneLabel(t)}
           <span className="muted" style={{ fontSize: 12, marginLeft: 'auto' }}>{paneSubtitle(t)}</span>
         </div>
       ))}

@@ -5,6 +5,8 @@ import { api, paneFor, useData } from './data'
 
 export interface OpenOptions {
   beside?: boolean
+  /** ST.5: open in a new copy of the pane, beside the current one (Shift+click / middle-click) */
+  newCopy?: boolean
   /** item this was opened from (creates the opened-from link that builds the map) */
   from?: string
   how?: TrailHow
@@ -14,6 +16,11 @@ export function openItem(it: Item, o: OpenOptions = {}): void {
   const s = useStore.getState()
   const pane = paneFor(it)
   useData.getState().setCurrent(it.id)
+  if (o.newCopy && pane !== 'browser') {
+    s.newCopy(pane, 'beside', pane === 'reader' ? { doc: it.id } : pane === 'notes' ? { note: '' } : {})
+    if (window.millex) void api('trail:add', { item: it.id, from: o.from, how: o.how ?? (o.from ? 'link' : 'open') })
+    return
+  }
   if (pane === 'reader') s.setPane('reader', { doc: it.id })
   if (pane === 'browser' && it.url) openUrl(it.url, { from: o.from, itemId: it.id })
   if (pane === 'notes') s.setPane('notes', { note: '' })

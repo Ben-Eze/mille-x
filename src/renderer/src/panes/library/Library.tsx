@@ -141,7 +141,7 @@ export function Library(): ReactNode {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={() => openItem(r)}>
+                  <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside">
                     <td onClick={(e) => { e.stopPropagation(); setChecked(checked.includes(r.id) ? checked.filter((x) => x !== r.id) : [...checked, r.id]) }}>
                       <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
                     </td>
@@ -221,7 +221,7 @@ function Drawer({ it, onClose }: { it: Item; onClose: () => void }): ReactNode {
       {it.openedFrom && <F k="Opened from">{shortLabel(itemById(it.openedFrom) ?? it)}</F>}
       {it.abstract && <F k="Abstract"><div style={{ color: 'var(--text-2)', lineHeight: 1.5, maxHeight: 160, overflow: 'auto', userSelect: 'text' }}>{it.abstract}</div></F>}
       <div className="row-flex" style={{ marginTop: 10, flexWrap: 'wrap' }}>
-        <button className="btn pri" onClick={() => openItem(it)}>Open</button>
+        <button className="btn pri" onClick={(e) => openItem(it, { newCopy: e.shiftKey })} title="Shift+click: open in a new copy beside">Open</button>
         <button className="btn" onClick={() => api('item:showInFolder', it.id)}>{it.file ? 'Show in folder' : 'Open in browser'}</button>
         {it.key && <button className="btn" onClick={() => { void api('clipboard:write', `\\cite{${it.key}}`); toast(`Copied \\cite{${it.key}}`, 'ok') }}>\cite</button>}
       </div>

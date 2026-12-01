@@ -3,7 +3,8 @@
 // Subscription only: never add Anthropic API / Agent SDK calls here.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Clip } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
+import { copySuffix } from '../registry'
 import { useStore } from '@/state/store'
 import { api } from '@/state/data'
 import { pretty } from '@/state/env'
@@ -13,12 +14,13 @@ import { Terminal, ptyWrite } from '@/components/Terminal'
 import { WebView } from '@/components/WebView'
 import { buildContext, contextChoices, type ContextChoice } from './context'
 
-const TERM = 'claude-code'
-const WEB = 'claude-web'
 
 export function Claude(): ReactNode {
-  const st = useStore((s) => s.panes.claude)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('claude', patch)
+  const [st, set] = usePaneState('claude') // ST.5: this copy's state
+  const { id } = usePaneCtx()
+  // Each copy has its own terminal and claude.ai view.
+  const TERM = `claude-code${copySuffix(id)}`
+  const WEB = `claude-web${copySuffix(id)}`
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
   const [cwd, setCwd] = useState('')
@@ -34,7 +36,7 @@ export function Claude(): ReactNode {
   useEffect(() => {
     const onDrop = (e: Event): void => {
       const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
-      if (pane !== 'claude') return
+      if (pane !== id) return
       if (st.tab === 'code') {
         ptyWrite(TERM, clip.text.replace(/\r?\n/g, ' '))
         toast('Clip pasted into the terminal', 'ok')
@@ -45,7 +47,7 @@ export function Claude(): ReactNode {
     }
     window.addEventListener('millex:clip-drop', onDrop)
     return () => window.removeEventListener('millex:clip-drop', onDrop)
-  }, [st.tab])
+  }, [st.tab, id])
 
   const write = async (alsoAsk: boolean): Promise<void> => {
     const md = await buildContext(new Set(choices.filter((c) => c.on && c.available).map((c) => c.id)))

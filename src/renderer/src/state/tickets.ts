@@ -2,8 +2,8 @@
 // whatever you're looking at, reopening a reference at its source, promoting, copying and sending to Claude Code.
 import { DONE_FOLD_DAYS, STATUSES, STATUS_LABEL, branchName, rankBetween, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
-import { META } from '@/panes/registry'
-import { useStore, activePane } from './store'
+import { META, typeOf } from '@/panes/registry'
+import { useStore, activePane, claudeTerminal, copyState, type PaneStates } from './store'
 import { api, itemById, shortLabel, useData } from './data'
 import { openItem, openUrl } from './open'
 import { useTabs } from './browser'
@@ -85,13 +85,15 @@ export interface TicketDraft {
  * so focus and selection haven't moved yet.
  */
 export async function gatherContext(): Promise<TicketDraft> {
-  const a = activePane()
-  const st = S().panes
+  const id = activePane()
+  const a = id ? typeOf(id) : null
+  // this copy's state, under its type's key
+  const st = { ...S().panes, ...(id && a ? { [a]: copyState(id, a) } : {}) } as PaneStates
   const domSel = window.getSelection()
   let text = domSel?.toString().trim() ?? ''
   const it = itemById(useData.getState().current)
   const refs: TicketRef[] = []
-  let src = a ? META[a].name : 'mille-X'
+  let src = a ? META[typeOf(a)].name : 'mille-X'
 
   if (a === 'reader' && it) {
     const pageEl = (domSel?.anchorNode instanceof Element ? domSel.anchorNode : domSel?.anchorNode?.parentElement)?.closest?.('[data-page]') as HTMLElement | null
@@ -100,7 +102,7 @@ export async function gatherContext(): Promise<TicketDraft> {
     refs.push({ kind: 'item', label, item: it.id, page })
     src = label
   } else if (a === 'browser') {
-    const tab = useTabs.getState().tabs.find((t) => t.id === useTabs.getState().active)
+    const tab = useTabs.getState().tabs.find((t) => t.id === (st.browser.tabId ?? useTabs.getState().active))
     if (tab) {
       text = String((await window.millex?.invoke('view:exec', tab.id, 'window.getSelection().toString()').catch(() => '')) ?? '').trim()
       const bi = itemById(tab.itemId)
@@ -141,7 +143,7 @@ export function draftFromClip(c: Clip): TicketDraft {
   const refs: TicketRef[] = [{ kind: 'clip', label: c.src.slice(0, 50), clip: c.id }]
   if (c.srcItem) refs.unshift({ kind: 'item', label: shortLabel(itemById(c.srcItem) ?? ({ title: c.src, authors: [] } as never)).split(' · ')[0], item: c.srcItem, page: Number(c.locator) || undefined })
   else if (c.url) refs.unshift({ kind: 'url', label: c.src.slice(0, 50), url: c.url })
-  else if (c.locator && /:\d+$/.test(c.locator) && c.srcPane === 'code') {
+  else if (c.locator && /:\d+$/.test(c.locator) && c.srcPane && typeOf(c.srcPane) === 'code') {
     const m = c.locator.match(/^(.*):(\d+)$/)!
     refs.unshift({ kind: 'code', label: c.src, file: m[1], line: Number(m[2]) })
   }
@@ -182,7 +184,7 @@ export function sendToClaude(t: Ticket): void {
   const s = S()
   if (!s.layout.focus.slots.includes('claude')) s.openPane('claude', 'beside')
   s.setPane('claude', { tab: 'code' })
-  setTimeout(() => ptyWrite('claude-code', `Work on ticket ${t.key} (${t.title.replace(/["\r\n]/g, ' ')}); details in "${ticketPath(t)}". Start commit messages with "${t.key}: " and write "fixes ${t.key}" when it's done. `), 400)
+  setTimeout(() => ptyWrite(claudeTerminal(), `Work on ticket ${t.key} (${t.title.replace(/["\r\n]/g, ' ')}); details in "${ticketPath(t)}". Start commit messages with "${t.key}: " and write "fixes ${t.key}" when it's done. `), 400)
   s.toast(`${t.key} pasted into Claude Code · press Enter to send`, 'ok')
 }
 

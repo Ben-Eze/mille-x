@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CodeEditor, languageFor } from '@/components/CodeEditor'
 import type { Item } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
-import { useStore } from '@/state/store'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
+import { claudeTerminal, useStore } from '@/state/store'
 import { api, shortLabel, useData } from '@/state/data'
 import { pretty } from '@/state/env'
 import { Seg } from '@/components/ui'
@@ -20,8 +20,7 @@ interface TreeNode {
 }
 
 export function Code(): ReactNode {
-  const st = useStore((s) => s.panes.code)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('code', patch)
+  const [st, set] = usePaneState('code') // ST.5: this copy's state
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
@@ -88,7 +87,7 @@ export function Code(): ReactNode {
     const cmd = ext === 'py' ? `python "${st.file}"` : ['js', 'mjs'].includes(ext) ? `node "${st.file}"` : ext === 'ps1' ? `& "${st.file}"` : `"${st.file}"`
     useStore.getState().openPane('claude', 'beside')
     useStore.getState().setPane('claude', { tab: 'code' })
-    setTimeout(() => ptyWrite('claude-code', cmd + '\r'), 400)
+    setTimeout(() => ptyWrite(claudeTerminal(), cmd + '\r'), 400)
   }
 
   const renderTree = (nodes: TreeNode[], depth: number): ReactNode =>

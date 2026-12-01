@@ -2,7 +2,7 @@
 // (Ctrl+K → "scene"). They also drive `npm run shots`, which screenshots each one for review.
 import { DEFAULT_LAYOUT, DEFAULT_PANES, useStore, type State } from '@/state/store'
 import type { Layout } from '@/state/layout'
-import type { PaneType } from '@/panes/registry'
+import type { PaneId, PaneType } from '@/panes/registry'
 import { useTabs } from '@/state/browser'
 import { useData } from '@/state/data'
 
@@ -12,7 +12,7 @@ export interface Scene {
   apply: () => void
 }
 
-const focus = (slots: PaneType[], preset: Layout['focus']['preset'] = slots.length === 2 ? 'halves' : 'single', ratios?: number[]): Layout['focus'] => ({
+const focus = (slots: PaneId[], preset: Layout['focus']['preset'] = slots.length === 2 ? 'halves' : 'single', ratios?: number[]): Layout['focus'] => ({
   preset, slots, ratios: ratios ?? slots.map(() => 1), rowRatio: 1, cutout: null, active: slots[0]
 })
 
@@ -28,7 +28,8 @@ function base(f: Layout['focus'], extra: Partial<State> = {}): void {
   if (s.focusMode) s.toggleFocusMode()
   s.setLayout({ focus: f, ...columnsWithout(f) })
   useStore.setState({
-    panes: structuredClone(DEFAULT_PANES),
+    panes: structuredClone(DEFAULT_PANES) as State['panes'],
+    lastOf: {},
     overlay: null,
     dragging: null,
     focusMode: false,
@@ -62,6 +63,20 @@ export const SCENES: Scene[] = [
       pane().setPane('reader', { doc: 'aardvark', strip: 'highlights', tab: 'notes', side: true })
     }
   },
+  {
+    id: 'A10c', title: 'Copies: two Readers and two Notes in a 2×2 (ST.5)',
+    apply: () => {
+      base(focus(['reader', 'reader#2', 'notes', 'notes#2'], 'grid'))
+      const d = useData.getState().data
+      const papers = (d?.items ?? []).filter((i) => i.file)
+      const notes = d?.notes ?? []
+      useStore.getState().setCopy('reader', { doc: papers[0]?.id ?? '' })
+      useStore.getState().setCopy('reader#2', { doc: papers[1]?.id ?? papers[0]?.id ?? '' })
+      useStore.getState().setCopy('notes', { note: notes[0]?.name ?? '', preview: true })
+      useStore.getState().setCopy('notes#2', { note: notes[1]?.name ?? '', preview: true })
+    }
+  },
+  { id: 'A10b', title: 'Copies: two Browsers side by side, the new one on the start page (ST.5)', apply: () => base(focus(['browser', 'browser#2'])) },
   { id: 'A10d', title: 'Layout: drag-and-drop picker while dragging the Browser (ST.4)', apply: () => { base(focus(['reader', 'claude'])); useStore.setState({ dragging: { kind: 'pane', pane: 'browser' } }) } },
   {
     id: 'A3', title: 'Browser with tab groups + quick capture',

@@ -1,12 +1,14 @@
 // PH · pane header (same everywhere) + the frame every pane renders in.
 import { createContext, useContext, type ReactNode } from 'react'
-import { META, type PaneType } from './registry'
-import { useStore } from '@/state/store'
+import { META, canCopy, copyNo, type PaneId, type PaneType } from './registry'
+import { useStore, type PaneStates } from '@/state/store'
 import { PRESETS } from '@/state/layout'
 import { primaryKey, run, tooltip } from '@/commands/registry'
 import { Keys, Menu } from '@/components/ui'
 
 export interface PaneCtx {
+  /** this copy ('reader', 'reader#2'); ST.5 */
+  id: PaneId
   type: PaneType
   width: number
   /** < 720px: standard header buttons fold into ⋯ */
@@ -20,11 +22,20 @@ export interface PaneCtx {
   reserve: { w: number; h: number; corner: string } | null
 }
 
-export const PaneContext = createContext<PaneCtx>({ type: 'map', width: 1000, narrow: false, tiny: false, tbNarrow: false, inCutout: false, reserve: null })
+export const PaneContext = createContext<PaneCtx>({ id: 'map', type: 'map', width: 1000, narrow: false, tiny: false, tbNarrow: false, inCutout: false, reserve: null })
 export const usePaneCtx = (): PaneCtx => useContext(PaneContext)
 
+/** ST.5 · this copy's state and setter. Inside a pane of type `t` it's that pane's own copy; elsewhere it's the
+ *  type's current copy (the one in focus, or the one used last). */
+export function usePaneState<K extends PaneType>(t: K): [PaneStates[K], (patch: Partial<PaneStates[K]>) => void] {
+  const ctx = usePaneCtx()
+  const id: PaneId = ctx.type === t ? ctx.id : t
+  const st = useStore((s) => ((s.panes as Record<PaneId, unknown>)[id] ?? s.panes[t]) as PaneStates[K])
+  return [st, (patch) => useStore.getState().setCopy(id, patch as Record<string, unknown>)]
+}
 
-export function LayoutMenu({ type }: { type: PaneType }): ReactNode {
+
+export function LayoutMenu({ type }: { type: PaneId }): ReactNode {
   const s = useStore.getState
   return (
     <Menu
@@ -79,7 +90,8 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
   const ctx = usePaneCtx()
   const m = META[ctx.type]
   const s = useStore.getState
-  const pinned = useStore((st) => st.layout.pinned.includes(ctx.type))
+  const pinned = useStore((st) => st.layout.pinned.includes(ctx.id))
+  const n = copyNo(ctx.id)
   const std = [
     { label: 'Add to map', id: 'map.add' },
     { label: 'Cite', id: 'cite.copy' },
@@ -93,13 +105,14 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
         draggable
         title="Drag to a side column or a snap zone"
         onDragStart={(e) => {
-          e.dataTransfer.setData('text/millex-pane', ctx.type)
-          setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: ctx.type } }))
+          e.dataTransfer.setData('text/millex-pane', ctx.id)
+          setTimeout(() => useStore.setState({ dragging: { kind: 'pane', pane: ctx.id } }))
         }}
         onDragEnd={() => useStore.setState({ dragging: null })}
       >
         <span className="sq" style={{ background: m.color }} />
         <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>
+        {n > 1 && <span className="copy-no" title={`${m.name} ${n}: another copy of ${m.name} (ST.5)`}>{n}</span>}
         <strong>{title}</strong>
         {chip && !ctx.tiny && <span className="chip" style={{ minWidth: 0 }}>{chip}</span>}
       </div>
@@ -110,9 +123,9 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
             {b.label}
           </button>
         ))}
-        {!ctx.inCutout && !ctx.tiny && <LayoutMenu type={ctx.type} />}
+        {!ctx.inCutout && !ctx.tiny && <LayoutMenu type={ctx.id} />}
         {!ctx.narrow && (
-          <button className={`btn${pinned ? ' on' : ''}`} title="Pin: keeps a slot at the top of its side column" onClick={() => s().pin(ctx.type)}>
+          <button className={`btn${pinned ? ' on' : ''}`} title="Pin: keeps a slot at the top of its side column" onClick={() => s().pin(ctx.id)}>
             Pin
           </button>
         )}
@@ -133,7 +146,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
                   <Keys k={primaryKey(b.id)} />
                 </div>
               ))}
-              {ctx.narrow && <div className="menu-item" onClick={() => { s().pin(ctx.type); close() }}>{pinned ? 'Unpin' : 'Pin'}</div>}
+              {ctx.narrow && <div className="menu-item" onClick={() => { s().pin(ctx.id); close() }}>{pinned ? 'Unpin' : 'Pin'}</div>}
               {ctx.inCutout && (
                 <>
                   <div className="menu-item" onClick={() => { run('layout.cutout'); close() }}>Move to next corner<Keys k={primaryKey('layout.cutout')} /></div>
@@ -146,12 +159,13 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
                   <Keys k={x.keys} />
                 </div>
               ))}
-              <div className="menu-item" onClick={() => { s().sendToSide(ctx.type); close() }}>Send to side column<Keys k={primaryKey('pane.toSide')} /></div>
+              {canCopy(ctx.type) && <div className="menu-item" onClick={() => { s().newCopy(ctx.type, 'beside'); close() }}>New {m.name} beside<Keys k={primaryKey('pane.newCopy')} /></div>}
+              <div className="menu-item" onClick={() => { s().sendToSide(ctx.id); close() }}>Send to side column<Keys k={primaryKey('pane.toSide')} /></div>
               <div className="menu-item" onClick={() => { useStore.setState({ devOpen: true, picking: true }); close() }}>Report a problem with this pane…</div>
             </>
           )}
         </Menu>
-        <button className="btn icon" title={`Close ${m.name} (it stays in the rail)`} onClick={() => s().closePane(ctx.type)}>
+        <button className="btn icon" title={n > 1 ? `Close ${m.name} ${n}` : `Close ${m.name} (it stays in the rail)`} onClick={() => s().closePane(ctx.id)}>
           ×
         </button>
       </div>
