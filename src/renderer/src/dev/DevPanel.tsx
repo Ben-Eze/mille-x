@@ -6,7 +6,7 @@ import type { EnvInfo, LogEvent } from '@shared/api'
 import { useStore } from '@/state/store'
 import { useLogs } from '@/state/logs'
 import { focusPanes } from '@/state/layout'
-import { META } from '@/panes/registry'
+import { META, paneLabel, typeOf } from '@/panes/registry'
 import { Check, Seg } from '@/components/ui'
 
 const LEVEL_COLOUR: Record<string, string> = { error: '#FF7A7A', warn: '#F2A541', info: '#7FB8FF', action: '#B59CFF', debug: '#5A636E' }
@@ -149,8 +149,8 @@ function buildReport(o: { kind: string; text: string; ctx: Record<string, boolea
   if (o.ctx.shot && o.snapshot) lines.push('## Screenshot', '', '![screenshot]({{SCREENSHOT}})', '')
   if (o.ctx.where) {
     lines.push('## Where I am', '', `- Layout: ${f.preset}${s.focusMode ? ' (focus mode)' : ''}${s.scene ? ` · scene ${s.scene}` : ''}`)
-    lines.push(`- Focus: ${focusPanes(f).map((p) => `${META[p].name} (${META[p].spec})${p === f.active ? ' ← active' : ''}`).join(', ')}`)
-    lines.push(`- Left column: ${s.layout.left.map((p) => META[p].name).join(', ') || '—'} · Right column: ${s.layout.right.map((p) => META[p].name).join(', ') || '—'}`)
+    lines.push(`- Focus: ${focusPanes(f).map((p) => `${paneLabel(p)} (${META[typeOf(p)].spec})${p === f.active ? ' ← active' : ''}`).join(', ')}`)
+    lines.push(`- Left column: ${s.layout.left.map((p) => paneLabel(p)).join(', ') || '—'} · Right column: ${s.layout.right.map((p) => paneLabel(p)).join(', ') || '—'}`)
     lines.push(`- Overlay: ${s.overlay?.id ?? 'none'} · shelf ${s.shelfOpen ? 'open' : 'closed'}`)
     lines.push(`- Spec IDs on screen: ${visibleSpecIds().join(', ')}`, '')
   }
@@ -161,13 +161,13 @@ function buildReport(o: { kind: string; text: string; ctx: Record<string, boolea
   }
   if (o.ctx.state) {
     const st: Record<string, unknown> = {}
-    for (const p of focusPanes(f)) st[p] = s.panes[p]
+    for (const p of focusPanes(f)) st[p] = (s.panes as Record<string, unknown>)[p]
     lines.push('## Pane state', '', '```json', JSON.stringify(st, null, 2), '```', '')
   }
   if (o.ctx.actions && o.actions.length) lines.push('## Last actions', '', ...o.actions.map((a) => `- ${time(a.t)} [${a.source}] ${a.msg}`), '')
   if (o.ctx.errors && o.errors.length) lines.push('## Errors', '', '```', ...o.errors.slice(-10).map(fmtLog), '```', '')
   if (o.ctx.spec) {
-    const ids = [...new Set([...o.picked.map((p) => p.id), ...focusPanes(f).map((p) => META[p].spec)])]
+    const ids = [...new Set([...o.picked.map((p) => p.id), ...focusPanes(f).map((p) => META[typeOf(p)].spec)])]
     lines.push('## Spec sections and source files', '', ...ids.map((id) => `- ${id}: docs/01-interface.md (search “${id}”) · ${(specMap[id] ?? ['no component found']).slice(0, 4).join(', ')}`), '')
   }
   if (o.ctx.env) lines.push('## Environment', '', `mille-X ${o.env?.build ?? 'Web'} v${o.env?.version ?? '?'} · commit ${o.env?.commit ?? '?'} · ${o.env?.os ?? navigator.userAgent} · window ${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}x`, '')

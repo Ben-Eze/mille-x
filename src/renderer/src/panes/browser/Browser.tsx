@@ -2,8 +2,10 @@
 // detection, Save and Clip (P3.3), opened-from row, download catch (P3.4) and video moments (P3.5).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { DownloadEvent, Item, ViewState } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
-import { useStore } from '@/state/store'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
+import { resolveCopy, useStore } from '@/state/store'
+import { focusPanes } from '@/state/layout'
+import { paneLabel } from '../registry'
 import { api, itemById, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { host, rootOf, useTabs, type Tab } from '@/state/browser'
@@ -32,11 +34,23 @@ function itemForUrl(items: Item[], t: Tab): Item | undefined {
 }
 
 export function Browser(): ReactNode {
-  const st = useStore((s) => s.panes.browser)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('browser', patch)
-  const { tabs, active, open, close, activate, update } = useTabs()
-  const data = useData((s) => s.data)
+  const [st, set] = usePaneState('browser') // ST.5: this copy's state
   const ctx = usePaneCtx()
+  const me = ctx.id
+  const { tabs, active, open: openTab, close, activate: activateGlobal, update, shownBy } = useTabs()
+  // ST.5: copies share one set of tabs; each copy shows its own (st.tabId). The first copy starts on the last active
+  // tab, extra copies on the start page.
+  const activate = (tid: string): void => {
+    activateGlobal(tid)
+    useTabs.getState().show(tid, me)
+    set({ tabId: tid })
+  }
+  const open = (url: string, o?: Parameters<typeof openTab>[1]): string => {
+    const tid = openTab(url, o)
+    activate(tid)
+    return tid
+  }
+  const data = useData((s) => s.data)
   const toast = useStore.getState().toast
   const [addr, setAddr] = useState('')
   const [editing, setEditing] = useState(false)
@@ -44,7 +58,15 @@ export function Browser(): ReactNode {
   const [busy, setBusy] = useState(false)
   const [transcript, setTranscript] = useState(true)
 
-  const tab = tabs.find((t) => t.id === active) ?? tabs[0]
+  const mine = st.tabId && tabs.some((t) => t.id === st.tabId) ? st.tabId : me === 'browser' ? active : null
+  const tab = tabs.find((t) => t.id === mine) ?? (me === 'browser' ? tabs[0] : undefined)
+  // The same page can't show in two places: if another visible copy has this tab, offer to move it here.
+  const inFocus = useStore((s) => focusPanes(s.layout.focus).join('|')).split('|') // a string: a new array each time would re-render forever
+  const elsewhere = tab && shownBy[tab.id] && shownBy[tab.id] !== me && inFocus.includes(shownBy[tab.id]) ? shownBy[tab.id] : null
+  useEffect(() => {
+    if (me === 'browser' && !st.tabId && active) set({ tabId: active })
+    if (tab && !elsewhere) useTabs.getState().show(tab.id, me)
+  }, [tab?.id, elsewhere])
   const item = tab && data ? itemForUrl(data.allItems, tab) : undefined
 
   // Groups: by trail (root of the opener chain), site or detected type (TG.3).
@@ -64,17 +86,20 @@ export function Browser(): ReactNode {
   // Events from main: new-window links become tabs opened from this tab; downloads; requests from other panes.
   useEffect(() => {
     const offOpen = window.millex?.on<{ from: string; url: string }>('view:open', ({ from, url }) => {
+      // Links that open a new window: the copy showing the source tab handles it.
+      if ((useTabs.getState().shownBy[from] ?? resolveCopy('browser')) !== me) return
       const src = useTabs.getState().tabs.find((t) => t.id === from)
       const srcItem = src ? itemForUrl(useData.getState().data?.allItems ?? [], src) : undefined
-      useTabs.getState().open(url, { opener: from, from: srcItem?.id ?? src?.from })
+      open(url, { opener: from, from: srcItem?.id ?? src?.from })
     })
-    const offDl = window.millex?.on<DownloadEvent>('download:done', (e) => setDl(e))
+    const offDl = window.millex?.on<DownloadEvent>('download:done', (e) => resolveCopy('browser') === me && setDl(e))
     const onOpen = (e: Event): void => {
+      if (resolveCopy('browser') !== me) return // only the Browser copy you're using opens it
       const d = (e as CustomEvent<{ url: string; from?: string; itemId?: string }>).detail
       const cur = useTabs.getState()
       const existing = cur.tabs.find((t) => t.url === d.url)
-      if (existing) cur.activate(existing.id)
-      else cur.open(d.url, { from: d.from, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
+      if (existing) activate(existing.id)
+      else open(d.url, { from: d.from, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
     }
     window.addEventListener('millex:browser-open', onOpen)
     return () => {
@@ -123,6 +148,7 @@ export function Browser(): ReactNode {
   // Commands routed here (Ctrl+S, Ctrl+Shift+C, Ctrl+T, Ctrl+Shift+G).
   useEffect(() => {
     const onCmd = (e: Event): void => {
+      if (resolveCopy('browser') !== me) return
       const c = (e as CustomEvent<string>).detail
       if (c === 'save') void save()
       if (c === 'clip') void clip()
@@ -246,7 +272,17 @@ export function Browser(): ReactNode {
       )}
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {st.tree && <TabTree tabs={tabs} active={tab?.id} onPick={activate} />}
-        {tab ? <WebView key={tab.id} id={tab.id} url={tab.url} onState={onState} /> : <Start onGo={(u) => open(toUrl(u), { from: useData.getState().current ?? undefined })} />}
+        {tab && elsewhere ? (
+          <div className="col-flex" style={{ margin: 'auto', alignItems: 'center', gap: 10, color: 'var(--text-2)', fontSize: 13 }}>
+            <span>This tab is showing in {paneLabel(elsewhere)}.</span>
+            <button className="btn" onClick={() => activate(tab.id)}>Show it here instead</button>
+            <span className="muted" style={{ fontSize: 12 }}>or pick another tab above</span>
+          </div>
+        ) : tab ? (
+          <WebView key={tab.id} id={tab.id} url={tab.url} onState={onState} />
+        ) : (
+          <Start onGo={(u) => open(toUrl(u), { from: useData.getState().current ?? undefined })} />
+        )}
         {tab && transcript && !ctx.narrow && tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && !tab.loading && (
           <Transcript key={tab.url} tabId={tab.id} url={tab.url} title={tab.title} itemId={item?.id} onClose={() => setTranscript(false)} />
         )}

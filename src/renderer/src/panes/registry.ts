@@ -27,3 +27,28 @@ export const PANES: PaneMeta[] = [
 ]
 
 export const META = Object.fromEntries(PANES.map((p) => [p.type, p])) as Record<PaneType, PaneMeta>
+
+// ------------------------------------------------------------------------------------------------ copies (ST.5)
+// A pane on screen is a copy of a pane type. The first copy's id is the type itself ('reader'); more copies are
+// 'reader#2', 'reader#3'… Map, Library, Bibliography and Board exist once.
+
+/** A copy of a pane: 'reader' (the first) or 'reader#2'. */
+export type PaneId = string
+
+export const SINGLE_COPY: ReadonlySet<PaneType> = new Set<PaneType>(['map', 'library', 'bib', 'board'])
+export const canCopy = (t: PaneType): boolean => !SINGLE_COPY.has(t)
+
+export const typeOf = (id: PaneId): PaneType => id.split('#')[0] as PaneType
+export const copyNo = (id: PaneId): number => Number(id.split('#')[1] ?? 1)
+/** "Reader", or "Reader 2" for a second copy */
+export const paneLabel = (id: PaneId, short = false): string => {
+  const m = META[typeOf(id)]
+  const n = copyNo(id)
+  return `${short ? m.short : m.name}${n > 1 ? ` ${n}` : ''}`
+}
+/** Id for a new copy: the lowest number not in use. */
+export function nextCopyId(t: PaneType, inUse: PaneId[]): PaneId {
+  for (let n = 2; ; n++) if (!inUse.includes(`${t}#${n}`)) return `${t}#${n}`
+}
+/** Suffix for per-copy resources (web view / terminal ids): '' for the first copy, '-2' for 'x#2'. */
+export const copySuffix = (id: PaneId): string => (copyNo(id) > 1 ? `-${copyNo(id)}` : '')

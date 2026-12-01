@@ -6,7 +6,7 @@ import { CodeEditor } from '@/components/CodeEditor'
 import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages, slashCompletions } from '@/components/notesLive'
 import { run, tooltip } from '@/commands/registry'
 import type { Clip, Item, TrashedNote } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
@@ -20,8 +20,7 @@ interface NoteFull {
 }
 
 export function Notes(): ReactNode {
-  const st = useStore((s) => s.panes.notes)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('notes', patch)
+  const [st, set] = usePaneState('notes') // ST.5: this copy's state
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
@@ -71,7 +70,7 @@ export function Notes(): ReactNode {
   useEffect(() => {
     const onDrop = (e: Event): void => {
       const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
-      if (pane !== 'notes' || !name) return
+      if (pane !== ctx.id || !name) return
       if (clip.tag === 'IMG' && clip.locator && data) {
         // Photos from the phone live in <research root>\inbox\; embed them by a path relative to the root.
         const rel = clip.locator.startsWith(data.researchRoot) ? clip.locator.slice(data.researchRoot.length + 1).replace(/\\/g, '/') : clip.locator
@@ -190,7 +189,7 @@ export function Notes(): ReactNode {
               <>
             <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
             {shown.map((n) => (
-              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} onClick={() => set({ note: n.name })}>
+              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} title="Click: open · Shift+click or middle-click: open in a new Notes beside" onClick={(e) => (e.shiftKey ? void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview }) : set({ note: n.name }))} onAuxClick={(e) => e.button === 1 && void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview })}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
                   <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
                   <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>

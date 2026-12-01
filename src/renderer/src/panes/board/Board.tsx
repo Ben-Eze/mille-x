@@ -8,6 +8,7 @@ import { attachClosestEdge, extractClosestEdge, type Edge } from '@atlaskit/prag
 import { STATUSES, STATUS_LABEL, checklist, rankBetween, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { typeOf } from '../registry'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import { TYPE_COLOUR, boardColumns, draftFromClip, promote, toggleStar } from '@/state/tickets'
@@ -77,7 +78,7 @@ export function Board(): ReactNode {
   useEffect(() => {
     const onDrop = (e: Event): void => {
       const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
-      if (pane === 'board') useStore.getState().open({ id: 'newTicket', props: { draft: draftFromClip(clip) } })
+      if (typeOf(pane) === 'board') useStore.getState().open({ id: 'newTicket', props: { draft: draftFromClip(clip) } })
     }
     window.addEventListener('millex:clip-drop', onDrop)
     return () => window.removeEventListener('millex:clip-drop', onDrop)

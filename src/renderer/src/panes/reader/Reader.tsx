@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { Annotations, Highlight, Item } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { openItem, openUrl } from '@/state/open'
@@ -20,8 +20,7 @@ const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
 const EMPTY: Annotations = { highlights: [], ink: [], notes: [] }
 
 export function Reader(): ReactNode {
-  const st = useStore((s) => s.panes.reader)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('reader', patch)
+  const [st, set] = usePaneState('reader') // ST.5: this copy's state
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const it = itemById(st.doc) ?? data?.items.find((i) => i.file && (i.type === 'paper' || i.type === 'pdf'))

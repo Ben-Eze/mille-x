@@ -1,7 +1,7 @@
 // UI state for the shell. Phase 1: everything is mock data held in memory (layouts and keymap persist in
 // localStorage). Real persistence moves to files in the research root in Phase 4+ (docs/02 §0).
 import { create } from 'zustand'
-import { META, type PaneType } from '@/panes/registry'
+import { META, PANES, canCopy, copySuffix, nextCopyId, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import type { Clip } from '@shared/types'
 import { api, useData } from './data'
 import * as L from './layout'
@@ -41,7 +41,7 @@ export interface SavedLayout {
 export interface PaneStates {
   map: { view: 'web' | 'tree' | 'list'; zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'; detail: string | null; accepted: string[]; dismissed: string[]; focusTrail: boolean; pulse: string | null; region: string | null }
   library: { filter: string; sel: string | null; scope: 'project' | 'all'; downloadToast: boolean }
-  browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[] }
+  browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[]; /** ST.5: the tab this copy shows (copies share one set of tabs) */ tabId?: string }
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
   reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   /** list: the notes list (P5.1) is shown; remembered across restarts */
@@ -100,16 +100,26 @@ const migrateLayout = (l: L.Layout): L.Layout => ({ ...l, focus: L.migrateFocus(
 
 function normaliseLayout(target: L.Layout): L.Layout {
   const focus = L.focusPanes(target.focus)
-  const all: PaneType[] = ['map', 'library', 'browser', 'reader', 'notes', 'code', 'write', 'claude', 'bib', 'outputs', 'board']
+  const all: PaneType[] = PANES.map((p) => p.type)
   const left = target.left.filter((p) => !focus.includes(p))
   const right = target.right.filter((p) => !focus.includes(p) && !left.includes(p))
   for (const p of all) if (!focus.includes(p) && !left.includes(p) && !right.includes(p)) right.push(p)
   return { ...target, left, right }
 }
 
+/** Extra copies' pane state (ids with #), kept across restarts with the layout that shows them. */
+const loadCopies = (): Record<PaneId, unknown> => loadJson<Record<PaneId, unknown>>('millex.copies', {})
+function saveCopies(panes: Record<PaneId, unknown>, layout: L.Layout): void {
+  const open = new Set([...L.focusPanes(layout.focus), ...layout.left, ...layout.right])
+  saveJson('millex.copies', Object.fromEntries(Object.entries(panes).filter(([id]) => id.includes('#') && open.has(id))))
+}
+
 export interface State {
   layout: L.Layout
-  panes: PaneStates
+  /** pane state per copy: 'reader' for the first copy, 'reader#2' … for more (ST.5) */
+  panes: PaneStates & Record<PaneId, unknown>
+  /** the copy of each type you used last: where 'open a paper' etc. go when you're not looking at one */
+  lastOf: Partial<Record<PaneType, PaneId>>
   trailPos: number | null
   shelfOpen: boolean
   shelfFilter: string
@@ -130,7 +140,7 @@ export interface State {
   picking: boolean
   picked: { id: string; label: string }[]
   reportSnapshot: string | null
-  dragging: { kind: 'pane'; pane: PaneType } | { kind: 'clip'; id: string } | null
+  dragging: { kind: 'pane'; pane: PaneId } | { kind: 'clip'; id: string } | null
   presenting: number | null
   /** P10.3: the web output being presented full screen */
   presentUrl: string | null
@@ -140,22 +150,25 @@ export interface State {
 
   // layout
   setLayout(l: L.Layout, note?: string): void
-  openPane(t: PaneType, how?: 'focus' | 'beside'): void
-  closePane(t: PaneType): void
-  moveToColumn(t: PaneType, side: 'left' | 'right'): void
-  dropClip(t: PaneType, clipId: string): void
-  sendToSide(t?: PaneType | null): void
-  setActive(t: PaneType): void
+  /** a type ('reader') goes to its current copy; an id ('reader#2') to that copy */
+  openPane(t: PaneId, how?: 'focus' | 'beside'): void
+  /** ST.5: open another copy of a pane type (Map, Library, Bibliography, Board: just opens the one) */
+  newCopy(t: PaneType, how?: 'focus' | 'beside', state?: Record<string, unknown>): PaneId
+  closePane(t: PaneId): void
+  moveToColumn(t: PaneId, side: 'left' | 'right'): void
+  dropClip(t: PaneId, clipId: string): void
+  sendToSide(t?: PaneId | null): void
+  setActive(t: PaneId): void
   preset(p: L.Preset): void
-  snapTo(t: PaneType, zone: L.SnapZone): void
+  snapTo(t: PaneId, zone: L.SnapZone): void
   /** ST.4 drag-and-drop picker: drop pane t into one rectangle of a preset tile */
-  placeIn(t: PaneType, p: L.Preset, slot: L.DropSlot): void
-  fillSlot(slot: number | 'cutout', t: PaneType): void
+  placeIn(t: PaneId, p: L.Preset, slot: L.DropSlot): void
+  fillSlot(slot: number | 'cutout', t: PaneId): void
   cycle(dir: 1 | -1): void
   moveZone(dir: 1 | -1): void
   cutoutCorner(): void
   popOut(): void
-  pin(t: PaneType): void
+  pin(t: PaneId): void
   setRatios(r: number[], row?: number): void
   saveLayout(slot: number, name: string): void
   applySaved(slot: number): void
@@ -163,7 +176,10 @@ export interface State {
   setSideMode(m: SideMode): void
 
   // panes
+  /** set the state of a type's current copy (what commands and 'open a paper' use) */
   setPane<K extends keyof PaneStates>(t: K, patch: Partial<PaneStates[K]>): void
+  /** set the state of one copy (what a pane uses for itself) */
+  setCopy(id: PaneId, patch: Record<string, unknown>): void
 
   // shell
   open(o: Overlay | OverlayId): void
@@ -188,8 +204,10 @@ export const useStore = create<State>((set, get) => ({
   panes: {
     ...DEFAULT_PANES,
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
-    notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) }
-  },
+    notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
+    ...loadCopies()
+  } as State['panes'],
+  lastOf: {},
   trailPos: null,
   shelfOpen: false,
   shelfFilter: 'All',
@@ -222,12 +240,45 @@ export const useStore = create<State>((set, get) => ({
     if (note) get().toast(note, 'warn')
   },
   openPane: (t, how = 'focus') => {
+    const id = resolveCopy(t)
     const l = get().layout
-    get().setLayout(how === 'beside' ? L.openBeside(l, t) : L.open(l, t))
-    set((s) => ({ badges: { ...s.badges, [t]: 0 } }))
-    action(META[t].spec, `open ${META[t].name}${how === 'beside' ? ' beside' : ''}`)
+    get().setLayout(how === 'beside' ? L.openBeside(l, id) : L.open(l, id))
+    set((s) => ({ badges: { ...s.badges, [typeOf(id)]: 0 }, lastOf: { ...s.lastOf, [typeOf(id)]: id } }))
+    action(META[typeOf(id)].spec, `open ${id}${how === 'beside' ? ' beside' : ''}`)
   },
-  closePane: (t) => get().setLayout(L.close(get().layout, t)),
+  newCopy: (t, how = 'beside', state) => {
+    if (!canCopy(t)) {
+      get().openPane(t, how)
+      return t
+    }
+    const l = get().layout
+    const id = nextCopyId(t, [...L.focusPanes(l.focus), ...l.left, ...l.right])
+    set((s) => ({ panes: { ...s.panes, [id]: { ...structuredClone(DEFAULT_PANES[t]), ...(t === 'reader' || t === 'notes' ? { side: s.panes.reader.side, list: s.panes.notes.list } : {}), ...state } } }))
+    get().openPane(id, how)
+    saveCopies(get().panes, get().layout)
+    return id
+  },
+  closePane: (t) => {
+    get().setLayout(L.close(get().layout, t))
+    if (t.includes('#')) {
+      // An extra copy is gone for good once closed (with its terminal and web views); the first copy of each type
+      // always stays in a column.
+      const sfx = copySuffix(t)
+      const kind = typeOf(t)
+      if (kind === 'claude') {
+        window.millex?.send('pty:kill', `claude-code${sfx}`)
+        window.millex?.send('view:destroy', `claude-web${sfx}`)
+      }
+      if (kind === 'write') window.millex?.send('view:destroy', `overleaf${sfx}`)
+      if (kind === 'code') window.millex?.send('view:destroy', `vscode${sfx}`)
+      set((s) => {
+        const panes = { ...s.panes } as Record<PaneId, unknown>
+        delete panes[t]
+        return { panes: panes as State['panes'] }
+      })
+      saveCopies(get().panes, get().layout)
+    }
+  },
   moveToColumn: (t, side) => get().setLayout(L.moveToColumn(get().layout, t, side)),
   dropClip: (t, id) => {
     const c = useData.getState().data?.shelf.find((x) => x.id === id)
@@ -242,7 +293,7 @@ export const useStore = create<State>((set, get) => ({
       reader: 'attached as a side note',
       board: 'turned into a Backlog ticket'
     }
-    get().toast(`Clip ${what[t] ?? `dropped on ${META[t].name}`}`, 'ok')
+    get().toast(`Clip ${what[typeOf(t)] ?? `dropped on ${META[typeOf(t)].name}`}`, 'ok')
     action('SH', `drop clip ${id} on ${t}`)
   },
   sendToSide: (t) => {
@@ -251,7 +302,7 @@ export const useStore = create<State>((set, get) => ({
   },
   setActive: (t) => {
     const l = get().layout
-    if (l.focus.active !== t) set({ layout: { ...l, focus: { ...l.focus, active: t } } })
+    if (l.focus.active !== t) set((s) => ({ layout: { ...l, focus: { ...l.focus, active: t } }, lastOf: { ...s.lastOf, [typeOf(t)]: t } }))
   },
   preset: (p) => {
     const r = L.applyPreset(get().layout, p)
@@ -316,10 +367,13 @@ export const useStore = create<State>((set, get) => ({
     saveJson('millex.sideMode', m)
   },
 
-  setPane: (t, patch) => {
+  setPane: (t, patch) => get().setCopy(resolveCopy(t), patch),
+  setCopy: (id, patch) => {
+    const t = typeOf(id)
     if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
     if (t === 'notes' && 'list' in patch) saveJson('millex.notesList', (patch as Partial<PaneStates['notes']>).list)
-    set((s) => ({ panes: { ...s.panes, [t]: { ...s.panes[t], ...patch } } }))
+    set((s) => ({ panes: { ...s.panes, [id]: { ...((s.panes[id] as object | undefined) ?? structuredClone(DEFAULT_PANES[t])), ...patch } } }))
+    if (id.includes('#')) saveCopies(get().panes, get().layout)
   },
 
   open: (o) => {
@@ -374,4 +428,35 @@ export const useStore = create<State>((set, get) => ({
   setDev: (open) => set({ devOpen: open, picking: false })
 }))
 
-export const activePane = (): PaneType | null => useStore.getState().layout.focus.active
+export const activePane = (): PaneId | null => useStore.getState().layout.focus.active
+/** the type of the pane in focus ('reader' for 'reader#2') */
+export const activeType = (): PaneType | null => {
+  const a = activePane()
+  return a ? typeOf(a) : null
+}
+
+/**
+ * Which copy a type means right now (the "reuse" rule): the one in focus if you're looking at it, else the one you
+ * used last (if it's still open), else the first copy. An id ('reader#2') means itself.
+ */
+export function resolveCopy(t: PaneId): PaneId {
+  if (t.includes('#')) return t
+  const s = useStore.getState()
+  const type = t as PaneType
+  const active = s.layout.focus.active
+  if (active && typeOf(active) === type) return active
+  const last = s.lastOf[type]
+  const open = [...L.focusPanes(s.layout.focus), ...s.layout.left, ...s.layout.right]
+  if (last && open.includes(last)) return last
+  const inFocus = L.focusPanes(s.layout.focus).find((x) => typeOf(x) === type)
+  return inFocus ?? type
+}
+
+/** The terminal of the Claude copy you're using (reuse rule), for 'hand to Claude Code' actions. */
+export const claudeTerminal = (): string => `claude-code${copySuffix(resolveCopy('claude'))}`
+
+/** A copy's state, typed. */
+export const copyState = <K extends PaneType>(id: PaneId, t: K): PaneStates[K] => {
+  const p = useStore.getState().panes as Record<PaneId, unknown>
+  return (p[id] ?? (id === t ? p[t] : DEFAULT_PANES[t])) as PaneStates[K]
+}

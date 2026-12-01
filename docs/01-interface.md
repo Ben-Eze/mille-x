@@ -15,6 +15,7 @@ names and commit messages.
 | T, L, ST, SH | Shell: top bar, launcher rail, stage, shelf |
 | PH | Pane header (shared by all panes) |
 | ST.4 | Layouts: split screen, cutouts, saved layouts |
+| ST.5 | Copies: several panes of the same type (two Readers, two Notes…) |
 | TG | Tab groups |
 | FM | Focus mode |
 | K | Keyboard layer |
@@ -206,6 +207,25 @@ ST.4
 │                 over Browser / Overleaf / VS Code / terminal it becomes an ordinary split
 └─ saved layouts  name the arrangement (incl. cutouts, dividers, focus mode) → Ctrl+1…9; Ctrl+Alt+S saves
                   e.g. Reading (Reader | Notes), Coding (Code | Claude), Writing (Overleaf | Bib + Note cutout)
+```
+
+### ST.5 · Copies of a pane
+
+```
+ST.5
+├─ which      every pane can have several copies except Map, Library, Bibliography and Board (one each)
+├─ ids        the first copy is the type ('reader'); more are 'reader#2', 'reader#3'… shown as "Reader 2" (a small
+│             number next to the pane key in the header, and in side cards)
+├─ make one   ⋯ › New Reader beside · Alt+N (copy of the pane in focus, same paper / note / file, beside it)
+│             palette: "New Reader", "New Notes", … · Shift+double-click or middle-click a Library item, or
+│             Shift+click the Library [Open] button / a note in the Notes list → opens in a new copy beside
+├─ reuse      opening a paper / note / link and every command addressed to a type go to the copy in focus, else
+│             the one used last, else the first ("reuse, opt into new")
+├─ own state  each copy has its own paper, note, file, tab, Claude terminal and claude.ai / Overleaf / VS Code view
+├─ Browser    copies share one set of tabs; each shows its own tab (a new copy starts on the start page). A tab can
+│             only show in one place: picking a tab another visible copy shows offers "Show it here instead"
+├─ closing    × closes an extra copy for good; the first copy of each type always stays in a side column
+└─ kept       extra copies and their state survive restarts with the layout (localStorage millex.copies)
 ```
 
 ### TG · Tab groups (Browser, Reader, Notes)

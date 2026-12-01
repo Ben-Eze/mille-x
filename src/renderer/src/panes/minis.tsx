@@ -1,8 +1,8 @@
 // Small live previews of panes for the side columns (D3), from the real project state.
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
-import type { PaneType } from './registry'
-import { useStore } from '@/state/store'
+import { copySuffix, typeOf, type PaneId } from './registry'
+import { DEFAULT_PANES, useStore, type PaneStates } from '@/state/store'
 import { authorsShort, itemById, shortLabel, useData } from '@/state/data'
 import { host, useTabs } from '@/state/browser'
 import { STATUS_COLOURS } from '@/components/colours'
@@ -11,16 +11,17 @@ import { Lines } from '@/components/ui'
 /** Last snapshot of each web view, taken when it stops being visible (shown in side cards). */
 export const useThumbs = create<Record<string, string>>(() => ({}))
 
-export function paneSubtitle(t: PaneType): string {
-  const p = useStore.getState().panes
+/** One line about what a copy shows ("Lam 2023", "arxiv.org"…), for side cards and menus. */
+export function paneSubtitle(id: PaneId): string {
+  const p = copyStates(useStore.getState().panes, id)
   const d = useData.getState().data
-  switch (t) {
+  switch (typeOf(id)) {
     case 'reader': {
       const it = itemById(p.reader.doc)
       return it ? shortLabel(it).split(' · ')[0] : ''
     }
     case 'browser': {
-      const tab = useTabs.getState().tabs.find((x) => x.id === useTabs.getState().active)
+      const tab = useTabs.getState().tabs.find((x) => x.id === (p.browser.tabId ?? useTabs.getState().active))
       return tab ? host(tab.url) : ''
     }
     case 'notes': return d?.notes.find((n) => n.name === p.notes.note)?.title ?? ''
@@ -38,8 +39,16 @@ export function paneSubtitle(t: PaneType): string {
   }
 }
 
-export function MiniBody({ type }: { type: PaneType }): ReactNode {
-  const p = useStore((s) => s.panes)
+/** Reads a copy's state under its type's key, so `p.reader.doc` is this copy's paper. */
+function copyStates(all: PaneStates & Record<PaneId, unknown>, id: PaneId): PaneStates {
+  const t = typeOf(id)
+  return { ...all, [t]: (all as Record<PaneId, unknown>)[id] ?? (id === t ? all[t] : DEFAULT_PANES[t]) } as PaneStates
+}
+
+export function MiniBody({ id }: { id: PaneId }): ReactNode {
+  const all = useStore((s) => s.panes)
+  const p = copyStates(all, id)
+  const type = typeOf(id)
   const data = useData((s) => s.data)
   const tabs = useTabs()
   const thumbs = useThumbs()
@@ -56,7 +65,7 @@ export function MiniBody({ type }: { type: PaneType }): ReactNode {
       )
     }
     case 'browser': {
-      const tab = tabs.tabs.find((t) => t.id === tabs.active)
+      const tab = tabs.tabs.find((t) => t.id === (p.browser.tabId ?? tabs.active))
       const img = tab && thumbs[tab.id]
       return (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
@@ -134,7 +143,7 @@ export function MiniBody({ type }: { type: PaneType }): ReactNode {
     case 'code':
       return <div className="mono" style={{ padding: 8, fontSize: 10, color: 'var(--muted)' }}>{p.code.file || 'No file open'}</div>
     case 'write': {
-      const img = thumbs['overleaf']
+      const img = thumbs[`overleaf${copySuffix(id)}`]
       return img ? <img src={img} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : <div className="muted" style={{ padding: 10, fontSize: 11 }}>Overleaf</div>
     }
   }

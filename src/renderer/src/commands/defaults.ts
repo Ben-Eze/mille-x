@@ -1,7 +1,7 @@
 // Default commands and keys, from docs/01-interface.md §4 K.1/K.2. Edit keys in-app (O8) rather than here.
-import { PANES, META, type PaneType } from '@/panes/registry'
+import { META, PANES, canCopy, paneLabel, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import { PRESETS } from '@/state/layout'
-import { useStore, activePane, type PaneStates } from '@/state/store'
+import { useStore, activePane, activeType, resolveCopy, type PaneStates } from '@/state/store'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
@@ -17,7 +17,8 @@ const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 
 const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
 
 function ensureOpen(t: PaneType): void {
-  if (!S().layout.focus.slots.includes(t) && S().layout.focus.cutout?.pane !== t) S().openPane(t)
+  const id = resolveCopy(t)
+  if (!S().layout.focus.slots.includes(id) && S().layout.focus.cutout?.pane !== id) S().openPane(id)
 }
 
 export function registerDefaults(): void {
@@ -27,8 +28,25 @@ export function registerDefaults(): void {
   for (const p of PANES) {
     cmds.push({ id: `pane.open.${p.type}`, title: `Open ${p.name}`, group: 'Panes', keys: [`Alt+${p.key}`], leader: `p ${LEADER_PANE[p.type]}`, spec: p.spec, run: () => S().openPane(p.type) })
     cmds.push({ id: `pane.beside.${p.type}`, title: `Open ${p.name} beside`, group: 'Panes', keys: [`Alt+Shift+${p.key}`], spec: p.spec, run: () => S().openPane(p.type, 'beside') })
+    // ST.5: another copy (not for Map, Library, Bibliography, Board)
+    if (canCopy(p.type)) cmds.push({ id: `pane.new.${p.type}`, title: `New ${p.name} (another copy, beside)`, group: 'Panes', spec: 'ST.5', run: () => void S().newCopy(p.type, 'beside') })
   }
-  let lastClosed: PaneType[] = []
+  cmds.push({
+    id: 'pane.newCopy', title: 'New copy of this pane, beside it', group: 'Panes', keys: ['Alt+N'], spec: 'ST.5',
+    run: () => {
+      const a = activeType()
+      if (!a) return
+      if (!canCopy(a)) return S().toast(`${META[a].name} exists once (Map, Library, Bibliography and Board can't be copied)`, 'info')
+      // A copy starts where this one is (same paper / note / file), so you can look at two places at once.
+      const st = S().panes as Record<string, unknown>
+      const same = { reader: ['doc'], notes: ['note', 'preview'], code: ['file', 'mode'], claude: ['tab'], outputs: ['sel'] } as Record<string, string[]>
+      const from = (st[activePane()!] ?? {}) as Record<string, unknown>
+      void S().newCopy(a, 'beside', Object.fromEntries((same[a] ?? []).map((k) => [k, from[k]])))
+    }
+  })
+  // The Reader you're in (with two Readers open, J/K scroll the active one).
+  const activeReaderScroll = (): HTMLElement | null => document.querySelector<HTMLElement>('.pane.in-focus.active [data-reader-scroll]') ?? document.querySelector<HTMLElement>('[data-reader-scroll]')
+  let lastClosed: PaneId[] = []
   cmds.push(
     { id: 'pane.cycleNext', title: 'Next pane into focus', group: 'Panes', keys: ['Ctrl+Right'], spec: 'ST', run: () => S().cycle(1) },
     { id: 'pane.cyclePrev', title: 'Previous pane into focus', group: 'Panes', keys: ['Ctrl+Left'], spec: 'ST', run: () => S().cycle(-1) },
@@ -95,8 +113,8 @@ export function registerDefaults(): void {
     {
       id: 'item.save', title: 'Save to library', group: 'Capture', keys: ['Ctrl+S'], spec: 'P3.3',
       run: () => {
-        if (activePane() === 'browser') return browserCmd('save')
-        if (activePane() === 'code') return void window.dispatchEvent(new CustomEvent('millex:code-save'))
+        if (activeType() === 'browser') return browserCmd('save')
+        if (activeType() === 'code') return void window.dispatchEvent(new CustomEvent('millex:code-save'))
         const it = cur()
         S().toast(it ? `${shortLabel(it)} is in the library` : 'Nothing to save here · Ctrl+Shift+Space captures anything', 'info')
       }
@@ -105,11 +123,11 @@ export function registerDefaults(): void {
       id: 'clip', title: 'Clip selection → shelf', group: 'Capture', keys: ['Ctrl+Shift+C'], spec: 'SH',
       run: () => {
         const a = activePane() ?? 'notes'
-        if (a === 'browser') return browserCmd('clip')
+        if (typeOf(a) === 'browser') return browserCmd('clip')
         const sel = window.getSelection()?.toString().trim()
         if (!sel) return S().toast('Select some text first', 'info')
         const it = cur()
-        S().addClip({ tag: a === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : META[a].name, srcPane: a, srcItem: it?.id })
+        S().addClip({ tag: typeOf(a) === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : paneLabel(a), srcPane: a, srcItem: it?.id })
         S().toast('Clipped to the shelf', 'ok')
       }
     },
@@ -341,8 +359,8 @@ export function registerDefaults(): void {
       id: 'reader.status', title: 'Reader: cycle status', group: 'Pane keys', keys: ['S'], scope: 'reader', spec: 'P4.4',
       run: () => { const it = cur(); if (!it) return; const o = ['unread', 'reading', 'read', 'key'] as const; void api('item:update', it.id, { status: o[(o.indexOf(it.status) + 1) % 4] }) }
     },
-    { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: 500, behavior: 'smooth' }) },
-    { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => document.querySelector('[data-reader-scroll]')?.scrollBy({ top: -500, behavior: 'smooth' }) }
+    { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: 500, behavior: 'smooth' }) },
+    { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: -500, behavior: 'smooth' }) }
   )
 
   register(cmds)

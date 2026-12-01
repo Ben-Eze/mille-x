@@ -105,6 +105,11 @@ export function registerTerminals(): void {
     return { cwd: s.cwd, buffer: s.buffer }
   })
   ipcMain.on('pty:write', (_e, id: string, data: string) => sessions.get(id)?.proc.write(data))
+  // ST.5: closing an extra Claude copy ends its terminal.
+  ipcMain.on('pty:kill', (_e, id: string) => {
+    sessions.get(id)?.proc.kill()
+    sessions.delete(id)
+  })
   ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => {
     try {
       sessions.get(id)?.proc.resize(Math.max(10, cols), Math.max(4, rows))
