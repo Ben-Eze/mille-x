@@ -374,6 +374,7 @@ Persistent browser profile keeps sign-ins (university SSO, Overleaf, LinkedIn) s
 P4
 ├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
 ├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
+│                 (only while the pointer rests on the [n] itself, ~0.25 s; closes ~0.3 s after leaving; ≤ 4 refs)
 ├─ P4.3 Left strip pages · outline · your highlights
 ├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
