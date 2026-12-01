@@ -13,7 +13,7 @@ import { run, tooltip } from '@/commands/registry'
 import { Seg } from '@/components/ui'
 import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
-import { groupColour, knownGroups, mergeRects, rememberGroup } from './highlights'
+import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -433,7 +433,7 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
         {hls.flatMap((hl) => {
           // Older highlights were saved one rectangle per word; merge on display too.
           const rs = mergeRects(hl.rects)
-          const blocks = rs.map(([x, y, rw, rh], i) => (
+          const blocks = rs.map(padBlock).map(([x, y, rw, rh], i) => (
             <div key={hl.id + i} className={`hl-rect${pulse === hl.id ? ' pulse-hl' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%`, background: hl.colour }} />
           ))
           // Groups: small dots just left of the first line; their names appear above it while you hover.
