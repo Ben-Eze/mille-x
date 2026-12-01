@@ -53,7 +53,7 @@ export async function buildContext(on: Set<ContextChoice['id']>): Promise<string
       if (it.url) out.push(`URL: ${it.url}`)
       if (it.abstract) out.push('', '### Abstract', '', it.abstract)
       const ann = await api<Annotations>('ann:get', it.id)
-      if (ann.highlights.length) out.push('', '### My highlights', '', ...ann.highlights.map((h) => `- p.${h.page}: “${h.text}”`))
+      if (ann.highlights.length) out.push('', '### My highlights', '', ...ann.highlights.map((h) => `- p.${h.page}${h.groups?.length ? ` [${h.groups.join(", ")}]` : ""}: “${h.text}”`))
       if (ann.notes.length) out.push('', '### My notes on it', '', ...ann.notes.map((n) => `- ${n.text}`))
       out.push('')
     }
