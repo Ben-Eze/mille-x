@@ -38,6 +38,8 @@ export interface Item {
   /** pages read, for progress */
   page?: number
   pages?: number
+  /** P4.4 · where the Reader was: the page at the top of the view and how far down it (0–1), restored on reopen */
+  resume?: { page: number; at: number }
 }
 
 export interface Theme {

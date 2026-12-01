@@ -115,12 +115,62 @@ export function Reader(): ReactNode {
     })
   }, [it?.id])
 
-  // Remember the page you're on (P4.4 progress), throttled.
+  // P4.4 · Remember where you are: the page at the top of the view and how far down it, so reopening the paper (or
+  // the app) scrolls back to the same spot, whatever the zoom or pane width. Saved shortly after you stop scrolling,
+  // and straight away when you switch paper or close the window.
+  const pos = useRef<{ id: string; page: number; resume: { page: number; at: number } } | null>(null)
+  const posTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const savePos = useCallback((): void => {
+    if (posTimer.current) clearTimeout(posTimer.current)
+    const p = pos.current
+    pos.current = null
+    if (p) void api('item:update', p.id, { page: p.page, resume: p.resume })
+  }, [])
+  const trackPos = (sc: HTMLElement, mid: number): void => {
+    if (!it) return
+    let top: HTMLElement | null = null
+    for (const p of sc.querySelectorAll<HTMLElement>('[data-page]')) if (p.offsetTop <= sc.scrollTop + 1) top = p
+    if (!top || !top.offsetHeight) return
+    const at = Math.min(1, Math.max(0, (sc.scrollTop - top.offsetTop) / top.offsetHeight))
+    pos.current = { id: it.id, page: mid, resume: { page: Number(top.dataset.page), at: Math.round(at * 1000) / 1000 } }
+    if (posTimer.current) clearTimeout(posTimer.current)
+    posTimer.current = setTimeout(savePos, 800)
+  }
   useEffect(() => {
-    if (!it || !doc) return
-    const t = setTimeout(() => void api('item:update', it.id, { page }), 1500)
-    return () => clearTimeout(t)
-  }, [page])
+    window.addEventListener('beforeunload', savePos)
+    return () => {
+      window.removeEventListener('beforeunload', savePos)
+      savePos() // switching paper or closing the pane
+    }
+  }, [it?.id, savePos])
+
+  // Reopening: scroll back once the pages have their final size (layout settles over a few frames).
+  const restoredFor = useRef('')
+  useEffect(() => {
+    if (!doc || !it || restoredFor.current === it.id) return
+    restoredFor.current = it.id
+    const r = it.resume ?? (it.page && it.page > 1 ? { page: it.page, at: 0 } : null)
+    if (!r || st.gotoPage || (r.page <= 1 && r.at < 0.005)) return
+    let last = -1
+    let stable = 0
+    let tries = 0
+    let raf = 0
+    const step = (): void => {
+      const sc = scroller.current
+      const el = sc?.querySelector<HTMLElement>(`[data-page="${r.page}"]`)
+      if (sc && el && el.offsetHeight > 0) {
+        stable = sc.scrollHeight === last ? stable + 1 : 0
+        last = sc.scrollHeight
+        if (stable >= 3 || tries > 90) {
+          sc.scrollTop = el.offsetTop + r.at * el.offsetHeight
+          return
+        }
+      }
+      if (++tries < 150) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [doc, it?.id])
 
   const addHighlight = useCallback(
     (c = colour): void => {
@@ -220,6 +270,7 @@ export function Reader(): ReactNode {
             let cur = 1
             for (const p of pages) if (p.offsetTop - el.scrollTop < el.clientHeight / 2) cur = Number(p.dataset.page)
             if (cur !== page) setPage(cur)
+            trackPos(el, cur)
           }}
         >
           {err && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
