@@ -13,6 +13,7 @@ import { run, tooltip } from '@/commands/registry'
 import { Seg } from '@/components/ui'
 import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
+import { groupColour, knownGroups, mergeRects, rememberGroup } from './highlights'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -96,6 +97,7 @@ export function Reader(): ReactNode {
     },
     [it?.id]
   )
+  const updateHl = (id: string, patch: Partial<Highlight>): void => saveAnn({ ...ann, highlights: ann.highlights.map((h) => (h.id === id ? { ...h, ...patch } : h)) })
 
   // Jump to a page when asked (e.g. a full-text search hit).
   useEffect(() => {
@@ -131,8 +133,9 @@ export function Reader(): ReactNode {
       const rects = [...range.getClientRects()]
         .filter((r) => r.width > 1 && r.height > 1)
         .map((r) => [(r.left - pr.left) / pr.width, (r.top - pr.top) / pr.height, r.width / pr.width, r.height / pr.height] as [number, number, number, number])
-      if (!rects.length) return
-      const h: Highlight = { id: String(Date.now()), page: Number(pageEl.dataset.page), rects, text: sel.toString().trim(), colour: c, created: new Date().toISOString() }
+      const merged = mergeRects(rects)
+      if (!merged.length) return
+      const h: Highlight = { id: String(Date.now()), page: Number(pageEl.dataset.page), rects: merged, text: sel.toString().trim(), colour: c, created: new Date().toISOString() }
       saveAnn({ ...ann, highlights: [...ann.highlights, h] })
       sel.removeAllRanges()
     },
@@ -221,7 +224,7 @@ export function Reader(): ReactNode {
         >
           {err && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
           {!file && <NoFile it={it} />}
-          {doc && <Pages doc={doc} zoom={zoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onHighlight={addHighlight} item={it} />}
+          {doc && <Pages doc={doc} zoom={zoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
         </div>
         {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} onHide={() => set({ side: false })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
       </div>
@@ -269,12 +272,13 @@ function NoFile({ it }: { it: Item }): ReactNode {
 
 // ------------------------------------------------------------------------------------------------ pages
 
-function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
+function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
   const [selBar, setSelBar] = useState<{ x: number; y: number } | null>(null)
   const [cite, setCite] = useState<{ x: number; y: number; nums: number[] } | null>(null)
+  const [hlMenu, setHlMenu] = useState<{ id: string; x: number; y: number } | null>(null)
 
   useEffect(() => {
     doc.getPage(1).then((p) => {
@@ -315,7 +319,7 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onHighlight, ite
     >
       {base &&
         Array.from({ length: doc.numPages }, (_, i) => (
-          <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} find={find} pulse={pulse} onDeleteHl={onDeleteHl} />
+          <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} find={find} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
         ))}
       {selBar && (
         <div className="sel-bar fadein" style={{ left: selBar.x - 70, top: selBar.y + 12 }} onMouseDown={(e) => e.preventDefault()}>
@@ -327,16 +331,28 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onHighlight, ite
         </div>
       )}
       {cite && <CiteCard cite={cite} refs={refs} item={item} onClose={() => setCite(null)} />}
+      {hlMenu && ann.highlights.some((h) => h.id === hlMenu.id) && (
+        <HlMenu
+          hl={ann.highlights.find((h) => h.id === hlMenu.id)!}
+          x={hlMenu.x}
+          y={hlMenu.y}
+          used={ann.highlights.flatMap((h) => h.groups ?? [])}
+          onUpdate={(patch) => onUpdateHl(hlMenu.id, patch)}
+          onDelete={() => { onDeleteHl(hlMenu.id); setHlMenu(null) }}
+          onClose={() => setHlMenu(null)}
+        />
+      )}
     </div>
   )
 }
 
-function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; find: string; pulse?: string; onDeleteHl: (id: string) => void }): ReactNode {
+function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; find: string; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   const [rendered, setRendered] = useState(0)
+  const [hoverHl, setHoverHl] = useState<string | null>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -388,15 +404,24 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl }: { doc:
   return (
     <div
       ref={ref}
-      className="pdf-page"
+      className={`pdf-page${hoverHl ? ' hl-hover' : ''}`}
       data-page={n}
       style={{ width: w, height: h }}
+      // The text layer sits above the highlights (so text stays selectable), so hit-test highlights here.
+      // Left click (without selecting text) opens the highlight's menu: groups, colour, remove. Right click removes.
+      onMouseMove={(e) => {
+        if (e.buttons) return // selecting text
+        const id = hitHighlight(hls, e)?.id ?? null
+        if (id !== hoverHl) setHoverHl(id)
+      }}
+      onMouseLeave={() => setHoverHl(null)}
+      onClick={(e) => {
+        if (!window.getSelection()?.isCollapsed || (e.target as HTMLElement).closest('.cite-hot')) return
+        const hit = hitHighlight(hls, e)
+        if (hit) onClickHl(hit.id, e.clientX, e.clientY)
+      }}
       onContextMenu={(e) => {
-        // The text layer sits above the highlights (so text stays selectable), so hit-test highlights here.
-        const r = e.currentTarget.getBoundingClientRect()
-        const px = (e.clientX - r.left) / r.width
-        const py = (e.clientY - r.top) / r.height
-        const hit = [...hls].reverse().find((hl) => hl.rects.some(([x, y, rw, rh]) => px >= x && px <= x + rw && py >= y && py <= y + rh))
+        const hit = hitHighlight(hls, e)
         if (!hit) return
         e.preventDefault()
         onDeleteHl(hit.id)
@@ -405,11 +430,24 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl }: { doc:
       <canvas ref={canvas} />
       {!rendered && <div className="placeholder">p.{n}</div>}
       <div className="hl-layer">
-        {hls.flatMap((hl) =>
-          hl.rects.map(([x, y, rw, rh], i) => (
-            <div key={hl.id + i} className={`hl-rect${pulse === hl.id ? ' pulse-hl' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%`, background: hl.colour, opacity: 0.55 }} />
+        {hls.flatMap((hl) => {
+          // Older highlights were saved one rectangle per word; merge on display too.
+          const rs = mergeRects(hl.rects)
+          const blocks = rs.map(([x, y, rw, rh], i) => (
+            <div key={hl.id + i} className={`hl-rect${pulse === hl.id ? ' pulse-hl' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%`, background: hl.colour }} />
           ))
-        )}
+          // Groups: small dots just left of the first line; their names appear above it while you hover.
+          const first = rs[0]
+          if (first && hl.groups?.length) {
+            const hover = hoverHl === hl.id
+            blocks.push(
+              <div key={hl.id + 'g'} className={`hl-groups${hover ? ' named' : ''}`} style={{ left: `${first[0] * 100}%`, top: `${(hover ? first[1] : first[1] + first[3] / 2) * 100}%` }}>
+                {hl.groups.map((g) => <span key={g} title={g} style={{ background: groupColour(g) }}>{hover ? g : ''}</span>)}
+              </div>
+            )
+          }
+          return blocks
+        })}
       </div>
       {ink.length > 0 && (
         <svg className="ink-layer" viewBox="0 0 1 1" preserveAspectRatio="none">
@@ -423,6 +461,71 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl }: { doc:
     </div>
   )
 }
+
+/** The highlight under the pointer on a page, if any (topmost = most recent). */
+function hitHighlight(hls: Highlight[], e: React.MouseEvent<HTMLElement>): Highlight | undefined {
+  const r = e.currentTarget.getBoundingClientRect()
+  const px = (e.clientX - r.left) / r.width
+  const py = (e.clientY - r.top) / r.height
+  return [...hls].reverse().find((hl) => mergeRects(hl.rects).some(([x, y, rw, rh]) => px >= x && px <= x + rw && py >= y && py <= y + rh))
+}
+
+/** P4.2 · click a highlight: put it in groups (Important, ??, or new ones), recolour it, or remove it. */
+function HlMenu({ hl, x, y, used, onUpdate, onDelete, onClose }: { hl: Highlight; x: number; y: number; used: string[]; onUpdate: (p: Partial<Highlight>) => void; onDelete: () => void; onClose: () => void }): ReactNode {
+  const [draft, setDraft] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const down = (e: MouseEvent): void => {
+      if (!box.current?.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key)
+    }
+  }, [onClose])
+  const groups = hl.groups ?? []
+  const toggle = (g: string): void => onUpdate({ groups: groups.includes(g) ? groups.filter((x) => x !== g) : [...groups, g] })
+  const add = (): void => {
+    const g = draft.trim()
+    if (!g) return
+    rememberGroup(g)
+    if (!groups.includes(g)) onUpdate({ groups: [...groups, g] })
+    setDraft('')
+  }
+  return (
+    <div ref={box} className="hl-menu fadein" data-spec-id="P4.2" style={{ left: Math.min(x, window.innerWidth - 250), top: Math.min(y + 10, window.innerHeight - 320) }}>
+      <div className="hl-menu-text">“{hl.text.length > 90 ? hl.text.slice(0, 90) + '…' : hl.text}”</div>
+      <span className="label">Groups</span>
+      {knownGroups([...used, ...groups]).map((g) => (
+        <div key={g} className="menu-item hl-menu-row" onClick={() => toggle(g)}>
+          <span className="hl-check">{groups.includes(g) ? '✓' : ''}</span>
+          <span className="hl-dot" style={{ background: groupColour(g) }} />
+          {g}
+        </div>
+      ))}
+      <input className="fld" placeholder="New group… ↵" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} style={{ padding: '4px 8px', margin: '4px 0' }} />
+      <div className="row-flex" style={{ gap: 5 }}>
+        {COLOURS.map((c) => (
+          <span key={c} className="sw" title="Change colour" style={{ background: c, outline: c === hl.colour ? '2px solid var(--text)' : undefined, outlineOffset: 1 }} onClick={() => onUpdate({ colour: c })} />
+        ))}
+        <span className="grow" />
+        <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={onDelete}>Remove</button>
+      </div>
+    </div>
+  )
+}
+
+const GroupChips = ({ groups }: { groups?: string[] }): ReactNode =>
+  groups?.length ? (
+    <span style={{ display: 'inline-flex', gap: 3, marginRight: 4, verticalAlign: 1 }}>
+      {groups.map((g) => <span key={g} className="hl-chip" style={{ background: groupColour(g) }}>{g}</span>)}
+    </span>
+  ) : null
 
 async function openRef(r: Ref, from: Item): Promise<void> {
   const s = useStore.getState()
@@ -465,6 +568,11 @@ function CiteCard({ cite, refs, item, onClose }: { cite: { x: number; y: number;
 // ------------------------------------------------------------------------------------------------ strip + side panel
 
 function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title: string; page: number }[]; ann: Annotations; onGo: (n: number) => void; onDelete: (id: string) => void; tab: 'outline' | 'highlights'; onTab: (t: 'outline' | 'highlights') => void }): ReactNode {
+  // Filter "Yours" by group (P4.2 groups); only shown once a highlight is in a group.
+  const [only, setOnly] = useState<string | null>(null)
+  const used = [...new Set(ann.highlights.flatMap((h) => h.groups ?? []))]
+  const group = only && used.includes(only) ? only : null
+  const shown = group ? ann.highlights.filter((h) => h.groups?.includes(group)) : ann.highlights
   return (
     <div data-spec-id="P4.3" style={{ width: 200, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
       <div className="seg" style={{ margin: 8, display: 'flex' }}>
@@ -474,10 +582,17 @@ function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title:
       </div>
       <div className="scroll" style={{ padding: '0 8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {tab === 'outline' && (outline.length ? outline.map((o, i) => <div key={i} className="list-row" style={{ fontSize: 12, padding: '4px 6px' }} onClick={() => onGo(o.page)}><span className="grow">{o.title}</span><span className="muted" style={{ fontSize: 10 }}>{o.page}</span></div>) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>This PDF has no outline.</span>)}
+        {tab === 'highlights' && used.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
+            {[null, ...used].map((g) => (
+              <span key={g ?? '*'} className={`hl-chip filter${g ? '' : ' all'}${group === g ? ' on' : ''}`} style={g ? { background: groupColour(g) } : undefined} onClick={() => setOnly(g)}>{g ?? 'All'}</span>
+            ))}
+          </div>
+        )}
         {tab === 'highlights' &&
-          (ann.highlights.length ? ann.highlights.map((h) => (
+          (shown.length ? shown.map((h) => (
             <div key={h.id} onClick={() => onGo(h.page)} style={{ fontSize: 11.5, borderLeft: `3px solid ${h.colour}`, paddingLeft: 7, color: 'var(--text-2)', cursor: 'pointer', lineHeight: 1.4, display: 'flex', gap: 4 }}>
-              <span className="grow">p.{h.page} · {h.text.slice(0, 140)}</span>
+              <span className="grow"><GroupChips groups={h.groups} />p.{h.page} · {h.text.slice(0, 140)}</span>
               <button className="btn sm ghost" title="Remove highlight" onClick={(e) => { e.stopPropagation(); onDelete(h.id) }}>×</button>
             </div>
           )) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>Select text and press H or pick a colour.</span>)}
@@ -540,7 +655,7 @@ function SidePanel({ tab, onTab, onHide, refs, ann, onAnn, item, onGo }: { tab: 
             ))}
             {ann.highlights.map((h) => (
               <div key={h.id} onClick={() => onGo(h.page)} style={{ padding: '8px 12px', borderBottom: '1px solid var(--line-soft)', fontSize: 11.5, lineHeight: 1.45, borderLeft: `3px solid ${h.colour}`, cursor: 'pointer', color: 'var(--text-2)', display: 'flex', gap: 6 }}>
-                <span className="grow"><span className="muted">p.{h.page}</span> {h.text.slice(0, 200)}</span>
+                <span className="grow"><GroupChips groups={h.groups} /><span className="muted">p.{h.page}</span> {h.text.slice(0, 200)}</span>
                 <button className="btn sm ghost" title="Remove highlight" onClick={(e) => { e.stopPropagation(); onAnn({ ...ann, highlights: ann.highlights.filter((x) => x.id !== h.id) }) }}>×</button>
               </div>
             ))}

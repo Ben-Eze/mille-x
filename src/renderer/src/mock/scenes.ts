@@ -55,6 +55,13 @@ export const SCENES: Scene[] = [
     }
   },
   {
+    id: 'A2h', title: 'Reader: highlights strip with groups (P4.2/P4.3)',
+    apply: () => {
+      base(focus(['reader']))
+      pane().setPane('reader', { doc: 'aardvark', strip: 'highlights', tab: 'notes', side: true })
+    }
+  },
+  {
     id: 'A3', title: 'Browser with tab groups + quick capture',
     apply: () => base(focus(['browser']), { overlay: { id: 'capture', props: { value: 'https://arxiv.org/abs/2308.15560' } } })
   },

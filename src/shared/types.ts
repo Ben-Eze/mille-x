@@ -97,6 +97,8 @@ export interface Highlight {
   text: string
   colour: string
   note?: string
+  /** P4.2 · labels such as "Important", "??" or your own; set by clicking the highlight */
+  groups?: string[]
   created: string
 }
 

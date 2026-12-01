@@ -331,6 +331,12 @@ P4
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 └─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
 ```
+**P4.2 highlights:** drawn as one soft block per line (split only at a column gutter), at low opacity. Click a
+highlight for its menu: groups (`Important`, `??`, or type a new one; a highlight can be in several), colour, remove.
+Right-click still removes. Grouped highlights show small coloured dots beside the line, with names on hover. The
+"Yours" strip (P4.3) filters by group, and groups show as chips there, in the Notes panel and in Claude's CONTEXT.md.
+Groups are stored on each highlight in the sidecar file (`groups: [...]`).
+
 P4.5 and P4.6 share one right-hand panel. Hide or show it with the toolbar ◨ button, the panel's ×, or `P`; `R`, `N`
 and [Note] reopen it on that tab. Whether it's hidden is remembered across restarts.
 Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations in sidecar files
