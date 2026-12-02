@@ -481,12 +481,34 @@ P9
 ### P10 · Outputs
 ```
 P10
-├─ P10.1 List     {Markdown | PDF | LaTeX | Web | Code} with what each cites
-├─ P10.2 [+ New ▾] from thread · from note · blank web page · blank LaTeX
-├─ P10.3 Preview  web pages on localhost:4321; [Present] full screen, arrow keys
-└─ P10.4 [Build PDF] [Copy to portfolio repo] [Open folder]
+├─ P10.1 List     {Deck | Markdown | PDF | LaTeX | Web | Code} with what each cites
+├─ P10.2 [+ New ▾] New slide deck · Import PowerPoint (.pptx) · deck from a thread · web page from a note · .bib
+├─ P10.3 Preview  web pages; [Present] full screen, arrow keys
+├─ P10.4 [Build PDF] [Open folder] [Delete] · × on a row (hover) · Recently deleted (bottom of the list): like Notes,
+│        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
+│        A deck in the list previews as it presents: [Edit] [Present ▸]
+└─ P10.5 Deck editor (a Deck opens in it)
+         [← Outputs] [+ Text] [+ Image] [A− A+] [↑ ↓ order] [↻ Live / ❄ Frozen] [Delete]
+         [Ask Claude about this slide / element…] [Present ▸] [Export ▾ single HTML · folder copy · PDF · URL]
+         slide thumbnails (click, drag to reorder) [+ Slide] [Dup] [Del] │ the slide: click selects, drag moves (snaps
+         to the centre lines), 8 handles resize (images keep their shape; Shift frees it), double-click edits text
+         (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
 ```
-"From thread" builds an outline/deck with one section per thread step and references from P9.
+**Decks (P10.5)** are plain HTML so both you and Claude Code can work on them: `outputs\<name>.deck\` holds
+`index.html` (one `<section class="slide">` per 1920 × 1080 slide, the presenter script inline), `assets\` (frozen
+images) and `DECK.md` (the few conventions, for Claude). The editor changes only what you touch; a change made outside
+(Claude, VS Code) reloads it. **Images**: drop files (Explorer, VS Code), shelf photos, note images or paste a
+screenshot. A file in your code or research folder is linked **live** (`data-live="code:…"`): the deck shows it as it
+is now, in the editor and while presenting, so a regenerated figure updates; **❄ Freeze** copies it into `assets\`
+(and **↻ Live** links it again). Pasted images and files elsewhere are frozen. **Present** serves the deck on
+`http://127.0.0.1:4880/…` (← → Space, F full screen, O overview, number + Enter). **Export**: one self-contained HTML
+(every image inside, live ones as they are now), a folder copy to work on elsewhere (live images frozen, the link kept
+as `data-origin`), or a PDF (one slide per page). **Import PowerPoint** recreates text boxes (size, bold / italic,
+colour, alignment, bullets), pictures, positions and slide backgrounds; ask Claude to polish the rest. **Ask Claude**
+sends the request, with the deck's path, the slide and the selected element, to the deck's own Claude Code session: a
+new Claude pane (ST.5 copy) the first time, so other chats are never touched, with `claude` started automatically;
+follow-ups go to the same session while it is open. **Undo / redo** (↶ ↷, Ctrl+Z / Ctrl+Y) covers every edit,
+including adding, duplicating and deleting slides.
 
 ### P11 · Board
 Jira-like, far shallower: four fixed columns, no assignees, sprints, points, epics or workflows.

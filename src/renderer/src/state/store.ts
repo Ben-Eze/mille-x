@@ -51,7 +51,8 @@ export interface PaneStates {
   write: { citeMenu: boolean; synced: string; cited: string[] }
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
   bib: { style: 'BibTeX' | 'APA' | 'IEEE' | 'Harvard'; fixed: boolean }
-  outputs: { sel: string; newMenu: boolean }
+  /** deck: the deck open in the editor (P10.5) */
+  outputs: { sel: string; newMenu: boolean; deck?: string | null; trash?: boolean }
   /** P11: selected card, open detail, filter text, show every Done card */
   board: { sel: string | null; detail: string | null; filter: string; allDone: boolean }
 }

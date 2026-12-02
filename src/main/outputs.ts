@@ -203,4 +203,13 @@ export function registerOutputs(): void {
   })
   ipcMain.handle('outputs:open', (_e, name: string) => shell.openPath(join(D.outputsDir(D.currentProject().slug), name)))
   ipcMain.handle('outputs:folder', () => shell.openPath(D.outputsDir(D.currentProject().slug)))
+  // Recently deleted (30 days), like notes.
+  ipcMain.handle('outputs:delete', (_e, name: string) => (D.deleteOutput(D.currentProject().slug, name), broadcast()))
+  ipcMain.handle('outputs:trash', () => D.listOutputTrash(D.currentProject().slug))
+  ipcMain.handle('outputs:restore', (_e, id: string) => {
+    const n = D.restoreOutput(D.currentProject().slug, id)
+    broadcast()
+    return n
+  })
+  ipcMain.handle('outputs:purge', (_e, id: string) => (D.purgeOutput(D.currentProject().slug, id), broadcast()))
 }

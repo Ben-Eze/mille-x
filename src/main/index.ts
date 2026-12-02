@@ -11,6 +11,7 @@ import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
 import { captureVisibleViews, registerViews } from './views'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
+import { registerDecks } from './decks'
 import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
 import { registerOutputs } from './outputs'
@@ -235,6 +236,7 @@ app.whenReady().then(() => {
   registerTerminals()
   registerVSCodeWeb()
   registerOutputs()
+  registerDecks()
   registerGoodNotes()
   registerMerge()
   registerSearch()

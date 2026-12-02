@@ -1,0 +1,514 @@
+// P10 · Decks: presentations as plain HTML that both the deck editor and Claude Code edit.
+// A deck is a folder outputs\<name>.deck\ with index.html (one <section class="slide"> per 1920×1080 slide, a
+// presenter script inline), assets\ (frozen images) and DECK.md (conventions, for Claude). Images are either frozen
+// (copied into assets\) or live (data-live="code:…" / "research:…", served from the file as it is now, so a re-run
+// figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import * as D from './data'
+import { broadcast } from './ipc-data'
+import { readZip } from './zip'
+import { log } from './logger'
+import { DECK_RUNTIME } from '@shared/deckRuntime'
+import type { Item } from '@shared/types'
+
+// ------------------------------------------------------------------------------------------------ the format
+
+export const THEME = `:root { --bg: #ffffff; --fg: #1d2024; --muted: #6b7280; --accent: #c2410c; --font: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+section.slide { width: 1920px; height: 1080px; position: relative; overflow: hidden; background: var(--bg); color: var(--fg); font-family: var(--font); }
+section.slide .box { position: absolute; box-sizing: border-box; }
+section.slide .text { font-size: 44px; line-height: 1.3; }
+section.slide .text p { margin: 0 0 0.4em; }
+section.slide .text ul { margin: 0; padding-left: 1.1em; }
+section.slide .title { font-size: 84px; font-weight: 700; line-height: 1.1; }
+section.slide .muted { color: var(--muted); }
+section.slide img.box { object-fit: contain; }`
+
+const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+let idn = 0
+const nid = (p: string): string => `${p}${Date.now().toString(36).slice(-4)}${(idn++).toString(36)}`
+
+const textBox = (html: string, l: number, t: number, w: number, h: number, cls = 'text', style = ''): string =>
+  `  <div class="box ${cls}" data-id="${nid('b')}" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px;${style}">${html}</div>`
+const slide = (inner: string[], style = ''): string => `<section class="slide" data-id="${nid('s')}"${style ? ` style="${style}"` : ''}>\n${inner.join('\n')}\n</section>`
+
+function deckHtml(title: string, slides: string[], theme = THEME): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style id="theme">
+${theme}
+</style>
+</head>
+<body>
+${slides.join('\n\n')}
+
+<script id="mx-runtime">
+${DECK_RUNTIME}
+</script>
+</body>
+</html>
+`
+}
+
+const DECK_MD = `# Slide deck (made in mille-X)
+
+\`index.html\` is the whole presentation: plain HTML, CSS and JavaScript. Edit it freely (layouts, styles, charts,
+animations, extra scripts). mille-X's editor reads the same file and only touches what you change there.
+
+A few conventions keep it editable in mille-X (please keep them):
+
+- Each slide is \`<section class="slide" data-id="…">\`, 1920 × 1080 px.
+- Things meant to be moved / resized in the editor are direct children of a slide with \`class="box"\` and an inline
+  \`style\` with \`left\`, \`top\`, \`width\`, \`height\` in px. Text boxes also have \`class="text"\`.
+- Give new slides and boxes a unique \`data-id\` (any short string).
+- Images: frozen ones are in \`assets/\` (\`src="assets/…"\`). Live ones have \`data-live="code:path/in/code/root"\` or
+  \`data-live="research:path"\` and \`src="/@live/code/…"\`: they show the file as it is now (e.g. a figure your script
+  regenerates). Keep \`data-live\` on them.
+- Theme variables are in \`<style id="theme">\` (\`:root\`).
+- \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
+  your own scripts before it.
+
+Present: open it from mille-X (local server), or open index.html in a browser.
+`
+
+const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'deck'
+
+// ------------------------------------------------------------------------------------------------ files
+
+const outDir = (): string => D.outputsDir(D.currentProject().slug)
+const deckDir = (name: string): string => join(outDir(), basename(name))
+const indexOf = (name: string): string => join(deckDir(name), 'index.html')
+/** What mille-X last wrote, so the watcher can ignore its own saves (and notice Claude's). */
+const lastWritten = new Map<string, string>()
+
+function newDeckFolder(title: string, slides: string[], theme?: string): string {
+  mkdirSync(outDir(), { recursive: true })
+  let name = `${slugify(title)}.deck`
+  for (let i = 2; existsSync(deckDir(name)); i++) name = `${slugify(title)}-${i}.deck`
+  mkdirSync(join(deckDir(name), 'assets'), { recursive: true })
+  writeFileSync(join(deckDir(name), 'DECK.md'), DECK_MD)
+  writeAtomic(indexOf(name), deckHtml(title, slides, theme))
+  return name
+}
+
+function writeAtomic(p: string, s: string): void {
+  writeFileSync(p + '.tmp', s)
+  renameSync(p + '.tmp', p)
+}
+
+const titleSlide = (title: string, sub: string): string =>
+  slide([textBox(esc(title), 140, 380, 1640, 220, 'text title'), textBox(`<p class="muted">${esc(sub)}</p>`, 140, 620, 1640, 120, 'text')])
+
+/** A first deck from a thread: a title slide and one slide per paper (title, authors, abstract). */
+function deckFromThread(title: string, ids: string[]): string {
+  const items = ids.map((id) => D.allItems().find((i) => i.id === id)).filter(Boolean) as Item[]
+  const slides = [titleSlide(title, `${D.currentProject().name} · ${new Date().toLocaleDateString()}`)]
+  for (const it of items) {
+    const who = `${(it.authors ?? []).slice(0, 3).join(', ')}${(it.authors?.length ?? 0) > 3 ? ' et al.' : ''}${it.year ? ` · ${it.year}` : ''}`
+    slides.push(
+      slide([
+        textBox(esc(it.title), 120, 90, 1680, 170, 'text', 'font-size:60px;font-weight:700;line-height:1.15'),
+        textBox(`<p class="muted">${esc(who)}</p>`, 120, 270, 1680, 70, 'text', 'font-size:34px'),
+        textBox(`<p>${esc((it.abstract ?? '').slice(0, 600))}</p>`, 120, 380, 1680, 600, 'text', 'font-size:36px')
+      ])
+    )
+  }
+  return newDeckFolder(title, slides)
+}
+
+// ------------------------------------------------------------------------------------------------ live and frozen images
+
+/** A file under the code or research folder can be linked live: 'code:rom/fig.png'. Else null. */
+function liveRef(abs: string): string | null {
+  const r = D.roots()
+  for (const [k, base] of [['code', r.code], ['research', r.research]] as const) {
+    if (!base) continue
+    const rel = relative(base, abs)
+    if (rel && !rel.startsWith('..') && !resolve(rel).startsWith('\\\\')) return `${k}:${rel.split(sep).join('/')}`
+  }
+  return null
+}
+const liveSrc = (ref: string): string => {
+  const [k, ...rest] = ref.split(':')
+  return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
+}
+function liveFile(ref: string): string | null {
+  const [k, ...rest] = ref.split(':')
+  const r = D.roots()
+  const base = k === 'code' ? r.code : k === 'research' ? r.research : null
+  return base ? safeJoin(base, rest.join(':')) : null
+}
+
+function copyIntoAssets(name: string, from: string | { bytes: Uint8Array; ext: string }): string {
+  const dir = join(deckDir(name), 'assets')
+  mkdirSync(dir, { recursive: true })
+  const stem = typeof from === 'string' ? basename(from, extname(from)).replace(/[^\w.-]+/g, '-').slice(0, 40) : 'pasted'
+  const ext = typeof from === 'string' ? extname(from).toLowerCase() || '.png' : `.${from.ext}`
+  let file = `${stem}${ext}`
+  for (let i = 2; existsSync(join(dir, file)); i++) file = `${stem}-${i}${ext}`
+  if (typeof from === 'string') copyFileSync(from, join(dir, file))
+  else writeFileSync(join(dir, file), from.bytes)
+  return `assets/${file}`
+}
+
+// ------------------------------------------------------------------------------------------------ local server
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.bmp': 'image/bmp',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain'
+}
+
+function safeJoin(base: string, rel: string): string | null {
+  const p = resolve(base, rel)
+  return p === resolve(base) || p.startsWith(resolve(base) + sep) ? p : null
+}
+
+let origin: string | null = null
+function serve(req: IncomingMessage, res: ServerResponse): void {
+  const url = new URL(req.url ?? '/', 'http://x')
+  const parts = url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x))
+  let file: string | null = null
+  const r = D.roots()
+  if (parts[0] === '@live' && parts[1] === 'code' && r.code) file = safeJoin(r.code, parts.slice(2).join('/'))
+  else if (parts[0] === '@live' && parts[1] === 'research') file = safeJoin(r.research, parts.slice(2).join('/'))
+  else if (parts[0] === 'd' && parts.length >= 3) {
+    // /d/<project>/<name>.deck/<file>
+    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+    if (dir && dir.endsWith('.deck')) file = safeJoin(dir, parts.slice(3).join('/') || 'index.html')
+  }
+  if (!file || !existsSync(file) || !statSync(file).isFile()) {
+    res.writeHead(404, { 'content-type': 'text/plain' })
+    return void res.end('Not found')
+  }
+  const st = statSync(file)
+  res.writeHead(200, {
+    'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'last-modified': st.mtime.toUTCString(),
+    'cache-control': 'no-store',
+    'access-control-allow-origin': '*'
+  })
+  if (req.method === 'HEAD') return void res.end()
+  res.end(readFileSync(file))
+}
+
+async function ensureServer(): Promise<string> {
+  if (origin) return origin
+  const server = createServer(serve)
+  const tryPort = (port: number): Promise<number> =>
+    new Promise((ok, fail) => {
+      server.once('error', fail)
+      server.listen(port, '127.0.0.1', () => ok((server.address() as { port: number }).port))
+    })
+  let port = 0
+  for (const p of [4880, 4881, 4882, 0]) {
+    try {
+      port = await tryPort(p)
+      break
+    } catch {
+      /* in use: next */
+    }
+  }
+  origin = `http://127.0.0.1:${port}`
+  log('info', 'P10', `decks served at ${origin}`)
+  return origin
+}
+const deckUrl = (name: string): string => `${origin}/d/${encodeURIComponent(D.currentProject().slug)}/${encodeURIComponent(basename(name))}/`
+
+// ------------------------------------------------------------------------------------------------ export
+
+/** Every image the deck uses, inlined as data: URIs (live images as they are now): one file that works anywhere. */
+function selfContained(name: string): string {
+  const dir = deckDir(name)
+  const html = readFileSync(indexOf(name), 'utf8')
+  const toData = (src: string): string | null => {
+    let file: string | null = null
+    if (src.startsWith('/@live/')) {
+      const [, , k, ...rest] = src.split('?')[0].split('/')
+      file = liveFile(`${k}:${rest.map(decodeURIComponent).join('/')}`)
+    } else if (!/^(https?:|data:|\/\/)/.test(src)) file = safeJoin(dir, decodeURIComponent(src.split('?')[0]))
+    if (!file || !existsSync(file)) return null
+    return `data:${MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`
+  }
+  return html
+    .replace(/(\ssrc=")([^"]+)(")/g, (m, a: string, src: string, b: string) => {
+      const d = toData(src)
+      return d ? a + d + b : m
+    })
+    .replace(/url\((['"]?)(assets\/[^)'"]+)\1\)/g, (m, q: string, src: string) => {
+      const d = toData(src)
+      return d ? `url(${q}${d}${q})` : m
+    })
+}
+
+/** A copy of the deck folder where live images are frozen into assets\ (the link kept as data-origin). */
+function exportFolder(name: string, dest: string): string {
+  const out = join(dest, basename(name))
+  cpSync(deckDir(name), out, { recursive: true })
+  let html = readFileSync(join(out, 'index.html'), 'utf8')
+  html = html.replace(/<img\b[^>]*\bdata-live="([^"]+)"[^>]*>/g, (tag, ref: string) => {
+    const file = liveFile(ref)
+    if (!file || !existsSync(file)) return tag
+    const dir = join(out, 'assets')
+    mkdirSync(dir, { recursive: true })
+    let f = basename(file)
+    for (let i = 2; existsSync(join(dir, f)); i++) f = `${basename(file, extname(file))}-${i}${extname(file)}`
+    copyFileSync(file, join(dir, f))
+    return tag.replace(/\bsrc="[^"]*"/, `src="assets/${f}"`).replace(/\bdata-live="/, 'data-origin="')
+  })
+  writeFileSync(join(out, 'index.html'), html)
+  return out
+}
+
+async function exportPdf(name: string): Promise<string> {
+  const html = join(outDir(), `${basename(name, '.deck')} (print).html`)
+  writeFileSync(html, selfContained(name))
+  const w = new BrowserWindow({ show: false, width: 1920, height: 1080, webPreferences: { sandbox: true } })
+  try {
+    await w.loadFile(html)
+    await new Promise((r) => setTimeout(r, 600))
+    const pdf = await w.webContents.printToPDF({ printBackground: true, pageSize: { width: 20, height: 11.25 }, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
+    const out = join(outDir(), `${basename(name, '.deck')}.pdf`)
+    writeFileSync(out, pdf)
+    return out
+  } finally {
+    w.destroy()
+    rmSync(html, { force: true })
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ PowerPoint import
+
+const unxml = (s: string): string => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+const attr = (xml: string, tag: string, a: string): string | undefined => new RegExp(`<${tag}\\b[^>]*\\b${a}="([^"]*)"`).exec(xml)?.[1]
+function rels(zip: Map<string, { read: () => Buffer }>, part: string): Map<string, string> {
+  const p = `${dirname(part)}/_rels/${basename(part)}.rels`
+  const m = new Map<string, string>()
+  const xml = zip.get(p)?.read().toString('utf8') ?? ''
+  for (const r of xml.matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g)) m.set(r[1], r[2])
+  for (const r of xml.matchAll(/<Relationship\b[^>]*\bTarget="([^"]+)"[^>]*\bId="([^"]+)"/g)) m.set(r[2], r[1])
+  return m
+}
+const partPath = (from: string, target: string): string => {
+  const segs = [...dirname(from).split('/'), ...target.split('/')]
+  const out: string[] = []
+  for (const s of segs) s === '..' ? out.pop() : s && s !== '.' && out.push(s)
+  return out.join('/')
+}
+
+/** Text of one shape (a:p paragraphs and a:r runs) as HTML; the first run's size, for the box. */
+function shapeText(sp: string, ptToPx: number): { html: string; size?: number; align?: string; color?: string } {
+  let size: number | undefined
+  let align: string | undefined
+  let color: string | undefined
+  const paras: string[] = []
+  let bullets = 0
+  for (const pm of sp.matchAll(/<a:p>([\s\S]*?)<\/a:p>|<a:p\s[^>]*>([\s\S]*?)<\/a:p>/g)) {
+    const p = pm[0]
+    align ??= { ctr: 'center', r: 'right', just: 'justify' }[attr(p, 'a:pPr', 'algn') ?? ''] ?? undefined
+    let html = ''
+    for (const rm of p.matchAll(/<a:r>([\s\S]*?)<\/a:r>|<a:fld\b[\s\S]*?<\/a:fld>/g)) {
+      const r = rm[0]
+      const t = [...r.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map((x) => unxml(x[1])).join('')
+      if (!t) continue
+      const rpr = /<a:rPr\b[^>]*>/.exec(r)?.[0] ?? ''
+      const sz = /\bsz="(\d+)"/.exec(rpr)?.[1]
+      if (sz && size === undefined) size = Math.round((Number(sz) / 100) * ptToPx)
+      const c = /<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(r)?.[1]
+      if (c && !color) color = `#${c}`
+      let s = esc(t)
+      if (/\bb="1"/.test(rpr)) s = `<b>${s}</b>`
+      if (/\bi="1"/.test(rpr)) s = `<i>${s}</i>`
+      html += s
+    }
+    if (/<a:br\/>/.test(p) && !html) html = '<br>'
+    const bullet = /<a:buChar\b/.test(p) || (/\blvl="\d"/.test(p) && !/<a:buNone\/>/.test(p))
+    if (bullet) bullets++
+    paras.push(html ? (bullet ? `<li>${html}</li>` : `<p>${html}</p>`) : '')
+  }
+  const body = paras.filter(Boolean).join('')
+  return { html: bullets ? body.replace(/(<li>[\s\S]*<\/li>)/, '<ul>$1</ul>') : body, size, align, color }
+}
+
+function importPptx(file: string): string {
+  const zip = readZip(readFileSync(file))
+  const read = (p: string): string => zip.get(p)?.read().toString('utf8') ?? ''
+  const pres = read('ppt/presentation.xml')
+  const cx = Number(attr(pres, 'p:sldSz', 'cx') ?? 12192000)
+  const k = 1920 / cx // EMU → px
+  const ptToPx = 1920 / (cx / 12700)
+  const presRels = rels(zip, 'ppt/presentation.xml')
+  const order = [...pres.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((m) => partPath('ppt/presentation.xml', presRels.get(m[1]) ?? '')).filter((p) => zip.has(p))
+  const title = basename(file, extname(file))
+  const name = newDeckFolder(title, [])
+  const slides: string[] = []
+  const px = (v: string | undefined): number => Math.round(Number(v ?? 0) * k)
+
+  for (const part of order) {
+    const xml = read(part)
+    const r = rels(zip, part)
+    const layoutPart = [...r.values()].map((t) => partPath(part, t)).find((t) => t.includes('slideLayout'))
+    const layout = layoutPart ? read(layoutPart) : ''
+    const masterPart = layoutPart ? [...rels(zip, layoutPart).values()].map((t) => partPath(layoutPart, t)).find((t) => t.includes('slideMaster')) : undefined
+    const master = masterPart ? read(masterPart) : ''
+    // Placeholders without a position take it from the layout, then the master.
+    const phPos = (ph: string): RegExpExecArray | null => {
+      const type = /\btype="(\w+)"/.exec(ph)?.[1]
+      const idx = /\bidx="(\d+)"/.exec(ph)?.[1]
+      for (const src of [layout, master]) {
+        for (const sp of src.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
+          const p2 = /<p:ph\b[^>]*>/.exec(sp[0])?.[0]
+          if (!p2) continue
+          const same = (type && /\btype="(\w+)"/.exec(p2)?.[1] === type) || (idx && /\bidx="(\d+)"/.exec(p2)?.[1] === idx)
+          const off = same ? /<a:off x="(-?\d+)" y="(-?\d+)"\/>\s*<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(sp[0]) : null
+          if (off) return off
+        }
+      }
+      return null
+    }
+    const boxes: string[] = []
+    const bg = /<p:bg>[\s\S]*?<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(xml)?.[1]
+    for (const m of xml.matchAll(/<p:(sp|pic)\b[\s\S]*?<\/p:\1>/g)) {
+      const el = m[0]
+      const ph = /<p:ph\b[^>]*>/.exec(el)?.[0]
+      const pos = /<a:off x="(-?\d+)" y="(-?\d+)"\/>\s*<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(el) ?? (ph ? phPos(ph) : null)
+      if (!pos) continue
+      const [l, t, w, h] = [px(pos[1]), px(pos[2]), px(pos[3]), px(pos[4])]
+      if (m[1] === 'pic') {
+        const rid = /<a:blip\b[^>]*\br:embed="([^"]+)"/.exec(el)?.[1]
+        const media = rid && r.get(rid) ? partPath(part, r.get(rid)!) : null
+        const entry = media ? zip.get(media) : undefined
+        if (!entry) continue
+        const src = copyIntoAssets(name, { bytes: entry.read(), ext: extname(media!).slice(1).toLowerCase() || 'png' })
+        boxes.push(`  <img class="box" data-id="${nid('b')}" src="${src}" alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
+      } else {
+        const tx = shapeText(el, ptToPx)
+        if (!tx.html) continue
+        const isTitle = !!ph && /type="(title|ctrTitle)"/.test(ph)
+        const size = tx.size ?? (isTitle ? 64 : 34)
+        const style = `font-size:${size}px;${isTitle ? 'font-weight:700;line-height:1.1;' : ''}${tx.align ? `text-align:${tx.align};` : ''}${tx.color ? `color:${tx.color};` : ''}`
+        boxes.push(textBox(tx.html, l, t, w, h, 'text', style))
+      }
+    }
+    slides.push(slide(boxes, bg ? `background:#${bg}` : ''))
+  }
+  writeAtomic(indexOf(name), deckHtml(title, slides.length ? slides : [titleSlide(title, '')]))
+  return name
+}
+
+// ------------------------------------------------------------------------------------------------ IPC
+
+let watcher: { name: string; w: FSWatcher } | null = null
+
+export function registerDecks(): void {
+  ipcMain.handle('deck:new', (_e, title: string) => {
+    const n = newDeckFolder(title, [titleSlide(title, D.currentProject().name), slide([textBox('<p>Click to edit</p>', 120, 100, 1680, 160, 'text', 'font-size:60px;font-weight:700')])])
+    broadcast()
+    return n
+  })
+  ipcMain.handle('deck:fromThread', (_e, title: string, ids: string[]) => {
+    const n = deckFromThread(title, ids)
+    broadcast()
+    return n
+  })
+  ipcMain.handle('deck:read', async (_e, name: string) => {
+    await ensureServer()
+    const html = readFileSync(indexOf(name), 'utf8')
+    return { html, base: deckUrl(name), origin, dir: deckDir(name) }
+  })
+  ipcMain.handle('deck:write', (_e, name: string, html: string) => {
+    lastWritten.set(name, html)
+    writeAtomic(indexOf(name), html)
+  })
+  // An image for the deck: live (a link to the file) when it's in the code or research folder and `live` is asked
+  // for; otherwise frozen (copied into assets\).
+  ipcMain.handle('deck:image', (_e, name: string, from: { path?: string; bytes?: Uint8Array; ext?: string }, live: boolean) => {
+    if (from.path) {
+      const ref = live ? liveRef(from.path) : null
+      if (ref) return { src: liveSrc(ref), live: ref }
+      return { src: copyIntoAssets(name, from.path), origin: liveRef(from.path) ?? undefined, frozeOutside: live }
+    }
+    return { src: copyIntoAssets(name, { bytes: from.bytes!, ext: from.ext ?? 'png' }) }
+  })
+  ipcMain.handle('deck:freeze', (_e, name: string, ref: string) => {
+    const f = liveFile(ref)
+    if (!f || !existsSync(f)) throw new Error('The linked file is gone')
+    return { src: copyIntoAssets(name, f) }
+  })
+  ipcMain.handle('deck:unfreeze', (_e, ref: string) => ({ src: liveSrc(ref), live: ref }))
+  ipcMain.handle('deck:url', async (_e, name: string) => {
+    await ensureServer()
+    return deckUrl(name)
+  })
+  ipcMain.handle('deck:present', async (_e, name: string, slideNo?: number) => {
+    await ensureServer()
+    await shell.openExternal(`${deckUrl(name)}${slideNo ? `#${slideNo}` : ''}`)
+  })
+  ipcMain.handle('deck:exportHtml', (_e, name: string) => {
+    const out = join(outDir(), `${basename(name, '.deck')}.html`)
+    writeFileSync(out, selfContained(name))
+    shell.showItemInFolder(out)
+    broadcast()
+    return out
+  })
+  ipcMain.handle('deck:exportFolder', async (_e, name: string) => {
+    const r = await dialog.showOpenDialog({ title: 'Export the deck folder to…', properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const out = exportFolder(name, r.filePaths[0])
+    shell.showItemInFolder(join(out, 'index.html'))
+    return out
+  })
+  ipcMain.handle('deck:pdf', async (_e, name: string) => {
+    const out = await exportPdf(name)
+    shell.showItemInFolder(out)
+    broadcast()
+    return out
+  })
+  // Import a .pptx: the given file (e.g. dropped), or one picked in a dialog.
+  ipcMain.handle('deck:importPptx', async (_e, path?: string) => {
+    let file = path
+    if (!file) {
+      const r = await dialog.showOpenDialog({ title: 'Import a PowerPoint deck', filters: [{ name: 'PowerPoint', extensions: ['pptx'] }], properties: ['openFile'] })
+      if (r.canceled || !r.filePaths[0]) return null
+      file = r.filePaths[0]
+    }
+    const n = importPptx(file)
+    broadcast()
+    log('info', 'P10', `imported ${basename(file)} → ${n}`)
+    return n
+  })
+  ipcMain.handle('deck:folder', (_e, name: string) => shell.openPath(deckDir(name)))
+  ipcMain.handle('deck:pickImage', async () => {
+    const r = await dialog.showOpenDialog({ title: 'Add an image', defaultPath: D.roots().code, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }], properties: ['openFile'] })
+    return r.canceled ? null : r.filePaths[0] ?? null
+  })
+  // Watch the open deck: a change that isn't mille-X's own save (Claude Code, VS Code…) reloads the editor.
+  ipcMain.handle('deck:watch', (_e, name: string | null) => {
+    watcher?.w.close()
+    watcher = null
+    if (!name || !existsSync(deckDir(name))) return
+    let t: ReturnType<typeof setTimeout> | null = null
+    const w = watch(deckDir(name), (_ev, f) => {
+      if (f !== 'index.html') return
+      if (t) clearTimeout(t)
+      t = setTimeout(() => {
+        try {
+          const now = readFileSync(indexOf(name), 'utf8')
+          if (now === lastWritten.get(name)) return
+          lastWritten.set(name, now)
+          for (const win of BrowserWindow.getAllWindows()) win.webContents.send('deck:changed', name)
+        } catch {
+          /* mid-write */
+        }
+      }, 150)
+    })
+    watcher = { name, w }
+  })
+}
+
