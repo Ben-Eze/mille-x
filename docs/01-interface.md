@@ -505,7 +505,10 @@ is now, in the editor and while presenting, so a regenerated figure updates; **�
 (every image inside, live ones as they are now), a folder copy to work on elsewhere (live images frozen, the link kept
 as `data-origin`), or a PDF (one slide per page). **Import PowerPoint** recreates text boxes (size, bold / italic,
 colour, alignment, bullets), pictures, positions and slide backgrounds; ask Claude to polish the rest. **Ask Claude**
-types a request into Claude Code with the deck's path, the slide and the selected element.
+sends the request, with the deck's path, the slide and the selected element, to the deck's own Claude Code session: a
+new Claude pane (ST.5 copy) the first time, so other chats are never touched, with `claude` started automatically;
+follow-ups go to the same session while it is open. **Undo / redo** (↶ ↷, Ctrl+Z / Ctrl+Y) covers every edit,
+including adding, duplicating and deleting slides.
 
 ### P11 · Board
 Jira-like, far shallower: four fixed columns, no assignees, sprints, points, epics or workflows.

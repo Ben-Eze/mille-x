@@ -12,6 +12,8 @@ interface Session {
   proc: pty.IPty
   buffer: string
   cwd: string
+  /** Claude Code was started here by claude:ask (P10.5) */
+  claude?: boolean
 }
 const sessions = new Map<string, Session>()
 const MAX_BUFFER = 300_000
@@ -105,6 +107,31 @@ export function registerTerminals(): void {
     return { cwd: s.cwd, buffer: s.buffer }
   })
   ipcMain.on('pty:write', (_e, id: string, data: string) => sessions.get(id)?.proc.write(data))
+  // Ask Claude Code something in terminal `id` (P10.5 "Ask Claude", ready to use): if Claude isn't running there, wait
+  // for the shell and start it with the request (claude '<request>'); if it is, type the request and press Enter.
+  ipcMain.handle('claude:ask', (_e, id: string, request: string) => {
+    let s = sessions.get(id)
+    if (!s) s = spawnSession(id, projectCodeFolder(), 120, 32)
+    const one = request.replace(/[\r\n]+/g, ' ').trim()
+    const plain = (): string => s!.buffer.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').trimEnd()
+    const atShell = (): boolean => (process.platform === 'win32' ? /PS [^\r\n]*>$/ : /[$%#]$/).test(plain())
+    if (s.claude && !atShell()) {
+      s.proc.write(one)
+      setTimeout(() => s!.proc.write('\r'), 80)
+      return 'sent'
+    }
+    const ps = /powershell|pwsh/i.test(shellCmd().file)
+    // Windows PowerShell mangles double quotes inside arguments to native programs, so the request uses single quotes.
+    const q = ps ? `'${one.replace(/"/g, "'").replace(/'/g, "''")}'` : `'${one.replace(/'/g, "'\\''")}'`
+    const start = Date.now()
+    const go = (): void => {
+      if (!atShell() && Date.now() - start < 6000) return void setTimeout(go, 120) // the shell is still starting
+      s!.claude = true
+      s!.proc.write(`claude ${q}\r`)
+    }
+    go()
+    return 'started'
+  })
   // ST.5: closing an extra Claude copy ends its terminal.
   ipcMain.on('pty:kill', (_e, id: string) => {
     sessions.get(id)?.proc.kill()

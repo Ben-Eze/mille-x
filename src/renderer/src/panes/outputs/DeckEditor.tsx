@@ -6,8 +6,9 @@
 // (only what changed), and a change made outside (Claude, VS Code) reloads the editor.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, useData } from '@/state/data'
-import { claudeTerminal, useStore } from '@/state/store'
-import { ptyWrite } from '@/components/Terminal'
+import { useStore } from '@/state/store'
+import { copySuffix, type PaneId } from '@/panes/registry'
+import * as L from '@/state/layout'
 import { Menu } from '@/components/ui'
 import './deck.css'
 
@@ -20,6 +21,9 @@ const IMG_EXT = /\.(png|jpe?g|gif|svg|webp|bmp)$/i
 
 let seq = 0
 const newId = (p: string): string => `${p}${Date.now().toString(36).slice(-4)}${(seq++).toString(36)}`
+
+/** The Claude Code session (a Claude copy, ST.5) each deck asks: its own, so it never types into another chat. */
+const deckClaude = new Map<string, PaneId>()
 
 /** While a text box is being edited (Ctrl+B / Ctrl+I go to it; see commands/defaults.ts). */
 export let deckEditing = false
@@ -175,8 +179,24 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const d = new DOMParser().parseFromString(html, 'text/html')
     doc.current = d
     setSel(null)
+    setCur((c) => Math.min(c, Math.max(0, slidesOf(d).length - 1)))
     changed()
   }
+  const undoOnce = (): void => {
+    const html = undo.current.pop()
+    if (html && doc.current) {
+      redo.current.push(serialize(doc.current))
+      restore(html)
+    }
+  }
+  const redoOnce = (): void => {
+    const html = redo.current.pop()
+    if (html && doc.current) {
+      undo.current.push(serialize(doc.current))
+      restore(html)
+    }
+  }
+  const refocus = (): void => void setTimeout(() => wrap.current?.focus(), 0)
 
   // ---------------------------------------------------------------- derived
   const slides = useMemo(() => (doc.current ? slidesOf(doc.current) : []), [ver])
@@ -488,23 +508,15 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       if (e.key === 'Escape') (shadowOf(editing) as HTMLElement | null)?.blur()
       return
     }
+    if ((e.target as HTMLElement).tagName === 'INPUT') return // the Ask Claude box
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault()
-      const stack = e.shiftKey ? redo.current : undo.current
-      const other = e.shiftKey ? undo.current : redo.current
-      const html = stack.pop()
-      if (html && doc.current) {
-        other.push(serialize(doc.current))
-        restore(html)
-      }
+      if (e.shiftKey) redoOnce()
+      else undoOnce()
     } else if (mod && e.key.toLowerCase() === 'y') {
       e.preventDefault()
-      const html = redo.current.pop()
-      if (html && doc.current) {
-        undo.current.push(serialize(doc.current))
-        restore(html)
-      }
+      redoOnce()
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       duplicate()
@@ -583,16 +595,25 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   }
 
   // ---------------------------------------------------------------- Claude
-  const askClaude = (): void => {
+  const askClaude = async (): Promise<void> => {
     if (!loc || !ask.trim()) return
     const el = elOf(sel)
     const where = `slide ${cur + 1} (data-id="${slide?.getAttribute('data-id')}")${el ? `, the selected element data-id="${sel}"` : ''}`
-    const prompt = `In the slide deck "${loc.dir}\\index.html" (read DECK.md next to it for the conventions), looking at ${where}: ${ask.trim().replace(/[\r\n]+/g, ' ')}`
+    const request = `In the slide deck "${loc.dir}\\index.html" (read DECK.md next to it for the conventions), looking at ${where}: ${ask.trim()}`
+    // The deck's own Claude Code session: a new Claude pane the first time (your other chats are left alone), the same
+    // one for follow-ups while it's open. Claude is started with the request, or gets it if it's already running.
     const s = useStore.getState()
-    s.setPane('claude', { tab: 'code' })
-    s.openPane('claude', 'beside')
-    setTimeout(() => ptyWrite(claudeTerminal(), prompt), 300)
-    toast('Typed into Claude Code (start claude there first if it isn’t running) · press Enter to send', 'info')
+    const open = [...L.focusPanes(s.layout.focus), ...s.layout.left, ...s.layout.right]
+    let copy = deckClaude.get(name)
+    if (!copy || !open.includes(copy)) {
+      copy = s.newCopy('claude', 'beside', { tab: 'code' })
+      deckClaude.set(name, copy)
+    } else {
+      s.setCopy(copy, { tab: 'code' })
+      s.openPane(copy, 'beside')
+    }
+    const r = await api<string>('claude:ask', `claude-code${copySuffix(copy)}`, request)
+    toast(r === 'started' ? 'Claude Code started in its own session with your request · the deck reloads when it edits' : 'Sent to the deck’s Claude Code session', 'ok')
     setAsk('')
   }
 
@@ -603,10 +624,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const isLive = !!selEl?.hasAttribute('data-live')
 
   return (
-    <div className="deck" data-spec-id="P10.5">
+    <div className="deck" data-spec-id="P10.5" onKeyDown={onKeyDown}>
       <div className="deck-bar">
         <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list">← Outputs</button>
         <strong className="deck-name">{name.replace(/\.deck$/, '')}</strong>
+        <span className="deck-sep" />
+        <button className="btn sm" disabled={!undo.current.length} onClick={() => { undoOnce(); refocus() }} title="Undo (Ctrl+Z)">↶</button>
+        <button className="btn sm" disabled={!redo.current.length} onClick={() => { redoOnce(); refocus() }} title="Redo (Ctrl+Y)">↷</button>
         <span className="deck-sep" />
         <button className="btn sm" onClick={() => addText()} title="Add a text box (or paste text)">+ Text</button>
         <button className="btn sm" onClick={async () => { const f = await api<string | null>('deck:pickImage'); if (f) void addImage({ path: f }) }} title="Add an image (or drop / paste one)">+ Image</button>
@@ -629,7 +653,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           onChange={(e) => setAsk(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation()
-            if (e.key === 'Enter') askClaude()
+            if (e.key === 'Enter') void askClaude()
           }}
         />
         <button className="btn pri sm" onClick={() => api('deck:present', name, cur + 1)} title="Present in your browser (local server) from this slide · F full screen, O overview">Present ▸</button>
@@ -666,9 +690,9 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             </div>
           ))}
           <div className="row-flex" style={{ gap: 4, flexWrap: 'wrap', padding: '6px 2px' }}>
-            <button className="btn sm" onClick={addSlide}>+ Slide</button>
-            <button className="btn sm" onClick={dupSlide} title="Duplicate this slide">Dup</button>
-            <button className="btn sm" disabled={slides.length < 2} onClick={delSlide} title="Delete this slide">Del</button>
+            <button className="btn sm" onClick={() => { addSlide(); refocus() }}>+ Slide</button>
+            <button className="btn sm" onClick={() => { dupSlide(); refocus() }} title="Duplicate this slide">Dup</button>
+            <button className="btn sm" disabled={slides.length < 2} onClick={() => { delSlide(); refocus() }} title="Delete this slide (Ctrl+Z brings it back)">Del</button>
           </div>
         </div>
 
@@ -676,7 +700,6 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           ref={wrap}
           className={`deck-stage-wrap${dropHot ? ' drop' : ''}`}
           tabIndex={0}
-          onKeyDown={onKeyDown}
           onPaste={onPaste}
           onDragOver={(e) => {
             e.preventDefault()
