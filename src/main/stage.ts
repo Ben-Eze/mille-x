@@ -108,6 +108,74 @@ function newStage(title: string): string {
   return name
 }
 
+// ------------------------------------------------------------------------------------------------ slides → talk
+
+/** A classic slide deck (P10.5, or an imported PowerPoint) as a talk: each slide becomes a frame laid out on the canvas
+ *  (five to a row), with one beat per slide; the deck's own styles keep working. Written as a new talk next to it. */
+function fromSlides(name: string): string {
+  const html = readFileSync(indexOf(name), 'utf8')
+  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? basename(name, '.deck')
+  const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+  const slides = [...html.matchAll(/<section\b([^>]*\bclass="[^"]*\bslide\b[^"]*"[^>]*)>([\s\S]*?)<\/section>/g)]
+  const W = 1920
+  const H = 1080
+  const frames: string[] = []
+  const beats: string[] = []
+  slides.forEach((m, i) => {
+    const attrs = m[1]
+    const style = /style="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    const x = (i % 5) * (W + 200)
+    const y = Math.floor(i / 5) * (H + 240)
+    const id = `s${i + 1}`
+    const inner = m[2].replace(/class="box\b/g, 'class="el box')
+    const label = (/<(?:h1|h2|p|div)[^>]*>([^<]{2,80})/.exec(inner)?.[1] ?? `Slide ${i + 1}`).trim()
+    frames.push(`  <section class="frame slide" id="${id}" data-label="${esc(label)}" style="${esc(style)}${style && !style.trim().endsWith(';') ? ';' : ''}left:${x}px;top:${y}px;width:${W}px;height:${H}px">\n${inner.trim()}\n  </section>`)
+    beats.push(`    {"n":"${i + 1}","view":"${id}","label":${JSON.stringify(label)}${i ? '' : ',"t":"cut"'}}`)
+  })
+  const out = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="mx-format" content="stage/1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<style id="mx-theme">
+:root{--bg:#15181c;--ink:#1d2024;--muted:#6b7280;--accent:#c2410c}
+body{background:#15181c}
+</style>
+<style>
+${styles}
+</style>
+</head>
+<body>
+<div id="world">
+${frames.join('\n')}
+</div>
+<script type="application/json" id="mx-path">
+{
+  "title": ${JSON.stringify(title)},
+  "beats": [
+${beats.join(',\n')}
+  ],
+  "cuts": {
+  }
+}
+</script>
+<script src="stage.js"></script>
+</body>
+</html>
+`
+  let nn = `${slugify(title)}-talk.deck`
+  for (let i = 2; existsSync(deckDir(nn)); i++) nn = `${slugify(title)}-talk-${i}.deck`
+  const dir = deckDir(nn)
+  mkdirSync(dir, { recursive: true })
+  const assets = join(deckDir(name), 'assets')
+  if (existsSync(assets)) cpSync(assets, join(dir, 'assets'), { recursive: true })
+  upgrade(dir)
+  writeAtomic(indexOf(nn), out)
+  return nn
+}
+
 // ------------------------------------------------------------------------------------------------ versions (P10.6.10)
 
 const lastSnap = new Map<string, number>()
@@ -324,6 +392,11 @@ export function registerStage(): void {
     shell.showItemInFolder(out)
     broadcast()
     return out
+  })
+  ipcMain.handle('stage:fromSlides', (_e, name: string) => {
+    const n = fromSlides(name)
+    broadcast()
+    return n
   })
   ipcMain.handle('stage:examples', () => listExamples())
   ipcMain.handle('stage:addExample', (_e, id: string) => {

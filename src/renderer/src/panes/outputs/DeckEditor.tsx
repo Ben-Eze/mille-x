@@ -656,6 +656,18 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             if (e.key === 'Enter') void askClaude()
           }}
         />
+        <button
+          className="btn sm"
+          data-spec-id="P10.6"
+          title="Make a Stage talk from these slides: each slide becomes a place on one canvas with a beat, so you can zoom, build, cut and script it (this deck stays as it is)"
+          onClick={async () => {
+            const n = await api<string>('stage:fromSlides', name)
+            useStore.getState().setPane('outputs', { sel: n, deck: n })
+            toast('A talk made from the slides · each slide is a frame on the canvas with its own beat', 'ok')
+          }}
+        >
+          → Talk
+        </button>
         <button className="btn pri sm" onClick={() => api('deck:present', name, cur + 1)} title="Present in your browser (local server) from this slide · F full screen, O overview">Present ▸</button>
         <Menu align="right" width={260} trigger={(o) => <button className="btn sm" onClick={o}>Export ▾</button>}>
           {(close) => (
