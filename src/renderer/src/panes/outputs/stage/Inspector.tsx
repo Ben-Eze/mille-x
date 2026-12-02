@@ -132,6 +132,19 @@ function ElementPanel({ m, send, record, sel, frame, setCamera, ask }: Props & {
           </button>
         ))}
       </div>
+      <label>Across places</label>
+      <div className="sti-life" title="Same key on an element in another frame: it flies there with the camera (magic move)">
+        <span>morph key</span>
+        <Field value={e.morph ?? ''} placeholder="e.g. hero-figure" onCommit={(v) => send('attr', { id: e.id, name: 'data-morph', value: v || null })} />
+      </div>
+      <div className="sti-life" title="Semantic zoom: only shown when the camera is this close (0.6), or only this far out (-0.2)">
+        <span>zoom detail</span>
+        <Field value={e.lod ?? ''} placeholder="e.g. 0.6 or -0.2" onCommit={(v) => send('attr', { id: e.id, name: 'data-lod', value: v || null })} />
+      </div>
+      <div className="sti-life" title="Clicking it while presenting goes to this beat (Backspace returns); 'back' returns">
+        <span>link to beat</span>
+        <Field value={e.go ?? ''} placeholder="e.g. 7.2 or back" onCommit={(v) => send('attr', { id: e.id, name: 'data-go', value: v || null })} />
+      </div>
       <label>Classes</label>
       <Field value={e.cls} mono onCommit={(v) => send('attr', { id: e.id, name: 'class', value: v.includes('el') || e.frame === null ? v : `el ${v}` })} />
       <label>Style (base)</label>

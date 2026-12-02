@@ -111,6 +111,14 @@ works automatically.
   `count` (numbers count up), `stagger` (children one after another: combine, e.g. `"stagger"`).
   Combine: `data-fx="rise blur"`.
 - `data-dim` marks elements that the `dim` spotlight fades.
+- `data-morph="key"`: **magic move across places**. When the camera moves from one frame (or element) to another, an
+  element in the old view and one in the new view with the same key fly from one to the other with the camera. Use
+  it to carry a figure, a word or a number from one scene into the next.
+- `data-lod="0.6"`: **semantic zoom**. Shown only when the camera is close enough (screen px per world px ≥ 0.6), so
+  detail appears as you zoom in; `data-lod="-0.2"` shows it only when far out (labels for the big picture). A
+  1920×1080 frame filling the screen is about 0.67 on a 1280-px-wide window and 1.0 on a 1920 one.
+- `data-go="5.2"` on anything makes it a link: clicking it while presenting detours to beat 5.2 (⌫ returns);
+  `data-go="back"` returns. For choose-your-path talks, Q&A menus, appendix links.
 - Any CSS transition you define in your own classes animates when a beat `set`s that class: define `.big{scale:1.6}`
   and `"set":{"fig":"+big"}` morphs it. Use `translate`, `scale`, `rotate` (individual properties), `opacity`, `filter`,
   `clip-path`, colours, `left/top/width/height`. The player already transitions these.

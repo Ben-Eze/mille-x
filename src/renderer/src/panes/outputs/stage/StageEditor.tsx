@@ -563,6 +563,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
           {(close) => (
             <>
               <div className="menu-item" onClick={async () => { close(); flush(); const p = await api<string>('stage:exportHtml', name); toast(`One file that presents anywhere: ${p.split(/[\\/]/).pop()}`, 'ok') }}><strong>Single HTML file</strong></div>
+              <div className="menu-item" onClick={async () => { close(); flush(); toast('Making the handout (a picture of every beat + its script)…', 'info'); try { const p = await api<string>('stage:handout', name, cut); toast(`Handout written: ${p.split(/[\\/]/).pop()}`, 'ok') } catch (e) { toast(`Couldn't make the handout: ${(e as Error).message}`, 'warn') } }}>Handout PDF ({cut})</div>
               <div className="menu-item" onClick={() => { close(); void api('stage:present', name, { cut, read: true }) }}>Read mode (the talk as an article)</div>
               <div className="menu-item" onClick={() => { close(); void api('deck:folder', name) }}>Open the folder</div>
             </>

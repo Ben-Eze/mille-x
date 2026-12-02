@@ -34,6 +34,9 @@ export interface StageEl {
   in: string | null
   out: string | null
   fx: string
+  morph?: string
+  lod?: string
+  go?: string
   rect: [number, number, number, number]
   cls: string
   style: string

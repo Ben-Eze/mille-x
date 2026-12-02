@@ -49,6 +49,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg,#0d0f12);colo
 #world .mx-off[data-fx~=stagger]>*{opacity:0;translate:0 40px}
 #world [data-fx~=focus]{transition:opacity .6s,filter .6s}
 .mx-dim #world [data-dim]:not(.mx-lit){opacity:.18;filter:saturate(.3)}
+#world [data-lod]{transition:opacity .45s}
+#world .mx-lod-off{opacity:0!important;pointer-events:none}
+.mx-edit #world .mx-lod-off{opacity:.25!important}
+#world [data-go]{cursor:pointer}
+.mx-morph-ghost{position:absolute;z-index:500;pointer-events:none;margin:0;transform-origin:0 0}
 .mx-whip #world{filter:blur(5px)}
 .mx-hud{position:fixed;right:18px;bottom:14px;font:500 12px/1 system-ui,sans-serif;color:var(--ink,#ddd);opacity:0;transition:opacity .5s;z-index:50;display:flex;gap:10px;align-items:center;letter-spacing:.04em;pointer-events:none}
 .mx-hud b{font-weight:700}
@@ -186,7 +191,19 @@ body.mx-read{overflow:auto;height:auto}
     const s = vw / c.w
     world.style.transform = `translate(${vw / 2}px,${vh / 2}px) rotate(${-c.r}deg) scale(${s}) translate(${-c.x}px,${-c.y}px)`
     world.style.setProperty('--mx-px', 2 / s + 'px')
+    lod(s)
     emit('camera', cam)
+  }
+  // Semantic zoom: data-lod="0.6" shows an element only when the camera scale is at least 0.6 (detail appears as you
+  // zoom in); data-lod="-0.2" shows it only below 0.2 (labels for the big picture).
+  let lodEls = null
+  const lod = (s) => {
+    if (!lodEls) lodEls = $$('[data-lod]', world)
+    for (const el of lodEls) {
+      const v = parseFloat(el.dataset.lod)
+      if (!isFinite(v)) continue
+      el.classList.toggle('mx-lod-off', v >= 0 ? s < v : s > -v)
+    }
   }
   /** van Wijk & Nuij, "Smooth and efficient zooming and panning" (2003): zoom out, travel, zoom in. */
   const zoomPath = (a, b) => {
@@ -554,7 +571,9 @@ body.mx-read{overflow:auto;height:auto}
       if (nf) nf.classList.add('mx-lit')
       focusEl = nf
     }
-    fly(target, kind, o.instant ? 0 : b.ms)
+    const flight = fly(target, kind, o.instant ? 0 : b.ms)
+    if (!o.instant && pb && eb && kind !== 'cut' && kind !== 'dip') morph(pb, eb, kind, b.ms)
+    void flight
     if (MODE === 'present' || MODE === 'read' || MODE === 'presenter') {
       try {
         history.replaceState(null, '', location.pathname + location.search + '#' + b.n)
@@ -567,6 +586,47 @@ body.mx-read{overflow:auto;height:auto}
     emit('beat', { n: b.n, prev, dir, beat: b, instant: !!o.instant })
     window.dispatchEvent(new CustomEvent('mx-beat', { detail: { n: b.n, prev, dir, beat: b } }))
     if (b.auto && MODE === 'present') autoT = setTimeout(next, +b.auto * 1000)
+  }
+  /** Magic move across places: an element in the old view and one in the new view with the same data-morph key — a copy
+   *  of the old one flies to the new one's place (in world space, alongside the camera), then the new one takes over. */
+  const viewEl = (b) => (b && typeof b.view === 'string' ? doc.getElementById(b.view) : null)
+  const morph = (pb, eb, kind, ms) => {
+    const a = viewEl(pb)
+    const z = viewEl(eb)
+    if (!a || !z || a === z) return
+    const from = new Map($$('[data-morph]', a).map((e) => [e.dataset.morph, e]))
+    const pairs = $$('[data-morph]', z).map((e) => [from.get(e.dataset.morph), e]).filter(([s]) => s)
+    if (!pairs.length) return
+    const p0 = [cam.x, cam.y, cam.w]
+    const p1 = [camFor(eb.view, eb.pad, eb.rot).x, camFor(eb.view, eb.pad, eb.rot).y, camFor(eb.view, eb.pad, eb.rot).w]
+    const dur = ms || (kind === 'fly' ? clamp(zoomPath(p0, p1).duration, 700, 2600) : kind === 'whip' ? 420 : 950)
+    for (const [s, t] of pairs) {
+      const [sx, sy, sw, sh] = rectOf(s)
+      const [tx, ty, tw, th] = rectOf(t)
+      const ghost = s.cloneNode(true)
+      ghost.removeAttribute('id')
+      for (const n of ghost.querySelectorAll('[id]')) n.removeAttribute('id')
+      ghost.classList.add('mx-morph-ghost')
+      ghost.classList.remove('mx-off', 'el')
+      Object.assign(ghost.style, { left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sh + 'px', translate: 'none', scale: 'none', opacity: '1' })
+      world.appendChild(ghost)
+      const kx = tw / Math.max(1, sw)
+      const ky = th / Math.max(1, sh)
+      t.style.visibility = 'hidden'
+      s.style.visibility = 'hidden'
+      const an = ghost.animate(
+        [
+          { transform: 'translate(0px,0px) scale(1,1)' },
+          { transform: `translate(${tx - sx}px,${ty - sy}px) scale(${kx},${ky})` }
+        ],
+        { duration: dur, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }
+      )
+      an.onfinish = an.oncancel = () => {
+        ghost.remove()
+        t.style.visibility = ''
+        s.style.visibility = ''
+      }
+    }
   }
   const neighbour = (d) => {
     const i = order.findIndex((m) => +m === +cur)
@@ -665,6 +725,14 @@ body.mx-read{overflow:auto;height:auto}
     }
   }
   world.addEventListener('click', (e) => {
+    const link = MODE !== 'edit' && e.target.closest && e.target.closest('[data-go]')
+    if (link && !overview) {
+      e.stopPropagation()
+      const n = link.dataset.go
+      if (n === 'back') back()
+      else if (beatOf(n)) detour(beatOf(n).n)
+      return
+    }
     if (!overview || MODE === 'edit') return
     const r = e.target.closest && e.target.closest('.cam')
     if (r) {

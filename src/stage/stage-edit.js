@@ -147,7 +147,7 @@
       .filter((e) => !isUi(e) && e.id && (e.classList.contains('el') || e.dataset.in || e.dataset.out || e.parentElement === world || (e.parentElement && e.parentElement.classList.contains('frame'))) && !e.classList.contains('frame'))
       .map((e) => {
         const f = e.closest('.frame')
-        return { id: e.id, label: label(e), tag: e.tagName.toLowerCase(), frame: f ? f.id : null, in: e.dataset.in ?? null, out: e.dataset.out ?? null, fx: e.dataset.fx ?? '', rect: M.rectOf(e), cls: [...e.classList].filter((c) => !c.startsWith('mx-')).join(' '), style: (src.getElementById(e.id) || e).getAttribute('style') || '', text: e.childElementCount === 0 }
+        return { id: e.id, label: label(e), tag: e.tagName.toLowerCase(), frame: f ? f.id : null, in: e.dataset.in ?? null, out: e.dataset.out ?? null, fx: e.dataset.fx ?? '', morph: e.dataset.morph ?? '', lod: e.dataset.lod ?? '', go: e.dataset.go ?? '', rect: M.rectOf(e), cls: [...e.classList].filter((c) => !c.startsWith('mx-')).join(' '), style: (src.getElementById(e.id) || e).getAttribute('style') || '', text: e.childElementCount === 0 }
       })
     const theme = {}
     const t = src.getElementById('mx-theme')

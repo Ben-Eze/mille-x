@@ -188,7 +188,7 @@ async function present(name: string, o: { cut?: string; beat?: string; presenter
 
 let thumbWin: BrowserWindow | null = null
 let thumbQueue: Promise<unknown> = Promise.resolve()
-function thumbs(name: string, beats: string[], width = 320): Promise<Record<string, string>> {
+function thumbs(name: string, beats: string[], width = 320, size: [number, number] = [960, 540]): Promise<Record<string, string>> {
   const job = thumbQueue.then(async () => {
     await ensureServer()
     if (!thumbWin || thumbWin.isDestroyed()) {
@@ -196,6 +196,7 @@ function thumbs(name: string, beats: string[], width = 320): Promise<Record<stri
       thumbWin.webContents.setAudioMuted(true)
     }
     const w = thumbWin
+    w.setContentSize(size[0], size[1])
     await w.loadURL(`${deckUrl(name)}?mode=thumb&t=${Date.now()}`)
     const ready = async (): Promise<void> => {
       for (let i = 0; i < 60; i++) {
@@ -210,12 +211,63 @@ function thumbs(name: string, beats: string[], width = 320): Promise<Record<stri
       await w.webContents.executeJavaScript(`window.__mx && window.__mx.go(${JSON.stringify(n)}, { instant: true }); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`).catch(() => {})
       await new Promise((r) => setTimeout(r, 60))
       const img = await w.webContents.capturePage()
-      out[n] = img.resize({ width }).toDataURL()
+      out[n] = (width >= size[0] ? img : img.resize({ width })).toDataURL()
     }
     return out
   })
   thumbQueue = job.catch(() => {})
   return job
+}
+
+// ------------------------------------------------------------------------------------------------ handout (P10.6.8)
+
+interface PathJson {
+  title?: string
+  subtitle?: string
+  beats?: { n: string; say?: string; label?: string }[]
+  cuts?: Record<string, string[] | '*'>
+}
+const readPath = (html: string): PathJson => {
+  const m = /<script[^>]*id="mx-path"[^>]*>([\s\S]*?)<\/script>/.exec(html)
+  try {
+    return m ? (JSON.parse(m[1]) as PathJson) : {}
+  } catch {
+    return {}
+  }
+}
+/** A PDF to hand out: the title, then every beat of the cut as a picture with its script beside it. */
+async function handout(name: string, cut = 'Full'): Promise<string> {
+  const html = readFileSync(indexOf(name), 'utf8')
+  const p = readPath(html)
+  const all = (p.beats ?? []).map((b) => ({ ...b, n: String(b.n) })).sort((a, b) => +a.n - +b.n)
+  const c = p.cuts?.[cut]
+  const order = !c || c === '*' || cut === 'Full' ? all : c.map(String).map((n) => all.find((b) => +b.n === +n)).filter((b): b is (typeof all)[number] => !!b)
+  const pics = await thumbs(name, order.map((b) => b.n), 1600, [1600, 900])
+  const e = (t: string): string => t.replace(/[&<>]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[x]!)
+  const md = (t: string): string => e(t).split(/\n{2,}/).map((x) => `<p>${x.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>')}</p>`).join('')
+  const page = `<!doctype html><html><head><meta charset="utf-8"><style>
+@page{size:A4 landscape;margin:12mm}body{font:11pt/1.5 Georgia,serif;color:#1d1d1f;margin:0}
+h1{font:700 30pt/1.1 'Segoe UI',system-ui,sans-serif;margin:40mm 0 6mm}.sub{font:13pt 'Segoe UI',sans-serif;color:#666}
+.b{display:grid;grid-template-columns:62% 1fr;gap:8mm;break-inside:avoid;margin:0 0 7mm;align-items:start}
+.b img{width:100%;border-radius:2mm;box-shadow:0 0 0 .3mm #ccc}.n{font:700 9pt 'Segoe UI',sans-serif;color:#c2410c;letter-spacing:.08em}
+.l{font:600 11pt 'Segoe UI',sans-serif;margin:1mm 0 2mm}p{margin:0 0 2.4mm}.f{font:9pt 'Segoe UI',sans-serif;color:#999;margin-top:30mm}
+</style></head><body><h1>${e(p.title ?? basename(name, '.deck'))}</h1><div class="sub">${e(p.subtitle ?? '')}${cut !== 'Full' ? ` · ${e(cut)}` : ''}</div>
+<div class="f">${order.length} beats · made with mille-X Stage</div><div style="break-after:page"></div>
+${order.map((b) => `<div class="b"><img src="${pics[b.n] ?? ''}"><div><div class="n">${e(b.n)}</div>${b.label ? `<div class="l">${e(b.label)}</div>` : ''}${md(b.say ?? '')}</div></div>`).join('\n')}
+</body></html>`
+  const tmp = join(app.getPath('temp'), `mx-handout-${Date.now()}.html`)
+  writeFileSync(tmp, page)
+  const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
+  try {
+    await w.loadFile(tmp)
+    const pdf = await w.webContents.printToPDF({ landscape: true, pageSize: 'A4', printBackground: true })
+    const out = join(outDir(), `${basename(name, '.deck')}${cut !== 'Full' ? ' (' + cut.replace(/[<>:"/\\|?*]/g, '') + ')' : ''} handout.pdf`)
+    writeFileSync(out, pdf)
+    return out
+  } finally {
+    w.destroy()
+    rmSync(tmp, { force: true })
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ IPC
@@ -266,6 +318,12 @@ export function registerStage(): void {
     } catch {
       return { runs: [] }
     }
+  })
+  ipcMain.handle('stage:handout', async (_e, name: string, cut?: string) => {
+    const out = await handout(name, cut)
+    shell.showItemInFolder(out)
+    broadcast()
+    return out
   })
   ipcMain.handle('stage:examples', () => listExamples())
   ipcMain.handle('stage:addExample', (_e, id: string) => {
