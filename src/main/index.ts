@@ -1,3 +1,4 @@
+import { rememberDevRepo } from './claudeGuard'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, release, tmpdir } from 'node:os'
@@ -206,6 +207,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   initConfig(app.getPath('userData'))
+  rememberDevRepo()
   initLogFile(join(app.getPath('userData'), 'logs'))
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)

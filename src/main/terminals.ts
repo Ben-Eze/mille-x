@@ -7,6 +7,7 @@ import { BrowserWindow, ipcMain, shell } from 'electron'
 import * as pty from '@lydell/node-pty'
 import { codeRoot, currentProject, listProjects, researchRoot } from './data'
 import { log } from './logger'
+import { guardedShellArgs, writeGuard } from './claudeGuard'
 
 interface Session {
   proc: pty.IPty
@@ -39,7 +40,9 @@ function shellCmd(): { file: string; args: string[] } {
 }
 
 function spawnSession(id: string, cwd: string, cols: number, rows: number): Session {
-  const { file, args } = shellCmd()
+  const { file, args: base } = shellCmd()
+  // P8.6: `claude` started here always runs with the guard (it can't change mille-X itself).
+  const args = /powershell|pwsh/i.test(file) ? guardedShellArgs(writeGuard()) : base
   const env = { ...process.env } as Record<string, string>
   delete env.ANTHROPIC_API_KEY // subscription only (non-negotiable 3)
   const proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env })
@@ -127,7 +130,7 @@ export function registerTerminals(): void {
     const go = (): void => {
       if (!atShell() && Date.now() - start < 6000) return void setTimeout(go, 120) // the shell is still starting
       s!.claude = true
-      s!.proc.write(`claude ${q}\r`)
+      s!.proc.write(ps ? `claude ${q}\r` : `claude --settings '${writeGuard()}' ${q}\r`)
     }
     go()
     return 'started'

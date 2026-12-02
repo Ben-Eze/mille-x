@@ -78,6 +78,7 @@ export function Claude(): ReactNode {
               <button className="btn" onClick={() => ptyWrite(TERM, 'claude --continue\r')}>Resume</button>
               <button className="btn" onClick={() => setRestart((r) => r + 1)}>New session</button>
               <span className="grow" />
+              <span className="chip" data-spec-id="P8.6" title="Claude here may change your research and code freely, but never mille-X itself (app, dev repo, settings, index). Enforced with deny rules and a hook on every claude started in mille-X.">🛡 can’t edit mille-X</span>
               {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>Not installed? npm i -g @anthropic-ai/claude-code</span>}
             </div>
             <Terminal key={restart} id={TERM} restartKey={restart} onCwd={setCwd} />
