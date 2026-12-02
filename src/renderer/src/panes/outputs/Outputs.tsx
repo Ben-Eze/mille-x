@@ -7,6 +7,7 @@ import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { fileUrl } from '../reader/pdf'
 import { Menu } from '@/components/ui'
 import { DeckEditor } from './DeckEditor'
+import { StageEditor } from './stage/StageEditor'
 import type { TrashedOutput } from '@shared/types'
 
 const KIND_COLOUR: Record<string, string> = { Deck: '#F2A541', Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' }
@@ -37,6 +38,18 @@ export function Outputs(): ReactNode {
     } finally {
       setBusy(false)
     }
+  }
+  // P10.6: a new talk (Stage), or one of the example talks.
+  const newTalk = async (): Promise<void> => {
+    const n = await api<string>('stage:new', `${data?.project.name ?? 'Talk'} ${new Date().toISOString().slice(0, 10)}`)
+    set({ sel: n, deck: n })
+  }
+  const [examples, setExamples] = useState<{ id: string; title: string; subtitle: string }[]>([])
+  useEffect(() => void (window.millex && api<{ id: string; title: string; subtitle: string }[]>('stage:examples').then(setExamples).catch(() => {})), [])
+  const addExample = async (id: string): Promise<void> => {
+    const n = await api<string>('stage:addExample', id)
+    set({ sel: n, deck: n })
+    toast('Example talk copied into this project’s outputs · it’s yours to change', 'ok')
   }
   // P10.5: a new deck, or one imported from PowerPoint, opens in the editor.
   const newDeck = async (): Promise<void> => {
@@ -102,7 +115,15 @@ export function Outputs(): ReactNode {
           <Menu align="right" width={340} trigger={(o) => <button className="btn pri" data-spec-id="P10.2" disabled={busy} onClick={o}>{busy ? 'Building…' : '+ New ▾'}</button>}>
             {(close) => (
               <>
-                <div className="menu-item" onClick={() => { close(); void newDeck() }}><strong>New slide deck</strong></div>
+                <div className="menu-item" onClick={() => { close(); void newTalk() }}><strong>New talk (Stage)</strong><span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>world · beats · script</span></div>
+                {examples.length > 0 && <div className="grp">Example talks</div>}
+                {examples.map((x) => (
+                  <div key={x.id} className="menu-item" onClick={() => { close(); void addExample(x.id) }} title={x.subtitle}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.title}</span>
+                  </div>
+                ))}
+                <div className="grp">Slides</div>
+                <div className="menu-item" onClick={() => { close(); void newDeck() }}>New slide deck (classic)</div>
                 <div className="menu-item" onClick={() => { close(); void importPptx() }}>Import PowerPoint (.pptx)…</div>
                 <div className="grp">Slide deck from a thread</div>
                 {threads.map((t) => (
@@ -124,7 +145,7 @@ export function Outputs(): ReactNode {
       />
       {openDeck ? (
         <div className="pane-body" style={{ flexDirection: 'column' }}>
-          <DeckEditor key={openDeck.name} name={openDeck.name} onClose={() => set({ deck: null })} />
+          <DeckOrStage key={openDeck.name} name={openDeck.name} onClose={() => set({ deck: null })} />
         </div>
       ) : (
       <div className="pane-body" style={{ flexDirection: ctx.narrow ? 'column' : 'row' }}>
@@ -178,7 +199,7 @@ export function Outputs(): ReactNode {
               <span className="chip">{sel.name}</span>
               <span className="grow" />
               {sel.kind === 'Deck' && <button className="btn pri" onClick={() => set({ deck: sel.name })}>Edit</button>}
-              {sel.kind === 'Deck' && <button className="btn" onClick={() => api('deck:present', sel.name)}>Present ▸</button>}
+              {sel.kind === 'Deck' && <button className="btn" onClick={async () => (await api<string>('stage:kind', sel.name)) === 'stage' ? api('stage:present', sel.name, { presenter: true }) : api('deck:present', sel.name)}>Present ▸</button>}
               {sel.kind === 'Web' && <button className="btn pri" onClick={() => path && useStore.setState({ presenting: 0, presentUrl: fileUrl(path) } as never)}>Present</button>}
               {sel.kind === 'Web' && <button className="btn" data-spec-id="P10.4" disabled={busy} onClick={async () => { setBusy(true); try { const p = await api<string>('outputs:pdf', sel.name); toast(`PDF written · ${p.split(/[\\/]/).pop()}`, 'ok') } finally { setBusy(false) } }}>Build PDF</button>}
               <button className="btn" onClick={() => api('outputs:open', sel.name)}>Open</button>
@@ -200,6 +221,14 @@ export function Outputs(): ReactNode {
       )}
     </>
   )
+}
+
+/** A .deck folder opens in the Stage editor (P10.6) when it's a talk, else in the slide editor (P10.5). */
+function DeckOrStage({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
+  const [kind, setKind] = useState<'stage' | 'slides' | null>(null)
+  useEffect(() => void api<'stage' | 'slides'>('stage:kind', name).then(setKind), [name])
+  if (!kind) return <div className="muted" style={{ padding: 20 }}>Opening…</div>
+  return kind === 'stage' ? <StageEditor name={name} onClose={onClose} /> : <DeckEditor name={name} onClose={onClose} />
 }
 
 /** A deck, shown as it presents (from the local server), for the list view. */

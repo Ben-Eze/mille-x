@@ -87,6 +87,10 @@
       {
         "from": "build/icon.ico",
         "to": "icon.ico"
+      },
+      {
+        "from": "examples",
+        "to": "examples"
       }
     ],
     "win": {

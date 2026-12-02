@@ -1,0 +1,280 @@
+// P10.6 · Stage: talks as one world + a path of beats + a script (docs/04-stage.md). A talk is a `.deck` folder like a
+// P10.5 slide deck, told apart by <meta name="mx-format" content="stage/…">: index.html, stage.js (the player, kept up
+// to date here), STAGE.md (the format, for Claude), assets\, .history\ (versions).
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import * as D from './data'
+import { broadcast } from './ipc-data'
+import { log } from './logger'
+import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, outDir, selfContained, slugify, writeAtomic } from './decks'
+import { STAGE_JS, STAGE_MD } from './stageAssets'
+
+export const isStageHtml = (html: string): boolean => /<meta\s+name="mx-format"\s+content="stage\//i.test(html)
+export const isStage = (name: string): boolean => {
+  try {
+    return isStageHtml(readFileSync(indexOf(name), 'utf8').slice(0, 4000))
+  } catch {
+    return false
+  }
+}
+
+/** Put the current player and guide into a talk folder (a talk carries its own player so it works anywhere). */
+function upgrade(dir: string): void {
+  const js = join(dir, 'stage.js')
+  if (!existsSync(js) || readFileSync(js, 'utf8') !== STAGE_JS) writeFileSync(js, STAGE_JS)
+  const md = join(dir, 'STAGE.md')
+  if (!existsSync(md) || readFileSync(md, 'utf8') !== STAGE_MD) writeFileSync(md, STAGE_MD)
+  mkdirSync(join(dir, 'assets'), { recursive: true })
+}
+
+const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
+/** A new talk: an opening, a map of the argument (three ideas you can zoom into) and a close. */
+function starter(title: string, who: string): string {
+  const t = esc(title)
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="mx-format" content="stage/1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${t}</title>
+<style id="mx-theme">
+:root{--bg:#0e1013;--ink:#f1ede4;--muted:#8b919b;--accent:#ff5a36;--panel:#171a1f;--display:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;--text:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;--mono:'Cascadia Code',Consolas,monospace}
+body{font-family:var(--text);color:var(--ink)}
+</style>
+<style>
+.frame{background:var(--bg)}
+.kicker{font:700 22px var(--text);letter-spacing:.22em;text-transform:uppercase;color:var(--accent)}
+.big{font:700 132px/1.02 var(--display);letter-spacing:-.02em;margin:0}
+.idea{background:var(--panel);border-radius:28px;padding:56px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.idea h2{font:700 72px/1.05 var(--display);margin:0 0 24px}
+.idea p{font-size:34px;line-height:1.4;color:var(--muted);margin:0}
+.num{font:800 220px/1 var(--display);color:var(--accent);opacity:.9}
+</style>
+</head>
+<body>
+<div id="world">
+  <section class="frame" id="f-open" data-label="Opening" style="left:0px;top:0px;width:1920px;height:1080px">
+    <div class="el kicker" id="t-kicker" style="left:160px;top:330px;width:1200px">${esc(who)}</div>
+    <h1 class="el big" id="t-title" style="left:160px;top:380px;width:1600px">${t}</h1>
+    <div class="el" id="t-line" data-in="1.5" data-fx="wipe" style="left:160px;top:640px;width:520px;height:8px;background:var(--accent)"></div>
+  </section>
+  <section class="frame" id="f-map" data-label="The argument" style="left:2400px;top:-600px;width:5600px;height:2300px">
+    <div class="el kicker" id="m-k" style="left:200px;top:160px;width:2000px;font-size:44px">The argument in three moves</div>
+    <div class="el idea" id="i-1" data-dim style="left:200px;top:420px;width:1600px;height:1500px"><div class="num">1</div><h2>The problem</h2><p>Double-click to edit. Zoom in to add detail inside this idea; the camera will follow.</p></div>
+    <div class="el idea" id="i-2" data-dim data-in="2.2" data-fx="rise" style="left:2000px;top:420px;width:1600px;height:1500px"><div class="num">2</div><h2>The insight</h2><p>Each idea is a place in the world. Beats fly the camera between places.</p></div>
+    <div class="el idea" id="i-3" data-dim data-in="2.4" data-fx="rise" style="left:3800px;top:420px;width:1600px;height:1500px"><div class="num">3</div><h2>The result</h2><p>Make a short cut and a long cut of the same talk: Cut ▾ in the bar.</p></div>
+  </section>
+  <section class="frame" id="f-close" data-label="Close" style="left:0px;top:1700px;width:1920px;height:1080px">
+    <h1 class="el big" id="c-title" data-fx="blur" data-in="4" style="left:160px;top:400px;width:1600px">Thank you.</h1>
+  </section>
+</div>
+<script type="application/json" id="mx-path">
+{
+  "title": ${JSON.stringify(title)},
+  "target": 600,
+  "beats": [
+    {"n":"1","view":"f-open","label":"Opening","say":"Say what the audience will get from the next ten minutes."},
+    {"n":"1.5","say":"One line underneath: the promise."},
+    {"n":"2","view":"f-map","label":"Map","say":"Here is the whole argument at once, so nobody gets lost."},
+    {"n":"2.2","say":"The second move."},
+    {"n":"2.4","say":"And the third."},
+    {"n":"3","view":"i-1","dim":true,"label":"The problem","say":"Zoom into the first idea."},
+    {"n":"3.5","view":"i-2","label":"The insight","say":"Then the second."},
+    {"n":"3.8","view":"i-3","label":"The result","say":"Then the third."},
+    {"n":"4","view":"f-close","dim":false,"t":"dip","label":"Close","say":"End on one sentence they will repeat to someone else."}
+  ],
+  "cuts": {
+    "Short": ["1","2","2.2","2.4","4"]
+  }
+}
+</script>
+<script src="stage.js"></script>
+</body>
+</html>
+`
+}
+
+function newStage(title: string): string {
+  mkdirSync(outDir(), { recursive: true })
+  let name = `${slugify(title)}.deck`
+  for (let i = 2; existsSync(deckDir(name)); i++) name = `${slugify(title)}-${i}.deck`
+  const dir = deckDir(name)
+  mkdirSync(dir, { recursive: true })
+  upgrade(dir)
+  writeAtomic(indexOf(name), starter(title, D.currentProject().name))
+  return name
+}
+
+// ------------------------------------------------------------------------------------------------ versions (P10.6.10)
+
+const lastSnap = new Map<string, number>()
+const histDir = (name: string): string => join(deckDir(name), '.history')
+/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing; last 100 kept). */
+function snapshot(name: string, force = false): void {
+  const p = indexOf(name)
+  if (!existsSync(p)) return
+  const now = Date.now()
+  if (!force && now - (lastSnap.get(name) ?? 0) < 90_000) return
+  lastSnap.set(name, now)
+  const dir = histDir(name)
+  mkdirSync(dir, { recursive: true })
+  copyFileSync(p, join(dir, `${now}.html`))
+  const all = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f)).sort()
+  for (const f of all.slice(0, Math.max(0, all.length - 100))) rmSync(join(dir, f), { force: true })
+}
+
+// ------------------------------------------------------------------------------------------------ examples (bundled talks)
+
+const examplesDir = (): string => (app.isPackaged ? join(process.resourcesPath, 'examples', 'stages') : join(app.getAppPath(), 'examples', 'stages'))
+function listExamples(): { id: string; title: string; subtitle: string }[] {
+  const dir = examplesDir()
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.deck') && existsSync(join(dir, f, 'index.html')))
+    .map((id) => {
+      const html = readFileSync(join(dir, id, 'index.html'), 'utf8')
+      const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? id
+      const subtitle = /"subtitle"\s*:\s*"([^"]*)"/.exec(html)?.[1] ?? ''
+      return { id, title, subtitle }
+    })
+}
+function addExample(id: string): string {
+  const from = join(examplesDir(), basename(id))
+  if (!existsSync(from)) throw new Error('No such example')
+  mkdirSync(outDir(), { recursive: true })
+  let name = basename(id)
+  for (let i = 2; existsSync(deckDir(name)); i++) name = basename(id).replace(/\.deck$/, `-${i}.deck`)
+  cpSync(from, deckDir(name), { recursive: true, filter: (s) => !/[\\/]\.history([\\/]|$)/.test(s) })
+  upgrade(deckDir(name))
+  return name
+}
+
+// ------------------------------------------------------------------------------------------------ present (P10.6.8)
+
+let show: { audience: BrowserWindow | null; presenter: BrowserWindow | null } = { audience: null, presenter: null }
+async function present(name: string, o: { cut?: string; beat?: string; presenter?: boolean; read?: boolean }): Promise<void> {
+  await ensureServer()
+  upgrade(deckDir(name))
+  const base = deckUrl(name)
+  const q = (mode: string): string => `${base}?mode=${mode}${o.cut && o.cut !== 'Full' ? `&cut=${encodeURIComponent(o.cut)}` : ''}${o.beat ? `#${o.beat}` : ''}`
+  if (o.read) {
+    const w = new BrowserWindow({ width: 1400, height: 900, backgroundColor: '#0e1013', autoHideMenuBar: true, title: 'Read' })
+    void w.loadURL(q('read'))
+    return
+  }
+  for (const w of [show.audience, show.presenter]) if (w && !w.isDestroyed()) w.close()
+  const primary = screen.getPrimaryDisplay()
+  const ext = screen.getAllDisplays().find((d) => d.id !== primary.id)
+  const opts = { backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { backgroundThrottling: false } }
+  const audience = new BrowserWindow(ext ? { ...opts, x: ext.bounds.x, y: ext.bounds.y, width: ext.bounds.width, height: ext.bounds.height, fullscreen: true } : { ...opts, width: 1280, height: 720, title: 'Audience' })
+  void audience.loadURL(q('present'))
+  show = { audience, presenter: null }
+  if (o.presenter) {
+    const b = primary.workArea
+    const presenter = new BrowserWindow({ ...opts, backgroundColor: '#0c0d10', x: b.x + 20, y: b.y + 20, width: Math.min(1400, b.width - 40), height: Math.min(880, b.height - 40), title: 'Presenter' })
+    void presenter.loadURL(q('presenter'))
+    presenter.on('closed', () => {
+      if (show.audience && !show.audience.isDestroyed() && ext) show.audience.close()
+    })
+    show.presenter = presenter
+  } else if (!ext) audience.maximize()
+  log('info', 'P10.6', `presenting ${name}${ext ? ' on the second screen' : ''}`)
+}
+
+// ------------------------------------------------------------------------------------------------ thumbnails (timeline, outputs)
+
+let thumbWin: BrowserWindow | null = null
+let thumbQueue: Promise<unknown> = Promise.resolve()
+function thumbs(name: string, beats: string[], width = 320): Promise<Record<string, string>> {
+  const job = thumbQueue.then(async () => {
+    await ensureServer()
+    if (!thumbWin || thumbWin.isDestroyed()) {
+      thumbWin = new BrowserWindow({ show: false, width: 960, height: 540, paintWhenInitiallyHidden: true, webPreferences: { offscreen: true, backgroundThrottling: false } })
+      thumbWin.webContents.setAudioMuted(true)
+    }
+    const w = thumbWin
+    await w.loadURL(`${deckUrl(name)}?mode=thumb&t=${Date.now()}`)
+    const ready = async (): Promise<void> => {
+      for (let i = 0; i < 60; i++) {
+        if (await w.webContents.executeJavaScript('!!window.mxReady').catch(() => false)) return
+        await new Promise((r) => setTimeout(r, 100))
+      }
+    }
+    await ready()
+    await new Promise((r) => setTimeout(r, 400)) // canvases draw their first frame
+    const out: Record<string, string> = {}
+    for (const n of beats) {
+      await w.webContents.executeJavaScript(`window.__mx && window.__mx.go(${JSON.stringify(n)}, { instant: true }); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`).catch(() => {})
+      await new Promise((r) => setTimeout(r, 60))
+      const img = await w.webContents.capturePage()
+      out[n] = img.resize({ width }).toDataURL()
+    }
+    return out
+  })
+  thumbQueue = job.catch(() => {})
+  return job
+}
+
+// ------------------------------------------------------------------------------------------------ IPC
+
+export function registerStage(): void {
+  ipcMain.handle('stage:new', (_e, title: string) => {
+    const n = newStage(title || 'Untitled talk')
+    broadcast()
+    return n
+  })
+  ipcMain.handle('stage:kind', (_e, name: string) => (isStage(name) ? 'stage' : 'slides'))
+  ipcMain.handle('stage:open', async (_e, name: string) => {
+    await ensureServer()
+    const dir = deckDir(name)
+    upgrade(dir)
+    return { url: deckUrl(name), dir, index: indexOf(name) }
+  })
+  ipcMain.handle('stage:read', (_e, name: string) => readFileSync(indexOf(name), 'utf8'))
+  ipcMain.handle('stage:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
+    if (!isStageHtml(html)) throw new Error('Not a Stage talk (missing <meta name="mx-format">)')
+    snapshot(name, !!o?.snapshot)
+    lastWritten.set(name, html)
+    writeAtomic(indexOf(name), html)
+  })
+  ipcMain.handle('stage:versions', (_e, name: string) => {
+    const dir = histDir(name)
+    if (!existsSync(dir)) return []
+    return readdirSync(dir)
+      .filter((f) => /^\d+\.html$/.test(f))
+      .map((f) => ({ ts: +f.slice(0, -5), size: statSync(join(dir, f)).size }))
+      .sort((a, b) => b.ts - a.ts)
+  })
+  ipcMain.handle('stage:version', (_e, name: string, ts: number) => readFileSync(join(histDir(name), `${Math.floor(ts)}.html`), 'utf8'))
+  ipcMain.handle('stage:present', (_e, name: string, o: { cut?: string; beat?: string; presenter?: boolean; read?: boolean }) => present(name, o ?? {}))
+  ipcMain.handle('stage:thumbs', (_e, name: string, beats: string[], width?: number) => thumbs(name, beats, width))
+  ipcMain.handle('stage:exportHtml', (_e, name: string) => {
+    const html = selfContained(name).replace(/<script src="stage\.js"><\/script>/, () => `<script>\n${STAGE_JS.replace(/<\/script/gi, '<\\/script')}\n</script>`)
+    const out = join(outDir(), `${basename(name, '.deck')}.html`)
+    writeFileSync(out, html)
+    shell.showItemInFolder(out)
+    broadcast()
+    return out
+  })
+  ipcMain.handle('stage:examples', () => listExamples())
+  ipcMain.handle('stage:addExample', (_e, id: string) => {
+    const n = addExample(id)
+    broadcast()
+    return n
+  })
+  ipcMain.handle('stage:endShow', () => {
+    for (const w of [show.audience, show.presenter]) if (w && !w.isDestroyed()) w.close()
+  })
+}
+
+/** The sandbox gets the example talks, so --sandbox shows Stage straight away. */
+export function seedExamples(): void {
+  try {
+    for (const ex of listExamples()) if (!existsSync(deckDir(ex.id))) addExample(ex.id)
+  } catch (e) {
+    log('warn', 'P10.6', `examples not seeded: ${String(e)}`)
+  }
+}

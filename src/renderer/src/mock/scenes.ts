@@ -140,6 +140,20 @@ export const SCENES: Scene[] = [
   { id: 'A15', title: 'Projects: switcher', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'projects' } }) },
   { id: 'A15b', title: 'Projects: new project', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'newProject' } }) },
   { id: 'A16', title: 'Present: web slides from a thread (P10.3)', apply: () => base(focus(['outputs']), { presenting: 0 }) },
+  {
+    id: 'S1', title: 'Stage: a talk open in the editor (P10.6)',
+    apply: () => {
+      base(focus(['outputs']))
+      const pick = (want: string): void => {
+        const outs = useData.getState().data?.outputs ?? []
+        const hit = outs.find((o) => o.name.startsWith(want)) ?? outs.find((o) => o.kind === 'Deck')
+        if (hit) useStore.getState().setPane('outputs', { sel: hit.name, deck: hit.name })
+      }
+      const want = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('talk')) || 'stage-test'
+      if ((useData.getState().data?.outputs ?? []).some((o) => o.name.startsWith(want))) pick(want)
+      else void window.millex?.invoke('stage:new', 'Stage test').then(() => setTimeout(() => pick(want), 400))
+    }
+  },
   { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['map']), { overlay: { id: 'settings' } }) },
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
