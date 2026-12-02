@@ -83,8 +83,15 @@ editor.
 
 ## 5 · Status / plan
 
-- [ ] stage.js player: world, camera, beats, fx, sets, cuts, overview, jump, ink, laser, presenter, read mode, mx API
-- [ ] stage-edit.js: edit mode in the iframe (select, move, resize, text, path overlay, ops ↔ editor)
-- [ ] Editor UI (React): outline, inspector, timeline, script, palette, versions, director
-- [ ] Main: stage:new/read/write, present windows, thumbnails, export, examples
-- [ ] Example talks (real content, three very different styles)
+- [x] stage.js player: world, camera (van Wijk zoom-pan), beats, fx, sets/css, cuts, detours, overview, jump, ink,
+      laser, presenter view, read mode, mx API, mx-chart, data-morph, data-lod, data-go, doctor (lint)
+- [x] stage-edit.js: edit mode in the iframe (select, marquee, move, resize, snapping, text, path overlay, record
+      mode, drops, paste, ops ↔ editor)
+- [x] Editor UI: outline, inspector, timeline (time scale, scenes, lifetimes, scrub, rehearsal), script view,
+      commands/keys, versions, director, compact layout
+- [x] Main: stage:new/open/write/versions, present windows, thumbnails, single-HTML / handout PDF / video export,
+      rehearsal timings, slides → talk, examples, guard for Claude (P8.6)
+- [~] Example talks: Forty points (research), mille-X keynote, How to be remembered (workshop) — drafted and rendering
+      cleanly, not yet polished end to end
+- [ ] Example: forecast poster (A0 poster + guided tour, semantic zoom) — not started
+- [ ] Collect "missing tools" from authoring the examples and act on them

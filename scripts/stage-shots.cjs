@@ -94,7 +94,9 @@ app.whenReady().then(async () => {
   const rows = Math.ceil(shots.length / cols)
   const sheet = new BrowserWindow({ show: false, width: cols * (cw + 8) + 8, height: rows * (ch + 30) + 8, useContentSize: true, paintWhenInitiallyHidden: true, enableLargerThanScreen: true })
   const html = `<body style="margin:0;overflow:hidden;background:#222;font:600 13px system-ui;color:#eee;display:grid;grid-template-columns:repeat(${cols},${cw}px);gap:8px;padding:8px">${shots.map((s) => `<div><div style="height:22px">${s.n}</div><img src="${s.url}" width="${cw}" height="${ch}" style="display:block"></div>`).join('')}</body>`
-  await sheet.loadURL('data:text/html;base64,' + Buffer.from(html).toString('base64'))
+  const sheetHtml = path.join(out, '_sheet.html')
+  fs.writeFileSync(sheetHtml, html)
+  await sheet.loadFile(sheetHtml)
   await new Promise((r) => setTimeout(r, 500))
   const img = await sheet.webContents.capturePage()
   const sheetFile = path.join(out, mode === 'read' ? 'sheet-read.png' : 'sheet.png')
