@@ -139,3 +139,5 @@
 .stg.compact .stg-beatchip { max-width: 200px; }
 .stg.compact .stl { height: 170px; }
 .stg.compact .stl-lane { height: 15px; }
+.stg-ok { color: #5fd39a; font-size: 12px; padding: 0 4px; }
+.stg .btn.stg-warn { color: #f2a541; }

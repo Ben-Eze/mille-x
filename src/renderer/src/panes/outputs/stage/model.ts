@@ -59,6 +59,7 @@ export interface StageModel {
   interact: boolean
   ghosts: boolean
   showPath: boolean
+  problems?: { level: 'error' | 'warn' | 'info'; msg: string; id?: string; n?: string }[]
 }
 
 export const words = (s?: string): number => (s ? s.trim().split(/\s+/).filter(Boolean).length : 0)

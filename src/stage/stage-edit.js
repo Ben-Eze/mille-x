@@ -159,7 +159,13 @@
       }
     }
     const selected = [...sel].filter((e) => e.isConnected).map((e) => e.id)
-    toParent({ type: 'model', path: M.P, frames, els, sel: selected, beat: M.cur, view: viewRect(), theme, title: src.title, interact, ghosts, showPath })
+    let problems = []
+    try {
+      problems = M.lint ? M.lint() : []
+    } catch (e) {
+      problems = [{ level: 'error', msg: 'doctor failed: ' + e }]
+    }
+    toParent({ type: 'model', path: M.P, frames, els, sel: selected, beat: M.cur, view: viewRect(), theme, title: src.title, interact, ghosts, showPath, problems })
   }
 
   // ------------------------------------------------------------------------------------------------ camera: pan / zoom (Figma conventions)

@@ -99,6 +99,8 @@ app.whenReady().then(async () => {
   const img = await sheet.webContents.capturePage()
   const sheetFile = path.join(out, mode === 'read' ? 'sheet-read.png' : 'sheet.png')
   fs.writeFileSync(sheetFile, img.toPNG())
-  console.log(JSON.stringify({ out, sheet: sheetFile, beats: shots.map((s) => s.n), errors }, null, 1))
+  let problems = []
+  if (mode !== 'read') problems = await win.webContents.executeJavaScript('window.__mx && window.__mx.lint ? window.__mx.lint().filter(p => p.level !== "info").map(p => p.level + ": " + p.msg) : []').catch(() => [])
+  console.log(JSON.stringify({ out, sheet: sheetFile, beats: shots.map((s) => s.n), errors: errors.filter((e) => !/Electron Security Warning/.test(e)), problems }, null, 1))
   app.quit()
 })

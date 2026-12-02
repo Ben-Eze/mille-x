@@ -1284,6 +1284,53 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
     await fetch(location.pathname.replace(/[^/]*$/, '') + 'recording.webm?cut=' + encodeURIComponent(cutName), { method: 'POST', body: blob })
   }
 
+  // ------------------------------------------------------------------------------------------------ doctor: problems in the talk
+  /** [{level:'error'|'warn'|'info', msg, id?, n?}] — broken references, never-seen elements, unloaded images… */
+  const lint = () => {
+    const out = []
+    const add = (level, msg, o = {}) => out.push({ level, msg, ...o })
+    const ids = new Map()
+    for (const el of $$('[id]')) ids.set(el.id, (ids.get(el.id) || 0) + 1)
+    for (const [id, k] of ids) if (k > 1 && !id.startsWith('mx-')) add('error', `id "${id}" is used ${k} times`, { id })
+    const seen = new Map()
+    for (const b of P.beats) {
+      if (isNaN(+b.n)) add('error', `beat "${b.n}" is not a number`, { n: b.n })
+      const k = String(+b.n)
+      if (seen.has(k)) add('error', `beats "${seen.get(k)}" and "${b.n}" have the same number`, { n: b.n })
+      seen.set(k, b.n)
+      if (typeof b.view === 'string' && b.view !== 'all' && !doc.getElementById(b.view)) add('error', `beat ${b.n} looks at "${b.view}", which doesn't exist`, { n: b.n })
+      if (Array.isArray(b.view) && (b.view.length !== 4 || b.view.some((v) => !isFinite(+v)))) add('error', `beat ${b.n}: view should be [x, y, w, h]`, { n: b.n })
+      for (const id of Object.keys(b.set || {}).concat(Object.keys(b.css || {}))) if (!doc.getElementById(id)) add('error', `beat ${b.n} changes "${id}", which doesn't exist`, { n: b.n })
+      if (b.t && !['fly', 'glide', 'cut', 'dip', 'whip'].includes(b.t)) add('warn', `beat ${b.n}: unknown transition "${b.t}"`, { n: b.n })
+      if (!b.say) add('info', `beat ${b.n} has no script`, { n: b.n })
+    }
+    if (P.beats.length && P.beats[0].view == null) add('warn', `the first beat (${P.beats[0].n}) has no view, so the talk starts on everything`, { n: P.beats[0].n })
+    for (const [name, list] of Object.entries(P.cuts || {})) {
+      if (list === '*') continue
+      if (!Array.isArray(list)) add('error', `cut "${name}" should be a list of beat numbers`)
+      else for (const n of list) if (!beatOf(n)) add('error', `cut "${name}" includes beat ${n}, which doesn't exist`)
+    }
+    const last = P.beats.length ? +P.beats[P.beats.length - 1].n : 0
+    for (const el of lifed()) {
+      const a = num(el.dataset.in)
+      const z = num(el.dataset.out)
+      if (el.dataset.in != null && el.dataset.in !== '' && !isFinite(a)) add('error', `${el.id || el.tagName}: data-in "${el.dataset.in}" is not a number`, { id: el.id })
+      if (a != null && z != null && z <= a) add('warn', `${el.id || el.tagName} leaves (${z}) before it appears (${a})`, { id: el.id })
+      if (a != null && a > last) add('warn', `${el.id || el.tagName} appears at ${a}, after the last beat (${last})`, { id: el.id })
+      if (a != null && !P.beats.some((b) => +b.n >= a && (z == null || +b.n < z))) add('warn', `${el.id || el.tagName} is never on screen (no beat between ${a} and ${z ?? 'the end'})`, { id: el.id })
+    }
+    for (const el of $$('[data-go]', world)) {
+      const g = el.dataset.go
+      if (g !== 'back' && !beatOf(g)) add('error', `link to beat ${g} on ${el.id || el.tagName}: no such beat`, { id: el.id })
+    }
+    for (const img of $$('img', world)) if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) add('error', `image didn't load: ${img.getAttribute('src').slice(0, 80)}`, { id: img.id })
+    for (const el of $$('[data-fx]', world)) {
+      const bad = el.dataset.fx.split(/\s+/).filter((f) => f && !['fade', 'rise', 'drop', 'left', 'right', 'scale', 'pop', 'blur', 'wipe', 'reveal', 'draw', 'type', 'count', 'stagger', 'focus'].includes(f))
+      if (bad.length) add('warn', `${el.id || el.tagName}: unknown effect ${bad.join(', ')}`, { id: el.id })
+    }
+    return out
+  }
+
   // ------------------------------------------------------------------------------------------------ the public API for the talk's own scripts
   function on(ev, f) {
     ;(handlers[ev] = handlers[ev] || []).push(f)
@@ -1350,6 +1397,7 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
     go,
     setCut,
     drawPath,
+    lint,
     effectiveBeat,
     stateAt,
     visibleAt,

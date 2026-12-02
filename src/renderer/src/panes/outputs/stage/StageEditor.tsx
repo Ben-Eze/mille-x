@@ -629,6 +629,26 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
                 <button className={`btn sm ghost${m?.showPath ? ' on' : ''}`} onClick={() => act('path')} title="Camera path (P)">⌁{compact ? '' : ' Path'}</button>
                 <button className="btn sm ghost" onClick={() => act('fit')} title="Fit everything (Shift+1)">⤢{compact ? '' : ' Fit'}</button>
                 <span className="stg-zoom">{Math.round(zoom * 100)}%</span>
+                {(() => {
+                  const ps = (m?.problems ?? []).filter((p) => p.level !== 'info')
+                  if (!ps.length) return <span className="stg-ok" title="The doctor found no broken references">✓</span>
+                  return (
+                    <Menu width={420} trigger={(o) => <button className="btn sm ghost stg-warn" onClick={o} title="Problems in the talk">⚠ {ps.length}</button>}>
+                      {(close) => (
+                        <>
+                          <div className="grp">Doctor · {ps.length} problem{ps.length > 1 ? 's' : ''}</div>
+                          {ps.slice(0, 40).map((p, i) => (
+                            <div key={i} className="menu-item" style={{ whiteSpace: 'normal', fontSize: 12, alignItems: 'flex-start' }} onClick={() => { close(); if (p.n) goto(p.n); else if (p.id) send('select', { ids: [p.id], fly: true }) }}>
+                              <span style={{ color: p.level === 'error' ? '#FF8A8A' : '#F2A541' }}>{p.level === 'error' ? '●' : '▲'}</span>
+                              <span>{p.msg}</span>
+                            </div>
+                          ))}
+                          <div className="menu-item" onClick={() => { close(); prefillAsk('Fix the problems the doctor reports in this talk: ' + ps.map((p) => p.msg).join('; ')) }}><strong>Ask Claude to fix them…</strong></div>
+                        </>
+                      )}
+                    </Menu>
+                  )
+                })()}
                 <span className="grow" />
                 {curBeat && (
                   <span className="stg-beatchip" title={curBeat.say ?? ''}>
