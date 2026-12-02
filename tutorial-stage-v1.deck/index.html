@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="mx-format" content="stage/1">
+<meta name="mx-library" content="tutorial">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stage v1.0 · Tutorial</title>
+<style id="mx-theme">
+:root{--bg:#0e1013;--panel:#171a20;--ink:#f1ede4;--muted:#8b919b;--accent:#F2A541;--you:#F2A541;--claude:#B59CFF;--blue:#4C8DFF;--green:#5FD39A;--display:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;--text:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;--mono:'Cascadia Code',Consolas,monospace}
+body{font-family:var(--text);color:var(--ink)}
+</style>
+<style>
+.frame{background:var(--bg);overflow:hidden}
+.frame::before{content:'';position:absolute;inset:0;background:radial-gradient(1200px 700px at 85% -10%,rgba(242,165,65,.07),transparent 60%),radial-gradient(900px 600px at -10% 110%,rgba(181,156,255,.06),transparent 60%);pointer-events:none}
+.kick{font:700 22px var(--text);letter-spacing:.24em;text-transform:uppercase;color:var(--accent)}
+.kick.cl{color:var(--claude)}
+.h1{font:700 120px/1.02 var(--display);letter-spacing:-.025em;margin:0}
+.h2{font:700 72px/1.06 var(--display);letter-spacing:-.015em;margin:0}
+.h3{font:700 40px/1.15 var(--display);margin:0}
+.p{font-size:34px;line-height:1.45;color:#d9d5cc;margin:0}
+.p b{color:var(--ink)}
+.muted{color:var(--muted)}
+kbd{display:inline-block;min-width:1.4em;text-align:center;font:600 .78em var(--mono);padding:.12em .45em;margin:0 .08em;border-radius:.32em;background:#232832;border:1px solid #3a414d;border-bottom-width:3px;color:#f1ede4;vertical-align:.08em}
+.how{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.how>div{border-radius:20px;padding:22px 28px;font-size:27px;line-height:1.4;display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:baseline}
+.how i{font-style:normal;font-size:30px}
+.how b{font:700 17px var(--text);letter-spacing:.2em;text-transform:uppercase;grid-column:2;margin-bottom:4px}
+.how span{grid-column:2}
+.how .you{background:rgba(242,165,65,.08);border:1.5px solid rgba(242,165,65,.4)}
+.how .you b,.how .you i{color:var(--you)}
+.how .cl{background:rgba(181,156,255,.08);border:1.5px solid rgba(181,156,255,.4)}
+.how .cl b,.how .cl i{color:var(--claude)}
+.how .cl span{font-style:italic;color:#e4dcff}
+.card{background:var(--panel);border-radius:26px;box-shadow:0 30px 80px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.05);box-sizing:border-box}
+.chip{position:absolute;padding:14px 22px;border-radius:999px;font:600 26px var(--text);white-space:nowrap;box-sizing:border-box}
+.chip.you{background:rgba(242,165,65,.14);border:1.5px solid rgba(242,165,65,.55);color:#ffd9a0}
+.chip.cl{background:rgba(181,156,255,.14);border:1.5px solid rgba(181,156,255,.55);color:#e3d9ff}
+.chip.both{background:linear-gradient(90deg,rgba(242,165,65,.16),rgba(181,156,255,.16));border:1.5px solid rgba(255,255,255,.3)}
+.chip small{display:block;font:500 18px var(--text);opacity:.75;margin-top:2px}
+.lesson{position:absolute;font:800 300px/1 var(--display);color:rgba(255,255,255,.08);letter-spacing:-.04em;white-space:nowrap}
+.rowlab{font:800 520px/1 var(--display);color:var(--accent);letter-spacing:-.03em;white-space:nowrap}
+.rowlab small{display:block;font:700 220px/1.1 var(--display);color:var(--ink);letter-spacing:-.02em}
+.mock{position:absolute;border-radius:12px;background:#1a1e25;border:2px solid #2c333e;box-sizing:border-box;font:600 22px var(--text);color:#9aa3ae;display:flex;align-items:center;justify-content:center}
+.lab{position:absolute;font:700 26px var(--text);white-space:nowrap}
+.lab em{display:block;font:500 21px var(--text);font-style:normal;color:var(--muted);margin-top:2px}
+.tick{position:absolute;font:700 44px var(--display);color:var(--muted);translate:-50% 0}
+.mark{position:absolute;width:26px;height:26px;border-radius:50%;translate:-50% -50%;background:var(--ink)}
+.mark.new{background:var(--accent);box-shadow:0 0 0 10px rgba(242,165,65,.18)}
+.fxs{position:absolute;width:250px;height:150px;border-radius:20px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 30px var(--display);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.fxs small{font:500 19px var(--mono);color:var(--muted);margin-top:8px}
+.code{font:26px/1.55 var(--mono);background:#11141a;border-radius:18px;padding:26px 30px;box-shadow:inset 0 0 0 1px #262c36;white-space:pre;color:#c9d1d9;box-sizing:border-box}
+.code .k{color:var(--accent)}.code .s{color:#9ad1a5}
+.btnlink{display:inline-block;padding:18px 30px;border-radius:16px;background:rgba(242,165,65,.14);border:1.5px solid rgba(242,165,65,.55);font:700 28px var(--text);color:#ffd9a0;cursor:pointer}
+.mapcard{position:absolute;width:760px;height:300px;border-radius:28px;padding:40px 44px;box-sizing:border-box;background:var(--panel);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),0 24px 70px rgba(0,0,0,.35);cursor:pointer}
+.mapcard b{display:block;font:800 26px var(--text);letter-spacing:.2em;color:var(--accent);margin-bottom:12px}
+.mapcard h3{font:700 54px/1.05 var(--display);margin:0 0 12px}
+.mapcard p{font-size:25px;line-height:1.4;color:var(--muted);margin:0}
+.mapcard:hover{box-shadow:inset 0 0 0 2px var(--accent)}
+.hot{scale:1.06}
+#rec-dot{border-radius:50%;background:var(--accent);box-shadow:0 0 60px rgba(242,165,65,.5)}
+.keysgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:34px}
+.keysgrid h4{font:700 20px var(--text);letter-spacing:.22em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+.keysgrid div div{font-size:25px;line-height:1.95;color:#d9d5cc;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="world">
+
+  <!-- ============================================================ row labels (only when zoomed far out) -->
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:-200px;width:3000px">Start<small>what Stage is</small></div>
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:1300px;width:3000px">1<small>Basics</small></div>
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:2800px;width:3000px">2<small>Building</small></div>
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:4300px;width:3000px">3<small>Presenting</small></div>
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:5800px;width:3000px">4<small>With Claude</small></div>
+  <div class="el rowlab" data-lod="-0.08" style="left:-3300px;top:7300px;width:3000px">End<small>keys</small></div>
+
+  <!-- ============================================================ START -->
+  <section class="frame" id="f-hello" data-label="Welcome" style="left:0px;top:0px;width:1920px;height:1080px">
+    <div class="el kick" id="h-k" style="left:160px;top:300px;width:1400px">mille-X · Stage v1.0 · Tutorial</div>
+    <h1 class="el h1" id="h-t" style="left:160px;top:350px;width:1600px">Talks that move<br>like your thinking.</h1>
+    <div class="el" id="h-line" data-in="1.5" data-fx="wipe" style="left:160px;top:640px;width:560px;height:8px;background:var(--accent)"></div>
+    <p class="el p" id="h-p" data-in="1.5" data-fx="rise" style="left:160px;top:700px;width:1350px">This tutorial <b>is itself a Stage talk</b>. Press <kbd>→</kbd> or <kbd>Space</kbd> to go on, <kbd>←</kbd> to go back, <kbd>O</kbd> to see everything at once.</p>
+    <div class="el muted" id="h-v" style="left:160px;top:960px;width:1600px;font-size:22px">Stage v1.0 · December 2026 · features change; this tutorial is for v1.0</div>
+  </section>
+
+  <section class="frame" id="f-idea" data-label="The idea" style="left:2220px;top:0px;width:1920px;height:1080px">
+    <div class="el kick" id="i-k" style="left:140px;top:120px;width:1500px">The idea</div>
+    <h2 class="el h2" id="i-t" style="left:140px;top:170px;width:1640px">A slide deck fuses three things. Stage keeps them apart.</h2>
+    <div class="el card" id="i-world" data-in="2.2" data-fx="rise" data-dim style="left:140px;top:420px;width:520px;height:500px;padding:44px">
+      <div class="kick" style="margin-bottom:16px">World</div>
+      <div class="h3" style="margin-bottom:18px">One canvas</div>
+      <p class="p" style="font-size:28px">Everything lives in one space. Near = related. Small = detail. Frames are optional regions of any size.</p>
+    </div>
+    <div class="el card" id="i-path" data-in="2.4" data-fx="rise" data-dim style="left:700px;top:420px;width:520px;height:500px;padding:44px">
+      <div class="kick" style="margin-bottom:16px">Path</div>
+      <div class="h3" style="margin-bottom:18px">Beats, not slides</div>
+      <p class="p" style="font-size:28px">A beat = where the camera looks + what's showing. Numbers are decimals: 2.5 sits between 2 and 3.</p>
+    </div>
+    <div class="el card" id="i-script" data-in="2.6" data-fx="rise" data-dim style="left:1260px;top:420px;width:520px;height:500px;padding:44px">
+      <div class="kick" style="margin-bottom:16px">Script</div>
+      <div class="h3" style="margin-bottom:18px">What you say</div>
+      <p class="p" style="font-size:28px">Per beat. It sets the timing, feeds the presenter view and becomes an article in Read mode.</p>
+    </div>
+  </section>
+
+  <section class="frame" id="f-map" data-label="Lessons" style="left:4440px;top:0px;width:1920px;height:1080px">
+    <div class="el kick" id="m-k" style="left:140px;top:110px;width:1500px">Four lessons · click one, or keep pressing →</div>
+    <h2 class="el h2" id="m-t" style="left:140px;top:160px;width:1640px">Pick where to start.</h2>
+    <div class="el mapcard" id="m-1" data-go="5" style="left:140px;top:340px"><b>LESSON 1</b><h3>Basics</h3><p>Make a talk, find your way round the editor, frames, beats, the script.</p></div>
+    <div class="el mapcard" id="m-2" data-go="8" style="left:1020px;top:340px"><b>LESSON 2</b><h3>Building &amp; animating</h3><p>Appear and leave, effects, Record, spotlight, magic move, zoom detail, live charts.</p></div>
+    <div class="el mapcard" id="m-3" data-go="12" style="left:140px;top:680px"><b>LESSON 3</b><h3>Presenting &amp; sharing</h3><p>Presenter view, detours, cuts, rehearsal, exports, versions.</p></div>
+    <div class="el mapcard" id="m-4" data-go="15" style="left:1020px;top:680px"><b>LESSON 4</b><h3>Working with Claude</h3><p>What to ask, the Director, a good loop between you and Claude, safety.</p></div>
+    <div class="el muted" id="m-n" style="left:140px;top:1010px;width:1700px;font-size:22px">Each lesson is also a <b style="color:var(--ink)">cut</b> of this talk (timeline chips in the editor, or <kbd>C</kbd> while presenting). ⌫ returns from a detour.</div>
+  </section>
+
+  <section class="frame" id="f-who" data-label="Who does what" style="left:6660px;top:0px;width:1920px;height:1080px">
+    <div class="el kick" id="w-k" style="left:140px;top:110px;width:1500px">You and Claude</div>
+    <h2 class="el h2" id="w-t" style="left:140px;top:160px;width:1700px">Everything can be done by hand.<br>Claude makes the slow parts fast.</h2>
+    <div class="el" id="w-axis" style="left:140px;top:640px;width:1640px;height:4px;background:linear-gradient(90deg,var(--you),var(--claude));border-radius:2px"></div>
+    <div class="el" id="w-l" style="left:140px;top:665px;width:600px;font:700 22px var(--text);letter-spacing:.2em;color:var(--you)">✋ MOSTLY YOU</div>
+    <div class="el" id="w-r" style="left:1180px;top:665px;width:600px;text-align:right;font:700 22px var(--text);letter-spacing:.2em;color:var(--claude)">MOSTLY CLAUDE ✦</div>
+    <div class="el" id="w-you" data-in="4.2" data-fx="stagger" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="chip you" style="left:140px;top:440px">The point you're making<small>only you know it</small></div>
+      <div class="chip you" style="left:140px;top:740px">Rehearsing &amp; presenting<small>the clock is yours</small></div>
+      <div class="chip you" style="left:520px;top:540px">Order &amp; camera<small>beats, C, drag in the timeline</small></div>
+    </div>
+    <div class="el" id="w-mid" data-in="4.4" data-fx="stagger" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="chip both" style="left:640px;top:740px">What you say<small>Claude drafts, you rewrite</small></div>
+      <div class="chip both" style="left:940px;top:440px">Builds &amp; timing<small>quick by hand with Record</small></div>
+      <div class="chip both" style="left:1030px;top:820px">Cuts per audience<small>"make a 5-minute cut"</small></div>
+    </div>
+    <div class="el" id="w-cl" data-in="4.6" data-fx="stagger" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="chip cl" style="left:1330px;top:540px">Layout &amp; polish<small>"tighten the visuals"</small></div>
+      <div class="chip cl" style="left:1390px;top:720px">Charts &amp; live demos<small>from your data/code</small></div>
+    </div>
+    <div class="el p" id="w-msg" data-in="4.8" data-fx="rise" style="left:140px;top:930px;width:1700px;font-size:28px">Claude edits <b>the same index.html</b> the editor shows: you can always take over, and <kbd>Ctrl</kbd><kbd>Z</kbd> undoes anything it did.</div>
+  </section>
+
+  <!-- ============================================================ LESSON 1 · BASICS -->
+  <section class="frame" id="l1-new" data-label="1 · Make a talk" style="left:0px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1n-num" style="left:1380px;top:40px;width:500px">1.1</div>
+    <div class="el kick" id="l1n-k" style="left:140px;top:120px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1n-t" style="left:140px;top:170px;width:1500px">Make a talk</h2>
+    <p class="el p" id="l1n-p" style="left:140px;top:300px;width:1050px">A talk is a folder in your project's <b>outputs</b>: <code style="font-family:var(--mono);color:var(--accent)">name.deck\index.html</code>, plain HTML that you, VS Code and Claude can all edit. New talks start with an opening, a map of three ideas and a close, ready to replace.</p>
+    <p class="el p" id="l1n-p2" style="left:140px;top:560px;width:1050px">Already have slides? Open a classic deck (or import a PowerPoint) and press <kbd>→ Talk</kbd>: each slide becomes a place on the canvas with its own beat.</p>
+    <div class="el card" id="l1n-menu" style="left:1260px;top:300px;width:520px;height:470px;padding:30px 34px;font-size:25px;line-height:2">
+      <div style="font:700 26px var(--text);color:var(--accent)">+ New ▾</div>
+      <div><b>New talk (Stage)</b></div>
+      <div class="muted" style="font-size:19px;letter-spacing:.15em">TUTORIALS</div>
+      <div>Stage v1.0 · Tutorial</div>
+      <div class="muted" style="font-size:19px;letter-spacing:.15em">EXAMPLE TALKS</div>
+      <div>Forty points · mille-X · Remembered</div>
+      <div><b>Load all</b></div>
+    </div>
+    <div class="el how" id="l1n-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Outputs → <kbd>+ New ▾</kbd> → New talk (Stage)</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Turn my notes on sparse sensing into a 10-minute talk"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l1-anat" data-label="1 · The editor" style="left:2220px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1a-num" style="left:1380px;top:40px;width:500px">1.2</div>
+    <div class="el kick" id="l1a-k" style="left:140px;top:100px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1a-t" style="left:140px;top:150px;width:1300px">Your way round the editor</h2>
+    <div class="el" id="l1a-mock" style="left:140px;top:290px;width:1100px;height:720px">
+      <div class="mock" style="left:0;top:0;width:1100px;height:60px;justify-content:flex-start;padding-left:20px">← Talk  [Canvas|Script] ↶ ↷  + Insert  ● Rec  ✦ Director  Ask Claude…  ▶ Present</div>
+      <div class="mock" style="left:0;top:74px;width:160px;height:430px">Outline</div>
+      <div class="mock" style="left:174px;top:74px;width:640px;height:430px;background:#101318;color:#596270">Canvas (the talk, live)</div>
+      <div class="mock" style="left:828px;top:74px;width:272px;height:430px">Inspector</div>
+      <div class="mock" style="left:0;top:518px;width:1100px;height:200px;align-items:flex-start;padding-top:18px">Timeline · cuts · beats to scale · lifetimes</div>
+    </div>
+    <div class="el lab" id="l1a-1" data-in="5.6" data-fx="left" style="left:1290px;top:330px;width:500px"><span style="color:var(--accent)">Bar</span> · Canvas ⇄ Script <kbd>Alt</kbd><kbd>S</kbd><em>insert, record, Claude, present, export</em></div>
+    <div class="el lab" id="l1a-2" data-in="5.7" data-fx="left" style="left:1290px;top:470px;width:500px"><span style="color:var(--accent)">Canvas</span> · the talk itself<em>live code runs here while you edit</em></div>
+    <div class="el lab" id="l1a-3" data-in="5.8" data-fx="left" style="left:1290px;top:610px;width:500px"><span style="color:var(--accent)">Inspector</span> · Element | Beat | Talk<em>what's selected, this beat, the whole talk</em></div>
+    <div class="el lab" id="l1a-4" data-in="5.9" data-fx="left" style="left:1290px;top:800px;width:500px"><span style="color:var(--accent)">Timeline</span> · drawn to time<em>wide beat = long beat · drag to reorder</em></div>
+  </section>
+
+  <section class="frame" id="l1-move" data-label="1 · Getting around" style="left:4440px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1m-num" style="left:1380px;top:40px;width:500px">1.3</div>
+    <div class="el kick" id="l1m-k" style="left:140px;top:120px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1m-t" style="left:140px;top:170px;width:1500px">Getting around the canvas</h2>
+    <div class="el" id="l1m-list" data-fx="stagger" style="left:140px;top:320px;width:1640px;display:grid;grid-template-columns:1fr 1fr;gap:26px 60px;font-size:32px;line-height:1.35">
+      <div><kbd>wheel</kbd> pan · <kbd>Ctrl</kbd>+<kbd>wheel</kbd> zoom at the pointer</div>
+      <div><kbd>Space</kbd>+drag or middle-drag · pan</div>
+      <div><kbd>⇧</kbd><kbd>1</kbd> fit everything · <kbd>0</kbd> 100%</div>
+      <div><kbd>P</kbd> camera path · each beat's view, numbered</div>
+      <div><kbd>G</kbd> ghosts · see things hidden at this beat</div>
+      <div><kbd>I</kbd> interact · clicks go to live elements</div>
+      <div><kbd>Alt</kbd><kbd>→</kbd> / <kbd>Alt</kbd><kbd>←</kbd> next / previous beat</div>
+      <div>Click a beat in the timeline or outline to fly there</div>
+    </div>
+    <div class="el how" id="l1m-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Moving around is always yours: it's how you think on the canvas</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Where in this talk do I explain the method?" (it reads the file)</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l1-make" data-label="1 · Frames & elements" style="left:6660px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1k-num" style="left:1380px;top:40px;width:500px">1.4</div>
+    <div class="el kick" id="l1k-k" style="left:140px;top:120px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1k-t" style="left:140px;top:170px;width:1500px">Frames and elements</h2>
+    <p class="el p" id="l1k-p" style="left:140px;top:300px;width:900px">A <b>frame</b> is a named place (often screen-sized, but any size). <b>Elements</b> sit inside: text, images, charts, code, anything HTML.</p>
+    <div class="el" id="l1k-keys" style="left:140px;top:520px;width:900px;font-size:30px;line-height:1.75">
+      <div><kbd>F</kbd> new frame (and a scene beat for it)</div>
+      <div><kbd>T</kbd> text · <kbd>Ctrl</kbd><kbd>I</kbd> insert a block · drop images from Explorer / VS Code</div>
+      <div>drag moves (snaps) · handles resize · <kbd>Alt</kbd>-drag copies</div>
+      <div>double-click edits text · <kbd>Del</kbd> · <kbd>Ctrl</kbd><kbd>D</kbd> · arrows nudge</div>
+    </div>
+    <div class="el card" id="l1k-demo" style="left:1120px;top:300px;width:660px;height:480px;padding:0">
+      <div style="position:absolute;left:30px;top:24px;font:600 20px var(--text);color:var(--muted)">frame · "Results"</div>
+      <div style="position:absolute;left:60px;top:90px;width:360px;height:54px;outline:2px solid var(--blue);font:700 40px var(--display);padding-left:8px">Headline</div>
+      <div style="position:absolute;left:60px;top:150px;transform:translateY(-100%);background:var(--blue);color:#fff;font:600 15px var(--text);padding:2px 8px;border-radius:4px;margin-top:-62px">t-head</div>
+      <div style="position:absolute;left:60px;top:180px;width:540px;height:250px;border-radius:14px;background:#11141a;display:flex;align-items:flex-end;gap:26px;padding:24px 40px;box-sizing:border-box">
+        <i style="width:70px;height:60px;background:#59606c;border-radius:6px"></i><i style="width:70px;height:110px;background:#59606c;border-radius:6px"></i><i style="width:70px;height:150px;background:#59606c;border-radius:6px"></i><i style="width:70px;height:190px;background:var(--accent);border-radius:6px"></i>
+      </div>
+    </div>
+    <div class="el how" id="l1k-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Rough layout by hand: frames where ideas go, a headline each</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Lay out frame 'Results' cleanly with my figure and three takeaways"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l1-beats" data-label="1 · Beats" style="left:8880px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1b-num" style="left:1380px;top:40px;width:500px">1.5</div>
+    <div class="el kick" id="l1b-k" style="left:140px;top:120px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1b-t" style="left:140px;top:170px;width:1500px">Beats have decimal numbers</h2>
+    <p class="el p" id="l1b-p" style="left:140px;top:300px;width:1640px">Never renumber again. Need something between 2 and 3? It's <b>2.5</b>. Between 2 and 2.5? <b>2.2</b>. Whole numbers are scenes, decimals are the builds inside them.</p>
+    <div class="el" id="l1b-line" style="left:240px;top:560px;width:1440px;height:200px">
+      <div style="position:absolute;left:0;top:60px;width:1440px;height:4px;background:#3a414d"></div>
+      <div class="mark" style="left:0;top:62px"></div><div class="tick" style="left:0;top:96px">2</div>
+      <div class="mark" style="left:1440px;top:62px"></div><div class="tick" style="left:1440px;top:96px">3</div>
+      <div class="mark new" id="l1b-25" data-in="7.2" data-fx="pop" style="left:720px;top:62px"></div>
+      <div class="tick" id="l1b-25t" data-in="7.2" data-fx="drop" style="left:720px;top:96px;color:var(--accent)">2.5</div>
+      <div class="mark new" id="l1b-22" data-in="7.4" data-fx="pop" style="left:288px;top:62px"></div>
+      <div class="tick" id="l1b-22t" data-in="7.4" data-fx="drop" style="left:288px;top:96px;color:var(--accent)">2.2</div>
+    </div>
+    <div class="el how" id="l1b-how" data-in="7.6" data-fx="rise" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span><kbd>Ctrl</kbd><kbd>↵</kbd> build after this beat · <kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>↵</kbd> new scene · <kbd>C</kbd> camera = what you see</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Split beat 4 into three builds, one per bullet"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l1-script" data-label="1 · The script" style="left:11100px;top:1500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l1s-num" style="left:1380px;top:40px;width:500px">1.6</div>
+    <div class="el kick" id="l1s-k" style="left:140px;top:120px;width:1500px">Lesson 1 · Basics</div>
+    <h2 class="el h2" id="l1s-t" style="left:140px;top:170px;width:1500px">Write what you'll say</h2>
+    <p class="el p" id="l1s-p" style="left:140px;top:300px;width:820px">Every beat has a <b>script</b>. Write it in the inspector, or switch to <b>Script view</b> (<kbd>Alt</kbd><kbd>S</kbd>) to write the whole talk like a document.</p>
+    <p class="el p" id="l1s-p2" style="left:140px;top:560px;width:820px">At 150 words a minute it sets each beat's length: the timeline is drawn to it, and the bar shows the total against your target.</p>
+    <div class="el card" id="l1s-doc" style="left:1040px;top:300px;width:740px;height:480px;padding:34px 40px;font:24px/1.55 Georgia,serif;color:#d9d5cc">
+      <div style="font:700 18px var(--text);letter-spacing:.18em;color:var(--accent);margin-bottom:12px">SCENE 2 · RESULTS</div>
+      <div><b style="font-family:var(--text);color:var(--accent)">2</b>&nbsp; Here's what happened when we switched off half the sensors.</div>
+      <div style="margin-top:14px"><b style="font-family:var(--text);color:var(--accent)">2.2</b>&nbsp; The simple guess, averaging neighbours, gets it wrong by a lot.</div>
+      <div style="margin-top:14px"><b style="font-family:var(--text);color:var(--accent)">2.5</b>&nbsp; The learned observer halves that error.</div>
+      <div style="margin-top:22px;font:600 18px var(--mono);color:var(--muted)">0:42 / 10:00 planned</div>
+    </div>
+    <div class="el how" id="l1s-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Your voice: say it out loud, then write it down</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>Script view → "Draft N missing" or "Tighten with Claude"</span></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ LESSON 2 · BUILDING -->
+  <section class="frame" id="l2-life" data-label="2 · Appear & leave" style="left:0px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2l-num" style="left:1380px;top:40px;width:500px">2.1</div>
+    <div class="el kick" id="l2l-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2l-t" style="left:140px;top:170px;width:1500px">Things appear and leave</h2>
+    <p class="el p" id="l2l-p" style="left:140px;top:300px;width:880px">Every element can have a <b>lifetime</b>: from one beat until another. No animation pane: you say <em>when</em>, the player does the rest, forwards and backwards.</p>
+    <div class="el card" id="l2l-a" data-in="8.2" data-fx="rise" style="left:1100px;top:300px;width:680px;height:110px;padding:30px 36px;font:600 32px var(--text)">appears at 8.2</div>
+    <div class="el card" id="l2l-b" data-in="8.4" data-fx="rise" style="left:1100px;top:440px;width:680px;height:110px;padding:30px 36px;font:600 32px var(--text)">appears at 8.4</div>
+    <div class="el card" id="l2l-c" data-in="8.6" data-out="8.8" data-fx="rise" style="left:1100px;top:580px;width:680px;height:110px;padding:30px 36px;font:600 32px var(--text);color:var(--accent)">at 8.6, gone at 8.8</div>
+    <div class="el" id="l2l-bars" style="left:140px;top:560px;width:880px;height:200px;font:600 20px var(--text)">
+      <div class="muted" style="margin-bottom:12px;letter-spacing:.14em">IN THE TIMELINE (drag the ends)</div>
+      <div style="height:26px;margin:8px 0 8px 180px;width:640px;border-radius:13px;background:#2a3441;padding-left:14px;line-height:26px">l2l-a</div>
+      <div style="height:26px;margin:8px 0 8px 340px;width:480px;border-radius:13px;background:#2a3441;padding-left:14px;line-height:26px">l2l-b</div>
+      <div style="height:26px;margin:8px 0 8px 500px;width:150px;border-radius:13px;background:#3a5a8a;padding-left:14px;line-height:26px">l2l-c</div>
+    </div>
+    <div class="el how" id="l2l-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Select · Inspector → <kbd>Appear at</kbd> / <kbd>Leave at</kbd> this beat</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Reveal the three findings one per beat after 6"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l2-fx" data-label="2 · Effects" style="left:2220px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2f-num" style="left:1380px;top:40px;width:500px">2.2</div>
+    <div class="el kick" id="l2f-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2f-t" style="left:140px;top:170px;width:1500px">How things arrive</h2>
+    <p class="el p" id="l2f-p" style="left:140px;top:290px;width:1640px">Pick an <b>effect</b> chip in the inspector. Combine them (rise + blur). Press ← → to replay.</p>
+    <div class="el fxs" id="fx-rise" data-in="9" data-fx="rise" style="left:140px;top:400px">rise<small>rise</small></div>
+    <div class="el fxs" id="fx-blur" data-in="9" data-fx="blur" style="left:420px;top:400px">blur<small>blur</small></div>
+    <div class="el fxs" id="fx-wipe" data-in="9" data-fx="wipe" style="left:700px;top:400px">wipe<small>wipe</small></div>
+    <div class="el fxs" id="fx-pop" data-in="9" data-fx="pop" style="left:980px;top:400px">pop<small>pop</small></div>
+    <div class="el fxs" id="fx-scale" data-in="9" data-fx="scale" style="left:1260px;top:400px">scale<small>scale</small></div>
+    <div class="el fxs" id="fx-count" data-in="9" data-fx="count" style="left:1540px;top:400px;font-size:52px;color:var(--accent)">2,026</div>
+    <div class="el fxs" id="fx-type" data-in="9" data-fx="type" style="left:140px;top:590px;width:530px;font:500 26px var(--mono)">typed, letter by letter</div>
+    <svg class="el" id="fx-draw" data-in="9" data-fx="draw" viewBox="0 0 530 150" style="left:700px;top:590px;width:530px;height:150px;overflow:visible"><path d="M20 120C120 20 200 140 290 70S440 10 510 60" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"/></svg>
+    <div class="el" id="fx-stag" data-in="9" data-fx="stagger" style="left:1260px;top:590px;width:530px;font:600 28px var(--text);line-height:1.5"><div>stagger:</div><div>one</div><div>after</div></div>
+    <div class="el how" id="l2f-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Inspector → effect chips: fade rise drop left right scale pop blur wipe reveal draw type count stagger</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Make the numbers on beat 9 count up"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l2-rec" data-label="2 · Record" style="left:4440px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2r-num" style="left:1380px;top:40px;width:500px">2.3</div>
+    <div class="el kick" id="l2r-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2r-t" style="left:140px;top:170px;width:1500px">Animate by posing: <span style="color:#ff6b6b">● Record</span></h2>
+    <p class="el p" id="l2r-p" style="left:140px;top:300px;width:860px">Press <kbd>R</kbd>. Now moving or resizing something doesn't change the layout: it's written into <b>this beat</b>, and held from then on. Go to the next beat, pose again. The player morphs between poses.</p>
+    <div class="el" id="rec-dot" style="left:1100px;top:340px;width:150px;height:150px"></div>
+    <div class="el code" id="l2r-code" style="left:140px;top:560px;width:860px;height:230px"><span class="k">"n":"9.5"</span>   (the base pose)
+<span id="l2r-c1" class="el" data-in="9.6" style="position:static"><span class="k">"n":"9.6"</span>, "css":{"rec-dot":<span class="s">"left:1550px"</span>}</span>
+<span id="l2r-c2" class="el" data-in="9.7" style="position:static"><span class="k">"n":"9.7"</span>, "css":{"rec-dot":<span class="s">"top:600px;…"</span>}</span></div>
+    <div class="el how" id="l2r-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span><kbd>R</kbd> record · pose · <kbd>Alt</kbd><kbd>→</kbd> next beat · pose · <kbd>R</kbd> stop</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"At 9.6 slide the figure left and enlarge the caption"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l2-dim" data-label="2 · Spotlight" style="left:6660px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2d-num" style="left:1380px;top:40px;width:500px">2.4</div>
+    <div class="el kick" id="l2d-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2d-t" style="left:140px;top:170px;width:1500px">Spotlight</h2>
+    <div class="el card" id="sp-a" data-dim style="left:140px;top:330px;width:520px;height:420px;padding:44px"><div class="h3">Observe</div><p class="p" style="font-size:28px;margin-top:14px">Half the stations.</p></div>
+    <div class="el card" id="sp-b" data-dim style="left:700px;top:330px;width:520px;height:420px;padding:44px"><div class="h3" style="color:var(--accent)">Learn</div><p class="p" style="font-size:28px;margin-top:14px">What the hidden half does.</p></div>
+    <div class="el card" id="sp-c" data-dim style="left:1260px;top:330px;width:520px;height:420px;padding:44px"><div class="h3">Recover</div><p class="p" style="font-size:28px;margin-top:14px">The full state.</p></div>
+    <div class="el how" id="l2d-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Mark elements <code style="font-family:var(--mono)">data-dim</code>; Beat → <kbd>Spotlight on</kbd>, camera on one of them</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Walk through the three cards with a spotlight"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l2-m1" data-label="2 · Magic move (from)" style="left:8880px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2m-num" style="left:1380px;top:40px;width:500px">2.5</div>
+    <div class="el kick" id="l2m-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2m-t" style="left:140px;top:170px;width:1500px">Magic move, across places</h2>
+    <p class="el p" id="l2m-p" style="left:140px;top:300px;width:900px">Give an element here and one in another frame the same <b>morph key</b>. When the camera travels, it travels with it.</p>
+    <div class="el card" id="mm-from" data-morph="idea" style="left:1200px;top:330px;width:420px;height:260px;display:flex;align-items:center;justify-content:center;font:700 54px var(--display);color:var(--accent)">one idea</div>
+    <div class="el how" id="l2m-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Inspector → Across places → <kbd>morph key</kbd> on both</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Carry the error number from scene 3 into scene 4"</span></div>
+    </div>
+  </section>
+  <section class="frame" id="l2-m2" data-label="2 · Magic move (to)" style="left:11100px;top:3000px;width:1920px;height:1080px">
+    <div class="el card" id="mm-to" data-morph="idea" style="left:360px;top:250px;width:1200px;height:520px;display:flex;align-items:center;justify-content:center;font:700 150px var(--display);color:var(--accent)">one idea</div>
+    <p class="el p" id="l2m2-p" style="left:360px;top:820px;width:1200px;text-align:center">…same key, different place and size.</p>
+  </section>
+
+  <section class="frame" id="l2-lod" data-label="2 · Zoom detail" style="left:13320px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2z-num" style="left:1380px;top:40px;width:500px">2.6</div>
+    <div class="el kick" id="l2z-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2z-t" style="left:140px;top:170px;width:1500px">Detail that appears as you zoom</h2>
+    <p class="el p" id="l2z-p" style="left:140px;top:300px;width:900px">Footnotes, derivations, small print: give them a <b>zoom detail</b> level. Invisible from afar, there when the camera comes close. Next beat zooms into the dot →</p>
+    <div class="el" id="l2z-dot" style="left:1480px;top:770px;width:16px;height:16px;border-radius:50%;background:var(--accent);box-shadow:0 0 30px var(--accent)"></div>
+    <div class="el" id="l2z-detail" data-lod="1.6" style="left:1502px;top:766px;width:230px;font:500 11px/1.4 var(--text);color:var(--ink)">Hello, close reader. This note is 11 px: it only shows when the camera is close (data-lod 1.6).</div>
+    <div class="el how" id="l2z-how" style="left:140px;top:840px;width:1260px;grid-template-columns:1fr">
+      <div class="you"><i>✋</i><b>You</b><span>Inspector → <kbd>zoom detail</kbd> 1.6 (or −0.1: only when far out)</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l2-live" data-label="2 · Live" style="left:15540px;top:3000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l2v-num" style="left:1380px;top:40px;width:500px">2.7</div>
+    <div class="el kick" id="l2v-k" style="left:140px;top:120px;width:1500px">Lesson 2 · Building &amp; animating</div>
+    <h2 class="el h2" id="l2v-t" style="left:140px;top:170px;width:1500px">Live: charts, code, demos</h2>
+    <p class="el p" id="l2v-p" style="left:140px;top:290px;width:760px">Anything HTML/JS runs. A chart can build bar by bar with the talk; a figure linked from your code folder updates when you regenerate it.</p>
+    <mx-chart class="el" id="l2v-chart" type="bar" beats="11.6 11.7" style="left:140px;top:470px;width:760px;height:330px" data='{"labels":["persistence","linear","quadratic","ESN"],"values":[0.23,0.19,1.13,2.3],"errors":[0.05,0.05,0.33,0.51],"highlight":3}'></mx-chart>
+    <canvas class="el" id="l2v-wave" width="820" height="300" style="left:960px;top:330px;width:820px;height:300px;border-radius:20px;background:#11141a"></canvas>
+    <div class="el" id="l2v-ctl" style="left:960px;top:650px;width:820px;font:600 22px var(--text);color:var(--muted);display:flex;gap:16px;align-items:center">amplitude <input id="l2v-amp" type="range" min="10" max="120" value="60" style="flex:1"> <span>a live demo: drag it while presenting</span></div>
+    <div class="el how" id="l2v-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Insert ▾ → Chart from numbers · drop a figure from your code folder (stays live)</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Make beat 11 a live plot of results.csv" · Director → Make the selection live</span></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ LESSON 3 · PRESENTING -->
+  <section class="frame" id="l3-present" data-label="3 · Present" style="left:0px;top:4500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l3p-num" style="left:1380px;top:40px;width:500px">3.1</div>
+    <div class="el kick" id="l3p-k" style="left:140px;top:120px;width:1500px">Lesson 3 · Presenting &amp; sharing</div>
+    <h2 class="el h2" id="l3p-t" style="left:140px;top:170px;width:1500px">Present</h2>
+    <p class="el p" id="l3p-p" style="left:140px;top:290px;width:700px"><kbd>F5</kbd> opens the audience view (full screen on the second display) and the <b>presenter view</b> on yours. <kbd>⇧</kbd><kbd>F5</kbd> starts from this beat.</p>
+    <div class="el" id="l3p-mock" style="left:900px;top:290px;width:880px;height:500px;background:#0c0d10;border-radius:18px;box-shadow:inset 0 0 0 2px #2a2d33">
+      <div style="position:absolute;left:20px;top:16px;font:600 30px var(--mono);color:#e8e6e1">4:12 <span style="font-size:18px;color:var(--muted)">ELAPSED</span>&nbsp; 0:23 <span style="font-size:18px;color:var(--muted)">THIS BEAT</span>&nbsp; <span style="color:var(--green)">−0:40</span> <span style="font-size:18px;color:var(--muted)">VS PLAN</span></div>
+      <div class="mock" style="left:20px;top:70px;width:500px;height:300px;background:#000">NOW</div>
+      <div class="mock" style="left:540px;top:70px;width:320px;height:180px;background:#000">NEXT</div>
+      <div class="mock" style="left:540px;top:262px;width:320px;height:180px;font:italic 22px Georgia,serif;color:#e8e6e1;padding:16px;align-items:flex-start;justify-content:flex-start">“Here's what happened when…”</div>
+      <div style="position:absolute;left:20px;top:452px;right:20px;height:30px;display:flex;gap:4px"><i style="flex:2;background:#2b3a2f;border-radius:4px"></i><i style="flex:1;background:#2b3a2f;border-radius:4px"></i><i style="flex:3;background:var(--accent);border-radius:4px"></i><i style="flex:2;background:#1d2025;border-radius:4px"></i><i style="flex:1;background:#1d2025;border-radius:4px"></i><i style="flex:2;background:#1d2025;border-radius:4px"></i></div>
+    </div>
+    <div class="el" id="l3p-keys" style="left:140px;top:560px;width:700px;font-size:27px;line-height:1.75"><kbd>→</kbd> next · <kbd>←</kbd> back · <kbd>O</kbd> overview<br><kbd>D</kbd> draw · <kbd>L</kbd> laser · <kbd>B</kbd> black · <kbd>?</kbd> all keys</div>
+    <div class="el how" id="l3p-how" style="left:140px;top:840px;width:1640px;grid-template-columns:1fr">
+      <div class="you"><i>✋</i><b>You · only you</b><span>Presenting is the one thing Claude can't do for you. The presenter view keeps the script, the next beat and the clock in front of you.</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l3-detour" data-label="3 · Detours" style="left:2220px;top:4500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l3d-num" style="left:1380px;top:40px;width:500px">3.2</div>
+    <div class="el kick" id="l3d-k" style="left:140px;top:120px;width:1500px">Lesson 3 · Presenting &amp; sharing</div>
+    <h2 class="el h2" id="l3d-t" style="left:140px;top:170px;width:1500px">Questions? Go anywhere, come back.</h2>
+    <p class="el p" id="l3d-p" style="left:140px;top:300px;width:1640px"><kbd>/</kbd> or <kbd>G</kbd> jumps to any beat by number or by words from the script · type <kbd>7</kbd><kbd>.</kbd><kbd>5</kbd><kbd>↵</kbd> · <kbd>O</kbd> overview, click a frame · <kbd>⌫</kbd> returns to where you were.</p>
+    <p class="el p" id="l3d-p2" style="left:140px;top:500px;width:1100px">Links can be part of the talk too (<b>link to beat</b> in the inspector). Try it: click this, then press <kbd>⌫</kbd>.</p>
+    <div class="el btnlink" id="l3d-btn" data-go="3" style="left:140px;top:660px">↪ Detour to the lesson map</div>
+    <div class="el how" id="l3d-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>In the room: jump, answer, <kbd>⌫</kbd> back</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>Director → "Prepare for questions": appendix beats as detours</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l3-cuts" data-label="3 · Cuts" style="left:4440px;top:4500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l3c-num" style="left:1380px;top:40px;width:500px">3.3</div>
+    <div class="el kick" id="l3c-k" style="left:140px;top:120px;width:1500px">Lesson 3 · Presenting &amp; sharing</div>
+    <h2 class="el h2" id="l3c-t" style="left:140px;top:170px;width:1500px">One talk, many cuts</h2>
+    <p class="el p" id="l3c-p" style="left:140px;top:300px;width:1640px">A <b>cut</b> is a path through the same world: the 20-minute version and the 5-minute version stop drifting apart. This tutorial's lessons are cuts.</p>
+    <svg class="el" id="l3c-svg" data-fx="draw" viewBox="0 0 1640 300" style="left:140px;top:450px;width:1640px;height:300px;overflow:visible">
+      <path d="M60 80 L1580 80" stroke="#59606c" stroke-width="5" fill="none"/>
+      <path d="M60 220 C 300 220, 360 80, 480 80 S 760 220, 900 220 S 1300 80, 1580 80" stroke="var(--accent)" stroke-width="6" fill="none"/>
+      <g font-family="Segoe UI" font-size="28" font-weight="700">
+        <circle cx="60" cy="80" r="16" fill="#f1ede4"/><circle cx="270" cy="80" r="16" fill="#59606c"/><circle cx="480" cy="80" r="16" fill="#f1ede4"/><circle cx="690" cy="80" r="16" fill="#59606c"/><circle cx="900" cy="80" r="16" fill="#59606c"/><circle cx="1110" cy="80" r="16" fill="#59606c"/><circle cx="1320" cy="80" r="16" fill="#59606c"/><circle cx="1580" cy="80" r="16" fill="#f1ede4"/>
+        <text x="60" y="40" fill="#8b919b">Full · every beat</text><text x="60" y="280" fill="#F2A541">“5 min” · same world, fewer stops</text>
+      </g>
+    </svg>
+    <div class="el how" id="l3c-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Timeline → <kbd>+ cut</kbd> · right-click beats to drop / add · <kbd>C</kbd> switches while presenting</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>Director → "Make a 5-minute cut"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l3-rehearse" data-label="3 · Rehearse" style="left:6660px;top:4500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l3r-num" style="left:1380px;top:40px;width:500px">3.4</div>
+    <div class="el kick" id="l3r-k" style="left:140px;top:120px;width:1500px">Lesson 3 · Presenting &amp; sharing</div>
+    <h2 class="el h2" id="l3r-t" style="left:140px;top:170px;width:1500px">Rehearse against the clock</h2>
+    <p class="el p" id="l3r-p" style="left:140px;top:300px;width:1640px">Run through it in the presenter view and press <b>Save rehearsal</b>. Back in the editor each beat shows planned → actual, coloured: <span style="color:var(--green)">on time</span>, <span style="color:#FF7A59">too long</span>, <span style="color:var(--blue)">rushed</span>.</p>
+    <div class="el" id="l3r-tl" style="left:140px;top:480px;width:1640px;height:200px">
+      <div style="position:absolute;left:0;top:0;width:300px;height:150px;border-radius:12px;background:#1b2028;box-shadow:inset 0 0 0 1px #2b323d"><b style="position:absolute;left:14px;top:10px;font-size:28px">1</b><span style="position:absolute;right:14px;bottom:14px;font:600 20px var(--mono);color:#c7ccd4">20→22s</span><i style="position:absolute;left:0;bottom:0;height:6px;width:100%;background:var(--green);border-radius:0 0 0 12px"></i></div>
+      <div style="position:absolute;left:316px;top:0;width:460px;height:150px;border-radius:12px;background:#1b2028;box-shadow:inset 0 0 0 1px #2b323d"><b style="position:absolute;left:14px;top:10px;font-size:28px">2</b><span style="position:absolute;right:14px;bottom:14px;font:600 20px var(--mono);color:#c7ccd4">30→55s</span><i style="position:absolute;left:0;bottom:0;height:6px;width:100%;background:#FF7A59;border-radius:0 0 0 12px"></i></div>
+      <div style="position:absolute;left:792px;top:0;width:240px;height:150px;border-radius:12px;background:#1b2028;box-shadow:inset 0 0 0 1px #2b323d"><b style="position:absolute;left:14px;top:10px;font-size:28px">2.5</b><span style="position:absolute;right:14px;bottom:14px;font:600 20px var(--mono);color:#c7ccd4">16→6s</span><i style="position:absolute;left:0;bottom:0;height:6px;width:38%;background:var(--blue);border-radius:0 0 0 12px"></i></div>
+      <div style="position:absolute;left:1048px;top:0;width:592px;height:150px;border-radius:12px;background:#1b2028;box-shadow:inset 0 0 0 1px #2b323d"><b style="position:absolute;left:14px;top:10px;font-size:28px">3</b><span style="position:absolute;right:14px;bottom:14px;font:600 20px var(--mono);color:#c7ccd4">40→41s</span><i style="position:absolute;left:0;bottom:0;height:6px;width:100%;background:var(--green);border-radius:0 0 0 12px"></i></div>
+    </div>
+    <div class="el how" id="l3r-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Rehearse out loud, save, look at the reds</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"I ran 3 minutes over: suggest what to cut, using rehearsal.json"</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l3-share" data-label="3 · Share" style="left:8880px;top:4500px;width:1920px;height:1080px">
+    <div class="el lesson" id="l3s-num" style="left:1380px;top:40px;width:500px">3.5</div>
+    <div class="el kick" id="l3s-k" style="left:140px;top:120px;width:1500px">Lesson 3 · Presenting &amp; sharing</div>
+    <h2 class="el h2" id="l3s-t" style="left:140px;top:170px;width:1500px">Share it, keep its history</h2>
+    <div class="el" id="l3s-cards" data-fx="stagger" style="left:140px;top:320px;width:1640px;display:grid;grid-template-columns:repeat(4,1fr);gap:26px">
+      <div class="card" style="padding:36px;height:340px"><div class="h3" style="font-size:36px">Single HTML</div><p class="p" style="font-size:24px;margin-top:14px">One file that presents anywhere, images inside.</p></div>
+      <div class="card" style="padding:36px;height:340px"><div class="h3" style="font-size:36px">Handout PDF</div><p class="p" style="font-size:24px;margin-top:14px">A picture of every beat with its script.</p></div>
+      <div class="card" style="padding:36px;height:340px"><div class="h3" style="font-size:36px">Video</div><p class="p" style="font-size:24px;margin-top:14px">.webm, paced by your last rehearsal.</p></div>
+      <div class="card" style="padding:36px;height:340px"><div class="h3" style="font-size:36px">Read mode</div><p class="p" style="font-size:24px;margin-top:14px">The talk as an article; the world follows the scroll.</p></div>
+    </div>
+    <p class="el p" id="l3s-v" style="left:140px;top:700px;width:1640px;font-size:28px"><b>⟲ Versions</b> keeps a copy each time you start editing again (and before Claude's edits land): preview any, restore with one click.</p>
+    <div class="el how" id="l3s-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Export ▾ · ⟲ Versions · <kbd>Ctrl</kbd><kbd>Z</kbd> undoes even Claude's changes</span></div>
+      <div class="cl"><i>✦</i><b>Ask Claude</b><span>"Make a light-background copy of this talk for printing"</span></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ LESSON 4 · CLAUDE -->
+  <section class="frame" id="l4-ask" data-label="4 · Ask Claude" style="left:0px;top:6000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l4a-num" style="left:1380px;top:40px;width:500px">4.1</div>
+    <div class="el kick cl" id="l4a-k" style="left:140px;top:120px;width:1500px">Lesson 4 · Working with Claude</div>
+    <h2 class="el h2" id="l4a-t" style="left:140px;top:170px;width:1500px">Ask Claude, in place</h2>
+    <p class="el p" id="l4a-p" style="left:140px;top:300px;width:1640px">Type in the <b>Ask Claude</b> box (<kbd>Alt</kbd><kbd>A</kbd>) and press Enter. Claude Code starts in <b>its own session for this talk</b>, already told where the file is, which beat you're on and what's selected. When it saves, the canvas reloads.</p>
+    <div class="el card" id="l4a-box" style="left:140px;top:520px;width:1640px;height:110px;padding:30px 36px;display:flex;align-items:center;gap:20px">
+      <span style="color:var(--claude);font-size:34px">✦</span>
+      <span id="l4a-typed" class="el" data-in="15" data-fx="type" data-speed="30" style="position:static;font:500 32px var(--text)">Make beat 7 a live chart of results.csv, bars appearing one per beat</span>
+    </div>
+    <div class="el p muted" id="l4a-ctx" style="left:140px;top:660px;width:1640px;font-size:24px">sent with it: the talk's folder · beat 7 · selected: fig-results · "read STAGE.md first"</div>
+    <div class="el how" id="l4a-how" style="left:140px;top:840px;width:1640px">
+      <div class="you"><i>✋</i><b>You</b><span>Say what you want, in your words; watch it land; keep or <kbd>Ctrl</kbd><kbd>Z</kbd></span></div>
+      <div class="cl"><i>✦</i><b>Claude</b><span>Reads STAGE.md, edits index.html (and your data), never mille-X itself</span></div>
+    </div>
+  </section>
+
+  <section class="frame" id="l4-director" data-label="4 · Director" style="left:2220px;top:6000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l4d-num" style="left:1380px;top:40px;width:500px">4.2</div>
+    <div class="el kick cl" id="l4d-k" style="left:140px;top:120px;width:1500px">Lesson 4 · Working with Claude</div>
+    <h2 class="el h2" id="l4d-t" style="left:140px;top:170px;width:1500px">✦ Director: recipes</h2>
+    <p class="el p" id="l4d-p" style="left:140px;top:290px;width:760px">Ready-made requests (<kbd>Alt</kbd><kbd>D</kbd>). Each fills the Ask box so you can adjust it before sending.</p>
+    <div class="el" id="l4d-list" data-fx="stagger" style="left:960px;top:290px;width:820px;font-size:30px;line-height:1.3;display:flex;flex-direction:column;gap:16px">
+      <div class="chip cl" style="position:static">Draft the script</div>
+      <div class="chip cl" style="position:static">Make a 5-minute cut</div>
+      <div class="chip cl" style="position:static">Turn notes into a talk</div>
+      <div class="chip cl" style="position:static">Tighten the visuals</div>
+      <div class="chip cl" style="position:static">Make the selection live</div>
+      <div class="chip cl" style="position:static">Prepare for questions</div>
+      <div class="chip cl" style="position:static">Find the story</div>
+    </div>
+    <p class="el p" id="l4d-p2" style="left:140px;top:520px;width:760px;font-size:28px">Also one click away: <b>Draft N missing</b> and <b>Tighten</b> in Script view, <b>Make it live…</b> and <b>Polish…</b> in the inspector, <b>Ask Claude to fix them</b> on the doctor's ⚠.</p>
+  </section>
+
+  <section class="frame" id="l4-loop" data-label="4 · A good loop" style="left:4440px;top:6000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l4l-num" style="left:1380px;top:40px;width:500px">4.3</div>
+    <div class="el kick cl" id="l4l-k" style="left:140px;top:120px;width:1500px">Lesson 4 · Working with Claude</div>
+    <h2 class="el h2" id="l4l-t" style="left:140px;top:170px;width:1500px">A good loop</h2>
+    <svg class="el" id="l4l-svg" data-fx="draw" viewBox="0 0 1640 560" style="left:140px;top:300px;width:1640px;height:560px;overflow:visible">
+      <path d="M420 150 C 700 40, 940 40, 1220 150" stroke="var(--you)" stroke-width="6" fill="none"/>
+      <path d="M1260 230 C 1300 400, 1000 470, 820 470" stroke="var(--claude)" stroke-width="6" fill="none"/>
+      <path d="M700 470 C 480 470, 330 400, 380 230" stroke="var(--you)" stroke-width="6" fill="none"/>
+    </svg>
+    <div class="el chip you" id="l4l-1" style="left:300px;top:390px;font-size:32px">✋ You sketch<small>frames, beats, the point</small></div>
+    <div class="el chip cl" id="l4l-2" data-in="16.2" data-fx="pop" style="left:1260px;top:390px;font-size:32px">✦ Claude builds<small>layout, charts, live demos, drafts</small></div>
+    <div class="el chip you" id="l4l-3" data-in="16.4" data-fx="pop" style="left:760px;top:720px;font-size:32px">✋ You direct<small>Record, cuts, script, rehearse</small></div>
+  </section>
+
+  <section class="frame" id="l4-safety" data-label="4 · Safe by design" style="left:6660px;top:6000px;width:1920px;height:1080px">
+    <div class="el lesson" id="l4s-num" style="left:1380px;top:40px;width:500px">4.4</div>
+    <div class="el kick cl" id="l4s-k" style="left:140px;top:120px;width:1500px">Lesson 4 · Working with Claude</div>
+    <h2 class="el h2" id="l4s-t" style="left:140px;top:170px;width:1500px">Safe by design</h2>
+    <div class="el" id="l4s-list" data-fx="stagger" style="left:140px;top:320px;width:1640px;font-size:34px;line-height:1.5;display:flex;flex-direction:column;gap:22px">
+      <div><b style="color:var(--accent)">Undo anything.</b> Claude's edits arrive like yours: <kbd>Ctrl</kbd><kbd>Z</kbd>, or ⟲ Versions.</div>
+      <div><b style="color:var(--accent)">The doctor</b> (⚠ under the canvas) catches broken references after big edits.</div>
+      <div><b style="color:var(--accent)">🛡 Guarded.</b> Claude in mille-X changes your research and code freely, never mille-X itself.</div>
+      <div><b style="color:var(--accent)">Plain files.</b> It's all index.html: readable, diffable, yours.</div>
+    </div>
+  </section>
+
+  <!-- ============================================================ END -->
+  <section class="frame" id="f-keys" data-label="Cheat sheet" style="left:0px;top:7500px;width:1920px;height:1080px">
+    <div class="el kick" id="k-k" style="left:140px;top:110px;width:1500px">Cheat sheet · Stage v1.0</div>
+    <h2 class="el h2" id="k-t" style="left:140px;top:160px;width:1500px">The keys</h2>
+    <div class="el keysgrid" id="k-grid" style="left:140px;top:300px;width:1640px">
+      <div><h4>Canvas</h4>
+        <div><kbd>wheel</kbd> pan · <kbd>Ctrl</kbd>+wheel zoom</div><div><kbd>⇧</kbd><kbd>1</kbd> fit · <kbd>0</kbd> 100%</div><div><kbd>F</kbd> frame · <kbd>T</kbd> text · <kbd>Ctrl</kbd><kbd>I</kbd> insert</div><div><kbd>G</kbd> ghosts · <kbd>P</kbd> path · <kbd>I</kbd> interact</div><div><kbd>Alt</kbd>-drag copy · <kbd>Ctrl</kbd><kbd>D</kbd> duplicate</div><div><kbd>Ctrl</kbd><kbd>Z</kbd> / <kbd>Ctrl</kbd><kbd>Y</kbd> undo / redo</div></div>
+      <div><h4>Beats</h4>
+        <div><kbd>Alt</kbd><kbd>→</kbd> <kbd>Alt</kbd><kbd>←</kbd> next / previous</div><div><kbd>Ctrl</kbd><kbd>↵</kbd> build (2 → 2.5)</div><div><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>↵</kbd> scene (2 → 3)</div><div><kbd>C</kbd> camera here · <kbd>R</kbd> record</div><div><kbd>Alt</kbd><kbd>S</kbd> script view</div><div><kbd>Alt</kbd><kbd>A</kbd> ask · <kbd>Alt</kbd><kbd>D</kbd> director</div></div>
+      <div><h4>Presenting</h4>
+        <div><kbd>F5</kbd> present · <kbd>⇧</kbd><kbd>F5</kbd> from here</div><div><kbd>→</kbd> <kbd>←</kbd> <kbd>Space</kbd> · <kbd>O</kbd> overview</div><div><kbd>/</kbd> go to · <kbd>7.5</kbd><kbd>↵</kbd> jump</div><div><kbd>⌫</kbd> back from a detour · <kbd>C</kbd> cut</div><div><kbd>D</kbd> draw · <kbd>L</kbd> laser · <kbd>B</kbd> black</div><div><kbd>P</kbd> presenter · <kbd>R</kbd> read · <kbd>?</kbd> help</div></div>
+    </div>
+  </section>
+
+  <section class="frame" id="f-end" data-label="Your turn" style="left:2220px;top:7500px;width:1920px;height:1080px">
+    <div class="el kick" id="e-k" style="left:160px;top:280px;width:1400px">That's Stage v1.0</div>
+    <h1 class="el h1" id="e-t" data-fx="blur" style="left:160px;top:330px;width:1600px">Your turn.</h1>
+    <p class="el p" id="e-p" style="left:160px;top:500px;width:1500px">Make a talk (Outputs → + New), or open the example talks to see what's possible. This tutorial is a talk too: open it in the editor and take it apart.</p>
+    <div class="el" id="e-links" style="left:160px;top:700px;width:1600px;display:flex;gap:20px;flex-wrap:wrap">
+      <span class="btnlink" data-go="5">Lesson 1</span><span class="btnlink" data-go="8">Lesson 2</span><span class="btnlink" data-go="12">Lesson 3</span><span class="btnlink" data-go="15">Lesson 4</span><span class="btnlink" data-go="17" style="background:rgba(181,156,255,.14);border-color:rgba(181,156,255,.55);color:#e3d9ff">Cheat sheet</span>
+    </div>
+  </section>
+</div>
+<script type="application/json" id="mx-path">
+{
+  "title": "Stage v1.0 · Tutorial",
+  "subtitle": "Learn Stage in four short lessons, made in Stage. What you do by hand, what you ask Claude.",
+  "target": 900,
+  "beats": [
+    {"n":"1","view":"f-hello","label":"Welcome","t":"cut","say":"Welcome to Stage, the presentation tool in mille-X. This tutorial is itself a Stage talk, so everything you see here is something you can make."},
+    {"n":"1.5","say":"Press the right arrow or space to go on and left to go back. Press O at any time to see the whole world at once."},
+    {"n":"2","view":"f-idea","label":"The idea","say":"Slides fuse three things together: where your ideas live, the order people see them in, and what you say. Stage keeps them apart."},
+    {"n":"2.2","view":"i-world","dim":true,"say":"The world is one canvas. Everything lives in it, arranged by meaning: near means related, small means detail. Frames are just named places."},
+    {"n":"2.4","view":"i-path","say":"The path is a list of beats. A beat is where the camera looks plus what is showing. Beat numbers are decimals, so 2.5 sits between 2 and 3."},
+    {"n":"2.6","view":"i-script","say":"And the script is what you say at each beat. It sets the timing, it feeds the presenter view, and Read mode turns it into an article."},
+    {"n":"3","view":"f-map","dim":false,"label":"Lessons","say":"There are four lessons. Click one to jump there, or just keep pressing the right arrow to go through all of them in order."},
+    {"n":"4","view":"f-who","label":"Who does what","say":"Before we start: who does what. Everything in Stage can be done by hand, with the mouse and the keyboard. Claude, through the Ask Claude box, makes the slow parts fast."},
+    {"n":"4.2","say":"Some things are yours: the point you are making, the order and the camera, and above all rehearsing and presenting."},
+    {"n":"4.4","say":"Some are shared. Claude can draft what you say, but you rewrite it in your voice. Builds and timing are quick by hand with Record. Cuts for different audiences, either of you."},
+    {"n":"4.6","say":"And some are mostly Claude's: tidy layout and polish, and charts or live demos made from your own data and code."},
+    {"n":"4.8","say":"Claude edits the very same file the editor shows you, so you can always take over, and Control Z undoes anything it did."},
+    {"n":"5","view":"l1-new","t":"fly","label":"1 · Make a talk","say":"Lesson one, the basics. A talk is a folder in your project's outputs, with a plain HTML file inside. To start one, go to Outputs, press New, and choose New talk. If you already have slides, the arrow-Talk button turns them into a talk, one place per slide."},
+    {"n":"5.5","view":"l1-anat","label":"1 · The editor","say":"This is the editor."},
+    {"n":"5.6","say":"Across the top is the bar: switch between the canvas and the script, insert things, record, ask Claude, and present."},
+    {"n":"5.7","say":"In the middle is the canvas. It is the talk itself, running live, so charts and demos work while you edit."},
+    {"n":"5.8","say":"On the right, the inspector: what is selected, the current beat, and settings for the whole talk."},
+    {"n":"5.9","say":"And along the bottom, the timeline, drawn to time: a wide beat is a long beat. Drag beats to reorder them."},
+    {"n":"6","view":"l1-move","label":"1 · Getting around","say":"Getting around works like a design tool. The wheel pans, control and the wheel zooms at the pointer, shift one fits everything. P shows the camera path, G shows things that are hidden at this beat as ghosts, and I lets you click into live elements."},
+    {"n":"6.5","view":"l1-make","label":"1 · Frames & elements","say":"Frames are named places, elements sit inside them. F makes a frame, T makes text, control I inserts a block, and you can drop images straight in from Explorer or VS Code. Drag to move, use the handles to resize, double-click to edit text. Rough layout by hand is quick; asking Claude to lay a frame out cleanly is quicker."},
+    {"n":"7","view":"l1-beats","label":"1 · Beats","say":"Beats have decimal numbers, so you never renumber again."},
+    {"n":"7.2","say":"Need something between 2 and 3? That's 2.5."},
+    {"n":"7.4","say":"Between 2 and 2.5? 2.2. Whole numbers are scenes; decimals are the builds inside them."},
+    {"n":"7.6","say":"Control Enter adds a build after this beat, control shift Enter starts a new scene, and C sets this beat's camera to whatever you're looking at."},
+    {"n":"7.8","view":"l1-script","label":"1 · The script","say":"Every beat has a script. Write it in the inspector, or press alt S for Script view and write the whole talk like a document. At 150 words a minute it sets how long each beat lasts. Claude can draft the missing ones, but the voice should be yours."},
+    {"n":"8","view":"l2-life","t":"fly","label":"2 · Appear & leave","say":"Lesson two, building and animating. Every element can have a lifetime: the beat it appears at and the beat it leaves at."},
+    {"n":"8.2","say":"This one appears at 8.2."},
+    {"n":"8.4","say":"This one at 8.4."},
+    {"n":"8.6","say":"And this one appears at 8.6…"},
+    {"n":"8.8","say":"…and is gone again at 8.8. In the timeline these are bars you can drag."},
+    {"n":"9","view":"l2-fx","label":"2 · Effects","say":"How things arrive is an effect chip in the inspector: rise, blur, wipe, pop, scale, counting numbers, typing, drawing lines, or one after another. Go back and forward to see them again."},
+    {"n":"9.5","view":"l2-rec","label":"2 · Record","say":"To animate, pose. Press R to record. Now when you move or resize something, it isn't changing the layout; it's written into this beat."},
+    {"n":"9.6","css":{"rec-dot":"left:1550px"},"say":"Go to the next beat and pose again: the dot moves here."},
+    {"n":"9.7","css":{"rec-dot":"left:1550px;top:600px;width:220px;height:220px;background:#B59CFF;box-shadow:0 0 80px rgba(181,156,255,.6)"},"say":"And again: bigger, and another colour. The player morphs between the poses, forwards and backwards."},
+    {"n":"10","view":"l2-dim","label":"2 · Spotlight","say":"Spotlight fades everything marked as dimmable except what the camera is looking at."},
+    {"n":"10.2","view":"sp-b","dim":true,"pad":0.25,"say":"Like this."},
+    {"n":"10.4","view":"l2-dim","dim":false,"say":"Turn it off again on a later beat."},
+    {"n":"10.6","view":"l2-m1","label":"2 · Magic move","say":"Magic move works across places. Give an element here and one somewhere else the same morph key…"},
+    {"n":"10.8","view":"l2-m2","say":"…and when the camera travels, the element travels with it, changing size and place on the way."},
+    {"n":"11","view":"l2-lod","label":"2 · Zoom detail","say":"Detail can appear only when the camera comes close: footnotes, small print, derivations. There's a dot down there on the right."},
+    {"n":"11.2","view":[14800,3765,300,169],"t":"glide","ms":1400,"say":"Zoom in on it, and the note appears."},
+    {"n":"11.5","view":"l2-live","label":"2 · Live","say":"Anything HTML or JavaScript runs. This chart is built from numbers and grows with the talk."},
+    {"n":"11.6","say":"A bar at this beat…"},
+    {"n":"11.7","say":"…and the last one here. On the right, a live demo: you can drag its slider while presenting. Charts and demos from your own data are where asking Claude saves the most time."},
+    {"n":"12","view":"l3-present","t":"fly","label":"3 · Present","say":"Lesson three, presenting and sharing. F5 opens the audience view, full screen on a second display, and the presenter view on yours: the script, the next beat, and the clock against your plan. This is the one part nobody can do for you."},
+    {"n":"12.5","view":"l3-detour","label":"3 · Detours","say":"When a question comes, go anywhere: slash finds a beat by number or by words, O shows the overview, and backspace takes you back to where you were. Links can be part of the talk too. Try the button."},
+    {"n":"13","view":"l3-cuts","label":"3 · Cuts","say":"A cut is another path through the same world. The long version and the short version stop drifting apart, because they share everything. The lessons of this tutorial are cuts."},
+    {"n":"13.5","view":"l3-rehearse","label":"3 · Rehearse","say":"Rehearse in the presenter view and save it. Back in the editor, each beat shows what you planned and what you actually took, so you know exactly where you ran long."},
+    {"n":"14","view":"l3-share","label":"3 · Share","say":"To share it: one HTML file that presents anywhere, a handout PDF with every beat and its script, a video, or Read mode. And versions keep a copy each time you start editing again, so nothing is ever lost."},
+    {"n":"15","view":"l4-ask","t":"fly","label":"4 · Ask Claude","say":"Lesson four, working with Claude. Type what you want in the Ask Claude box. Claude Code starts in this talk's own session, already told which file, which beat and what you've selected. When it saves, the canvas reloads, and you keep it or undo it."},
+    {"n":"15.5","view":"l4-director","label":"4 · Director","say":"The Director has ready-made requests: draft the script, make a five-minute cut, turn notes into a talk, tighten the visuals, make a figure live, prepare for questions, find the story. Each one fills the Ask box so you can adjust it first."},
+    {"n":"16","view":"l4-loop","label":"4 · A good loop","say":"A good way to work: you sketch the frames and beats and the point you're making."},
+    {"n":"16.2","say":"Claude builds: layout, charts, live demos, first drafts of the script."},
+    {"n":"16.4","say":"Then you direct: record the movement, make the cuts, rewrite the script in your voice, and rehearse. Then round again."},
+    {"n":"16.5","view":"l4-safety","label":"4 · Safe by design","say":"And it's safe to experiment: anything can be undone, the doctor flags broken references, Claude in mille-X can never change mille-X itself, and it's all plain files."},
+    {"n":"17","view":"f-keys","t":"fly","label":"Cheat sheet","say":"Here are the keys on one page. Come back here any time with slash and the word keys."},
+    {"n":"18","view":"f-end","t":"dip","label":"Your turn","say":"That's Stage version one. Your turn: make a talk, or open the example talks to see what's possible. This tutorial is a talk too, so open it in the editor and take it apart."}
+  ],
+  "cuts": {
+    "Lesson 1 · Basics": ["1","2","2.2","2.4","2.6","5","5.5","5.6","5.7","5.8","5.9","6","6.5","7","7.2","7.4","7.6","7.8","17"],
+    "Lesson 2 · Building & animating": ["8","8.2","8.4","8.6","8.8","9","9.5","9.6","9.7","10","10.2","10.4","10.6","10.8","11","11.2","11.5","11.6","11.7","17"],
+    "Lesson 3 · Presenting & sharing": ["12","12.5","13","13.5","14","17"],
+    "Lesson 4 · Working with Claude": ["4","4.2","4.4","4.6","4.8","15","15.5","16","16.2","16.4","16.5","17"],
+    "Quick tour (5 min)": ["1","2","2.2","2.4","2.6","4","4.2","4.4","4.6","4.8","7","7.2","9.5","9.6","9.7","10.6","10.8","12","13","15","16","16.2","16.4","18"]
+  }
+}
+</script>
+<script src="stage.js"></script>
+<script>
+// the live demo in lesson 2: a wave you can change while presenting
+(() => {
+  const cv = document.getElementById('l2v-wave')
+  if (!cv) return
+  const g = cv.getContext('2d')
+  const amp = document.getElementById('l2v-amp')
+  let run = false
+  let t = 0
+  let raf = 0
+  const draw = () => {
+    const W = cv.width
+    const H = cv.height
+    const a = +(amp ? amp.value : 60)
+    g.clearRect(0, 0, W, H)
+    for (const [col, k, w] of [['rgba(181,156,255,.55)', 0.6, 4], ['#F2A541', 1, 6]]) {
+      g.strokeStyle = col
+      g.lineWidth = w
+      g.beginPath()
+      for (let x = 0; x <= W; x += 6) {
+        const y = H / 2 + Math.sin(x / 70 + t * k) * a * Math.cos(x / 380 - t / 3) * k
+        x ? g.lineTo(x, y) : g.moveTo(x, y)
+      }
+      g.stroke()
+    }
+  }
+  const loop = () => {
+    t += 0.035
+    draw()
+    if (run) raf = requestAnimationFrame(loop)
+  }
+  draw()
+  const fr = document.getElementById('l2-live')
+  fr.addEventListener('mx-focus', () => {
+    if (!run) {
+      run = true
+      loop()
+    }
+  })
+  fr.addEventListener('mx-blur', () => {
+    run = false
+    cancelAnimationFrame(raf)
+  })
+  if (amp) amp.addEventListener('input', draw)
+})()
+</script>
+</body>
+</html>

@@ -1,7 +1,18 @@
 {
  "version": 1,
- "updated": "2026-12-02T08:46:35.356Z",
+ "updated": "2026-12-02T08:54:30.579Z",
  "items": [
+  {
+   "id": "tutorial-stage-v1.deck",
+   "title": "Stage v1.0 · Tutorial",
+   "subtitle": "Learn Stage in four short lessons, made in Stage. What you do by hand, what you ask Claude.",
+   "kind": "tutorial",
+   "beats": 60,
+   "bytes": 71376,
+   "files": [
+    "index.html"
+   ]
+  },
   {
    "id": "forty-points.deck",
    "title": "Forty points",
