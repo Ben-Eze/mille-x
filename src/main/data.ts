@@ -5,6 +5,7 @@ import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'n
 import { randomUUID } from 'node:crypto'
 import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote, TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
+import { storedToAbs, toPortable } from '@shared/paths'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
 
@@ -76,13 +77,18 @@ export function updateItem(id: string, patch: Partial<Item>): Item {
 /** Absolute path of an item's file, if it has one. */
 export function itemFile(it: Item): string | null {
   if (!it.file) return null
-  return isAbsolute(it.file) ? it.file : join(researchRoot(), it.file)
+  return fromStoredPath(it.file)
+}
+
+/** A stored path (relative to the research root, '/' or '\\' separators) as an absolute path on this computer. */
+export function fromStoredPath(p: string): string {
+  return storedToAbs(researchRoot(), p, sep as '/' | '\\')
 }
 
 /** Store paths inside the research root relative to it, so the same files work on every computer (OneDrive). */
 export function toStoredPath(abs: string): string {
   const rel = relative(researchRoot(), abs)
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : abs
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? toPortable(rel) : abs
 }
 
 /** Files the UI may read through millex-file://: anything in the two roots, or a file an item points to. */
@@ -98,7 +104,7 @@ export function isAllowedFile(abs: string): boolean {
   if ([r.research, r.code].some((root) => a.startsWith(norm(root) + sep))) return true
   return allItems().some((i) => {
     const f = itemFile(i)
-    const g = i.annotated ? (isAbsolute(i.annotated) ? i.annotated : join(researchRoot(), i.annotated)) : null
+    const g = i.annotated ? fromStoredPath(i.annotated) : null
     return (f !== null && norm(f) === a) || (g !== null && norm(g) === a)
   })
 }

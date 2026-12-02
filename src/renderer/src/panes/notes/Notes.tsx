@@ -12,6 +12,7 @@ import { api, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
 import { Markdown } from '@/components/Markdown'
+import { storedToAbs } from '@shared/paths'
 
 interface NoteFull {
   name: string
@@ -99,8 +100,9 @@ export function Notes(): ReactNode {
   const imgUrl = (p: string): string => {
     if (/^(https?|millex-file|data):/.test(p)) return p
     const root = data?.researchRoot ?? ''
-    const abs = /^(inbox|papers|web|projects)\//.test(p) ? `${root}\\${p}` : `${root}\\projects\\${data?.project.slug ?? ''}\\notes\\${p}`
-    return `millex-file://local/${encodeURIComponent(abs.replace(/\//g, '\\'))}`
+    const sep = root.includes('\\') ? '\\' : '/' // Windows roots use '\', macOS ones '/'; stored paths may use either
+    const rel = /^(inbox|papers|web|projects)[\\/]/.test(p) ? p : `projects/${data?.project.slug ?? ''}/notes/${p}`
+    return `millex-file://local/${encodeURIComponent(storedToAbs(root, rel, sep))}`
   }
   setNoteImages(data ? { resolve: imgUrl, save: (bytes, ext) => api<string>('notes:saveImage', bytes, ext) } : null)
 
