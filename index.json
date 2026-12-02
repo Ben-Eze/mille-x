@@ -1,0 +1,49 @@
+{
+ "version": 1,
+ "updated": "2026-12-02T08:46:35.356Z",
+ "items": [
+  {
+   "id": "forty-points.deck",
+   "title": "Forty points",
+   "subtitle": "Forecasting a chaotic ring, and seeing it with half the sensors switched off. A Lorenz-96 testbed for sparse weather stations.",
+   "kind": "example",
+   "beats": 39,
+   "bytes": 230330,
+   "files": [
+    "assets/l96_results.png",
+    "index.html"
+   ]
+  },
+  {
+   "id": "remembered.deck",
+   "title": "How to be remembered",
+   "subtitle": "A workshop in nine chapters, told out of order",
+   "kind": "example",
+   "beats": 50,
+   "bytes": 82835,
+   "files": [
+    "index.html"
+   ]
+  },
+  {
+   "id": "mille-x-keynote.deck",
+   "title": "mille-X · the keynote",
+   "subtitle": "A desktop research environment for the thousand-x researcher. The launch keynote.",
+   "kind": "example",
+   "beats": 57,
+   "bytes": 1239857,
+   "files": [
+    "assets/browser.jpg",
+    "assets/claude.jpg",
+    "assets/ipad.jpg",
+    "assets/map.jpg",
+    "assets/phone.jpg",
+    "assets/slide.jpg",
+    "assets/split.jpg",
+    "assets/trail.jpg",
+    "assets/write.jpg",
+    "index.html"
+   ]
+  }
+ ]
+}
