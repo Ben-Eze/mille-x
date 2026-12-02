@@ -465,6 +465,10 @@ P8
 ├─ P8.4 Context bar [Hand over context ▾] → checklist (current trail · selected items + PDF paths + highlights ·
 │                   clips · open note · recent claude.ai reply) → [Write CONTEXT.md] in the code folder
 │                   [Catch reply → shelf] Ctrl+⇧+R: last copied Claude output → shelf card tagged with the chat
+├─ P8.6 Guard       every `claude` started in mille-X runs with `--settings <user data>\claude-guard\settings.json`:
+│                   it may change your research root and code folders freely (no prompts), but never mille-X itself
+│                   (app, dev repo, install folders, settings, index): deny rules on the file tools + a PreToolUse hook
+│                   that also stops shell commands writing there. Reading is fine. 🛡 chip in the toolbar says so
 └─ drop a shelf card on the terminal → pastes its text or file path
 ```
 
