@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript(`document.querySelector('.mx-pathsvg') && (document.querySelector('.mx-pathsvg').style.display='none')`)
     }
     for (const n of beats) {
-      await win.webContents.executeJavaScript(`window.__mx.go(${JSON.stringify(n)}, { instant: ${mode === 'thumb'} }); new Promise(r => setTimeout(r, ${mode === 'thumb' ? 250 : 2600}))`)
+      await win.webContents.executeJavaScript(`window.__mx.go(${JSON.stringify(n)}, { instant: ${mode === 'thumb'} }); new Promise(r => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), ${mode === 'thumb' ? 350 : 2600}))`)
       const img = await win.webContents.capturePage()
       const f = path.join(out, `beat-${n.replace(/\./g, '_')}.png`)
       if (!flags['sheet-only']) fs.writeFileSync(f, img.toPNG())

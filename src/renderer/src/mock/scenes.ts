@@ -155,6 +155,18 @@ export const SCENES: Scene[] = [
     }
   },
   {
+    id: 'S3', title: 'Stage: the tutorial, loaded from the Stage library (P10.6)',
+    apply: () => {
+      base(focus(['outputs']))
+      void (async () => {
+        const outs = useData.getState().data?.outputs ?? []
+        let n = outs.find((o) => o.name.startsWith('tutorial-stage-v1'))?.name
+        if (!n) n = ((await window.millex?.invoke('stage:libraryLoad', ['tutorial-stage-v1.deck'])) as string[] | undefined)?.[0]
+        if (n) setTimeout(() => useStore.getState().setPane('outputs', { sel: n, deck: n }), 500)
+      })()
+    }
+  },
+  {
     id: 'S2', title: 'Stage: a classic slide deck made into a talk (P10.6)',
     apply: () => {
       base(focus(['outputs']))

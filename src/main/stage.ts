@@ -2,7 +2,7 @@
 // P10.5 slide deck, told apart by <meta name="mx-format" content="stage/…">: index.html, stage.js (the player, kept up
 // to date here), STAGE.md (the format, for Claude), assets\, .history\ (versions).
 import { execFile } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } from 'electron'
 import * as D from './data'
@@ -210,6 +210,20 @@ export interface LibraryItem {
   beats: number
   bytes: number
 }
+/** Remove a temporary clone; git's read-only pack files can make Windows refuse at first, and leftovers in the temp
+ *  folder must never fail a load. */
+function dropClone(dir: string): void {
+  try {
+    for (const f of readdirSync(join(dir, '.git', 'objects', 'pack'))) chmodSync(join(dir, '.git', 'objects', 'pack', f), 0o666)
+  } catch {
+    /* no packs */
+  }
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 })
+  } catch (e) {
+    log('warn', 'P10.6', `couldn't remove ${dir}: ${String(e)}`)
+  }
+}
 const gitRun = (args: string[], cwd: string): Promise<string> =>
   new Promise((ok, fail) =>
     execFile('git', args, { cwd, timeout: 180_000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, out, errOut) =>
@@ -231,7 +245,7 @@ async function libraryIndex(fresh = false): Promise<LibraryItem[]> {
     libCache = { at: Date.now(), items: idx.items.map(({ id, title, subtitle, kind, beats, bytes }) => ({ id, title, subtitle, kind, beats, bytes })) }
     return libCache.items
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    dropClone(dir)
   }
 }
 /** Copies the given talks (all of them when ids is empty) into this project's outputs; returns their names there. */
@@ -255,7 +269,7 @@ async function libraryLoad(ids: string[]): Promise<string[]> {
     log('info', 'P10.6', `loaded from the Stage library: ${names.join(', ')}`)
     return names
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    dropClone(dir)
   }
 }
 

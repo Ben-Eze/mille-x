@@ -91,6 +91,10 @@ editor.
       commands/keys, versions, director, compact layout
 - [x] Main: stage:new/open/write/versions, present windows, thumbnails, single-HTML / handout PDF / video export,
       rehearsal timings, slides → talk, examples, guard for Claude (P8.6)
+- [x] Stage library: examples and tutorials on the `stage-library` branch (scripts/stage-library.cjs publish / remove /
+      list), fetched on demand by the app (sparse git clone with your sign-in), one or all, never shipped with the app
+- [x] Tutorial: "Stage v1.0 · Tutorial" (tutorial-stage-v1.deck): one talk, four lessons as cuts + a 5-minute quick tour;
+      every how-to says what you do by hand (✋) and what you'd ask Claude (✦)
 - [~] Example talks: Forty points (research), mille-X keynote, How to be remembered (workshop) — drafted and rendering
       cleanly, not yet polished end to end
 - [ ] Example: forecast poster (A0 poster + guided tour, semantic zoom) — not started
