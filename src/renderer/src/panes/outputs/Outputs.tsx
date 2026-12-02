@@ -44,12 +44,20 @@ export function Outputs(): ReactNode {
     const n = await api<string>('stage:new', `${data?.project.name ?? 'Talk'} ${new Date().toISOString().slice(0, 10)}`)
     set({ sel: n, deck: n })
   }
-  const [examples, setExamples] = useState<{ id: string; title: string; subtitle: string }[]>([])
-  useEffect(() => void (window.millex && api<{ id: string; title: string; subtitle: string }[]>('stage:examples').then(setExamples).catch(() => {})), [])
-  const addExample = async (id: string): Promise<void> => {
-    const n = await api<string>('stage:addExample', id)
-    set({ sel: n, deck: n })
-    toast('Example talk copied into this project’s outputs · it’s yours to change', 'ok')
+  // Examples and tutorials come from the Stage library (a branch of the mille-X repo), loaded on demand.
+  const loadFromLibrary = async (ids: string[], label: string): Promise<void> => {
+    setBusy(true)
+    toast(`Loading ${label} from the Stage library…`, 'info')
+    try {
+      const names = await api<string[]>('stage:libraryLoad', ids)
+      if (names.length === 1) set({ sel: names[0], deck: names[0] })
+      else if (names[0]) set({ sel: names[0] })
+      toast(names.length === 1 ? 'Loaded into this project’s outputs · it’s yours to change' : `Loaded ${names.length} talks into this project’s outputs`, 'ok')
+    } catch (e) {
+      toast(`Couldn't load from the Stage library: ${(e as Error).message}`, 'warn')
+    } finally {
+      setBusy(false)
+    }
   }
   // P10.5: a new deck, or one imported from PowerPoint, opens in the editor.
   const newDeck = async (): Promise<void> => {
@@ -116,12 +124,7 @@ export function Outputs(): ReactNode {
             {(close) => (
               <>
                 <div className="menu-item" onClick={() => { close(); void newTalk() }}><strong>New talk (Stage)</strong><span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>world · beats · script</span></div>
-                {examples.length > 0 && <div className="grp">Example talks</div>}
-                {examples.map((x) => (
-                  <div key={x.id} className="menu-item" onClick={() => { close(); void addExample(x.id) }} title={x.subtitle}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.title}</span>
-                  </div>
-                ))}
+                <LibraryMenu onLoad={(ids, label) => { close(); void loadFromLibrary(ids, label) }} />
                 <div className="grp">Slides</div>
                 <div className="menu-item" onClick={() => { close(); void newDeck() }}>New slide deck (classic)</div>
                 <div className="menu-item" onClick={() => { close(); void importPptx() }}>Import PowerPoint (.pptx)…</div>
@@ -218,6 +221,49 @@ export function Outputs(): ReactNode {
           )}
         </div>
       </div>
+      )}
+    </>
+  )
+}
+
+interface LibraryItem {
+  id: string
+  title: string
+  subtitle: string
+  kind: 'example' | 'tutorial'
+  beats: number
+  bytes: number
+}
+/** P10.6 · tutorials and example talks from the Stage library, listed when the menu opens (cached for 10 minutes). */
+function LibraryMenu({ onLoad }: { onLoad: (ids: string[], label: string) => void }): ReactNode {
+  const [items, setItems] = useState<LibraryItem[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    if (!window.millex) return
+    api<LibraryItem[]>('stage:library').then(setItems).catch((e) => setErr((e as Error).message))
+  }, [])
+  const kb = (b: number): string => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
+  const row = (x: LibraryItem): ReactNode => (
+    <div key={x.id} className="menu-item" onClick={() => onLoad([x.id], x.title)} title={x.subtitle}>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.title}</span>
+      <span className="muted" style={{ marginLeft: 'auto', fontSize: 11, flexShrink: 0 }}>{x.beats} beats · {kb(x.bytes)}</span>
+    </div>
+  )
+  if (err) return <><div className="grp">Examples &amp; tutorials</div><div className="muted" style={{ padding: '4px 10px', fontSize: 11.5, whiteSpace: 'normal' }}>Couldn't reach the Stage library ({err.slice(0, 120)})</div></>
+  if (!items) return <><div className="grp">Examples &amp; tutorials</div><div className="muted" style={{ padding: '4px 10px', fontSize: 12 }}>Loading the library…</div></>
+  const tut = items.filter((i) => i.kind === 'tutorial')
+  const ex = items.filter((i) => i.kind !== 'tutorial')
+  return (
+    <>
+      {tut.length > 0 && <div className="grp">Tutorials</div>}
+      {tut.map(row)}
+      {ex.length > 0 && <div className="grp">Example talks</div>}
+      {ex.map(row)}
+      {items.length > 1 && (
+        <div className="menu-item" onClick={() => onLoad([], `all ${items.length} talks`)}>
+          <strong>Load all ({items.length})</strong>
+          <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>{kb(items.reduce((a, i) => a + i.bytes, 0))}</span>
+        </div>
       )}
     </>
   )

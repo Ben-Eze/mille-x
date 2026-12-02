@@ -486,8 +486,9 @@ P9
 ```
 P10
 ├─ P10.1 List     {Deck | Markdown | PDF | LaTeX | Web | Code} with what each cites
-├─ P10.2 [+ New ▾] New talk (Stage) · Example talks · New slide deck (classic) · Import PowerPoint (.pptx) · deck from
-│        a thread · web page from a note · .bib
+├─ P10.2 [+ New ▾] New talk (Stage) · Tutorials / Example talks / Load all (from the Stage library: the stage-library
+│        branch of the repo, fetched on demand with git, not shipped with the app) · New slide deck (classic) · Import
+│        PowerPoint (.pptx) · deck from a thread · web page from a note · .bib
 ├─ P10.3 Preview  web pages; [Present] full screen, arrow keys
 ├─ P10.4 [Build PDF] [Open folder] [Delete] · × on a row (hover) · Recently deleted (bottom of the list): like Notes,
 │        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty

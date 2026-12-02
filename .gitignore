@@ -13,3 +13,4 @@ mille-x-handoff/
 shots/
 src/renderer/public/pdfjs/
 release/
+.stage-library/

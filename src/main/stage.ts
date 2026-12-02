@@ -1,7 +1,8 @@
 // P10.6 · Stage: talks as one world + a path of beats + a script (docs/04-stage.md). A talk is a `.deck` folder like a
 // P10.5 slide deck, told apart by <meta name="mx-format" content="stage/…">: index.html, stage.js (the player, kept up
 // to date here), STAGE.md (the format, for Claude), assets\, .history\ (versions).
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } from 'electron'
 import * as D from './data'
@@ -194,30 +195,68 @@ function snapshot(name: string, force = false): void {
   for (const f of all.slice(0, Math.max(0, all.length - 100))) rmSync(join(dir, f), { force: true })
 }
 
-// ------------------------------------------------------------------------------------------------ examples (bundled talks)
+// ------------------------------------------------------------------------------------------------ library (examples, tutorials)
 
-const examplesDir = (): string => (app.isPackaged ? join(process.resourcesPath, 'examples', 'stages') : join(app.getAppPath(), 'examples', 'stages'))
-function listExamples(): { id: string; title: string; subtitle: string }[] {
-  const dir = examplesDir()
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.deck') && existsSync(join(dir, f, 'index.html')))
-    .map((id) => {
-      const html = readFileSync(join(dir, id, 'index.html'), 'utf8')
-      const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? id
-      const subtitle = /"subtitle"\s*:\s*"([^"]*)"/.exec(html)?.[1] ?? ''
-      return { id, title, subtitle }
-    })
+// Example talks and tutorials live on the stage-library branch of the mille-X repo (scripts/stage-library.cjs), not in
+// the app. Loading one is a shallow, sparse git clone of just that talk (your git sign-in; the repo may be private),
+// copied into the project's outputs and then thrown away.
+const LIB_REPO = process.env.MILLEX_STAGE_LIBRARY ?? 'https://github.com/Ben-Eze/mille-x.git'
+const LIB_BRANCH = 'stage-library'
+export interface LibraryItem {
+  id: string
+  title: string
+  subtitle: string
+  kind: 'example' | 'tutorial'
+  beats: number
+  bytes: number
 }
-function addExample(id: string): string {
-  const from = join(examplesDir(), basename(id))
-  if (!existsSync(from)) throw new Error('No such example')
-  mkdirSync(outDir(), { recursive: true })
-  let name = basename(id)
-  for (let i = 2; existsSync(deckDir(name)); i++) name = basename(id).replace(/\.deck$/, `-${i}.deck`)
-  cpSync(from, deckDir(name), { recursive: true, filter: (s) => !/[\\/]\.history([\\/]|$)/.test(s) })
-  upgrade(deckDir(name))
-  return name
+const gitRun = (args: string[], cwd: string): Promise<string> =>
+  new Promise((ok, fail) =>
+    execFile('git', args, { cwd, timeout: 180_000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, out, errOut) =>
+      err ? fail(new Error((errOut || err.message).trim().split('\n').slice(-2).join(' '))) : ok(out)
+    )
+  )
+async function libClone(folders: string[]): Promise<string> {
+  const dir = mkdtempSync(join(app.getPath('temp'), 'mx-stage-lib-'))
+  await gitRun(['clone', '--depth', '1', '--branch', LIB_BRANCH, '--filter=blob:none', '--sparse', LIB_REPO, dir], app.getPath('temp'))
+  if (folders.length) await gitRun(['sparse-checkout', 'add', ...folders], dir)
+  return dir
+}
+let libCache: { at: number; items: LibraryItem[] } | null = null
+async function libraryIndex(fresh = false): Promise<LibraryItem[]> {
+  if (!fresh && libCache && Date.now() - libCache.at < 10 * 60_000) return libCache.items
+  const dir = await libClone([])
+  try {
+    const idx = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) as { items: LibraryItem[] }
+    libCache = { at: Date.now(), items: idx.items.map(({ id, title, subtitle, kind, beats, bytes }) => ({ id, title, subtitle, kind, beats, bytes })) }
+    return libCache.items
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+/** Copies the given talks (all of them when ids is empty) into this project's outputs; returns their names there. */
+async function libraryLoad(ids: string[]): Promise<string[]> {
+  const items = await libraryIndex()
+  const want = (ids.length ? ids : items.map((i) => i.id)).filter((id) => items.some((i) => i.id === id))
+  if (!want.length) throw new Error('Nothing to load')
+  const dir = await libClone(want)
+  try {
+    mkdirSync(outDir(), { recursive: true })
+    const names: string[] = []
+    for (const id of want) {
+      const from = join(dir, id)
+      if (!existsSync(join(from, 'index.html'))) continue
+      let name = id
+      for (let i = 2; existsSync(deckDir(name)); i++) name = id.replace(/\.deck$/, `-${i}.deck`)
+      cpSync(from, deckDir(name), { recursive: true })
+      upgrade(deckDir(name))
+      names.push(name)
+    }
+    log('info', 'P10.6', `loaded from the Stage library: ${names.join(', ')}`)
+    return names
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ present (P10.6.8)
@@ -435,22 +474,13 @@ export function registerStage(): void {
     broadcast()
     return out
   })
-  ipcMain.handle('stage:examples', () => listExamples())
-  ipcMain.handle('stage:addExample', (_e, id: string) => {
-    const n = addExample(id)
+  ipcMain.handle('stage:library', (_e, fresh?: boolean) => libraryIndex(!!fresh))
+  ipcMain.handle('stage:libraryLoad', async (_e, ids: string[]) => {
+    const names = await libraryLoad(ids ?? [])
     broadcast()
-    return n
+    return names
   })
   ipcMain.handle('stage:endShow', () => {
     for (const w of [show.audience, show.presenter]) if (w && !w.isDestroyed()) w.close()
   })
-}
-
-/** The sandbox gets the example talks, so --sandbox shows Stage straight away. */
-export function seedExamples(): void {
-  try {
-    for (const ex of listExamples()) if (!existsSync(deckDir(ex.id))) addExample(ex.id)
-  } catch (e) {
-    log('warn', 'P10.6', `examples not seeded: ${String(e)}`)
-  }
 }

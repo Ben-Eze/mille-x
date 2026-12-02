@@ -13,7 +13,7 @@ import { registerDataIpc } from './ipc-data'
 import { captureVisibleViews, registerViews } from './views'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerDecks } from './decks'
-import { registerStage, seedExamples } from './stage'
+import { registerStage } from './stage'
 import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
 import { registerOutputs } from './outputs'
@@ -241,7 +241,6 @@ app.whenReady().then(() => {
   registerOutputs()
   registerDecks()
   registerStage()
-  if (sandbox) seedExamples()
   registerGoodNotes()
   registerMerge()
   registerSearch()
