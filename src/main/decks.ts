@@ -177,6 +177,28 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
   const parts = url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x))
   let file: string | null = null
   const r = D.roots()
+  // P10.6.8 rehearsal timings from the presenter view: POST /d/<project>/<name>.deck/rehearsal.json (last 12 runs kept)
+  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'rehearsal.json') {
+    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+    let body = ''
+    req.on('data', (c) => (body += c))
+    req.on('end', () => {
+      try {
+        if (!dir || !dir.endsWith('.deck') || !existsSync(dir) || body.length > 200_000) throw new Error('bad')
+        const run = JSON.parse(body) as { at?: string; cut?: string; beats?: Record<string, number> }
+        const f = join(dir, 'rehearsal.json')
+        const all = existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { runs: unknown[] }) : { runs: [] }
+        all.runs = [...(all.runs ?? []), { at: run.at ?? new Date().toISOString(), cut: run.cut ?? 'Full', beats: run.beats ?? {} }].slice(-12)
+        writeAtomic(f, JSON.stringify(all, null, 1))
+        res.writeHead(204, { 'access-control-allow-origin': '*' })
+        res.end()
+      } catch {
+        res.writeHead(400)
+        res.end()
+      }
+    })
+    return
+  }
   if (parts[0] === '@stage') {
     // the Stage player and editor layer (P10.6), served from mille-X itself
     const body = stageAsset(parts[1] ?? '')

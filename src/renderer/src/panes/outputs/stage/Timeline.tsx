@@ -7,6 +7,8 @@ interface Props {
   m: StageModel
   cut: string
   thumbs: Record<string, string>
+  /** seconds each beat took in the last rehearsal (P10.6.8) */
+  actual?: Record<string, number>
   onCut: (c: string) => void
   onNewCut: () => void
   onGo: (n: string) => void
@@ -20,7 +22,7 @@ interface Props {
 
 const MINW = 70
 
-export function Timeline({ m, cut, thumbs, onCut, onNewCut, onGo, onMove, onLife, onScrub, onSelectEl, onBeatMenu, onAddBuild }: Props): ReactNode {
+export function Timeline({ m, cut, thumbs, actual, onCut, onNewCut, onGo, onMove, onLife, onScrub, onSelectEl, onBeatMenu, onAddBuild }: Props): ReactNode {
   const [pps, setPps] = useState(9) // px per second
   const order = useMemo(() => cutOrder(m.path, cut), [m.path, cut])
   const beats = order.map((n) => beatOf(m.path, n)!).filter(Boolean)
@@ -99,6 +101,11 @@ export function Timeline({ m, cut, thumbs, onCut, onNewCut, onGo, onMove, onLife
         ))}
         <button className="stl-cut add" onClick={onNewCut} title="New cut from this one: then drop beats from it (right-click a beat)">+ cut</button>
         <span className="grow" />
+        {actual && Object.keys(actual).length > 0 && (
+          <span className="stl-total" title="Last rehearsal (presenter view → Save rehearsal)" style={{ color: '#5FD39A' }}>
+            rehearsed {fmtTime(order.reduce((a, n) => a + (actual[n] ?? 0), 0))} ·
+          </span>
+        )}
         <span className="stl-total" title="Planned length: script at 150 words a minute, or each beat's dur">
           {fmtTime(total)}
           {target ? <> / {fmtTime(target)}</> : null}
@@ -187,7 +194,10 @@ export function Timeline({ m, cut, thumbs, onCut, onNewCut, onGo, onMove, onLife
                   <span className="stl-tr" title={tr?.title}>{tr?.glyph}</span>
                   <span className="stl-n">{b.n}</span>
                   <span className="stl-l">{b.label || (b.say ? b.say.slice(0, 40) : '')}</span>
-                  <span className="stl-s">{Math.round(planned(b))}s</span>
+                  <span className="stl-s">{actual?.[b.n] != null ? `${Math.round(planned(b))}→${Math.round(actual[b.n])}s` : `${Math.round(planned(b))}s`}</span>
+                  {actual?.[b.n] != null && (
+                    <i className="stl-act" title={`Rehearsal: ${Math.round(actual[b.n])} s (planned ${Math.round(planned(b))} s)`} style={{ width: `${Math.min(100, (actual[b.n] / planned(b)) * 100)}%`, background: actual[b.n] > planned(b) * 1.25 ? '#FF7A59' : actual[b.n] < planned(b) * 0.6 ? '#7FB8FF' : '#5FD39A' }} />
+                  )}
                 </div>
               )
             })}

@@ -913,7 +913,7 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
 <div><span class="lab">this beat</span><span class="clock bt">0:00</span></div>
 <div><span class="lab">vs plan</span><span class="clock drift">±0:00</span></div>
 <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="lab">cut</span><select class="cutsel">${cutNames().map((c) => `<option${c === cutName ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
-<button class="btn reset">Reset clock</button><button class="btn aud">Audience window</button><span class="clock now" style="font-size:20px;opacity:.6"></span></div></header>
+<button class="btn reset">Reset clock</button><button class="btn rsave" title="Keep how long each beat took: the editor's timeline shows it against the plan">Save rehearsal</button><button class="btn aud">Audience window</button><span class="clock now" style="font-size:20px;opacity:.6"></span></div></header>
 <div class="cur"><span class="tag">NOW · <span class="cn"></span></span><iframe class="ifc" src="${base}?mode=mirror&nohud=1"></iframe></div>
 <div class="side"><div class="next"><span class="tag">NEXT · <span class="nn"></span></span><iframe class="ifn" src="${base}?mode=mirror&offset=1&nohud=1"></iframe></div><div class="script"></div></div>
 <footer></footer>`
@@ -946,6 +946,28 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
       for (const k in spent) delete spent[k]
     }
     $('.aud', wrap).onclick = () => window.open(base + '?mode=present#' + cur, 'mx-audience')
+    let saved = false
+    const saveRehearsal = (beacon) => {
+      if (cur != null) spent[cur] = (spent[cur] || 0) + (performance.now() - tb) / 1000
+      tb = performance.now()
+      const beats = {}
+      for (const k in spent) beats[k] = Math.round(spent[k] * 10) / 10
+      if (!Object.keys(beats).length || location.protocol.indexOf('http') !== 0) return false
+      const body = JSON.stringify({ at: new Date().toISOString(), cut: cutName, beats })
+      const url = base.replace(/[^/]*$/, '') + 'rehearsal.json'
+      if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }))
+      else fetch(url, { method: 'POST', body, headers: { 'content-type': 'application/json' } }).catch(() => {})
+      saved = true
+      return true
+    }
+    $('.rsave', wrap).onclick = () => {
+      const ok = saveRehearsal(false)
+      $('.rsave', wrap).textContent = ok ? 'Saved ✓' : 'Nothing to save'
+      setTimeout(() => ($('.rsave', wrap).textContent = 'Save rehearsal'), 1600)
+    }
+    addEventListener('pagehide', () => {
+      if (!saved && Object.keys(spent).length > 2) saveRehearsal(true)
+    })
     $('.cutsel', wrap).onchange = (e) => {
       setCut(e.target.value)
       post({ k: 'cut', cut: cutName })
@@ -977,6 +999,184 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
       dr.className = 'clock drift ' + (d > 20 ? 'late' : d < -20 ? 'early' : '')
       $('.now', wrap).textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }, 250)
+  }
+
+
+  // ------------------------------------------------------------------------------------------------ <mx-chart>: numbers → a chart that builds with the talk
+  // <mx-chart type="bar|hbar|line" data='{"labels":[…],"values":[…],"errors":[…],"unit":"","highlight":2,"max":3}'
+  //           src="results.csv" beats="3.1 3.2 3.3"></mx-chart>
+  // src: JSON (same shape) or CSV (label,value[,error]) next to index.html or /@live/…; beats: bar i appears at beats[i].
+  if (!customElements.get('mx-chart')) {
+    const SVGN = 'http://www.w3.org/2000/svg'
+    const parseCsv = (t) => {
+      const rows = t.trim().split(/\r?\n/).map((r) => r.split(',').map((c) => c.trim()))
+      if (rows.length && isNaN(parseFloat(rows[0][1]))) rows.shift()
+      return { labels: rows.map((r) => r[0]), values: rows.map((r) => parseFloat(r[1])), errors: rows.some((r) => r[2] != null) ? rows.map((r) => parseFloat(r[2]) || 0) : null }
+    }
+    customElements.define(
+      'mx-chart',
+      class extends HTMLElement {
+        connectedCallback() {
+          if (this._ready) return
+          this._ready = true
+          this.style.display = this.style.display || 'block'
+          this._shown = -1
+          const load = () => {
+            const src = this.getAttribute('src')
+            if (src) {
+              fetch(src, { cache: 'no-store' })
+                .then((r) => r.text())
+                .then((t) => {
+                  this._d = /\.csv(\?|$)/i.test(src) ? parseCsv(t) : JSON.parse(t)
+                  this.render()
+                })
+                .catch(() => (this.textContent = 'chart: cannot read ' + src))
+            } else {
+              try {
+                this._d = JSON.parse(this.getAttribute('data') || '{}')
+              } catch {
+                this._d = { labels: [], values: [] }
+              }
+              this.render()
+            }
+          }
+          load()
+          this.addEventListener('mx-enter', () => this.grow())
+          window.addEventListener('mx-beat', () => this.step())
+          new ResizeObserver(() => this.render()).observe(this)
+        }
+        render() {
+          const d = this._d
+          if (!d || !d.values) return
+          const W = this.clientWidth || 800
+          const H = this.clientHeight || 450
+          const type = this.getAttribute('type') || 'bar'
+          const css = getComputedStyle(this)
+          const accent = css.getPropertyValue('--accent').trim() || '#ff5a36'
+          const ink = css.getPropertyValue('--ink').trim() || css.color || '#ddd'
+          const muted = css.getPropertyValue('--muted').trim() || '#888'
+          const fs = Math.max(14, Math.min(W, H) * 0.055)
+          const vals = d.values.map(Number)
+          const errs = (d.errors || []).map(Number)
+          const max = d.max != null ? +d.max : Math.max(...vals.map((v, i) => v + (errs[i] || 0))) * 1.12 || 1
+          const n = vals.length
+          const svg = document.createElementNS(SVGN, 'svg')
+          svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+          svg.setAttribute('width', W)
+          svg.setAttribute('height', H)
+          svg.style.overflow = 'visible'
+          const el = (tag, at, parent = svg) => {
+            const e = document.createElementNS(SVGN, tag)
+            for (const k in at) e.setAttribute(k, at[k])
+            parent.appendChild(e)
+            return e
+          }
+          const pad = { l: type === 'hbar' ? W * 0.26 : fs * 0.5, r: fs * 2.6, t: fs * 1.8, b: type === 'hbar' ? fs : fs * 2.2 }
+          const iw = W - pad.l - pad.r
+          const ih = H - pad.t - pad.b
+          const fmt = (v) => (d.format === 'pct' ? Math.round(v * 100) + '%' : Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : +v.toFixed(2)) + (d.unit || '')
+          this._bars = []
+          if (type === 'line') {
+            const x = (i) => pad.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw)
+            const y = (v) => pad.t + ih - (v / max) * ih
+            el('line', { x1: pad.l, x2: pad.l + iw, y1: pad.t + ih, y2: pad.t + ih, stroke: muted, 'stroke-width': 1.5, opacity: 0.6 })
+            const pts = vals.map((v, i) => `${x(i)},${y(v)}`).join(' ')
+            const pl = el('polyline', { points: pts, fill: 'none', stroke: accent, 'stroke-width': Math.max(3, fs * 0.18), 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1 })
+            pl.style.transition = 'stroke-dashoffset 1.6s cubic-bezier(.2,.7,.1,1)'
+            this._bars.push({ g: pl, line: true })
+            vals.forEach((v, i) => {
+              if (d.labels && d.labels[i] != null) el('text', { x: x(i), y: pad.t + ih + fs * 1.4, 'text-anchor': 'middle', 'font-size': fs * 0.8, fill: muted }).textContent = d.labels[i]
+            })
+          } else {
+            const horiz = type === 'hbar'
+            const slot = (horiz ? ih : iw) / n
+            const bw = slot * 0.62
+            vals.forEach((v, i) => {
+              const hi = d.highlight === i || (Array.isArray(d.highlight) && d.highlight.includes(i))
+              const col = (d.colors && d.colors[i]) || (d.highlight == null ? accent : hi ? accent : muted)
+              const g = el('g', {})
+              g.style.transition = 'opacity .5s'
+              let bar
+              if (horiz) {
+                const y0 = pad.t + i * slot + (slot - bw) / 2
+                const len = (v / max) * iw
+                bar = el('rect', { x: pad.l, y: y0, width: len, height: bw, rx: Math.min(6, bw * 0.12), fill: col }, g)
+                bar.style.transformOrigin = `${pad.l}px 0`
+                if (errs[i]) el('line', { x1: pad.l + ((v - errs[i]) / max) * iw, x2: pad.l + ((v + errs[i]) / max) * iw, y1: y0 + bw / 2, y2: y0 + bw / 2, stroke: ink, 'stroke-width': 2, opacity: 0.7 }, g)
+                el('text', { x: pad.l - fs * 0.5, y: y0 + bw / 2 + fs * 0.35, 'text-anchor': 'end', 'font-size': fs * 0.85, fill: hi ? ink : muted }, g).textContent = d.labels ? d.labels[i] : ''
+                el('text', { x: pad.l + len + (errs[i] ? (errs[i] / max) * iw : 0) + fs * 0.4, y: y0 + bw / 2 + fs * 0.35, 'font-size': fs * 0.9, 'font-weight': 700, fill: hi ? accent : ink }, g).textContent = fmt(v)
+              } else {
+                const x0 = pad.l + i * slot + (slot - bw) / 2
+                const hgt = (v / max) * ih
+                bar = el('rect', { x: x0, y: pad.t + ih - hgt, width: bw, height: hgt, rx: Math.min(8, bw * 0.08), fill: col }, g)
+                bar.style.transformOrigin = `0 ${pad.t + ih}px`
+                if (errs[i]) {
+                  const ya = pad.t + ih - ((v + errs[i]) / max) * ih
+                  const yb = pad.t + ih - ((v - errs[i]) / max) * ih
+                  el('line', { x1: x0 + bw / 2, x2: x0 + bw / 2, y1: ya, y2: yb, stroke: ink, 'stroke-width': 2.5, opacity: 0.75 }, g)
+                  el('line', { x1: x0 + bw * 0.35, x2: x0 + bw * 0.65, y1: ya, y2: ya, stroke: ink, 'stroke-width': 2.5, opacity: 0.75 }, g)
+                }
+                el('text', { x: x0 + bw / 2, y: pad.t + ih - ((v + (errs[i] || 0)) / max) * ih - fs * 0.5, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 700, fill: hi ? accent : ink }, g).textContent = fmt(v)
+                if (d.labels) el('text', { x: x0 + bw / 2, y: pad.t + ih + fs * 1.3, 'text-anchor': 'middle', 'font-size': fs * 0.75, fill: hi ? ink : muted }, g).textContent = d.labels[i]
+              }
+              bar.style.transition = 'scale .9s cubic-bezier(.2,.7,.1,1)'
+              this._bars.push({ g, bar, horiz })
+            })
+            el('line', horiz ? { x1: pad.l, x2: pad.l, y1: pad.t - fs * 0.3, y2: pad.t + ih + fs * 0.3, stroke: muted, 'stroke-width': 1.5, opacity: 0.6 } : { x1: pad.l, x2: pad.l + iw, y1: pad.t + ih, y2: pad.t + ih, stroke: muted, 'stroke-width': 1.5, opacity: 0.6 })
+          }
+          this.replaceChildren(svg)
+          this._shown = -1
+          this.step(true)
+        }
+        step(instant) {
+          if (!this._bars) return
+          const beats = (this.getAttribute('beats') || '').split(/[\s,]+/).filter(Boolean)
+          const live = window.mx && mx.mode !== 'edit'
+          const k = !beats.length || !live ? this._bars.length : this._bars.length - beats.length + beats.filter((b) => mx.beat != null && +mx.beat >= +b).length
+          const hidden = this.classList.contains('mx-off') && live
+          this._bars.forEach((b, i) => {
+            const on = i < k && !hidden
+            if (instant) {
+              if (b.bar) b.bar.style.transition = 'none'
+              if (b.line) b.g.style.transition = 'none'
+            }
+            if (b.line) b.g.setAttribute('stroke-dashoffset', on ? 0 : 1)
+            else {
+              b.g.style.opacity = on ? 1 : 0
+              b.bar.style.scale = on ? '1 1' : b.horiz ? '0 1' : '1 0'
+            }
+            if (instant) {
+              void this.clientWidth
+              requestAnimationFrame(() => {
+                if (b.bar) b.bar.style.transition = 'scale .9s cubic-bezier(.2,.7,.1,1)'
+                if (b.line) b.g.style.transition = 'stroke-dashoffset 1.6s cubic-bezier(.2,.7,.1,1)'
+              })
+            }
+          })
+        }
+        grow() {
+          // replay the growth each time it appears
+          if (!this._bars || (window.mx && mx.mode === 'thumb')) return
+          this._bars.forEach((b) => {
+            if (b.line) {
+              b.g.style.transition = 'none'
+              b.g.setAttribute('stroke-dashoffset', 1)
+            } else {
+              b.bar.style.transition = 'none'
+              b.bar.style.scale = b.horiz ? '0 1' : '1 0'
+            }
+          })
+          void this.clientWidth
+          requestAnimationFrame(() => {
+            this._bars.forEach((b) => {
+              if (b.bar) b.bar.style.transition = 'scale .9s cubic-bezier(.2,.7,.1,1)'
+              if (b.line) b.g.style.transition = 'stroke-dashoffset 1.6s cubic-bezier(.2,.7,.1,1)'
+            })
+            this.step()
+          })
+        }
+      }
+    )
   }
 
   // ------------------------------------------------------------------------------------------------ the public API for the talk's own scripts

@@ -486,7 +486,8 @@ P9
 ```
 P10
 ├─ P10.1 List     {Deck | Markdown | PDF | LaTeX | Web | Code} with what each cites
-├─ P10.2 [+ New ▾] New slide deck · Import PowerPoint (.pptx) · deck from a thread · web page from a note · .bib
+├─ P10.2 [+ New ▾] New talk (Stage) · Example talks · New slide deck (classic) · Import PowerPoint (.pptx) · deck from
+│        a thread · web page from a note · .bib
 ├─ P10.3 Preview  web pages; [Present] full screen, arrow keys
 ├─ P10.4 [Build PDF] [Open folder] [Delete] · × on a row (hover) · Recently deleted (bottom of the list): like Notes,
 │        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
@@ -497,6 +498,49 @@ P10
          slide thumbnails (click, drag to reorder) [+ Slide] [Dup] [Del] │ the slide: click selects, drag moves (snaps
          to the centre lines), 8 handles resize (images keep their shape; Shift frees it), double-click edits text
          (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
+└─ P10.6 Stage: a talk = one world + a path of beats + a script (design and rationale: docs/04-stage.md)
+   ├─ P10.6.1 Bar      [←] name {Canvas | Script} [↶ ↷] [+ Insert ▾] [● Rec] [✦ Director ▾] [Ask Claude…]
+   │                   [⟲ Versions] [Export ▾ single HTML · Read mode · folder] [▶ Present ▾ from this beat ·
+   │                   audience only · Read]
+   ├─ P10.6.2 Outline  (left, ☰) beats in number order (scenes bold, builds indented, beats outside the cut faded;
+   │                   right-click: renumber, cuts, delete) · frames (click flies there)
+   ├─ P10.6.3 Canvas   the talk itself, live (stage.js ?mode=edit). Wheel pans, Ctrl+wheel zooms at the pointer,
+   │                   Space/middle-drag pans; click selects (frame: its label, or click again), Shift adds, drag on empty
+   │                   space = marquee, drag moves (snaps to siblings and the frame: edges + centres; Ctrl = no snap),
+   │                   Alt-drag copies, 8 handles resize (Shift keeps shape), double-click edits text / zooms into a
+   │                   frame, Enter edits, Del, arrows nudge, Ctrl+D, Ctrl+A. Path overlay (P): each beat's camera as a
+   │                   numbered rectangle, joined by the route; click one to go. G ghosts (hidden elements at 16%),
+   │                   I interact (clicks go to live elements), Shift+1 fit, 0 100%. Tools row: ☰ ☝ ◌ ⌁ ⤢ zoom% · beat
+   │                   chip · ‹ › · [◎ Camera here] (C) [+ Build] (Ctrl+Enter) [+ Scene] (Ctrl+Shift+Enter) ⚙
+   │                   Drops: images from Explorer / VS Code / shelf (live if in your folders), text, links → iframe
+   ├─ P10.6.4 Inspector {Element | Beat | Talk}. Element: L T W H, on screen from/until (+ Appear at / Leave at this
+   │                   beat / Always), effect chips (fade rise drop left right scale pop blur wipe reveal draw type count
+   │                   stagger), classes, base style, Camera → this, order, duplicate, edit text, delete, Make it live…,
+   │                   Polish… Frame: label, background, tilt. Beat: name, script, camera (Set to view / selection · Keep
+   │                   previous · Look), transition chips (fly glide cut dip whip), ms, pad, tilt, seconds, auto-next,
+   │                   spotlight on/off, set / css JSON, delete. Talk: title, subtitle, target minutes, theme variables
+   │                   (colour pickers), cuts (rename, delete)
+   │                   ● Rec (R): moves, resizes, nudges and inspector geometry go into the current beat's css (held from
+   │                   it on), not the base layout: animate by posing, like auto-keying
+   ├─ P10.6.5 Timeline cut chips with their lengths [+ cut] · rehearsed m:ss · planned m:ss / target + budget bar · − +
+   │                   (time zoom, Ctrl+wheel) [+ beat]. Ruler (drag = scrub the camera through the talk) · scene bands
+   │                   (whole numbers) · beat blocks to time scale with thumbnails, transition glyph, seconds (planned →
+   │                   rehearsed, coloured bar), drag to reorder (renumbers by midpoint: 2 → 2.5), right-click menu ·
+   │                   lifetime bars (dope sheet) for elements with data-in / data-out: drag either end to retime
+   ├─ P10.6.6 Script   the whole talk as text: scene headings, a thumbnail + number per beat, the script (Georgia,
+   │                   auto-height), seconds, drop from / add to the cut, "+ 2.5" between beats; Draft N missing / Tighten
+   │                   with Claude
+   ├─ P10.6.7 Keys     every action is a command (palette, cheat sheet): Stage: … (see docs/04-stage.md); keys work
+   │                   while focus is in the editor, the canvas forwards the keys it doesn't use
+   ├─ P10.6.8 Present  audience window (full screen on the second display, if any) + presenter window (NOW / NEXT live,
+   │                   script teleprompter, elapsed · this beat · vs plan, cut, Reset clock, Save rehearsal → the
+   │                   timeline, Audience window, beat strip sized by time). Keys: → Space PgDn next · ← back · O
+   │                   overview · / G go to · 2.5 Enter · ⌫ return from a detour · C cut · P presenter · D ink · X clear
+   │                   · L laser (mirrored to the audience) · B . black · W white · F full screen · R read · ? help
+   ├─ P10.6.9 Read     the talk as an article: script on the left, the live world on the right following the scroll
+   ├─ P10.6.10 Versions .history\ (one per editing burst, last 100): list → live preview → Restore (undoable)
+   └─ P10.6.11 Director recipes (draft the script, 5-minute cut, notes → talk, tighten the visuals, make it live, prepare
+                       for questions, find the story) prefill Ask Claude, which goes to the talk's own Claude Code session
 ```
 **Decks (P10.5)** are plain HTML so both you and Claude Code can work on them: `outputs\<name>.deck\` holds
 `index.html` (one `<section class="slide">` per 1920 × 1080 slide, the presenter script inline), `assets\` (frozen

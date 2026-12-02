@@ -259,6 +259,14 @@ export function registerStage(): void {
     broadcast()
     return out
   })
+  ipcMain.handle('stage:rehearsal', (_e, name: string) => {
+    const f = join(deckDir(name), 'rehearsal.json')
+    try {
+      return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { runs: [] }
+    } catch {
+      return { runs: [] }
+    }
+  })
   ipcMain.handle('stage:examples', () => listExamples())
   ipcMain.handle('stage:addExample', (_e, id: string) => {
     const n = addExample(id)

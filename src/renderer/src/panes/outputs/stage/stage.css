@@ -130,3 +130,4 @@
 .stg-ver-list { width: 240px; border-right: 1px solid var(--line); overflow: auto; font-size: 12px; }
 .stg-ver-view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .stg-ver-view iframe { flex: 1; border: 0; background: #000; }
+.stl-act { position: absolute; left: 0; bottom: 0; height: 3px; z-index: 2; border-radius: 0 2px 2px 0; }

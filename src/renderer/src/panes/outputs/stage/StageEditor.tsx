@@ -60,6 +60,14 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
   const [insertOpen, setInsertOpen] = useState(false)
   const [directorOpen, setDirectorOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const [actual, setActual] = useState<Record<string, number>>({})
+  useEffect(() => {
+    // the last rehearsal's timings (saved by the presenter view); re-read when you come back to mille-X
+    const load = (): void => void api<{ runs: { cut: string; beats: Record<string, number> }[] }>('stage:rehearsal', name).then((r) => setActual(r.runs[r.runs.length - 1]?.beats ?? {})).catch(() => {})
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [name])
   const startBeat = useRef<string | null>(null)
   const saveT = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingWrite = useRef<string | null>(null)
@@ -632,6 +640,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
               m={m}
               cut={cut}
               thumbs={thumbs}
+              actual={actual}
               onCut={(c) => setCut(c)}
               onNewCut={newCut}
               onGo={(n) => goto(n)}
