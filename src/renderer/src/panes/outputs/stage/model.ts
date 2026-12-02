@@ -87,7 +87,7 @@ export function between(a: string | null, b: string | null): string {
     for (let v = Math.floor(lo * k) + 1; v / k < hi && cands.length < 20; v++) cands.push(v / k)
     if (cands.length) {
       const mid = (lo + hi) / 2
-      cands.sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid))
+      cands.sort((x, y) => Math.round((Math.abs(x - mid) - Math.abs(y - mid)) * 1e9) || x - y)
       return String(+cands[0].toFixed(d))
     }
   }
