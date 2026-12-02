@@ -4,7 +4,7 @@
 // (copied into assets\) or live (data-live="code:…" / "research:…", served from the file as it is now, so a re-run
 // figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import * as D from './data'
@@ -172,12 +172,40 @@ function safeJoin(base: string, rel: string): string | null {
 }
 
 let origin: string | null = null
+/** Set by the Stage video export while a recording runs (stage.ts). */
+export let recordingDone: ((file: string) => void) | null = null
+export const onRecordingDone = (f: ((file: string) => void) | null): void => {
+  recordingDone = f
+}
 function serve(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://x')
   const parts = url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x))
   let file: string | null = null
   const r = D.roots()
   // P10.6.8 rehearsal timings from the presenter view: POST /d/<project>/<name>.deck/rehearsal.json (last 12 runs kept)
+  // P10.6 video export: the recording window posts its .webm here; it lands in outputs\ next to the talk
+  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'recording.webm') {
+    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+    if (!dir || !dir.endsWith('.deck') || !existsSync(dir)) {
+      res.writeHead(400)
+      return void res.end()
+    }
+    const cut = (url.searchParams.get('cut') ?? '').replace(/[<>:"/\\|?*]/g, '').slice(0, 40)
+    const out = join(dirname(dir), `${basename(dir, '.deck')}${cut && cut !== 'Full' ? ` (${cut})` : ''}.webm`)
+    const ws = createWriteStream(out + '.part')
+    req.pipe(ws)
+    ws.on('finish', () => {
+      renameSync(out + '.part', out)
+      recordingDone?.(out)
+      res.writeHead(204, { 'access-control-allow-origin': '*' })
+      res.end()
+    })
+    ws.on('error', () => {
+      res.writeHead(500)
+      res.end()
+    })
+    return
+  }
   if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'rehearsal.json') {
     const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
     let body = ''

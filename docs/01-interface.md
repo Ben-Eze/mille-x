@@ -500,7 +500,8 @@ P10
          (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
 └─ P10.6 Stage: a talk = one world + a path of beats + a script (design and rationale: docs/04-stage.md)
    ├─ P10.6.1 Bar      [←] name {Canvas | Script} [↶ ↷] [+ Insert ▾] [● Rec] [✦ Director ▾] [Ask Claude…]
-   │                   [⟲ Versions] [Export ▾ single HTML · Read mode · folder] [▶ Present ▾ from this beat ·
+   │                   [⟲ Versions] [Export ▾ single HTML · handout PDF · video (.webm, paced by the last rehearsal
+   │                   or the script) · Read mode · folder] [▶ Present ▾ from this beat ·
    │                   audience only · Read]
    ├─ P10.6.2 Outline  (left, ☰) beats in number order (scenes bold, builds indented, beats outside the cut faded;
    │                   right-click: renumber, cuts, delete) · frames (click flies there)

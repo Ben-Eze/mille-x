@@ -1247,6 +1247,43 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
     )
   }
 
+  // ------------------------------------------------------------------------------------------------ video (opened by mille-X with ?record=1)
+  async function record() {
+    root.classList.add('mx-hidecursor')
+    let timing = {}
+    try {
+      const r = await fetch(location.pathname.replace(/[^/]*$/, '') + 'rehearsal.json', { cache: 'no-store' })
+      if (r.ok) {
+        const runs = (await r.json()).runs || []
+        timing = (runs[runs.length - 1] || {}).beats || {}
+      }
+    } catch {
+      /* none */
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false })
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t))
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 })
+    const chunks = []
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+    const stopped = new Promise((ok) => (rec.onstop = ok))
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+    go(order[0], { instant: true })
+    await wait(600)
+    rec.start(1000)
+    for (let i = 0; i < order.length; i++) {
+      const b = beatOf(order[i])
+      if (i > 0) go(b.n)
+      const secs = timing[b.n] != null ? +timing[b.n] : planned(b)
+      await wait(Math.max(1600, Math.min(60000, secs * 1000)))
+    }
+    await wait(1200)
+    rec.stop()
+    stream.getTracks().forEach((t) => t.stop())
+    await stopped
+    const blob = new Blob(chunks, { type: 'video/webm' })
+    await fetch(location.pathname.replace(/[^/]*$/, '') + 'recording.webm?cut=' + encodeURIComponent(cutName), { method: 'POST', body: blob })
+  }
+
   // ------------------------------------------------------------------------------------------------ the public API for the talk's own scripts
   function on(ev, f) {
     ;(handlers[ev] = handlers[ev] || []).push(f)
@@ -1410,6 +1447,7 @@ body.mx-pres{background:#0c0d10;color:#e8e6e1;font:15px/1.45 system-ui,sans-seri
     if (MODE === 'mirror' || MODE === 'present') post({ k: 'hello' })
     if (MODE === 'present') pokeHud()
     window.mxReady = true
+    if (Q.has('record')) record()
   }
   const ready = () => (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve())
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', () => ready().then(boot))

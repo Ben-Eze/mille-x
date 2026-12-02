@@ -3,11 +3,11 @@
 // to date here), STAGE.md (the format, for Claude), assets\, .history\ (versions).
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } from 'electron'
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
-import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, outDir, selfContained, slugify, writeAtomic } from './decks'
+import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, onRecordingDone, outDir, selfContained, slugify, writeAtomic } from './decks'
 import { STAGE_JS, STAGE_MD } from './stageAssets'
 
 export const isStageHtml = (html: string): boolean => /<meta\s+name="mx-format"\s+content="stage\//i.test(html)
@@ -338,6 +338,37 @@ ${order.map((b) => `<div class="b"><img src="${pics[b.n] ?? ''}"><div><div class
   }
 }
 
+// ------------------------------------------------------------------------------------------------ video (P10.6.8)
+
+/** Plays the cut in a 1920×1080 window, paced by the last rehearsal (or the script's planned times), records it with
+ *  the screen-capture API and saves a .webm next to the talk. The window must stay visible while it records. */
+async function recordVideo(name: string, cut: string): Promise<string> {
+  await ensureServer()
+  upgrade(deckDir(name))
+  const title = `mx-record-${Date.now()}`
+  const w = new BrowserWindow({ width: 1920, height: 1080, useContentSize: true, show: true, backgroundColor: '#000000', autoHideMenuBar: true, title, webPreferences: { backgroundThrottling: false } })
+  w.on('page-title-updated', (e) => e.preventDefault())
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })
+    const mine = sources.find((s) => s.name === title) ?? sources.find((s) => s.id.startsWith('window:') && s.name.includes('mx-record'))
+    cb(mine ? { video: mine } : {})
+  })
+  const done = new Promise<string>((ok, fail) => {
+    onRecordingDone((f) => ok(f))
+    w.on('closed', () => setTimeout(() => fail(new Error('The recording window was closed')), 1500))
+  })
+  void w.loadURL(`${deckUrl(name)}?mode=present&record=1&nohud=1${cut && cut !== 'Full' ? `&cut=${encodeURIComponent(cut)}` : ''}`)
+  try {
+    const out = await done
+    log('info', 'P10.6', `video recorded: ${basename(out)}`)
+    return out
+  } finally {
+    onRecordingDone(null)
+    session.defaultSession.setDisplayMediaRequestHandler(null)
+    if (!w.isDestroyed()) w.close()
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ IPC
 
 export function registerStage(): void {
@@ -397,6 +428,12 @@ export function registerStage(): void {
     const n = fromSlides(name)
     broadcast()
     return n
+  })
+  ipcMain.handle('stage:video', async (_e, name: string, cut?: string) => {
+    const out = await recordVideo(name, cut ?? 'Full')
+    shell.showItemInFolder(out)
+    broadcast()
+    return out
   })
   ipcMain.handle('stage:examples', () => listExamples())
   ipcMain.handle('stage:addExample', (_e, id: string) => {
