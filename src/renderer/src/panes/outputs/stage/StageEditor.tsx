@@ -8,7 +8,6 @@ import { useStore } from '@/state/store'
 import { copySuffix, type PaneId } from '@/panes/registry'
 import * as L from '@/state/layout'
 import { Menu } from '@/components/ui'
-import { usePaneCtx } from '../../PaneFrame'
 import { BLOCKS } from './blocks'
 import { Inspector } from './Inspector'
 import { ScriptView } from './ScriptView'
@@ -32,7 +31,6 @@ const RECIPES: { title: string; hint: string; prompt: (c: { beat: string | null;
 ]
 
 export function StageEditor({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
-  const ctx = usePaneCtx()
   const toast = useStore.getState().toast
   const root = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -51,8 +49,19 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [ask, setAsk] = useState('')
   const askRef = useRef<HTMLInputElement>(null)
-  const [outline, setOutline] = useState(!ctx.narrow)
+  const [outline, setOutline] = useState(false)
   const [inspector, setInspector] = useState(true)
+  const [width, setWidth] = useState(1400)
+  const compact = width < 1150
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  useEffect(() => setOutline(width >= 1500), [width >= 1500])
+  useEffect(() => setInspector(!compact), [compact])
   const [dropHot, setDropHot] = useState(false)
   const [versions, setVersions] = useState<{ ts: number; size: number }[] | null>(null)
   const [preview, setPreview] = useState<{ ts: number; html: string } | null>(null)
@@ -518,7 +527,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
   const curBeat = m ? beatOf(m.path, m.beat) : undefined
   const ci = order.findIndex((n) => m?.beat != null && +n === +m.beat)
   return (
-    <div className="stg" ref={root} data-spec-id="P10.6">
+    <div className={`stg${compact ? ' compact' : ''}`} ref={root} data-spec-id="P10.6">
       <div className="stg-bar" data-spec-id="P10.6.1">
         <button className="btn sm ghost" onClick={onClose} title="Back to Outputs">←</button>
         <span className="stg-name" title={loc.dir}>{m?.path.title || m?.title || name.replace(/\.deck$/, '')}</span>
@@ -614,10 +623,10 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
               )}
               <div className="stg-tools">
                 <button className="btn sm ghost" onClick={() => setOutline((x) => !x)} title="Outline">☰</button>
-                <button className={`btn sm ghost${m?.interact ? ' on' : ''}`} onClick={() => act('interact')} title="Interact with live elements (I)">☝ {m?.interact ? 'Interacting' : 'Interact'}</button>
-                <button className={`btn sm ghost${m?.ghosts ? ' on' : ''}`} onClick={() => act('ghosts')} title="Show hidden elements as ghosts (G)">◌ Ghosts</button>
-                <button className={`btn sm ghost${m?.showPath ? ' on' : ''}`} onClick={() => act('path')} title="Camera path (P)">⌁ Path</button>
-                <button className="btn sm ghost" onClick={() => act('fit')} title="Fit everything (Shift+1)">⤢ Fit</button>
+                <button className={`btn sm ghost${m?.interact ? ' on' : ''}`} onClick={() => act('interact')} title="Interact with live elements (I)">☝{compact ? '' : m?.interact ? ' Interacting' : ' Interact'}</button>
+                <button className={`btn sm ghost${m?.ghosts ? ' on' : ''}`} onClick={() => act('ghosts')} title="Show hidden elements as ghosts (G)">◌{compact ? '' : ' Ghosts'}</button>
+                <button className={`btn sm ghost${m?.showPath ? ' on' : ''}`} onClick={() => act('path')} title="Camera path (P)">⌁{compact ? '' : ' Path'}</button>
+                <button className="btn sm ghost" onClick={() => act('fit')} title="Fit everything (Shift+1)">⤢{compact ? '' : ' Fit'}</button>
                 <span className="stg-zoom">{Math.round(zoom * 100)}%</span>
                 <span className="grow" />
                 {curBeat && (
@@ -627,7 +636,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
                 )}
                 <button className="btn sm" onClick={() => step(-1)} title="Previous beat (Alt+←)">‹</button>
                 <button className="btn sm" onClick={() => step(1)} title="Next beat (Alt+→)">›</button>
-                <button className="btn sm" onClick={setCamera} title="This beat's camera = what you see now, or the selected element (C)">◎ Camera here</button>
+                <button className="btn sm" onClick={setCamera} title="This beat's camera = what you see now, or the selected element (C)">◎{compact ? '' : ' Camera here'}</button>
                 <button className="btn sm" onClick={addBuild} title="New beat after this one, same camera (Ctrl+Enter)">+ Build</button>
                 <button className="btn sm" onClick={addScene} title="New scene: a whole-number beat looking at the current view (Ctrl+Shift+Enter)">+ Scene</button>
                 <button className="btn sm ghost" onClick={() => setInspector((x) => !x)} title="Inspector">⚙</button>

@@ -131,3 +131,11 @@
 .stg-ver-view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .stg-ver-view iframe { flex: 1; border: 0; background: #000; }
 .stl-act { position: absolute; left: 0; bottom: 0; height: 3px; z-index: 2; border-radius: 0 2px 2px 0; }
+
+/* compact (pane under 1150 px): the inspector floats over the right of the canvas; smaller chrome */
+.stg.compact .stg-main { position: relative; }
+.stg.compact .sti { position: absolute; right: 0; top: 0; bottom: 196px; z-index: 6; width: 268px; background: var(--bg-pane, #14171b); box-shadow: -14px 0 40px rgba(0, 0, 0, 0.45); }
+.stg.compact .stg-ask { width: 180px; }
+.stg.compact .stg-beatchip { max-width: 200px; }
+.stg.compact .stl { height: 170px; }
+.stg.compact .stl-lane { height: 15px; }
