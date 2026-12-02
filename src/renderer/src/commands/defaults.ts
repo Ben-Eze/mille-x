@@ -4,6 +4,7 @@ import { PRESETS } from '@/state/layout'
 import { useStore, activePane, activeType, resolveCopy, type PaneStates } from '@/state/store'
 import { undock } from '@/state/windows'
 import { deckEditing } from '@/panes/outputs/DeckEditor'
+import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
@@ -351,6 +352,35 @@ export function registerDefaults(): void {
     { id: 'deck.italic', title: 'Deck: italic', group: 'Pane keys', keys: ['Ctrl+I'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('italic') },
     { id: 'deck.underline', title: 'Deck: underline', group: 'Pane keys', keys: ['Ctrl+U'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('underline') },
     { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) }
+  )
+
+  // P10.6.7: the Stage editor (while focus is in it; the canvas is an iframe that forwards its keys here)
+  const st = (a: StageAction) => () => stageCtl.active?.(a)
+  const stageCmd = (id: StageAction, title: string, keys: string[], spec = 'P10.6'): Command => ({ id: `stage.${id}`, title: `Stage: ${title}`, group: 'Pane keys', keys, spec, when: stageKeysOk, run: st(id) })
+  cmds.push(
+    stageCmd('next', 'next beat', ['Alt+Right', 'PageDown'], 'P10.6.5'),
+    stageCmd('prev', 'previous beat', ['Alt+Left', 'PageUp'], 'P10.6.5'),
+    stageCmd('addBuild', 'add a build beat after this one (2 → 2.5)', ['Ctrl+Enter'], 'P10.6.5'),
+    stageCmd('addScene', 'add a scene beat with the current view (2 → 3)', ['Ctrl+Shift+Enter'], 'P10.6.5'),
+    stageCmd('camera', 'set this beat’s camera to the view (or the selection)', ['C'], 'P10.6.3'),
+    stageCmd('record', 'record changes into this beat (auto-key)', ['R'], 'P10.6.4'),
+    stageCmd('script', 'canvas / script view', ['Alt+S'], 'P10.6.6'),
+    stageCmd('read', 'open Read mode', ['Alt+R'], 'P10.6.9'),
+    stageCmd('present', 'present from the start', ['F5'], 'P10.6.8'),
+    stageCmd('presentHere', 'present from this beat', ['Shift+F5'], 'P10.6.8'),
+    stageCmd('undo', 'undo', ['Ctrl+Z']),
+    stageCmd('redo', 'redo', ['Ctrl+Y', 'Ctrl+Shift+Z']),
+    stageCmd('ask', 'ask Claude about this beat / selection', ['Alt+A'], 'P10.6.11'),
+    stageCmd('director', 'Director: recipes for Claude', ['Alt+D'], 'P10.6.11'),
+    stageCmd('frame', 'new frame', ['F'], 'P10.6.3'),
+    stageCmd('text', 'new text', ['T'], 'P10.6.3'),
+    stageCmd('insert', 'insert a block…', ['Ctrl+I'], 'P10.6.3'),
+    stageCmd('interact', 'interact with live elements (on/off)', ['I'], 'P10.6.3'),
+    stageCmd('ghosts', 'show hidden elements as ghosts (on/off)', ['G'], 'P10.6.3'),
+    stageCmd('path', 'show the camera path (on/off)', ['P'], 'P10.6.3'),
+    stageCmd('fit', 'zoom to fit everything', ['Shift+1'], 'P10.6.3'),
+    stageCmd('delBeat', 'delete this beat', ['Ctrl+Backspace'], 'P10.6.5'),
+    stageCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.6.10')
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)

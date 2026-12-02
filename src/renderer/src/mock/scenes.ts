@@ -140,6 +140,52 @@ export const SCENES: Scene[] = [
   { id: 'A15', title: 'Projects: switcher', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'projects' } }) },
   { id: 'A15b', title: 'Projects: new project', apply: () => base(DEFAULT_LAYOUT.focus, { overlay: { id: 'newProject' } }) },
   { id: 'A16', title: 'Present: web slides from a thread (P10.3)', apply: () => base(focus(['outputs']), { presenting: 0 }) },
+  {
+    id: 'S1', title: 'Stage: a talk open in the editor (P10.6)',
+    apply: () => {
+      base(focus(['outputs']))
+      const pick = (want: string): void => {
+        const outs = useData.getState().data?.outputs ?? []
+        const hit = outs.find((o) => o.name.startsWith(want)) ?? outs.find((o) => o.kind === 'Deck')
+        if (hit) useStore.getState().setPane('outputs', { sel: hit.name, deck: hit.name })
+      }
+      const want = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('talk')) || 'stage-test'
+      if ((useData.getState().data?.outputs ?? []).some((o) => o.name.startsWith(want))) pick(want)
+      else void window.millex?.invoke('stage:new', 'Stage test').then(() => setTimeout(() => pick(want), 400))
+    }
+  },
+  {
+    id: 'S3', title: 'Stage: the tutorial, loaded from the Stage library (P10.6)',
+    apply: () => {
+      base(focus(['outputs']))
+      void (async () => {
+        const outs = useData.getState().data?.outputs ?? []
+        let n = outs.find((o) => o.name.startsWith('tutorial-stage-v1'))?.name
+        if (!n) n = ((await window.millex?.invoke('stage:libraryLoad', ['tutorial-stage-v1.deck'])) as string[] | undefined)?.[0]
+        if (n) setTimeout(() => useStore.getState().setPane('outputs', { sel: n, deck: n }), 500)
+      })()
+    }
+  },
+  {
+    id: 'S2', title: 'Stage: a classic slide deck made into a talk (P10.6)',
+    apply: () => {
+      base(focus(['outputs']))
+      void (async () => {
+        const outs = useData.getState().data?.outputs ?? []
+        let talk: string | undefined
+        for (const o of outs.filter((x) => x.name.endsWith('-talk.deck'))) if ((await window.millex?.invoke('stage:kind', o.name)) === 'stage') talk = o.name
+        if (!talk) {
+          for (const o of outs.filter((x) => x.kind === 'Deck')) {
+            if ((await window.millex?.invoke('stage:kind', o.name)) === 'slides') {
+              talk = (await window.millex?.invoke('stage:fromSlides', o.name)) as string
+              break
+            }
+          }
+        }
+        if (talk) setTimeout(() => useStore.getState().setPane('outputs', { sel: talk, deck: talk }), 500)
+      })()
+    }
+  },
   { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['map']), { overlay: { id: 'settings' } }) },
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },

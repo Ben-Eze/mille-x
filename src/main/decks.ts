@@ -4,7 +4,7 @@
 // (copied into assets\) or live (data-live="code:…" / "research:…", served from the file as it is now, so a re-run
 // figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import * as D from './data'
@@ -12,6 +12,7 @@ import { broadcast } from './ipc-data'
 import { readZip } from './zip'
 import { log } from './logger'
 import { DECK_RUNTIME } from '@shared/deckRuntime'
+import { stageAsset } from './stageAssets'
 import type { Item } from '@shared/types'
 
 // ------------------------------------------------------------------------------------------------ the format
@@ -77,15 +78,15 @@ A few conventions keep it editable in mille-X (please keep them):
 Present: open it from mille-X (local server), or open index.html in a browser.
 `
 
-const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'deck'
+export const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'deck'
 
 // ------------------------------------------------------------------------------------------------ files
 
-const outDir = (): string => D.outputsDir(D.currentProject().slug)
-const deckDir = (name: string): string => join(outDir(), basename(name))
-const indexOf = (name: string): string => join(deckDir(name), 'index.html')
+export const outDir = (): string => D.outputsDir(D.currentProject().slug)
+export const deckDir = (name: string): string => join(outDir(), basename(name))
+export const indexOf = (name: string): string => join(deckDir(name), 'index.html')
 /** What mille-X last wrote, so the watcher can ignore its own saves (and notice Claude's). */
-const lastWritten = new Map<string, string>()
+export const lastWritten = new Map<string, string>()
 
 function newDeckFolder(title: string, slides: string[], theme?: string): string {
   mkdirSync(outDir(), { recursive: true })
@@ -97,7 +98,7 @@ function newDeckFolder(title: string, slides: string[], theme?: string): string 
   return name
 }
 
-function writeAtomic(p: string, s: string): void {
+export function writeAtomic(p: string, s: string): void {
   writeFileSync(p + '.tmp', s)
   renameSync(p + '.tmp', p)
 }
@@ -171,11 +172,71 @@ function safeJoin(base: string, rel: string): string | null {
 }
 
 let origin: string | null = null
+/** Set by the Stage video export while a recording runs (stage.ts). */
+export let recordingDone: ((file: string) => void) | null = null
+export const onRecordingDone = (f: ((file: string) => void) | null): void => {
+  recordingDone = f
+}
 function serve(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://x')
   const parts = url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x))
   let file: string | null = null
   const r = D.roots()
+  // P10.6.8 rehearsal timings from the presenter view: POST /d/<project>/<name>.deck/rehearsal.json (last 12 runs kept)
+  // P10.6 video export: the recording window posts its .webm here; it lands in outputs\ next to the talk
+  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'recording.webm') {
+    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+    if (!dir || !dir.endsWith('.deck') || !existsSync(dir)) {
+      res.writeHead(400)
+      return void res.end()
+    }
+    const cut = (url.searchParams.get('cut') ?? '').replace(/[<>:"/\\|?*]/g, '').slice(0, 40)
+    const out = join(dirname(dir), `${basename(dir, '.deck')}${cut && cut !== 'Full' ? ` (${cut})` : ''}.webm`)
+    const ws = createWriteStream(out + '.part')
+    req.pipe(ws)
+    ws.on('finish', () => {
+      renameSync(out + '.part', out)
+      recordingDone?.(out)
+      res.writeHead(204, { 'access-control-allow-origin': '*' })
+      res.end()
+    })
+    ws.on('error', () => {
+      res.writeHead(500)
+      res.end()
+    })
+    return
+  }
+  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'rehearsal.json') {
+    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+    let body = ''
+    req.on('data', (c) => (body += c))
+    req.on('end', () => {
+      try {
+        if (!dir || !dir.endsWith('.deck') || !existsSync(dir) || body.length > 200_000) throw new Error('bad')
+        const run = JSON.parse(body) as { at?: string; cut?: string; beats?: Record<string, number> }
+        const f = join(dir, 'rehearsal.json')
+        const all = existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { runs: unknown[] }) : { runs: [] }
+        all.runs = [...(all.runs ?? []), { at: run.at ?? new Date().toISOString(), cut: run.cut ?? 'Full', beats: run.beats ?? {} }].slice(-12)
+        writeAtomic(f, JSON.stringify(all, null, 1))
+        res.writeHead(204, { 'access-control-allow-origin': '*' })
+        res.end()
+      } catch {
+        res.writeHead(400)
+        res.end()
+      }
+    })
+    return
+  }
+  if (parts[0] === '@stage') {
+    // the Stage player and editor layer (P10.6), served from mille-X itself
+    const body = stageAsset(parts[1] ?? '')
+    if (body == null) {
+      res.writeHead(404)
+      return void res.end()
+    }
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
+    return void res.end(body)
+  }
   if (parts[0] === '@live' && parts[1] === 'code' && r.code) file = safeJoin(r.code, parts.slice(2).join('/'))
   else if (parts[0] === '@live' && parts[1] === 'research') file = safeJoin(r.research, parts.slice(2).join('/'))
   else if (parts[0] === 'd' && parts.length >= 3) {
@@ -198,7 +259,7 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
   res.end(readFileSync(file))
 }
 
-async function ensureServer(): Promise<string> {
+export async function ensureServer(): Promise<string> {
   if (origin) return origin
   const server = createServer(serve)
   const tryPort = (port: number): Promise<number> =>
@@ -219,12 +280,12 @@ async function ensureServer(): Promise<string> {
   log('info', 'P10', `decks served at ${origin}`)
   return origin
 }
-const deckUrl = (name: string): string => `${origin}/d/${encodeURIComponent(D.currentProject().slug)}/${encodeURIComponent(basename(name))}/`
+export const deckUrl = (name: string): string => `${origin}/d/${encodeURIComponent(D.currentProject().slug)}/${encodeURIComponent(basename(name))}/`
 
 // ------------------------------------------------------------------------------------------------ export
 
 /** Every image the deck uses, inlined as data: URIs (live images as they are now): one file that works anywhere. */
-function selfContained(name: string): string {
+export function selfContained(name: string): string {
   const dir = deckDir(name)
   const html = readFileSync(indexOf(name), 'utf8')
   const toData = (src: string): string | null => {
