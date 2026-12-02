@@ -140,6 +140,16 @@ export interface NoteMeta {
   size: number
 }
 
+/** P10 · a deleted output (file or .deck folder), kept in outputs\.trash\ for 30 days */
+export interface TrashedOutput {
+  /** name in the trash folder: <deleted ms>__<name> */
+  id: string
+  name: string
+  kind: OutputMeta['kind']
+  deleted: string
+  expires: string
+}
+
 /** P5.1 · a deleted note, kept in notes\.trash\ for 30 days */
 export interface TrashedNote {
   /** file name in the trash folder: <deleted ms>__<name> */

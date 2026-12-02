@@ -1,9 +1,9 @@
 // Research-root store (docs/02 §0): one JSON per item, plain project files, markdown notes, sidecar annotations.
 // The files are the source of truth; this module keeps an in-memory copy and writes atomically.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote } from '@shared/types'
+import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote, TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
@@ -349,6 +349,50 @@ export function listOutputs(slug: string): OutputMeta[] {
     })
     .filter((o) => o.kind !== 'Other' || !o.name.endsWith('.deck'))
     .sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+// P10 · Recently deleted for outputs: like notes (outputs\.trash\<ms>__<name>, 30 days); a deck moves as a folder.
+const outTrash = (slug: string): string => join(outputsDir(slug), '.trash')
+const TRASHED_OUT = /^(\d{10,})__(.+)$/
+
+export function deleteOutput(slug: string, name: string): void {
+  mkdirSync(outTrash(slug), { recursive: true })
+  renameSync(join(outputsDir(slug), basename(name)), join(outTrash(slug), `${Date.now()}__${basename(name)}`))
+}
+
+export function listOutputTrash(slug: string): TrashedOutput[] {
+  const dir = outTrash(slug)
+  if (!existsSync(dir)) return []
+  const out: TrashedOutput[] = []
+  for (const f of readdirSync(dir)) {
+    const m = TRASHED_OUT.exec(f)
+    if (!m) continue
+    const deleted = Number(m[1])
+    if (Date.now() - deleted > TRASH_MS) {
+      rmSync(join(dir, f), { recursive: true, force: true }) // older than 30 days: gone for good
+      continue
+    }
+    const kind = m[2].endsWith('.deck') ? 'Deck' : ({ '.html': 'Web', '.pdf': 'PDF', '.tex': 'LaTeX', '.bib': 'LaTeX', '.md': 'Markdown' } as Record<string, TrashedOutput['kind']>)[extname(m[2]).toLowerCase()] ?? 'Other'
+    out.push({ id: f, name: m[2], kind, deleted: new Date(deleted).toISOString(), expires: new Date(deleted + TRASH_MS).toISOString() })
+  }
+  return out.sort((a, b) => b.deleted.localeCompare(a.deleted))
+}
+
+/** Put a deleted output back; returns its name (with -restored if the name is taken again). */
+export function restoreOutput(slug: string, id: string): string {
+  const m = TRASHED_OUT.exec(basename(id))
+  if (!m) throw new Error('Not a deleted output')
+  const ext = m[2].endsWith('.deck') ? '.deck' : extname(m[2])
+  const stem = m[2].slice(0, m[2].length - ext.length)
+  let name = m[2]
+  for (let i = 1; existsSync(join(outputsDir(slug), name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}${ext}`
+  renameSync(join(outTrash(slug), basename(id)), join(outputsDir(slug), name))
+  return name
+}
+
+export function purgeOutput(slug: string, id: string): void {
+  if (!TRASHED_OUT.test(basename(id))) throw new Error('Not a deleted output')
+  rmSync(join(outTrash(slug), basename(id)), { recursive: true, force: true })
 }
 
 // ------------------------------------------------------------------------------------------------ annotations

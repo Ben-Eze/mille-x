@@ -484,7 +484,9 @@ P10
 ├─ P10.1 List     {Deck | Markdown | PDF | LaTeX | Web | Code} with what each cites
 ├─ P10.2 [+ New ▾] New slide deck · Import PowerPoint (.pptx) · deck from a thread · web page from a note · .bib
 ├─ P10.3 Preview  web pages; [Present] full screen, arrow keys
-├─ P10.4 [Build PDF] [Open folder]
+├─ P10.4 [Build PDF] [Open folder] [Delete] · × on a row (hover) · Recently deleted (bottom of the list): like Notes,
+│        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
+│        A deck in the list previews as it presents: [Edit] [Present ▸]
 └─ P10.5 Deck editor (a Deck opens in it)
          [← Outputs] [+ Text] [+ Image] [A− A+] [↑ ↓ order] [↻ Live / ❄ Frozen] [Delete]
          [Ask Claude about this slide / element…] [Present ▸] [Export ▾ single HTML · folder copy · PDF · URL]
