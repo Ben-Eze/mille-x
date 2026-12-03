@@ -207,7 +207,6 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
   const img = document.createElement('img')
   img.src = im.src
   img.alt = im.alt
-  img.title = 'Click to edit the link'
   img.draggable = false
   img.onload = img.onerror = () => view.requestMeasure()
   box.appendChild(img)
@@ -440,10 +439,11 @@ const boldMark = Decoration.mark({ class: 'cm-md-bold' })
 const INLINE_MATH = /(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?![$\d])|(?<![\\$])\$([^\s$\\])\$(?![$\d])/g
 const BLOCK_MATH = /(?<!\\)\$\$([\s\S]+?)\$\$/g
 
-function build(state: EditorState): DecorationSet {
+function build(state: EditorState): Built {
   const doc = state.doc
   const text = doc.toString()
   const out: Range<Decoration>[] = []
+  const atoms: Range<Decoration>[] = []
   const skip: [number, number][] = [] // code: no maths or bullets inside
 
   syntaxTree(state).iterate({
@@ -528,13 +528,25 @@ function build(state: EditorState): DecorationSet {
       if (!imgs.length) continue
       const row = !!imageRow(line.text) && imgs.length === findImages(line.text).length
       const w = new ImageRowWidget(imgs.map((i) => ({ src: images!.resolve(i.path), alt: i.alt, raw: i.raw, width: i.width })), row)
-      // A line of only pictures shows as the pictures until the cursor goes there; otherwise they show under the line.
-      if (row && !touches(state, line.from, line.to)) out.push(Decoration.replace({ widget: w, block: true }).range(line.from, line.to))
-      else out.push(Decoration.widget({ widget: w, block: true, side: 1 }).range(line.to))
+      // The markdown of a picture is never shown, wherever the cursor is: a line of only pictures is the row of
+      // pictures; pictures inside a line of text are hidden in it and shown under it. The cursor steps over them, and
+      // Backspace / Delete next to one removes the whole picture.
+      if (row) {
+        const d = Decoration.replace({ widget: w, block: true }).range(line.from, line.to)
+        out.push(d)
+        atoms.push(d)
+      } else {
+        for (const i of imgs) {
+          const d = Decoration.replace({}).range(line.from + i.from, line.from + i.to)
+          out.push(d)
+          atoms.push(d)
+        }
+        out.push(Decoration.widget({ widget: w, block: true, side: 1 }).range(line.to))
+      }
     }
   }
 
-  return Decoration.set(out, true)
+  return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true) }
 }
 
 /** Macros changed (Settings › Macros): re-render the maths in every open notes editor. */
@@ -544,11 +556,17 @@ const macrosWatch = ViewPlugin.define((view) => {
   return { destroy: off }
 })
 
-const livePreview = StateField.define<DecorationSet>({
+interface Built {
+  deco: DecorationSet
+  /** pictures: the cursor moves and deletes over them as one piece */
+  atoms: DecorationSet
+}
+
+const livePreview = StateField.define<Built>({
   create: build,
-  update: (deco, tr: Transaction) =>
-    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged)) ? build(tr.state) : deco,
-  provide: (f) => EditorView.decorations.from(f)
+  update: (b, tr: Transaction) =>
+    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged)) ? build(tr.state) : b,
+  provide: (f) => [EditorView.decorations.from(f, (b) => b.deco), EditorView.atomicRanges.of((v) => v.state.field(f).atoms)]
 })
 
 const liveTheme = EditorView.theme({
