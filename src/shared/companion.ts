@@ -71,7 +71,7 @@ export interface Snapshot {
 
 export type Op =
   | { id: string; kind: 'ticket.new'; title: string; body?: string; status?: TicketStatus; type?: Ticket['type']; star?: boolean }
-  | { id: string; kind: 'ticket.update'; key: string; patch: Partial<Pick<Ticket, 'status' | 'star' | 'high' | 'title' | 'body' | 'type'>> }
+  | { id: string; kind: 'ticket.update'; key: string; patch: Partial<Pick<Ticket, 'status' | 'star' | 'high' | 'title' | 'body' | 'type' | 'rank'>> }
   | { id: string; kind: 'note.new'; title: string; body: string }
   | { id: string; kind: 'note.append'; name: string; text: string }
   | { id: string; kind: 'note.save'; name: string; text: string; base: string }

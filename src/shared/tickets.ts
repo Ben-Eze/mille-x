@@ -17,6 +17,9 @@ export type TicketType = 'task' | 'bug' | 'idea'
 export const STATUSES: TicketStatus[] = ['backlog', 'todo', 'doing', 'done']
 export const STATUS_LABEL: Record<TicketStatus, string> = { backlog: 'Backlog', todo: 'To do', doing: 'Doing', done: 'Done' }
 export const TYPES: TicketType[] = ['task', 'bug', 'idea']
+/** Column and type colours, the same on the laptop, the iPad and the phone */
+export const STATUS_COLOUR: Record<TicketStatus, string> = { backlog: '#7D8794', todo: '#7FB8FF', doing: '#F2A541', done: '#5FD39A' }
+export const TYPE_COLOUR = { task: '#7FB8FF', bug: '#FF8A8A', idea: '#B59CFF' } as const
 
 /** Where a ticket came from or what it points at (P11.3 References). Click → reopens the source. */
 export interface TicketRef {

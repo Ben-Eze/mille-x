@@ -47,7 +47,7 @@ export function Notes({ claudeOnly }: { claudeOnly?: boolean } = {}): ReactNode 
   )
   return (
     <div className="c-view" ref={ref} data-spec-id="D2.7">
-      {!(open && !wide) && <Bar title={claudeOnly ? 'Saved Claude chats' : 'Notes'} right={<><SyncDot text={false} /><button className="c-icon" onClick={() => setWriting(true)} aria-label="New note"><I n="plus" /></button></>} />}
+      {!(open && !wide) && <Bar pane="notes" title={claudeOnly ? 'Saved Claude chats' : 'Notes'} right={<><SyncDot text={false} /><button className="c-icon" onClick={() => setWriting(true)} aria-label="New note"><I n="plus" /></button></>} />}
       {wide ? (
         <div className="c-split">
           <div className="c-split-list">{listView}</div>

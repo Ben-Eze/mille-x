@@ -1,5 +1,7 @@
 // Small building blocks for the phone and iPad apps (they don't load the desktop app's store or command registry).
 import { useEffect, useState, type ReactNode } from 'react'
+import { Icon, type IconName } from '@/components/iconSet'
+import { META } from '@/panes/registry'
 import { sync, useCmp } from './state'
 
 const P: Record<string, string> = {
@@ -36,12 +38,30 @@ const P: Record<string, string> = {
 }
 export type CIcon = keyof typeof P
 
+/** The laptop's icon for each (e): one software, one set of icons. Drawn here only where the laptop has none. */
+const LAPTOP: Partial<Record<CIcon, IconName>> = {
+  board: 'kanban', notes: 'notepad', library: 'graph', read: 'page', claude: 'claude', plus: 'plus', more: 'more', back: 'back',
+  close: 'close', search: 'search', side: 'sidepanel', pen: 'pencil', marker: 'marker', eraser: 'eraser', share: 'export',
+  copy: 'copy', send: 'send', follow: 'follow', sync: 'sync', camera: 'capture', shelf: 'shelf', edit: 'pencil'
+}
+/** Pane icons drawn large (the detailed version the laptop's rail uses) at tab and sidebar sizes */
+const PANE_ICON = new Set<CIcon>(['board', 'notes', 'library', 'read', 'claude'])
+
 export function I({ n, s = 20, fill }: { n: CIcon; s?: number; fill?: boolean }): ReactNode {
+  const lap = fill ? undefined : LAPTOP[n]
+  if (lap) return <Icon name={lap} size={s} large={PANE_ICON.has(n) && s >= 20} />
   return (
     <svg width={s} height={s} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={P[n]} />
     </svg>
   )
+}
+
+/** The laptop's pane (name, colour, icon) for a companion section. */
+export type Pane = 'board' | 'notes' | 'library' | 'reader' | 'claude'
+export const paneMeta = (p: Pane): { name: string; color: string; icon: IconName } => {
+  const m = META[p]
+  return { name: m.name, color: m.color, icon: m.icon }
 }
 
 /** Online / queued, tap to sync now. */
@@ -118,11 +138,14 @@ export function Empty({ children }: { children: ReactNode }): ReactNode {
   return <div className="c-empty">{children}</div>
 }
 
-/** A view's title bar: back (when there's somewhere to go back to), title, and actions. */
-export function Bar({ title, sub, back, right }: { title: ReactNode; sub?: ReactNode; back?: () => void; right?: ReactNode }): ReactNode {
+/** A view's title bar, shaped like the laptop's pane header: the pane's icon in its colour, the title, a chip, then
+ *  actions; back first when there's somewhere to go back to. */
+export function Bar({ title, sub, back, right, pane }: { title: ReactNode; sub?: ReactNode; back?: () => void; right?: ReactNode; pane?: Pane }): ReactNode {
+  const m = pane ? paneMeta(pane) : null
   return (
     <div className="c-bar safe-top">
       {back && <button className="c-icon" onClick={back} aria-label="Back"><I n="back" /></button>}
+      {m && !back && <span className="c-bar-ic" style={{ color: m.color }}><Icon name={m.icon} size={22} large /></span>}
       <div className="c-bar-title">
         <strong>{title}</strong>
         {sub && <span className="muted">{sub}</span>}

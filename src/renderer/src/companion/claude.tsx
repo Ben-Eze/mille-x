@@ -17,7 +17,7 @@ export function Claude(): ReactNode {
   if (open) return <NoteView name={open} onBack={() => setOpen(null)} />
   return (
     <div className="c-view" data-spec-id="D2.9">
-      <Bar title="Claude" right={<SyncDot text={false} />} />
+      <Bar pane="claude" title="Claude" right={<SyncDot text={false} />} />
       <div className="c-scroll c-pad col-flex" style={{ gap: 18 }}>
         <SaveChat />
         <AskClaudeCode />
