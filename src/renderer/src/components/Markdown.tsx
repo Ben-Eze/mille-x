@@ -11,6 +11,7 @@ import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascr
 import { jsonLanguage } from '@codemirror/lang-json'
 import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
+import { LinkOut, isWebUrl } from './LinkOut'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -82,8 +83,9 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
     else if (t.startsWith('[')) {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
-      out.push(<a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
-    } else if (t.startsWith('http')) out.push(<a key={k} className="md-link" href={t} onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', t) }}>{t}</a>)
+      // Web links open in mille-X (hover for the default browser); file links open with their app, as before.
+      out.push(isWebUrl(mm[2]) ? <LinkOut key={k} href={mm[2]}>{mm[1]}</LinkOut> : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
+    } else if (t.startsWith('http')) out.push(<LinkOut key={k} href={t}>{t}</LinkOut>)
     else if (t.startsWith('@')) {
       const key = t.slice(1)
       const ok = h.citeExists?.(key) ?? true

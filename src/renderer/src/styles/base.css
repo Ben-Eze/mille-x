@@ -326,3 +326,8 @@ table.grid tr.new td { background: #1e2a22; }
 .ic-svg .t { fill: currentColor; stroke: none; opacity: 0.55; }
 .ic-text { display: inline-flex; align-items: center; gap: 5px; }
 .btn .ic-svg { margin: -1px 0; }
+
+/* A web link's hover menu (components/LinkOut.tsx) */
+.link-pop { position: fixed; z-index: 95; width: 240px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5); padding: 4px; }
+.link-pop .menu-item { padding: 6px 9px; font-size: 12.5px; }
+.link-pop-url { font-size: 10.5px; padding: 4px 9px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--line); margin-top: 3px; }
