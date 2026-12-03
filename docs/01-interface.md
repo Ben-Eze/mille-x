@@ -420,7 +420,8 @@ P5
 │                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
 ├─ P5.3 Backlinks what links here; map location
 ├─ P5.4 Ink page  iPad pages (D1.4), searchable once handwriting OCR exists
-└─ P5.5 [Export ▾] .md · PDF · → P10 as web page
+├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
+└─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
 
@@ -436,12 +437,27 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
 - **P5.2 keys** (any text field): Ctrl(+Shift)+←/→ move/select by word, overriding pane cycling while you type. In notes:
   `Ctrl+L` selects the line, `Alt+←/→` go to the line start/end, `Alt+Shift+←/→` select to there.
   `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note), `Ctrl+Alt+1/2/3` make
-  the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text).
+  the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text); the cursor stays with the
+  text, after the `# `.
+- **P5.2 lists:** bullets `-`, tasks `- [ ]`, numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
+  numerals take `)` only, so "A. Smith" stays text. `Enter` adds the next item (`2.`, `b)`, `iv)`; later items
+  renumber); `Enter` on an empty item ends the list (a nested one steps out a level first). `Tab` nests an item into
+  its content column, starting a sub-list `1.` → `a)` → `i)` → `1.`; `Shift+Tab` steps out a level, and at the top
+  level removes the bullet or number. `Backspace` just after the marker does the same as `Shift+Tab`. Toggle the
+  selected lines with `Ctrl+Shift+8` (bullets), `7` (numbered), `6` (lettered), `5` (roman), `9` (tasks).
+- **P5.2 preview:** double-click anywhere in Preview to switch to Edit with the cursor on what you clicked (the word
+  is selected). Lists show their markers as written (`1.`, `b)`, `iii)`); bullets show • ◦ ▪ by depth.
 - **P5.2 `\` commands:** type `\` and a few letters, then Enter: `\codeblock`, `\code`, `\inline` (maths), `\maths`
-  (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`. Not
+  (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\lettered`, `\roman`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`. Not
   offered inside code or maths, where `\` is LaTeX.
 - **P5.2 maths in preview/export:** `$$` blocks end at the next `$$` (own line or same line). A TeX mistake shows its
   source and a one-line reason; a `$$` that's never closed shows "Line N: … never closed" and the rest still renders.
+- **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
+  expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
+  macros are in `macros.json` in the research root (every project, every computer); **project** ones in
+  `projects\<slug>\macros.json` and win over a global one with the same name. They apply in the editor, Preview and
+  exported pages/PDFs, and open notes re-render as soon as a macro changes. Saved as you type; each row previews the
+  macro in use.
 
 ### P6 · Code
 ```

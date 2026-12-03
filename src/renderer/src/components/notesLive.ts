@@ -9,8 +9,8 @@
 //   - *bold* (single asterisks) is bold, like **bold**; _underscores_ are italic
 //   - images: ![alt](path) shows the picture; paste or drop an image to save it next to the note and embed it
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
-import { EditorSelection, Prec, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
+import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
+import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
@@ -21,6 +21,8 @@ import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
+import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
+import { LIST_LINE, listKeys, markerFor } from './notesLists'
 
 // ------------------------------------------------------------------ language
 
@@ -37,12 +39,18 @@ export const notesMarkdown = markdown({ base: markdownLanguage, codeLanguages })
 // ------------------------------------------------------------------ KaTeX
 
 const katexCache = new Map<string, string>()
+let cacheVersion = -1
 function renderTex(tex: string, display: boolean): string {
+  // P5.6: rendered with the project's LaTeX macros; a change of macros empties the cache.
+  if (cacheVersion !== macrosVersion()) {
+    katexCache.clear()
+    cacheVersion = macrosVersion()
+  }
   const key = `${display ? 'D' : 'I'}${tex}`
   let html = katexCache.get(key)
   if (html === undefined) {
     try {
-      html = katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore' })
+      html = katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', macros: texMacros() })
     } catch {
       html = `<code>${tex.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</code>`
     }
@@ -53,11 +61,12 @@ function renderTex(tex: string, display: boolean): string {
 }
 
 class MathWidget extends WidgetType {
+  readonly macros = macrosVersion()
   constructor(readonly tex: string, readonly display: boolean, readonly preview = false) {
     super()
   }
   eq(o: MathWidget): boolean {
-    return o.tex === this.tex && o.display === this.display && o.preview === this.preview
+    return o.tex === this.tex && o.display === this.display && o.preview === this.preview && o.macros === this.macros
   }
   toDOM(): HTMLElement {
     const el = document.createElement(this.display ? 'div' : 'span')
@@ -234,6 +243,8 @@ function build(state: EditorState): DecorationSet {
 
   syntaxTree(state).iterate({
     enter: (n) => {
+      // An "indented code block" that starts with a list marker is a nested a) / i) list, not code.
+      if (n.name === 'CodeBlock' && LIST_LINE.test(doc.lineAt(n.from).text)) return false
       if (n.name === 'FencedCode' || n.name === 'CodeBlock') {
         skip.push([n.from, n.to])
         const first = doc.lineAt(n.from).number
@@ -318,10 +329,17 @@ function build(state: EditorState): DecorationSet {
   return Decoration.set(out, true)
 }
 
+/** Macros changed (Settings › Macros): re-render the maths in every open notes editor. */
+const macrosChanged = StateEffect.define<null>()
+const macrosWatch = ViewPlugin.define((view) => {
+  const off = onMacrosChange(() => view.dispatch({ effects: macrosChanged.of(null) }))
+  return { destroy: off }
+})
+
 const livePreview = StateField.define<DecorationSet>({
   create: build,
   update: (deco, tr: Transaction) =>
-    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? build(tr.state) : deco,
+    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged)) ? build(tr.state) : deco,
   provide: (f) => EditorView.decorations.from(f)
 })
 
@@ -354,36 +372,45 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, Prec.high(liveTheme), notesKeys, imageInput, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
 
-/** Toggle a line prefix ("- ", "- [ ] ", "1. ") on every line of the selection. */
-function toggleLines(view: EditorView, kind: 'bullet' | 'task' | 'number'): boolean {
+/** Toggle a line prefix ("- ", "- [ ] ", "1. ", "a) ", "i) ") on every line of the selection. */
+function toggleLines(view: EditorView, kind: 'bullet' | 'task' | 'number' | 'alpha' | 'roman'): boolean {
   const { state } = view
   const lines = new Set<number>()
   for (const r of state.selection.ranges) for (let l = state.doc.lineAt(r.from).number; l <= state.doc.lineAt(r.to).number; l++) lines.add(l)
-  const has = { bullet: /^(\s*)[-*+] (?!\[[ xX]\] )/, task: /^(\s*)[-*+] \[[ xX]\] /, number: /^(\s*)\d+[.)] / }[kind]
-  const any = /^(\s*)([-*+] (\[[ xX]\] )?|\d+[.)] )/
+  const has = { bullet: /^(\s*)[-*+] (?!\[[ xX]\] )/, task: /^(\s*)[-*+] \[[ xX]\] /, number: /^(\s*)\d+[.)] /, alpha: /^(\s*)[a-z]\) /i, roman: /^(\s*)[ivxlcdm]+\) /i }[kind]
+  const any = /^(\s*)([-*+] (\[[ xX]\] )?|\d+[.)] |[a-zA-Z]\) |[ivxlcdmIVXLCDM]+\) )/
   const all = [...lines].every((n) => has.test(state.doc.line(n).text))
   let i = 1
   const changes = [...lines].map((n) => {
     const line = state.doc.line(n)
     const m = any.exec(line.text)
     const indent = /^\s*/.exec(line.text)![0]
-    const prefix = kind === 'bullet' ? '- ' : kind === 'task' ? '- [ ] ' : `${i++}. `
+    const prefix = kind === 'bullet' ? '- ' : kind === 'task' ? '- [ ] ' : `${markerFor(kind === 'number' ? 'num' : kind, i++)} `
     const from = line.from + indent.length
     const to = m ? line.from + m[0].length : from
     return { from, to, insert: all ? '' : prefix }
   })
-  view.dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input.format' }))
+  dispatchKeepingText(view, changes)
   return true
+}
+
+/** Apply line-prefix changes with the cursor staying with the text: a cursor at the start of the line (or inside
+ *  the old prefix) ends up after the new prefix, not before it. */
+function dispatchKeepingText(view: EditorView, changes: { from: number; to: number; insert: string }[]): void {
+  const set = view.state.changes(changes)
+  view.dispatch({ changes: set, selection: view.state.selection.map(set, 1), scrollIntoView: true, userEvent: 'input.format' })
 }
 
 export const toggleBullet = (v: EditorView): boolean => toggleLines(v, 'bullet')
 export const toggleTask = (v: EditorView): boolean => toggleLines(v, 'task')
 export const toggleNumbered = (v: EditorView): boolean => toggleLines(v, 'number')
+export const toggleLettered = (v: EditorView): boolean => toggleLines(v, 'alpha')
+export const toggleRoman = (v: EditorView): boolean => toggleLines(v, 'roman')
 
 /** Wrap each selection in `open`…`close`, or insert the pair with the cursor between. */
 function wrap(view: EditorView, open: string, close: string): boolean {
@@ -458,7 +485,7 @@ export function setHeading(view: EditorView, level: number): boolean {
     const m = /^#{1,6}\s+/.exec(line.text)
     return { from: line.from, to: line.from + (m ? m[0].length : 0), insert: all || level === 0 ? '' : '#'.repeat(level) + ' ' }
   })
-  view.dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'input.format' }))
+  dispatchKeepingText(view, changes)
   return true
 }
 
@@ -486,6 +513,8 @@ const SLASH: { name: string; detail: string; run: (v: EditorView) => boolean }[]
   { name: 'h3', detail: '### Heading 3', run: (v) => setHeading(v, 3) },
   { name: 'bullet', detail: '• bullet list', run: toggleBullet },
   { name: 'numbered', detail: '1. numbered list', run: toggleNumbered },
+  { name: 'lettered', detail: 'a) lettered list', run: toggleLettered },
+  { name: 'roman', detail: 'i) roman-numeral list', run: toggleRoman },
   { name: 'task', detail: '☐ checklist', run: toggleTask },
   { name: 'quote', detail: '> quote', run: prefixLine('> ') },
   { name: 'bold', detail: '*bold*', run: toggleBold },

@@ -1,5 +1,7 @@
 // Live project data from the research root (main process owns the files; this mirrors the latest snapshot).
 import { create } from 'zustand'
+import { mergeMacros } from '@shared/macros'
+import { setTexMacros } from '@/components/texMacros'
 import type { Clip, Item, Project, ProjectData, SaveOptions, TrailEvent } from '@shared/types'
 import { log } from './logs'
 
@@ -34,6 +36,8 @@ export const useData = create<DataState>((set) => ({
 }))
 
 export function installDataSync(): void {
+  // P5.6: maths everywhere renders with the current project's LaTeX macros.
+  useData.subscribe((s) => s.data && setTexMacros(mergeMacros(s.data.macros?.global ?? {}, s.data.macros?.project ?? {})))
   window.millex?.on<ProjectData>('data:changed', async (data) => {
     useData.setState({ data })
     const projects = await window.millex!.invoke<Project[]>('data:projects')

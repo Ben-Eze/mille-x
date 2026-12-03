@@ -1,3 +1,4 @@
+import type { Macros } from './macros'
 // Data model shared by main and renderer (docs/02 §0 "Data on disk"). Everything here is stored as plain JSON / MD
 // files in the research root; nothing lives only in an app cache.
 import type { Ticket } from './tickets'
@@ -183,6 +184,8 @@ export interface ProjectData {
   allItems: Item[]
   researchRoot: string
   codeRoot: string
+  /** P5.6 LaTeX macros for notes: global (research root) and this project's own */
+  macros: { global: Macros; project: Macros }
 }
 
 export interface DetectResult {

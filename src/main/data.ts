@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote, TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
 import { storedToAbs, toPortable } from '@shared/paths'
+import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
 
@@ -436,9 +437,26 @@ export function projectData(): ProjectData {
     tickets: listTickets(project.slug),
     allItems: all,
     researchRoot: researchRoot(),
-    codeRoot: codeRoot()
+    codeRoot: codeRoot(),
+    macros: { global: readMacros('global'), project: readMacros('project') }
   }
 }
+
+// ------------------------------------------------------------------------------------------------ LaTeX macros (P5.6)
+
+const macrosPath = (scope: 'global' | 'project'): string =>
+  scope === 'global' ? join(researchRoot(), 'macros.json') : join(projDir(currentProject().slug), 'macros.json')
+
+export const readMacros = (scope: 'global' | 'project'): Macros => cleanMacros(readJson<unknown>(macrosPath(scope), {}))
+
+export function writeMacros(scope: 'global' | 'project', m: Macros): Macros {
+  const clean = cleanMacros(m)
+  writeJsonAtomic(macrosPath(scope), clean)
+  return clean
+}
+
+/** What notes in the current project use: global macros, overridden by the project's own. */
+export const currentMacros = (): Macros => mergeMacros(readMacros('global'), readMacros('project'))
 
 export function resetCache(): void {
   itemCache = null

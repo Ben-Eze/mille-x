@@ -1,6 +1,6 @@
 // Compact markdown renderer for notes (P5.2): headings, paragraphs, lists, tasks, quotes and clip blocks, code
 // fences, inline code/bold/italic/links, $maths$ / $$display$$ (KaTeX), @citekey chips and [[links]].
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, type ReactNode } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
@@ -9,6 +9,7 @@ import { pythonLanguage } from '@codemirror/lang-python'
 import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
 import { jsonLanguage } from '@codemirror/lang-json'
 import { mathError, readMathBlock } from '@shared/mathBlock'
+import { texMacros } from './texMacros'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -44,7 +45,7 @@ export interface MdHandlers {
 
 function math(src: string, display: boolean): ReactNode {
   try {
-    return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(src, { displayMode: display, throwOnError: true, strict: 'ignore' }) }} />
+    return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(src, { displayMode: display, throwOnError: true, strict: 'ignore', macros: texMacros() }) }} />
   } catch (e) {
     // A mistake in the TeX (the user's to fix): show the source plus one short reason, not KaTeX's red dump.
     return (
@@ -99,36 +100,45 @@ const depthOf = (line: string): number => {
   return Math.min(4, Math.floor(ws.replace(/\t/g, '  ').length / 2))
 }
 
+// List items: - * + bullets, 1. 1) numbers, a) letters, i) roman numerals (as the editor, notesLists.ts).
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)]|[a-zA-Z]\)|[ivxlcdmIVXLCDM]+\))\s/
+const TASK_ITEM = /^\s*[-*+]\s\[( |x)\]/i
+const BULLET_MARKS = ['•', '◦', '▪']
+
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
   const lines = src.split('\n')
   const blocks: ReactNode[] = []
+  // Every block carries the line it starts on (data-line), so a double-click can open the editor right there.
+  let start = 0
+  const push = (b: ReactNode): void => void blocks.push(isValidElement(b) ? cloneElement(b as React.ReactElement<Record<string, unknown>>, { 'data-line': start }) : b)
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
     const k = `b${i}`
+    start = i
     if (!l.trim()) continue
     if (l.startsWith('```')) {
       const body: string[] = []
       while (i + 1 < lines.length && !lines[i + 1].startsWith('```')) body.push(lines[++i])
       i++
-      blocks.push(codeBlock(body.join('\n'), l.slice(3).trim().split(/\s/)[0] ?? '', k))
+      push(codeBlock(body.join('\n'), l.slice(3).trim().split(/\s/)[0] ?? '', k))
     } else if (l.trim().startsWith('$$')) {
       const m = readMathBlock(lines, i)
       if (m) {
-        blocks.push(<div key={k} className="md-math">{math(m.tex, true)}</div>)
+        push(<div key={k} className="md-math">{math(m.tex, true)}</div>)
         i = m.end
       } else {
         // The user's to fix: say so briefly and carry on rendering the rest of the note normally.
-        blocks.push(<div key={k} className="md-math-err">Line {i + 1}: maths block opened with $$ but never closed. Add a line with $$ after the maths.</div>)
+        push(<div key={k} className="md-math-err">Line {i + 1}: maths block opened with $$ but never closed. Add a line with $$ after the maths.</div>)
       }
     } else if (/^#{1,4}\s/.test(l)) {
       const lvl = l.match(/^#+/)![0].length
-      blocks.push(<div key={k} className={`md-h md-h${lvl}`}>{inline(l.replace(/^#+\s*/, ''), h, k)}</div>)
+      push(<div key={k} className={`md-h md-h${lvl}`}>{inline(l.replace(/^#+\s*/, ''), h, k)}</div>)
     } else if (/^>\s?\[!(clip|claude)\]/i.test(l)) {
       const src2 = l.replace(/^>\s?\[!\w+\]\s*/i, '')
       const body: string[] = []
       while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
       const claude = /\[!claude\]/i.test(l)
-      blocks.push(
+      push(
         <div key={k} className="md-clip" style={{ borderColor: claude ? '#5A3A2E' : undefined }}>
           <span className="mono" style={{ fontSize: 10, fontWeight: 700, color: claude ? '#D97757' : '#7FB8FF' }}>{claude ? 'CLAUDE' : 'CLIP'}</span>
           <div>{inline(body.join(' '), h, k)}</div>
@@ -138,31 +148,41 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     } else if (l.startsWith('>')) {
       const body: string[] = [l.replace(/^>\s?/, '')]
       while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
-      blocks.push(<blockquote key={k} className="md-quote">{inline(body.join(' '), h, k)}</blockquote>)
-    } else if (/^\s*[-*+]\s\[( |x)\]/i.test(l)) {
+      push(<blockquote key={k} className="md-quote">{inline(body.join(' '), h, k)}</blockquote>)
+    } else if (TASK_ITEM.test(l)) {
       const done = /\[x\]/i.test(l)
       const line = i
-      blocks.push(
+      push(
         <div key={k} className="md-task" style={{ marginLeft: depthOf(l) * 22 }} onClick={() => h.onToggleTask?.(line)}>
           <span className={`md-box${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
           <span style={{ textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--muted)' : undefined }}>{inline(l.replace(/^\s*[-*+]\s\[( |x)\]\s*/i, ''), h, k)}</span>
         </div>
       )
-    } else if (/^\s*([-*+]|\d+\.)\s/.test(l)) {
-      const ordered = /^\s*\d+\./.test(l)
-      const items: string[] = [l]
-      while (lines[i + 1] && /^\s*([-*+]|\d+\.)\s/.test(lines[i + 1]) && !/^\s*[-*+]\s\[( |x)\]/i.test(lines[i + 1])) items.push(lines[++i])
-      // Nested items (indented by 2+ spaces or a tab) step in and change marker: • ◦ ▪ / 1. a. i.
-      const els = items.map((x, j) => {
-        const d = depthOf(x)
-        const style = { marginLeft: d * 22, listStyleType: ordered ? ['decimal', 'lower-alpha', 'lower-roman'][d % 3] : ['disc', 'circle', 'square'][d % 3] }
-        return <li key={j} style={style}>{inline(x.replace(/^\s*([-*+]|\d+\.)\s/, ''), h, `${k}-${j}`)}</li>
+    } else if (LIST_ITEM.test(l)) {
+      const items: { text: string; line: number }[] = [{ text: l, line: i }]
+      while (lines[i + 1] && LIST_ITEM.test(lines[i + 1]) && !TASK_ITEM.test(lines[i + 1])) items.push({ text: lines[++i], line: i })
+      // Depth from indentation (a stack, so 2-, 3- or 4-space nesting all work). Bullets show • ◦ ▪ by depth;
+      // numbers, letters and roman numerals show as written (1. / a) / iv)).
+      const stack: number[] = []
+      const els = items.map(({ text, line }, j) => {
+        const m = LIST_ITEM.exec(text)!
+        const w = m[1].replace(/\t/g, '    ').length
+        while (stack.length && w < stack[stack.length - 1]) stack.pop()
+        if (!stack.length || w > stack[stack.length - 1]) stack.push(w)
+        const d = stack.length - 1
+        const bullet = /^[-*+]$/.test(m[2])
+        return (
+          <div key={j} className="md-li" data-line={line} style={{ marginLeft: d * 22 }}>
+            <span className={`md-li-mark${bullet ? ' bullet' : ''}`}>{bullet ? BULLET_MARKS[d % 3] : m[2]}</span>
+            <span>{inline(text.slice(m[0].length), h, `${k}-${j}`)}</span>
+          </div>
+        )
       })
-      blocks.push(ordered ? <ol key={k} className="md-list">{els}</ol> : <ul key={k} className="md-list">{els}</ul>)
+      push(<div key={k} className="md-list">{els}</div>)
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*+]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
-      blocks.push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1])) para.push(lines[++i])
+      push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }
   return <div className="md">{blocks}</div>
