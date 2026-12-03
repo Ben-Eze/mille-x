@@ -106,6 +106,7 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-body { flex: 1; min-height: 0; position: relative; display: flex; }
 .r-stage { flex: 1; overflow: auto; background: #2A2F36; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 0 60px; -webkit-overflow-scrolling: touch; }
 .r-page { position: relative; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35); flex-shrink: 0; }
+.r-failed { position: absolute; left: 16px; right: 16px; top: 40%; text-align: center; color: #B03A2E; font-size: 14px; }
 .r-num { position: absolute; right: -26px; top: 0; font: 11px var(--mono); color: #8a8f96; }
 .ink { position: absolute; inset: 0; }
 .r-tools { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; background: var(--bg-pane); border: 1px solid var(--line); border-radius: 16px; padding: 8px 6px; z-index: 3; box-shadow: 0 8px 30px rgba(0,0,0,.35); max-height: calc(100% - 24px); overflow: auto; }

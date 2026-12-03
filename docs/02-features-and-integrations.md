@@ -96,6 +96,12 @@ Easy wins may be pulled earlier (quick capture, download catch).
   heuristics or the browser session; YouTube → page metadata (oEmbed) + transcript where available; GitHub →
   repo metadata via public API (unauthenticated) or `gh` if present; other URLs → web snapshot (MHTML via
   WebContents.savePage) + readability text; local files → hash + metadata extraction (PDF.js / GROBID optional later).
+- **The research root must be synced.** OneDrive is found from Windows' environment variables, and on macOS in
+  `~/Library/CloudStorage/OneDrive-…` (work accounts first) or `~/OneDrive…`. A fresh start picks the OneDrive
+  `mille-x` folder that already has data. If the folder in use isn't in OneDrive while a synced one exists, the app
+  says so at start and Settings › Storage offers *Use the synced folder* (a Mac used to default to `~/Documents`,
+  so nothing synced). A running app watches the root and refreshes when OneDrive brings in changes (items,
+  annotations, project files, notes, tickets).
 - Local files from outside the research root (Downloads, Desktop…) are **copied into `papers/`**, never referenced
   in place: a path outside the root exists on one computer only. Items added before this are adopted on whichever
   computer has the file (at start and when opened); elsewhere the Reader says the file is on another computer and

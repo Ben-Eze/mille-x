@@ -6,11 +6,13 @@ import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { isAllowedFile } from './data'
+import { isAllowedFile, resetCache } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
-import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
+import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, rootsHealth, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
-import { registerDataIpc } from './ipc-data'
+import { broadcast, registerDataIpc } from './ipc-data'
+import { watchResearchRoot } from './watch'
+import { registerComputers } from './computers'
 import { registerMathOcr } from './mathocr'
 import { captureVisibleViews, registerViews } from './views'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
@@ -133,9 +135,25 @@ function registerIpc(): void {
     if (!check.ok) throw new Error(check.errors.join(' '))
     createRootFolders(research, code)
     log('info', 'PR', `roots saved: research=${tilde(research)} code=${tilde(code)}`)
-    return writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false, autoRoots: false })
+    const saved = writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false, autoRoots: false })
+    watchResearchRoot(broadcast)
+    return saved
   })
   ipcMain.handle(IPC.skipRoots, () => writeConfig({ ...readConfig(), skippedRoots: true }))
+  // PR: is the research folder one OneDrive syncs? (A Mac used to default to ~/Documents: nothing synced.)
+  ipcMain.handle('roots:health', () => rootsHealth())
+  // Switch to the mille-x folder OneDrive syncs (the one the other computers use); the old folder is left as it is.
+  ipcMain.handle('roots:useSynced', () => {
+    const h = rootsHealth()
+    const code = readConfig().roots?.codeRoot
+    if (!h.better || !code) throw new Error('No synced research folder found')
+    log('info', 'PR', `research folder switched to the synced one: ${tilde(h.better)} (was ${h.root ? tilde(h.root) : 'none'})`)
+    writeConfig({ ...readConfig(), roots: { researchRoot: h.better, codeRoot: code, configuredAt: new Date().toISOString() }, autoRoots: false })
+    resetCache()
+    watchResearchRoot(broadcast)
+    broadcast()
+    return rootsHealth()
+  })
   ipcMain.handle(IPC.pickFolder, async (_e, defaultPath?: string) => {
     const r = await dialog.showOpenDialog(win!, { defaultPath, properties: ['openDirectory', 'createDirectory'] })
     return r.canceled ? null : r.filePaths[0]
@@ -238,6 +256,7 @@ app.whenReady().then(() => {
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
   registerDataIpc()
+  registerComputers()
   registerTerminals()
   registerVSCodeWeb()
   registerOutputs()

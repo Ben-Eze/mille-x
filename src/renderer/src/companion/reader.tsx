@@ -3,11 +3,12 @@
 // and shows live in its Reader; the laptop's highlights show here. Original | GoodNotes when an annotated copy is
 // attached (D1, P5.4); "Open in GoodNotes" sends the PDF there under its citation key.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// The compatibility build: iPad Safari lacks some of what the modern build expects, and fails without a word.
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { InkStroke } from '@shared/types'
-import { authed, fetchCached, headers, pdfUrl, useCmp } from './state'
+import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
 import { I, Seg, Sheet, SyncDot } from './ui'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -73,7 +74,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           setAspect((cur) => (Math.abs((cur[n - 1] ?? a) - a) > 0.01 ? cur.map((x, i) => (i === n - 1 ? a : x)) : cur))
         }
       })
-      .catch((e) => !cancelled && setErr((e as Error).message))
+      .catch((e) => {
+        reportError('reader: open PDF', e)
+        if (!cancelled) setErr((e as Error).message)
+      })
     fetch(`/api/ink/${id}`, { headers: headers() }).then((r) => r.json()).then((s: InkStroke[]) => !cancelled && setStrokes(s)).catch(() => undefined)
     void fetchCached<Hl[]>(`/api/ann/${id}`).then((h) => !cancelled && setHls(h ?? []))
     return () => {
@@ -252,6 +256,7 @@ function Page({ doc, n, width, aspect, strokes, hls, tool, colour, finger, drawa
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [near, setNear] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const [live, setLive] = useState<[number, number][] | null>(null)
   const height = Math.round(width * aspect)
 
@@ -259,7 +264,7 @@ function Page({ doc, n, width, aspect, strokes, hls, tool, colour, finger, drawa
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: stage.current, rootMargin: '150% 0px' })
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: stage.current, rootMargin: '100% 0px' })
     io.observe(el)
     return () => io.disconnect()
   }, [stage])
@@ -267,19 +272,32 @@ function Page({ doc, n, width, aspect, strokes, hls, tool, colour, finger, drawa
     if (!near || !canvas.current) return
     let cancelled = false
     let task: { cancel(): void; promise: Promise<void> } | null = null
-    void doc.getPage(n).then((page) => {
-      if (cancelled || !canvas.current) return
-      const base = page.getViewport({ scale: 1 })
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const vp = page.getViewport({ scale: (width / base.width) * dpr })
-      canvas.current.width = Math.round(vp.width)
-      canvas.current.height = Math.round(vp.height)
-      task = page.render({ canvas: canvas.current, viewport: vp } as never) as unknown as { cancel(): void; promise: Promise<void> }
-      task.promise.catch(() => undefined)
-    })
+    const c = canvas.current
+    doc
+      .getPage(n)
+      .then((page) => {
+        if (cancelled) return
+        const base = page.getViewport({ scale: 1 })
+        // Sharp on Retina, but within Safari's canvas limits (≈16 M pixels each, a few hundred MB in all)
+        const css = width * width * aspect
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5_000_000 / css))
+        const vp = page.getViewport({ scale: (width / base.width) * dpr })
+        c.width = Math.round(vp.width)
+        c.height = Math.round(vp.height)
+        task = page.render({ canvas: c, viewport: vp } as never) as unknown as { cancel(): void; promise: Promise<void> }
+        return task.promise.then(() => setFailed(null))
+      })
+      .catch((e: Error) => {
+        if (cancelled || e?.name === 'RenderingCancelledException') return
+        setFailed(e?.message ?? String(e))
+        reportError(`reader: draw page ${n}`, e)
+      })
     return () => {
       cancelled = true
       task?.cancel()
+      // Safari keeps a canvas's memory until it's resized to nothing
+      c.width = 0
+      c.height = 0
     }
   }, [near, doc, n, width])
 
@@ -297,6 +315,7 @@ function Page({ doc, n, width, aspect, strokes, hls, tool, colour, finger, drawa
   return (
     <div ref={box} className="r-page" data-page={n} style={{ width, height }}>
       {near && <canvas ref={canvas} style={{ width, height, display: 'block' }} />}
+      {failed && <span className="r-failed">Couldn't draw this page: {failed}</span>}
       <svg
         className="ink"
         width={width}
