@@ -14,6 +14,7 @@ import { Seg } from '@/components/ui'
 import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
 import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
+import { Icon, IconText } from '@/components/icons'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -231,16 +232,16 @@ export function Reader(): ReactNode {
       />
       <div className="toolbar" data-spec-id="P4.1">
         <div className="row-flex" style={{ gap: 4 }} title={`${tooltip('reader.highlight')} · select text first`}>
-          <button className="btn" onClick={() => addHighlight()}>Highlight</button>
+          <button className="btn icon" onClick={() => addHighlight()}><span style={{ color: colour, display: 'inline-flex' }}><IconText icon="marker" label={<span style={{ color: 'var(--text)' }}>Highlight</span>} /></span></button>
           {COLOURS.map((c) => (
             <span key={c} onClick={() => setColour(c)} style={{ width: 14, height: 14, borderRadius: 4, background: c, cursor: 'pointer', outline: c === colour ? '2px solid var(--text)' : undefined, outlineOffset: 1 }} />
           ))}
         </div>
-        <button className="btn" title={tooltip('reader.note')} onClick={() => set({ tab: 'notes', side: true })}>Note</button>
+        <button className="btn icon" title={tooltip('reader.note')} onClick={() => set({ tab: 'notes', side: true })}><IconText icon="pencil" label="Note" /></button>
         {findOpen ? (
           <input className="fld" autoFocus placeholder="Find in PDF" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setFindOpen(false), setFind(''))} style={{ width: 160, padding: '3px 8px' }} />
         ) : (
-          <button className="btn" onClick={() => setFindOpen(true)}>Find</button>
+          <button className="btn icon" title="Find in the PDF" onClick={() => setFindOpen(true)}><IconText icon="search" label="Find" /></button>
         )}
         {!ctx.tbNarrow && (
           <>
@@ -249,15 +250,15 @@ export function Reader(): ReactNode {
             <button className="btn icon" onClick={() => setZoom((z) => Math.max(z, Math.min(3, +(z + 0.15).toFixed(2))))}>+</button>
           </>
         )}
-        {!ctx.tiny && <button className="btn" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}>{ctx.narrow ? 'iPad' : 'Send to iPad'}</button>}
+        {!ctx.tiny && <button className="btn icon" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}><IconText icon="send" label={ctx.narrow ? 'iPad' : 'Send to iPad'} /></button>}
         {it.annotated && <Seg options={['original', 'goodnotes'] as const} value={goodnotes ? 'goodnotes' : 'original'} onChange={(v) => setGoodnotes(v === 'goodnotes')} labels={{ original: 'Original', goodnotes: 'GoodNotes' }} />}
-        <button className={`btn${st.strip ? ' on' : ''}`} title="Outline · your highlights (P4.3)" onClick={() => set({ strip: st.strip ? null : 'outline' })}>☰</button>
+        <button className={`btn icon${st.strip ? ' on' : ''}`} title="Outline · your highlights (P4.3)" onClick={() => set({ strip: st.strip ? null : 'outline' })}><IconText icon="outline" label="Outline" /></button>
         <span className="grow" />
         <div data-spec-id="P4.4" className="row-flex" style={{ gap: 6 }}>
           <Seg options={['unread', 'reading', 'read', 'key'] as const} value={it.status} onChange={(v) => api('item:update', it.id, { status: v })} labels={{ unread: 'Unread', reading: 'Reading', read: 'Read', key: 'Key' }} />
           {!ctx.narrow && doc && <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>p.{page} / {doc.numPages}</span>}
         </div>
-        {roomForSide && <button className={`btn${st.side ? ' on' : ''}`} title={`${tooltip('reader.side')} (P4.5/P4.6)`} onClick={() => set({ side: !st.side })}>◨</button>}
+        {roomForSide && <button className={`btn icon${st.side ? ' on' : ''}`} title={`${tooltip('reader.side')} (P4.5/P4.6)`} onClick={() => set({ side: !st.side })}><Icon name="sidepanel" size={15} /></button>}
       </div>
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
@@ -497,8 +498,8 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
           {COLOURS.map((c) => (
             <span key={c} className="sw" style={{ background: c }} title="Highlight" onClick={() => { onHighlight(c); setSelBar(null) }} />
           ))}
-          <button className="btn sm" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}>Clip</button>
-          <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }}>Note</button>
+          <button className="btn sm" title="Clip to the shelf" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="scissors" label="Clip" size={13} /></button>
+          <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }} title="Quote it in a new note"><IconText icon="pencil" label="Note" size={13} /></button>
         </div>
       )}
       {cite && <div className="cite-mark" style={{ left: cite.box.left - 2, top: cite.box.top - 1, width: cite.box.width + 4, height: cite.box.height + 2 }} />}

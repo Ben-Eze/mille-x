@@ -14,6 +14,7 @@ import { api, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
 import { Markdown } from '@/components/Markdown'
+import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
 
 interface NoteFull {
@@ -173,9 +174,9 @@ export function Notes(): ReactNode {
           <>
             {roomForList && <button className={`btn${st.list ? ' on' : ''}`} data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: !st.list })}>☰</button>}
             {name && !trashView && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
-            {name && !trashView && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title="Toggle edit / preview">{st.preview ? 'Edit' : 'Preview'}</button>}
+            {name && !trashView && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title={st.preview ? 'Edit' : 'Preview'}><IconText icon={st.preview ? 'pencil' : 'eye'} label={st.preview ? 'Edit' : 'Preview'} /></button>}
             {!ctx.tiny && name && !trashView && (
-              <Menu align="right" width={240} trigger={(o) => <button className="btn" data-spec-id="P5.5" onClick={o}>Export ▾</button>}>
+              <Menu align="right" width={240} trigger={(o) => <button className="btn icon" data-spec-id="P5.5" title="Export" onClick={o}><IconText icon="export" label="Export" /> <span className="muted">▾</span></button>}>
                 {(close) => (
                   <>
                     <div className="menu-item" onClick={() => { void api('clipboard:write', text); toast('Markdown copied', 'ok'); close() }}>Copy as markdown</div>
@@ -218,7 +219,7 @@ export function Notes(): ReactNode {
               </div>
             ))}
             <div className="row-flex" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-              <button className="btn sm" onClick={() => create('Untitled note')}>+ Note</button>
+              <button className="btn sm" title="New note" onClick={() => create('Untitled note')}><IconText icon="newnote" label="Note" size={13} /></button>
               <button className="btn sm" onClick={() => { const d = new Date().toISOString().slice(0, 10); const ex = notes.find((n) => n.title === `Daily · ${d}`); if (ex) set({ note: ex.name }); else void create(`Daily · ${d}`) }}>Daily</button>
             </div>
             <div className="list-row" data-spec-id="P5.1" style={{ marginTop: 'auto', padding: '7px 9px', gap: 7, fontSize: 12, color: 'var(--text-2)' }} title="Deleted notes, kept for 30 days: restore or delete for good" onClick={() => setTrashView(true)}>
@@ -325,13 +326,13 @@ function Editor({ value, onChange, items, noteTitles, onReady }: { value: string
 const live = notesLive()
 
 // Formatting toolbar (P5.2): each button runs a registered command, so its key shows in the tooltip and cheat sheet.
-const FORMATS: { id: string; label: string; short: string }[] = [
-  { id: 'notes.bullet', label: '• List', short: '•' },
-  { id: 'notes.task', label: '☐ Tasks', short: '☐' },
-  { id: 'notes.codeBlock', label: '</> Code', short: '</>' },
-  { id: 'notes.inlineMath', label: '∑ Inline', short: '∑' },
-  { id: 'notes.mathBlock', label: '∑ Block', short: '∑∑' },
-  { id: 'notes.imgLatex', label: '▣→∑ Image', short: '▣→∑' }
+const FORMATS: { id: string; label: string; icon: IconName }[] = [
+  { id: 'notes.bullet', label: 'List', icon: 'list' },
+  { id: 'notes.task', label: 'Tasks', icon: 'tasks' },
+  { id: 'notes.codeBlock', label: 'Code', icon: 'code' },
+  { id: 'notes.inlineMath', label: 'Inline', icon: 'sumin' },
+  { id: 'notes.mathBlock', label: 'Block', icon: 'sumblk' },
+  { id: 'notes.imgLatex', label: 'Image', icon: 'imgsum' }
 ]
 
 function FormatBar({ compact }: { compact: boolean }): ReactNode {
@@ -339,7 +340,7 @@ function FormatBar({ compact }: { compact: boolean }): ReactNode {
     <div className="row-flex" style={{ gap: 2 }} data-spec-id="P5.2">
       {FORMATS.map((f) => (
         <button key={f.id} className="btn ghost sm" title={tooltip(f.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => run(f.id, 'mouse')}>
-          {compact ? f.short : f.label}
+          <IconText icon={f.icon} label={f.label} size={15} words={compact ? false : undefined} />
         </button>
       ))}
     </div>

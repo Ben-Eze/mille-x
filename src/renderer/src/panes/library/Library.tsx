@@ -12,6 +12,7 @@ import { pretty } from '@/state/env'
 import { run } from '@/commands/registry'
 import { Menu, Seg } from '@/components/ui'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
+import { IconText } from '@/components/icons'
 import { TreeView, WebView, depthOf, treeOrder } from '../map/Map'
 
 const isDoc = (r: Item): boolean => r.type === 'paper' || r.type === 'pdf' || r.type === 'web'
@@ -120,7 +121,7 @@ export function Library(): ReactNode {
             align="right"
             width={280}
             trigger={(open) => (
-              <button className="btn pri" data-spec-id="P2.1" onClick={open}>+ Add ▾</button>
+              <button className="btn pri" data-spec-id="P2.1" title="Add a paper, link, file…" onClick={open}><IconText icon="plus" label="Add" /> ▾</button>
             )}
           >
             {(close) => (
@@ -134,7 +135,7 @@ export function Library(): ReactNode {
         }
       />
       <div className="toolbar">
-        <Seg spec="P1.1" options={['list', 'tree', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: 'List', tree: 'Tree', web: 'Map' }} />
+        <Seg spec="P1.1" options={['list', 'tree', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: <IconText icon="list" label="List" />, tree: <IconText icon="tree" label="Tree" />, web: <IconText icon="graph" label="Map" /> }} titles={{ list: 'List', tree: 'Tree', web: 'Map' }} />
         <Seg spec="PR.3" options={['project', 'all'] as const} value={st.scope} onChange={(v) => set({ scope: v })} labels={{ project: ctx.tbNarrow ? 'Project' : `This project · ${data?.items.length ?? 0}`, all: ctx.tbNarrow ? 'All' : `All projects · ${data?.allItems.length ?? 0}` }} />
         {view !== 'web' && <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />}
         <span className="grow" />
@@ -151,7 +152,7 @@ export function Library(): ReactNode {
                 Merge into one
               </button>
             )}
-            <Menu width={150} trigger={(o) => <button className="btn" onClick={o}>Status ▾</button>}>
+            <Menu width={150} trigger={(o) => <button className="btn" title="Set the status" onClick={o}><IconText icon="status" label="Status" /> ▾</button>}>
               {(close) => (['unread', 'reading', 'read', 'key'] as Status[]).map((s) => <div key={s} className="menu-item" onClick={() => { void bulk({ status: s }); close() }}><span className="dot" style={{ background: STATUS_COLOURS[s] }} />{s}</div>)}
             </Menu>
             <button className="btn" onClick={() => { const t = prompt('Add tag'); if (t) checked.forEach((id) => { const it = itemById(id); if (it) void api('item:update', id, { tags: [...new Set([...it.tags, t])] }) }) }}>Tag</button>
@@ -373,13 +374,13 @@ function Drawer({ it, pairs, onClose }: { it: Item; pairs: DupPair[]; onClose: (
             {it.file ? (
               <>
                 <span className="mono grow" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pretty(it.file)}>{it.file.split(/[\\/]/).pop()}</span>
-                <button className="btn sm" title="Offline, with highlights" onClick={() => openItem(it)}>Read</button>
+                <button className="btn sm" title="Read it here: offline, with highlights" onClick={() => openItem(it)}><IconText icon="book" label="Read" size={13} /></button>
               </>
             ) : (
               <>
                 <span className="muted grow">none</span>
                 {(it.url || it.arxiv) && <button className="btn sm" disabled={busy} title="Save the PDF to papers/: offline reading and highlights" onClick={fetchPdf}>{busy ? 'Fetching…' : 'Get PDF'}</button>}
-                <button className="btn sm ghost" title="Pick a PDF on this computer (copied into papers/)" onClick={() => api('item:locate', it.id)}>Attach…</button>
+                <button className="btn sm ghost" title="Attach a PDF from this computer (copied into papers/)" onClick={() => api('item:locate', it.id)}><IconText icon="clip" label="Attach…" size={13} /></button>
               </>
             )}
           </div>

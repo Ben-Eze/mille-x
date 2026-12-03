@@ -8,6 +8,7 @@ import { fileUrl } from '../reader/pdf'
 import { Menu } from '@/components/ui'
 import { DeckEditor } from './DeckEditor'
 import { StageEditor } from './stage/StageEditor'
+import { IconText } from '@/components/icons'
 import type { TrashedOutput } from '@shared/types'
 
 const KIND_COLOUR: Record<string, string> = { Deck: '#F2A541', Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' }
@@ -155,7 +156,7 @@ export function Outputs(): ReactNode {
         <div data-spec-id="P10.1" style={{ width: ctx.narrow ? 'auto' : 260, maxHeight: ctx.narrow ? 160 : undefined, borderRight: ctx.narrow ? 0 : '1px solid var(--line)', borderBottom: ctx.narrow ? '1px solid var(--line)' : 0, overflow: 'auto', flexShrink: 0 }}>
           {st.trash ? (
             <div className="col-flex" style={{ gap: 2, padding: 8 }} data-spec-id="P10.1">
-              <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ trash: false })}>← Outputs</button>
+              <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ trash: false })} title="Back to the Outputs list"><IconText icon="back" label="Outputs" size={14} /></button>
               <strong style={{ fontSize: 13, padding: '4px 4px 0' }}>Recently deleted</strong>
               <span className="muted" style={{ fontSize: 11, padding: '0 4px 6px', lineHeight: 1.4 }}>Kept for 30 days, then removed for good.</span>
               {trash.length === 0 && <span className="muted" style={{ fontSize: 12, padding: '6px 4px' }}>Nothing here.</span>}
@@ -206,7 +207,7 @@ export function Outputs(): ReactNode {
               {sel.kind === 'Web' && <button className="btn pri" onClick={() => path && useStore.setState({ presenting: 0, presentUrl: fileUrl(path) } as never)}>Present</button>}
               {sel.kind === 'Web' && <button className="btn" data-spec-id="P10.4" disabled={busy} onClick={async () => { setBusy(true); try { const p = await api<string>('outputs:pdf', sel.name); toast(`PDF written · ${p.split(/[\\/]/).pop()}`, 'ok') } finally { setBusy(false) } }}>Build PDF</button>}
               <button className="btn" onClick={() => api('outputs:open', sel.name)}>Open</button>
-              {!ctx.narrow && <button className="btn" onClick={() => api('outputs:folder')}>Open folder</button>}
+              {!ctx.narrow && <button className="btn icon" title="Open the outputs folder" onClick={() => api('outputs:folder')}><IconText icon="folder" label="Open folder" /></button>}
               <button className="btn" style={{ color: '#FF8A8A' }} title="Move to Recently deleted (30 days)" onClick={() => void remove(sel.name)}>Delete</button>
             </div>
           )}

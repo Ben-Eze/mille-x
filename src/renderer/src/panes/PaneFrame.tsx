@@ -7,6 +7,7 @@ import { api } from '@/state/data'
 import { PRESETS } from '@/state/layout'
 import { primaryKey, run, tooltip } from '@/commands/registry'
 import { Keys, Menu } from '@/components/ui'
+import { Icon, IconText, type IconName } from '@/components/icons'
 
 export interface PaneCtx {
   /** this copy ('reader', 'reader#2'); ST.5 */
@@ -45,8 +46,8 @@ export function LayoutMenu({ type }: { type: PaneId }): ReactNode {
       align="right"
       width={250}
       trigger={(open) => (
-        <button className="btn" title={tooltip('layout.picker')} onClick={open}>
-          Layout ▾
+        <button className="btn icon" title={tooltip('layout.picker')} onClick={open}>
+          <IconText icon="layout" label="Layout" /> <span className="muted">▾</span>
         </button>
       )}
     >
@@ -96,10 +97,10 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
   const pinned = useStore((st) => st.layout.pinned.includes(ctx.id))
   const n = copyNo(ctx.id)
   const std = [
-    { label: 'Add to map', id: 'map.add' },
-    { label: 'Cite', id: 'cite.copy' },
-    { label: 'Clip → shelf', id: 'clip' }
-  ]
+    { label: 'Add to map', id: 'map.add', icon: 'addmap' },
+    { label: 'Cite', id: 'cite.copy', icon: 'quote' },
+    { label: 'Clip → shelf', id: 'clip', icon: 'scissors' }
+  ] satisfies { label: string; id: string; icon: IconName }[]
   const folded = ctx.narrow && research
   return (
     <div className="ph" data-spec-id={spec ?? 'PH'} style={ctx.reserve && ctx.reserve.corner.startsWith('t') ? undefined : undefined}>
@@ -116,7 +117,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
           void afterPaneDrag(ctx.id) // ST.6: dropped outside every mille-X window → a window of its own
         }}
       >
-        <span className="sq" style={{ background: m.color }} />
+        <span style={{ color: m.color, display: 'grid' }}><Icon name={m.icon} size={14} /></span>
         <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>
         {n > 1 && <span className="copy-no" title={`${m.name} ${n}: another copy of ${m.name} (ST.5)`}>{n}</span>}
         <strong>{title}</strong>
@@ -125,14 +126,14 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
       <div className="ph-actions">
         {actions}
         {research && !folded && std.map((b) => (
-          <button key={b.id} className="btn" title={tooltip(b.id)} onClick={() => run(b.id)}>
-            {b.label}
+          <button key={b.id} className="btn icon" title={tooltip(b.id)} onClick={() => run(b.id)}>
+            <IconText icon={b.icon} label={b.label} />
           </button>
         ))}
         {!ctx.inCutout && !ctx.tiny && <LayoutMenu type={ctx.id} />}
         {!ctx.narrow && (
-          <button className={`btn${pinned ? ' on' : ''}`} title="Pin: keeps a slot at the top of its side column" onClick={() => s().pin(ctx.id)}>
-            Pin
+          <button className={`btn icon${pinned ? ' on' : ''}`} title="Pin: keeps a slot at the top of its side column" onClick={() => s().pin(ctx.id)}>
+            <IconText icon="pin" label="Pin" />
           </button>
         )}
         <Menu
@@ -140,7 +141,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
           width={240}
           trigger={(open) => (
             <button className="btn icon" title="More" onClick={open}>
-              ⋯
+              <Icon name="more" size={15} />
             </button>
           )}
         >
@@ -178,7 +179,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
           )}
         </Menu>
         <button className="btn icon" title={n > 1 ? `Close ${m.name} ${n}` : `Close ${m.name} (it stays in the rail)`} onClick={() => s().closePane(ctx.id)}>
-          ×
+          <Icon name="close" size={14} />
         </button>
       </div>
     </div>

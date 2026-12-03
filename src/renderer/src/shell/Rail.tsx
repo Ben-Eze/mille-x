@@ -5,6 +5,7 @@ import { useStore } from '@/state/store'
 import { isOpen } from '@/state/layout'
 import { run, tooltip } from '@/commands/registry'
 import { useLogs } from '@/state/logs'
+import { Icon, useWords } from '@/components/icons'
 
 export function Rail(): ReactNode {
   const layout = useStore((s) => s.layout)
@@ -12,6 +13,7 @@ export function Rail(): ReactNode {
   const devOpen = useStore((s) => s.devOpen)
   const errors = useLogs((s) => s.unseenErrors)
   const active = layout.focus.active
+  const words = useWords()
 
   return (
     <div className="rail" data-spec-id="L">
@@ -33,14 +35,14 @@ export function Rail(): ReactNode {
           >
             {opened && <span className="open-dot" />}
             <span className="rail-key">{p.key}</span>
-            <span className="ic" style={{ borderColor: p.color, background: on ? p.color : 'transparent' }} />
-            <span className="nm">{p.short}</span>
+            <span className="ic-pane" style={{ color: p.color }}><Icon name={p.icon} size={20} /></span>
+            {words && <span className="nm">{p.short}</span>}
             {!!badges[p.type] && <span className="badge">{badges[p.type]}</span>}
           </button>
         )
       })}
       <button className={`rail-item dv${devOpen ? ' on' : ''}`} data-spec-id="DV.0" title={tooltip('dev.panel')} onClick={() => run('dev.panel')}>
-        {'</>'}
+        <Icon name="bug" size={18} />
         {errors > 0 && <span className="badge red">{errors}</span>}
       </button>
     </div>

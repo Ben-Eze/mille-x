@@ -10,6 +10,7 @@ import { pretty } from '@/state/env'
 import { Seg } from '@/components/ui'
 import { ptyWrite } from '@/components/Terminal'
 import { run } from '@/commands/registry'
+import { IconText } from '@/components/icons'
 import { VSCodePane, useVSCodeWeb } from './VSCodePane'
 
 interface TreeNode {
@@ -139,7 +140,7 @@ export function Code(): ReactNode {
           <>
             {modeSwitch}
             {!ctx.narrow && <button className="btn" data-spec-id="P6.4" onClick={async () => { const name = prompt('Snippet file name', 'snippet.py'); if (!name) return; const p = await api<string>('code:newSnippet', name, window.getSelection()?.toString() ?? ''); await loadTrees(); set({ file: p, side: 'Snippets' }) }}>+ Snippet</button>}
-            {st.file && <button className="btn" onClick={runFile} title="Runs in the Claude Code terminal">Run ▸</button>}
+            {st.file && <button className="btn icon" onClick={runFile} title="Run: in the Claude Code terminal"><span style={{ color: 'var(--green)', display: 'inline-flex' }}><IconText icon="play" label={<span style={{ color: 'var(--text)' }}>Run</span>} size={14} /></span></button>}
             <button className="btn pri" data-spec-id="P6.3" disabled={!st.file && !roots} onClick={() => api('code:openVSCode', st.file || roots!.folders[0], sel?.[0])}>{ctx.tiny ? 'VS Code' : 'Open in VS Code'}</button>
           </>
         }
@@ -182,7 +183,7 @@ export function Code(): ReactNode {
                   <button className="btn sm" onClick={() => api('code:openVSCode', st.file, sel[0])}>VS Code at {sel[0]}</button>
                 </>
               )}
-              {draft !== null && <button className="btn sm pri" onClick={save}>Save (Ctrl+S)</button>}
+              {draft !== null && <button className="btn sm pri" title="Save (Ctrl+S)" onClick={save}><IconText icon="save" label="Save" size={13} /></button>}
             </div>
           )}
           {!st.file && <div className="muted" style={{ padding: 24, lineHeight: 1.6 }}>Pick a file on the left. New code for this project goes in {roots ? pretty(roots.folders[0]) : 'its code folder'} (local, never OneDrive).</div>}

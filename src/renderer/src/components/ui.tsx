@@ -23,11 +23,11 @@ export function Cmd({ id, children, className = 'btn', showKey, style, spec }: {
   )
 }
 
-export function Seg<T extends string>({ options, value, onChange, spec, labels }: { options: readonly T[]; value: T; onChange: (v: T) => void; spec?: string; labels?: Partial<Record<T, ReactNode>> }): ReactNode {
+export function Seg<T extends string>({ options, value, onChange, spec, labels, titles }: { options: readonly T[]; value: T; onChange: (v: T) => void; spec?: string; labels?: Partial<Record<T, ReactNode>>; titles?: Partial<Record<T, string>> }): ReactNode {
   return (
     <div className="seg" data-spec-id={spec}>
       {options.map((o) => (
-        <button key={o} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
+        <button key={o} className={o === value ? 'on' : ''} title={titles?.[o]} onClick={() => onChange(o)}>
           {labels?.[o] ?? o}
         </button>
       ))}

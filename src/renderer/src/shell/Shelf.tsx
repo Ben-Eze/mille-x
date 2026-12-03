@@ -7,6 +7,7 @@ import { Keys, Menu, Seg, useWindowSize } from '@/components/ui'
 import type { Clip } from '@shared/types'
 import { TAG_COLOURS } from '@/components/colours'
 import { useData } from '@/state/data'
+import { Icon, useWords } from '@/components/icons'
 import { draftFromClip } from '@/state/tickets'
 
 const FILTERS = ['All', 'Text', 'Images', 'Code', 'Links', 'From phone'] as const
@@ -22,6 +23,7 @@ const when = (c: Clip): string => {
 export function Shelf(): ReactNode {
   const shelf = useData((s) => s.data?.shelf ?? [])
   const open = useStore((s) => s.shelfOpen)
+  const words = useWords()
   const filter = useStore((s) => s.shelfFilter)
   const q = useStore((s) => s.shelfQuery)
   const [over, setOver] = useState(false)
@@ -67,7 +69,7 @@ export function Shelf(): ReactNode {
           }}
           title={tooltip('shelf.paste')}
         >
-          Drop here
+          {words ? 'Drop here' : <Icon name="tray" size={15} />}
           <Keys k="Ctrl+Shift+V" style={{ transform: 'scale(.85)' }} />
         </div>
         {!open ? (
@@ -84,15 +86,15 @@ export function Shelf(): ReactNode {
             <span className="muted" style={{ fontSize: 11 }}>Press 1–9 to paste · hover to see where it came from · drag into any pane</span>
           </div>
         )}
-        {w >= 1500 || open ? (
+        {words && (w >= 1500 || open) ? (
           <Seg spec="SH.3" options={FILTERS} value={filter as (typeof FILTERS)[number]} onChange={(f) => set({ shelfFilter: f })} />
         ) : (
           <Menu
             align="right"
             width={160}
             trigger={(o) => (
-              <button className={`btn${filter !== 'All' ? ' on' : ''}`} data-spec-id="SH.3" onClick={o}>
-                {filter} ▾
+              <button className={`btn icon${filter !== 'All' ? ' on' : ''}`} data-spec-id="SH.3" title={`Show: ${filter}`} onClick={o}>
+                {words ? `${filter} ▾` : <Icon name="funnel" size={15} />}
               </button>
             )}
           >
@@ -100,7 +102,7 @@ export function Shelf(): ReactNode {
           </Menu>
         )}
         <button className="btn" data-spec-id="SH.4" title={tooltip('shelf.toggle')} onClick={() => set({ shelfOpen: !open })}>
-          {open ? 'Close ▾' : 'Open shelf ▴'}
+          {words ? (open ? 'Close ▾' : 'Open shelf ▴') : <span className="ic-text"><Icon name="tray" size={15} /><span className="muted">{open ? '▾' : '▴'}</span></span>}
         </button>
       </div>
       {open && (
@@ -145,19 +147,19 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
       title={`${c.text}\n${c.src} · ${when(c)}\nclick: copy · drag: into a pane · hover: see the source`}
     >
       {n && <span className="k num">{n}</span>}
-      {c.pinned && <span className="pinmark">📌</span>}
+      {c.pinned && <span className="pinmark"><Icon name="pin" size={11} /></span>}
       {c.tag === 'IMG' && c.locator ? <img src={`millex-file://local/${encodeURIComponent(c.locator)}`} style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 5, flexShrink: 0 }} /> : <span className="tag" style={{ color: TAG_COLOURS[c.tag] }}>{c.tag}</span>}
       <div className="txt">
         <span>{c.text}</span>
         <span className="src">{c.src}{c.device && c.device !== 'laptop' ? ` · from ${c.device}` : ''} · {when(c)}</span>
       </div>
       <div className="acts" onClick={(e) => e.stopPropagation()}>
-        <button className="btn sm ghost" title={c.pinned ? 'Unpin' : 'Pin (never ages out)'} onClick={() => s().togglePinClip(c.id)}>📌</button>
+        <button className="btn sm ghost" title={c.pinned ? 'Unpin' : 'Pin (never ages out)'} onClick={() => s().togglePinClip(c.id)}><Icon name="pin" size={13} /></button>
         <Menu
           align="right"
           width={200}
           trigger={(open) => (
-            <button className="btn sm ghost" title="Send to…" onClick={open}>→</button>
+            <button className="btn sm ghost" title="Send to…" onClick={open}><Icon name="send" size={13} /></button>
           )}
         >
           {(close) => (

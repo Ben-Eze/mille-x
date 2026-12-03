@@ -136,9 +136,9 @@ SHELL
 │   ├─ T.2 [Search or command  Ctrl K] → O1
 │   ├─ T.3 Trail                  Paper A › Ref B › Blog C (click a crumb to jump back) → O3
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
-│   ├─ T.5 Devices                one icon per device: connected · syncing (n queued) · offline (last seen)
+│   ├─ T.5 Devices                devices icon, then a dot per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   ├─ T.6 [⚙]                    settings: roots, devices, Claude, keymap
+│   ├─ T.6 [⚙]                    settings: roots, devices, Claude, keymap, look (incl. Button labels)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
 │                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
@@ -169,6 +169,20 @@ SHELL
 ```
 [icon] Title · source chip (path / domain)   [Add to map] [Cite] [Clip → shelf] [Layout ▾] [Pin] [⋯] [×]
 ```
+
+### IC · Icons and words
+
+The default interface uses icons, with few words (`src/renderer/src/components/icons.tsx`; review sheet
+`design/icons/review.html`). Every icon button has a tooltip with its name and key. **Settings › Look › Button
+labels** switches between *Icons* (default) and *Icons and words*, which puts the words back beside the icons (rail
+names, top-bar search placeholder, Capture keys, device names, pane and toolbar buttons, shelf filter).
+
+- Each pane has a line icon on a 24-unit grid and a more detailed 48-unit drawing for roomy places (ST.4 Fill the
+  rest tiles): Library graph, Browser computer, Reader page, Notes notepad, Code `</>`, Write Overleaf mark,
+  Claude mark, Bibliography bookshelf, Outputs easel, Board kanban. Line icons use `currentColor`; the Claude
+  and Overleaf marks keep their own colours.
+- Words stay where they carry meaning an icon can't: titles, the Reader status (Unread · Reading · Read · Key), Save /
+  Read PDF / Get PDF, the duplicates *Review* banner, menus, empty states, side-panel tabs.
 
 ### SH · Shelf (persistent clipboard)
 

@@ -7,6 +7,7 @@ import { PaneContext } from '@/panes/PaneFrame'
 import { useStore, type SideMode } from '@/state/store'
 import { PRESETS, cantPlace, focusPanes, placeIn, type DropSlot, type Focus, type Preset } from '@/state/layout'
 import { useWindowSize } from '@/components/ui'
+import { Icon } from '@/components/icons'
 import { isTyping } from '@/commands/keyboard'
 import { afterPaneDrag, isWorkspace, undock, useWindows } from '@/state/windows'
 
@@ -536,14 +537,17 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
   return (
     <div className="fill-rest fadein" style={style} data-spec-id="ST.4">
       <span className="label" style={{ marginBottom: 6 }}>Fill the rest{slot === 'cutout' ? ' · cutout' : ''}</span>
-      {options.map((t, i) => (
-        <div key={t} className={`list-row${i === 0 ? ' sel' : ''}`} onClick={() => fill(slot, t)}>
-          <span className="k">{i + 1}</span>
-          <span className="dot" style={{ background: META[typeOf(t)].color }} />
-          {paneLabel(t)}
-          <span className="muted" style={{ fontSize: 12, marginLeft: 'auto' }}>{paneSubtitle(t)}</span>
-        </div>
-      ))}
+      {/* The panes as tiles with their detailed icons (there's room here); names stay while you learn the icons. */}
+      <div className="fill-grid">
+        {options.map((t, i) => (
+          <div key={t} className={`fill-tile${i === 0 ? ' sel' : ''}`} title={`${paneLabel(t)} · ${i + 1}`} onClick={() => fill(slot, t)}>
+            <span className="k">{i + 1}</span>
+            <span style={{ color: META[typeOf(t)].color }}><Icon name={META[typeOf(t)].icon} size={44} large /></span>
+            <span className="nm">{paneLabel(t)}</span>
+            <span className="sub">{paneSubtitle(t)}</span>
+          </div>
+        ))}
+      </div>
       <div className="list-row muted" onClick={() => useStore.getState().open('palette')}>
         <span className="k">N</span>New pane or item…
       </div>

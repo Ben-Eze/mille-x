@@ -15,6 +15,7 @@ import { TYPE_COLOUR, boardColumns, draftFromClip, promote, toggleStar } from '@
 import { run, tooltip } from '@/commands/registry'
 import { Keys } from '@/components/ui'
 import { TicketDetail } from './TicketDetail'
+import { IconText } from '@/components/icons'
 import './board.css'
 
 const COL_COLOUR: Record<TicketStatus, string> = { backlog: '#7D8794', todo: '#7FB8FF', doing: '#F2A541', done: '#5FD39A' }
@@ -175,7 +176,7 @@ function Column({ status, tickets, folded, commits, sel, open, allDone, onShowAl
         <strong>{STATUS_LABEL[status]}</strong>
         <span className="muted">{tickets.length + folded}</span>
         {status === 'backlog' && (
-          <button className="btn sm ghost" style={{ marginLeft: 'auto' }} title={tooltip('board.new')} onClick={() => run('board.new')}>+</button>
+          <button className="btn sm ghost" style={{ marginLeft: 'auto' }} title={tooltip('board.new')} onClick={() => run('board.new')}><IconText icon="plus" label="" size={13} words={false} /></button>
         )}
       </div>
       <div className="board-cards">
@@ -185,7 +186,7 @@ function Column({ status, tickets, folded, commits, sel, open, allDone, onShowAl
         {status === 'done' && folded > 0 && (
           <button className="btn sm ghost board-fold" onClick={onShowAll}>+{folded} done earlier</button>
         )}
-        {status === 'done' && allDone && <button className="btn sm ghost board-fold" onClick={onFold}>Fold older than two weeks</button>}
+        {status === 'done' && allDone && <button className="btn sm ghost board-fold" title="Fold older than two weeks" onClick={onFold}><IconText icon="fold" label="Fold older than two weeks" size={13} /></button>}
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import { COPY_LABEL, TYPE_COLOUR, copyTicket, moveTo, openRef, sendToClaude, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
 import { Markdown } from '@/components/Markdown'
+import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
 
 const TYPE_LABEL: Record<TicketType, string> = { task: 'Task', bug: 'Bug', idea: 'Idea' }
@@ -46,11 +47,11 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
   return (
     <div className={`ticket-detail${full ? ' full' : ''}`} data-spec-id="P11.3">
       <div className="td-head">
-        {full && <button className="btn sm" onClick={onClose}>← Board</button>}
+        {full && <button className="btn sm" title="Back to the board" onClick={onClose}><IconText icon="back" label="Board" size={13} /></button>}
         <span className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>{t.key}</span>
         <span className="muted" style={{ fontSize: 11 }}>created {when(t.created)}{t.device && t.device !== 'laptop' ? ` on the ${t.device}` : ''}</span>
         <span className="spacer" />
-        <Menu align="right" width={230} trigger={(o) => <button className="btn sm" onClick={o}>Copy ▾</button>}>
+        <Menu align="right" width={230} trigger={(o) => <button className="btn sm" title="Copy…" onClick={o}><IconText icon="copy" label="Copy" size={13} /> ▾</button>}>
           {(close) => (
             <>
               <div className="grp">Copy to clipboard</div>
@@ -62,7 +63,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
             </>
           )}
         </Menu>
-        <button className="btn sm" title="Paste an instruction pointing at this ticket into Claude Code" onClick={() => sendToClaude(t)}>→ Claude</button>
+        <button className="btn sm" title="Paste an instruction pointing at this ticket into Claude Code" onClick={() => sendToClaude(t)}><IconText icon="toclaude" label="Claude" size={15} /></button>
         <button className="btn sm ghost" title="Close (Esc)" onClick={onClose}>×</button>
       </div>
       <div className="td-scroll">

@@ -6,6 +6,7 @@ import { useStore } from '@/state/store'
 import { useData } from '@/state/data'
 import { copyTicket, nextStatus, promote, sendToClaude, toggleStar } from '@/state/tickets'
 import { Menu, useWindowSize } from '@/components/ui'
+import { IconText } from '@/components/icons'
 import '@/panes/board/board.css'
 
 function openOnBoard(t: Ticket): void {
@@ -70,7 +71,7 @@ export function ActiveTickets(): ReactNode {
                 <div className="row-flex" style={{ flexWrap: 'wrap' }}>
                   <button className="btn sm pri" onClick={() => void promote(t)}>{promoteLabel(t)}</button>
                   <button className="btn sm" onClick={() => copyTicket(t, 'commit')} title="Copy “KEY: title” for a commit message">Copy prefix</button>
-                  <button className="btn sm" onClick={() => { close(); sendToClaude(t) }}>→ Claude</button>
+                  <button className="btn sm" title="Send to Claude" onClick={() => { close(); sendToClaude(t) }}><IconText icon="toclaude" label="Claude" size={15} /></button>
                   <button className="btn sm ghost" onClick={() => { close(); openOnBoard(t) }}>Open</button>
                 </div>
               </div>

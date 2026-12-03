@@ -12,6 +12,7 @@ import { run, tooltip } from '@/commands/registry'
 import { Check, Seg } from '@/components/ui'
 import { Terminal, ptyWrite } from '@/components/Terminal'
 import { WebView } from '@/components/WebView'
+import { IconText } from '@/components/icons'
 import { buildContext, contextChoices, type ContextChoice } from './context'
 
 
@@ -76,7 +77,7 @@ export function Claude(): ReactNode {
             <div className="toolbar" data-spec-id="P8.2" style={{ background: '#0B0D10' }}>
               <button className="btn pri" onClick={() => ptyWrite(TERM, 'claude\r')} title="Runs the claude CLI here, logged in with your Claude plan">Start claude</button>
               <button className="btn" onClick={() => ptyWrite(TERM, 'claude --continue\r')}>Resume</button>
-              <button className="btn" onClick={() => setRestart((r) => r + 1)}>New session</button>
+              <button className="btn icon" title="New session" onClick={() => setRestart((r) => r + 1)}><IconText icon="chatplus" label="New session" /></button>
               <span className="grow" />
               <span className="chip" data-spec-id="P8.6" title="Claude here may change your research and code freely, but never mille-X itself (app, dev repo, settings, index). Enforced with deny rules and a hook on every claude started in mille-X.">🛡 can’t edit mille-X</span>
               {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }}>Not installed? npm i -g @anthropic-ai/claude-code</span>}
