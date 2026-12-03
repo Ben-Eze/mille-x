@@ -1,7 +1,7 @@
 // P4 · Reader: real PDFs via PDF.js. Toolbar (P4.1), page view with selectable text + citation hover (P4.2),
 // strip with outline and your highlights (P4.3), status + progress (P4.4), references (P4.5), side notes (P4.6).
 // Highlights and notes are sidecar files (annotations/<item>.json); the PDF is never modified.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { Annotations, Highlight, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
@@ -152,7 +152,7 @@ export function Reader(): ReactNode {
   useEffect(() => {
     if (!doc || !it || restoredFor.current === it.id) return
     restoredFor.current = it.id
-    const r = it.resume ?? (it.page && it.page > 1 ? { page: it.page, at: 0 } : null)
+    const r = spots.get(it.id) ?? it.resume ?? (it.page && it.page > 1 ? { page: it.page, at: 0 } : null)
     if (!r || st.gotoPage || (r.page <= 1 && r.at < 0.005)) return
     let last = -1
     let stable = 0
@@ -266,7 +266,7 @@ export function Reader(): ReactNode {
           data-reader-scroll
           data-spec-id="P4.2"
           className="grow scroll"
-          style={{ background: '#1A1E23', padding: '20px 40px', position: 'relative' }}
+          style={{ background: '#1A1E23', padding: '20px 40px', position: 'relative', overflowAnchor: 'none' }}
           onScroll={(e) => {
             const el = e.currentTarget
             const pages = el.querySelectorAll<HTMLElement>('[data-page]')
@@ -336,6 +336,25 @@ function NoFile({ it }: { it: Item }): ReactNode {
 
 // ------------------------------------------------------------------------------------------------ pages
 
+// P4.4 · Keep your place when the Reader changes size. Pages are sized to the pane's width, so showing the side
+// panel, dragging a divider, changing layout or zooming makes every page taller or shorter, and the same scroll
+// offset lands somewhere else. The spot you're reading (page at the top of the view and how far down it) is kept on
+// every scroll and put back before the resized pages are painted. Kept per paper for the session, too, so a Reader
+// that is re-created by a layout change reopens exactly there rather than at the last saved position.
+type Spot = { page: number; at: number }
+const spots = new Map<string, Spot>()
+
+function spotOf(sc: HTMLElement): Spot | null {
+  if (!sc.clientHeight) return null // hidden or collapsed: nothing to read from
+  for (const p of sc.querySelectorAll<HTMLElement>('[data-page]')) {
+    if (p.offsetTop + p.offsetHeight > sc.scrollTop) {
+      if (!p.offsetHeight) return null
+      return { page: Number(p.dataset.page), at: Math.max(0, (sc.scrollTop - p.offsetTop) / p.offsetHeight) }
+    }
+  }
+  return null
+}
+
 function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
@@ -360,6 +379,28 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
   }, [])
 
   const scale = base ? Math.min(2.2, Math.max(0.4, ((width - 20) / base.w) * zoom)) : 1
+
+  // Keep your place across size changes (see spots above).
+  useEffect(() => {
+    const sc = wrap.current?.parentElement
+    if (!sc) return
+    const onScroll = (): void => {
+      const sp = spotOf(sc)
+      if (sp) spots.set(item.id, sp)
+    }
+    sc.addEventListener('scroll', onScroll, { passive: true })
+    return () => sc.removeEventListener('scroll', onScroll)
+  }, [item.id])
+  const lastScale = useRef(scale)
+  useLayoutEffect(() => {
+    if (lastScale.current === scale) return
+    lastScale.current = scale
+    const sc = wrap.current?.parentElement
+    const sp = spots.get(item.id)
+    const el = sp && sc?.querySelector<HTMLElement>(`[data-page="${sp.page}"]`)
+    if (sc && sp && el) sc.scrollTop = el.offsetTop + sp.at * el.offsetHeight
+  }, [scale, item.id])
+
   return (
     <div
       ref={wrap}

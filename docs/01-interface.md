@@ -391,6 +391,8 @@ P4
 **P4.4 resume:** the Reader remembers where you were in each paper: the page at the top of the view and how far down
 it. It saves this 0.8 s after you stop scrolling, and straight away when you switch paper or close the window. The
 item's `resume: { page, at }` is used to scroll back there when the paper is reopened, at any zoom or pane width.
+Resizing never moves you either: showing or hiding the side panel, dragging a divider, changing layout, zooming or
+resizing the window keeps the same spot at the top of the view.
 
 **P4.2 highlights:** drawn as one soft block per line (split only at a column gutter), at low opacity. Every block
 has the height of the text and sits centred on its line; pieces of equations (sub/superscripts, tall brackets) are
