@@ -71,6 +71,11 @@ interface ServerInfo {
   port: number
   pairUrl: string
   secure: boolean
+  recent: { t: string; text: string; bad?: boolean }[]
+  byName: string | null
+  byNumber: string
+  mode: 'name' | 'number'
+  build: string
 }
 
 type TS = { state: 'missing' } | { state: 'stopped'; detail: string } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean }
@@ -138,6 +143,10 @@ export function DevicesPanel(): ReactNode {
     if (window.millex) api<ServerInfo | null>('server:info').then(setInfo).catch(() => setInfo(null))
   }
   useEffect(loadInfo, [])
+  const [recent, setRecent] = useState<ServerInfo['recent']>([])
+  useEffect(() => setRecent(info?.recent ?? []), [info])
+  useEffect(() => window.millex?.on<ServerInfo['recent']>('devices:recent', setRecent), [])
+  const [help, setHelp] = useState(false)
   useEffect(() => {
     if (pair && info) QRCode.toDataURL(info.pairUrl, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
   }, [pair, info])
@@ -160,9 +169,44 @@ export function DevicesPanel(): ReactNode {
         ))}
         <div data-spec-id="DS.3" style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
           <strong>Address</strong> · {info ? <span className="mono" style={{ fontSize: 11 }}>{info.url}</span> : <span className="muted">companion server not running</span>}
-          <div className="muted" style={{ fontSize: 11 }}>{info?.secure ? 'Secure (Tailscale): works from anywhere your devices are signed in to Tailscale, offline mode on.' : 'Plain HTTP on this Wi-Fi. Set up the secure address below for offline mode and the iOS clipboard.'}</div>
+          <div className="muted" style={{ fontSize: 11 }}>
+            {info?.secure
+              ? 'Secure (Tailscale): works from anywhere your devices are signed in to Tailscale, offline mode on.'
+              : info?.mode === 'name' && info.byName
+                ? "By name: the same address (and the same Home Screen app) on any Wi-Fi this laptop and the iPad share. Set up the secure address below to also work away from that Wi-Fi."
+                : 'By number: only for this Wi-Fi; the address changes on another network. Use the name unless this network blocks it.'}
+          </div>
+          {!info?.secure && info?.byName && (
+            <div className="row-flex" data-spec-id="DS.3" style={{ marginTop: 4 }}>
+              <Seg options={['name', 'number'] as const} value={info.mode} labels={{ name: 'By name', number: 'By number' }} onChange={(m) => { void api<ServerInfo | null>('server:addressMode', m).then(setInfo); setPair(false) }} />
+              <span className="muted mono" style={{ fontSize: 10 }}>{info.mode === 'name' ? info.byNumber : info.byName}</span>
+            </div>
+          )}
         </div>
         {window.millex && <SecureAddress onChange={() => { loadInfo(); setPair(false) }} />}
+        {recent.length > 0 && (
+          <div data-spec-id="DS.6" className="col-flex" style={{ gap: 3, fontSize: 11 }}>
+            <span className="label">Recent</span>
+            {recent.map((e, i) => (
+              <span key={i} style={{ color: e.bad ? '#FFB070' : 'var(--text-2)' }}>
+                <span className="mono muted">{new Date(e.t).toTimeString().slice(0, 5)}</span> {e.text}
+              </span>
+            ))}
+          </div>
+        )}
+        <div data-spec-id="DS.6" style={{ fontSize: 12 }}>
+          <span style={{ cursor: 'pointer', color: 'var(--accent)' }} onClick={() => setHelp(!help)}>{help ? '▾' : '▸'} Can't connect?</span>
+          {help && (
+            <ol className="muted" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.5, fontSize: 11.5 }}>
+              <li><b>Same Wi-Fi.</b> The iPad and this laptop must be on the same network. University and office Wi-Fi (eduroam) usually stops devices reaching each other: use home Wi-Fi or your phone's hotspot, or the secure address above.</li>
+              <li><b>Test in Safari.</b> Open <span className="mono">{info?.url ?? '…'}</span> on the iPad. If Safari can't open it, the network is the problem; if it opens, pairing is. <i>Recent</i> above shows whether the iPad reached this laptop.</li>
+              <li><b>Home Screen icon.</b> An icon added before 3 Dec 2026 never opens paired (it has its own storage, apart from Safari). Delete it, scan the QR code, then Share › Add to Home Screen again.</li>
+              <li><b>The address changes</b> when this laptop joins another network or gets a new address from the router. Scan the QR code again (or use the secure address, which doesn't change).</li>
+              <li><b>A university-managed iPad</b> may send web traffic through the university (a filter, proxy or VPN) that can't reach your laptop, and may not allow installing Tailscale. Try the same steps on your own phone: if that works and the iPad doesn't, it's the iPad's management.</li>
+              <li>mille-X must be running and the laptop awake.</li>
+            </ol>
+          )}
+        </div>
         {pair && info && (
           <div data-spec-id="DS.4" className="row-flex fadein" style={{ alignItems: 'flex-start', gap: 12 }}>
             {qr && <img src={qr} width={120} height={120} style={{ borderRadius: 6, flexShrink: 0 }} />}

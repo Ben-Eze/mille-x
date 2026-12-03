@@ -5,7 +5,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeF
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
 import type { DeviceInfo, InkStroke } from '@shared/types'
 import * as D from './data'
@@ -16,6 +16,7 @@ import { createTicket, updateTicket } from './board'
 import { STATUSES } from '@shared/tickets'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
+import { startMdns } from './mdns'
 import { buildVsix } from './vsix'
 import { execFile } from 'node:child_process'
 
@@ -28,6 +29,8 @@ let current: string | null = null
 const devices = new Map<string, DeviceInfo>()
 let devicesFile = ''
 let started = false
+/** DS.3 · mille-x-<computer>.local when multicast DNS is answering */
+let localName: string | null = null
 
 function token(): string {
   const c = readConfig() as ReturnType<typeof readConfig> & { pairToken?: string }
@@ -54,6 +57,10 @@ function seen(req: IncomingMessage): string {
   const kind = (String(req.headers['x-device-kind'] ?? 'other') as DeviceInfo['kind'])
   const queued = Number(req.headers['x-device-queued'] ?? 0)
   const prev = devices.get(id)
+  if (!prev || Date.now() - Date.parse(prev.lastSeen) > 10 * 60000) {
+    log('info', 'DS', `device connected: ${name} (${kind}) from ${req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '?'}`)
+    note(`${name} connected and synced`)
+  }
   devices.set(id, { id, name, kind, lastSeen: new Date().toISOString(), queued })
   if (!prev || prev.queued !== queued || Date.now() - Date.parse(prev.lastSeen) > 30000) notifyDevices()
   return id
@@ -77,8 +84,81 @@ function serveStatic(res: ServerResponse, rel: string): void {
     res.writeHead(404)
     return void res.end(existsSync(root) ? 'Not found' : 'Run "npm run build" once so the companion app can be served.')
   }
+  if (p.endsWith('companion.html')) {
+    // DS.7: the page carries the build it came from; the app reloads itself when the laptop's build changes
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' })
+    return void res.end(readFileSync(p, 'utf8').replace('</head>', `<meta name="millex-build" content="${build()}" />
+  </head>`))
+  }
   res.writeHead(200, { 'Content-Type': MIME[extname(p)] ?? 'application/octet-stream', 'Cache-Control': extname(p) === '.html' ? 'no-cache' : 'max-age=3600' })
   createReadStream(p).pipe(res)
+}
+
+/** DS.7 · The companion build this laptop serves: a hash of companion.html (its asset names change with every
+ *  build) plus the app version, recomputed when the file changes (Dev rebuilds, promote). */
+let buildCache: { mtime: number; id: string } | null = null
+export function build(): string {
+  const p = join(app.getAppPath(), 'out', 'renderer', 'companion.html')
+  try {
+    const mtime = statSync(p).mtimeMs
+    if (buildCache?.mtime !== mtime) buildCache = { mtime, id: `${app.getVersion()}-${createHash('sha1').update(readFileSync(p)).digest('hex').slice(0, 8)}` }
+    return buildCache.id
+  } catch {
+    return app.getVersion()
+  }
+}
+
+/** DS.4 · The web app manifest, with the pairing token in start_url for a page that already has it. On iOS an app
+ *  added to the Home Screen gets its own storage, apart from Safari's: without the token in its start address it
+ *  would open unpaired every time (and scanning the QR again only pairs Safari). The token is only echoed back to a
+ *  request that already carries it, so the manifest never gives it away. */
+function serveManifest(res: ServerResponse, t: string | null): void {
+  const p = join(app.getAppPath(), 'out', 'renderer', 'manifest.webmanifest')
+  let m: Record<string, unknown> = { name: 'mille-X', short_name: 'mille-X', display: 'standalone' }
+  try {
+    m = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>
+  } catch {
+    /* not built: the defaults above */
+  }
+  if (t && t === token()) m = { ...m, start_url: `./companion.html?t=${encodeURIComponent(t)}`, id: './companion.html' }
+  res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(m))
+}
+
+/** DS.6 · What reaches the server, in the log: the first visit from each address, and rejected (unpaired) calls,
+ *  so "the iPad can't connect" can be told apart from "the iPad connects but isn't paired". */
+const visited = new Set<string>()
+/** The same events, for Devices › Recent (this session). */
+const recent: { t: string; text: string; bad?: boolean }[] = []
+function note(text: string, bad = false): void {
+  recent.push({ t: new Date().toISOString(), text, bad })
+  if (recent.length > 30) recent.shift()
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('devices:recent', recent.slice(-6))
+}
+const rejected = new Map<string, number>()
+const who = (req: IncomingMessage): string => `${req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '?'} (${describeAgent(String(req.headers['user-agent'] ?? ''))})`
+export function describeAgent(ua: string): string {
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile\//.test(ua))) return 'iPad'
+  if (/iPhone/.test(ua)) return 'iPhone'
+  if (/Android/.test(ua)) return 'Android'
+  if (/Macintosh/.test(ua)) return 'Mac or iPad'
+  if (/Windows/.test(ua)) return 'Windows'
+  return 'browser'
+}
+function noteVisit(req: IncomingMessage, t: string | null): void {
+  const w = who(req)
+  if (visited.has(w)) return
+  visited.add(w)
+  const how = t ? (t === token() ? 'with the pairing code' : 'with an old pairing code') : 'without a pairing code'
+  log('info', 'DS', `companion page opened from ${w} ${how}`)
+  note(`Page opened from ${w} ${how}`, !!t && t !== token())
+}
+function noteRejected(req: IncomingMessage): void {
+  const w = who(req)
+  const n = (rejected.get(w) ?? 0) + 1
+  rejected.set(w, n)
+  if (n === 1 || n % 50 === 0) log('warn', 'DS', `unpaired request from ${w} (${n}): it needs the QR code from Devices › Pair new device`)
+  if (n === 1) note(`${w} reached the laptop but isn't paired: scan the QR code again`, true)
 }
 
 /** What a companion needs: reading list, shelf, current item, project. */
@@ -86,6 +166,7 @@ function state(): unknown {
   const d = D.projectData()
   const reading = d.items.filter((i) => i.file && (i.tags.includes('ipad') || i.id === current || i.status === 'reading')).slice(0, 30)
   return {
+    build: build(),
     project: d.project.name,
     current,
     reading: reading.map((i) => ({ id: i.id, title: i.title, short: `${i.authors[0]?.split(/\s+/).pop() ?? ''} ${i.year ?? ''}`.trim(), page: i.page, pages: i.pages, sent: i.tags.includes('ipad') })),
@@ -235,8 +316,15 @@ export async function installVSCodeExtension(): Promise<string> {
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   if (url.pathname.startsWith('/api/vscode/')) return handleVSCode(url.pathname.slice(12), req, res)
-  if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname)
-  if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
+  if (url.pathname === '/manifest.webmanifest') return serveManifest(res, url.searchParams.get('t'))
+  if (!url.pathname.startsWith('/api/')) {
+    if (url.pathname === '/' || url.pathname === '/companion.html') noteVisit(req, url.searchParams.get('t'))
+    return serveStatic(res, url.pathname)
+  }
+  if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) {
+    noteRejected(req)
+    return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
+  }
   const device = seen(req)
   try {
     if (url.pathname === '/api/state') return json(res, 200, state())
@@ -320,12 +408,32 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 }
 
-export function serverInfo(): { url: string; port: number; pairUrl: string; secure: boolean; localPairUrl: string } | null {
+export type AddressMode = 'name' | 'number'
+const addressMode = (): AddressMode => ((readConfig() as { companionAddress?: AddressMode }).companionAddress === 'number' ? 'number' : 'name')
+
+export interface ServerInfo {
+  url: string
+  port: number
+  pairUrl: string
+  secure: boolean
+  localPairUrl: string
+  recent: { t: string; text: string; bad?: boolean }[]
+  /** DS.3: the plain-HTTP addresses: by name (same on every Wi-Fi) and by number (this Wi-Fi only) */
+  byName: string | null
+  byNumber: string
+  mode: AddressMode
+  build: string
+}
+
+export function serverInfo(): ServerInfo | null {
   if (!started) return null
-  const local = `http://${lanAddress()}:${PORT}`
-  const base = secureUrl() ?? local
-  // Prefer the Tailscale HTTPS address when it's on: offline mode and the iOS clipboard need HTTPS.
-  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}` }
+  const byNumber = `http://${lanAddress()}:${PORT}`
+  const byName = localName ? `http://${localName}:${PORT}` : null
+  const mode = addressMode()
+  // Prefer the Tailscale HTTPS address when it's on: offline mode and the iOS clipboard need HTTPS. Otherwise the
+  // name, so the iPad's Home Screen app stays the same app (and stays paired) on every Wi-Fi.
+  const base = secureUrl() ?? (mode === 'name' && byName ? byName : byNumber)
+  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}`, recent: recent.slice(-6), byName, byNumber, mode, build: build() }
 }
 
 export function startServer(listen = true, host = '0.0.0.0'): void {
@@ -338,6 +446,10 @@ export function startServer(listen = true, host = '0.0.0.0'): void {
   ipcMain.on('state:current', (_e, id: string | null) => (current = id))
   ipcMain.handle('devices:list', () => [...devices.values()])
   ipcMain.handle('server:info', () => serverInfo())
+  ipcMain.handle('server:addressMode', (_e, m: AddressMode) => {
+    writeConfig({ ...readConfig(), companionAddress: m } as never)
+    return serverInfo()
+  })
   ipcMain.handle('vscode:status', () => vscodeActive)
   registerTailscale(PORT)
   ipcMain.handle('vscode:install', () => installVSCodeExtension())
@@ -347,5 +459,7 @@ export function startServer(listen = true, host = '0.0.0.0'): void {
   srv.listen(PORT, host, () => {
     started = true
     log('info', 'DS', `companion server on port ${PORT}`)
+    // DS.3: a name that's the same on every Wi-Fi (not for local-only test servers)
+    if (host === '0.0.0.0') localName = startMdns()
   })
 }

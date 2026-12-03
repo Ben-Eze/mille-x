@@ -23,6 +23,7 @@ export interface ReadingItem {
 }
 
 interface Remote {
+  build?: string
   project: string
   current: string | null
   reading: ReadingItem[]
@@ -55,9 +56,38 @@ interface CmpState {
 const params = new URLSearchParams(location.search)
 if (params.get('t')) localStorage.setItem('millex.token', params.get('t')!)
 const token = (): string => localStorage.getItem('millex.token') ?? ''
+// DS.4: Add to Home Screen reads the manifest; the server puts the token in its start address when asked with it, so
+// the Home Screen app (which has its own storage on iOS) opens paired.
+const manifestLink = (): void => {
+  if (token()) document.querySelector('link[rel="manifest"]')?.setAttribute('href', `manifest.webmanifest?t=${encodeURIComponent(token())}`)
+}
+manifestLink()
+/** Pair with a scanned code (DS.4). */
+export function setToken(t: string): void {
+  localStorage.setItem('millex.token', t)
+  manifestLink()
+  useCmp.setState({ paired: true })
+}
+/** DS.7: the build this page came from (the laptop adds it when serving the page). */
+export const pageBuild = document.querySelector('meta[name="millex-build"]')?.getAttribute('content') ?? null
+let reloadPending = false
+/** The laptop serves a newer build: reload, unless the user is typing or drawing (then on the next quiet sync). */
+function maybeReload(serverBuild: string | undefined): void {
+  if (!serverBuild || !pageBuild || serverBuild === pageBuild) return
+  const a = document.activeElement
+  const typing = !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || (a as HTMLElement).isContentEditable)
+  if (typing || document.querySelector('[data-drawing="1"]')) return void (reloadPending = true)
+  location.reload()
+}
+addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reloadPending && location.reload())
+/** Opened from the Home Screen (not in Safari). */
+export const standalone = (): boolean => (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 const deviceId = localStorage.getItem('millex.device') ?? `dev-${Math.random().toString(36).slice(2, 10)}`
 localStorage.setItem('millex.device', deviceId)
-export const isIPad = (): boolean => /iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document ? true : innerWidth >= 700
+const ua = navigator.userAgent
+/** iPadOS Safari says "Macintosh": a touch screen tells it apart from a Mac. */
+export const isIPad = (): boolean => /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || (!/iPhone|Android.*Mobile/.test(ua) && innerWidth >= 700)
+const deviceName = (): string => (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? (isIPad() ? 'Android tablet' : 'Android phone') : isIPad() ? 'Tablet' : 'Phone')
 const load = <T,>(k: string, d: T): T => {
   try {
     return JSON.parse(localStorage.getItem(k) ?? '') as T
@@ -102,7 +132,7 @@ export function headers(): Record<string, string> {
     'X-Token': token(),
     'X-Device-Id': deviceId,
     'X-Device-Kind': isIPad() ? 'ipad' : 'phone',
-    'X-Device-Name': encodeURIComponent(isIPad() ? 'iPad' : 'iPhone'),
+    'X-Device-Name': encodeURIComponent(deviceName()),
     'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length + s.uploadsPending)
   }
 }
@@ -144,6 +174,7 @@ export async function sync(): Promise<void> {
     const remote = (await r.json()) as Remote
     useCmp.setState({ online: true, paired: true, remote })
     localStorage.setItem('millex.remote', JSON.stringify(remote))
+    maybeReload(remote.build)
   } catch {
     useCmp.setState({ online: false })
   } finally {
