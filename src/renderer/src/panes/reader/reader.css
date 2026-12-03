@@ -1,6 +1,6 @@
 /* PDF.js text layer (from pdfjs-dist/web/pdf_viewer.css, trimmed) + reader page chrome */
 .pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); border-radius: 2px; flex-shrink: 0; }
-.pdf-page canvas { display: block; border-radius: 2px; }
+.pdf-page canvas { display: block; border-radius: 2px; width: 100%; height: 100%; }
 .pdf-page .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 12px; }
 .pdf-page .pnum { position: absolute; right: -34px; top: 0; font: 11px var(--mono); color: var(--faint); }
 

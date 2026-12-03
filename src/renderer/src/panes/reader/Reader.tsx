@@ -246,7 +246,7 @@ export function Reader(): ReactNode {
           <>
             <button className="btn icon" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>−</button>
             <span className="muted" style={{ fontSize: 11, width: 34, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
-            <button className="btn icon" onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))}>+</button>
+            <button className="btn icon" onClick={() => setZoom((z) => Math.max(z, Math.min(3, +(z + 0.15).toFixed(2))))}>+</button>
           </>
         )}
         {!ctx.tiny && <button className="btn" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}>{ctx.narrow ? 'iPad' : 'Send to iPad'}</button>}
@@ -288,7 +288,7 @@ export function Reader(): ReactNode {
           )}
           {err && err !== MISSING && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
           {!file && <NoFile it={it} />}
-          {doc && <Pages doc={doc} zoom={zoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
+          {doc && <Pages doc={doc} zoom={zoom} onZoom={setZoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
         </div>
         {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} onHide={() => set({ side: false })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
       </div>
@@ -342,6 +342,9 @@ function NoFile({ it }: { it: Item }): ReactNode {
 // every scroll and put back before the resized pages are painted. Kept per paper for the session, too, so a Reader
 // that is re-created by a layout change reopens exactly there rather than at the last saved position.
 type Spot = { page: number; at: number }
+const MAX_SCALE = 4 // ×  the PDF's own size
+/** A point on a page (fractions of its size) and where it sits in the view (px from the view's top left). */
+type Anchor = { page: number; fx: number; fy: number; vx: number; vy: number }
 const spots = new Map<string, Spot>()
 
 function spotOf(sc: HTMLElement): Spot | null {
@@ -355,7 +358,7 @@ function spotOf(sc: HTMLElement): Spot | null {
   return null
 }
 
-function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
+function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; onZoom: (z: number) => void; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
@@ -378,7 +381,43 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
     return () => ro.disconnect()
   }, [])
 
-  const scale = base ? Math.min(2.2, Math.max(0.4, ((width - 20) / base.w) * zoom)) : 1
+  const fit = base ? (width - 20) / base.w : 1
+  const scale = base ? Math.min(MAX_SCALE, Math.max(0.4, fit * zoom)) : 1
+
+  // P4.1 · Ctrl + wheel, Cmd + wheel (macOS) or a touchpad pinch (Windows and macOS) zoom the Reader around the mouse: the
+  // point under it stays put. Only the Reader zooms; elsewhere the wheel scrolls as usual.
+  const zoomAt = useRef<Anchor | null>(null)
+  const zoomNow = useRef(zoom)
+  zoomNow.current = zoom
+  useEffect(() => {
+    const sc = wrap.current?.parentElement
+    if (!sc || !base) return
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const r = sc.getBoundingClientRect()
+      const vx = e.clientX - r.left
+      const vy = e.clientY - r.top
+      const x = sc.scrollLeft + vx
+      const y = sc.scrollTop + vy
+      for (const p of sc.querySelectorAll<HTMLElement>('[data-page]')) {
+        if (p.offsetTop + p.offsetHeight < y) continue
+        zoomAt.current = { page: Number(p.dataset.page), fx: (x - p.offsetLeft) / p.offsetWidth, fy: (y - p.offsetTop) / p.offsetHeight, vx, vy }
+        break
+      }
+      // A touchpad pinch (Windows precision touchpads and Mac trackpads alike) arrives as Ctrl + wheel with small
+      // deltas of 100·ln(scale), so this follows the fingers exactly; a mouse-wheel notch (≥100) is one 18% step,
+      // whatever the display scaling.
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
+      const f = Math.exp(-Math.max(-0.2, Math.min(0.2, dy * 0.01)))
+      const fitNow = ((sc.clientWidth || 800) - 20 - 80) / base.w // the scroller's 40 px side padding, both sides
+      const z = Math.min(MAX_SCALE / Math.max(0.01, fitNow), Math.max(0.5, zoomNow.current * f))
+      if (Math.abs(z - zoomNow.current) > 1e-4) onZoom(+z.toFixed(4))
+      else zoomAt.current = null
+    }
+    sc.addEventListener('wheel', onWheel, { passive: false })
+    return () => sc.removeEventListener('wheel', onWheel)
+  }, [base, onZoom])
 
   // Keep your place across size changes (see spots above).
   useEffect(() => {
@@ -396,6 +435,17 @@ function Pages({ doc, zoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHi
     if (lastScale.current === scale) return
     lastScale.current = scale
     const sc = wrap.current?.parentElement
+    const a = zoomAt.current
+    zoomAt.current = null
+    if (sc && a) {
+      // Zoomed with the wheel: keep the point under the mouse where it was.
+      const el = sc.querySelector<HTMLElement>(`[data-page="${a.page}"]`)
+      if (el) {
+        sc.scrollTop = el.offsetTop + a.fy * el.offsetHeight - a.vy
+        sc.scrollLeft = el.offsetLeft + a.fx * el.offsetWidth - a.vx
+        return
+      }
+    }
     const sp = spots.get(item.id)
     const el = sp && sc?.querySelector<HTMLElement>(`[data-page="${sp.page}"]`)
     if (sc && sp && el) sc.scrollTop = el.offsetTop + sp.at * el.offsetHeight
@@ -446,32 +496,55 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
   const ref = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
+  const [near, setNear] = useState(false)
   const [rendered, setRendered] = useState(0)
   const [hoverHl, setHoverHl] = useState<string | null>(null)
 
+  // Pages near the view are drawn; pages further away give their pixels back (they're drawn again before they
+  // scroll into view).
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVisible(true), { rootMargin: '1200px 0px' })
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: '1200px 0px' })
     io.observe(el)
     return () => io.disconnect()
   }, [])
 
+  // While zooming, the drawn page simply stretches to the new size (the canvas fills the page box) and the text
+  // layer follows at once; the page is redrawn sharply once the zoom has stopped changing for a moment.
+  const [drawScale, setDrawScale] = useState(scale)
+  const drawn = useRef(0)
+  const scaleNow = useRef(scale)
+  scaleNow.current = scale
   useEffect(() => {
-    if (!visible || !canvas.current || !text.current) return
+    text.current?.style.setProperty('--total-scale-factor', String(scale))
+    if (!drawn.current) return setDrawScale(scale)
+    const t = setTimeout(() => setDrawScale(scale), 180)
+    return () => clearTimeout(t)
+  }, [scale])
+
+  useEffect(() => {
+    const c = canvas.current
+    if (!near) {
+      if (c && drawn.current) {
+        c.width = c.height = 0
+        drawn.current = 0
+      }
+      return
+    }
+    if (!c || !text.current || drawn.current === drawScale) return
     let cancelled = false
     let task: { cancel: () => void } | null = null
     doc.getPage(n).then(async (page: PDFPageProxy) => {
       if (cancelled) return
-      const vp = page.getViewport({ scale })
-      const dpr = window.devicePixelRatio || 1
-      const c = canvas.current!
-      c.width = Math.floor(vp.width * dpr)
-      c.height = Math.floor(vp.height * dpr)
-      c.style.width = `${vp.width}px`
-      c.style.height = `${vp.height}px`
-      const rt = page.render({ canvas: c, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined } as never)
+      const vp = page.getViewport({ scale: drawScale })
+      // Very high zoom: draw at a lower resolution so a page stays under ~16 million pixels.
+      const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (vp.width * vp.height)))
+      // Draw off screen, then swap in, so the old drawing stays visible (stretched) until the new one is ready.
+      const off = document.createElement('canvas')
+      off.width = Math.floor(vp.width * dpr)
+      off.height = Math.floor(vp.height * dpr)
+      const rt = page.render({ canvas: off, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined } as never)
       task = rt
       try {
         await rt.promise
@@ -479,9 +552,14 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
         return
       }
       if (cancelled) return
+      c.width = off.width
+      c.height = off.height
+      c.getContext('2d')!.drawImage(off, 0, 0)
+      off.width = off.height = 0
+      drawn.current = drawScale
       const tl = text.current!
       tl.innerHTML = ''
-      tl.style.setProperty('--total-scale-factor', String(scale))
+      tl.style.setProperty('--total-scale-factor', String(scaleNow.current))
       await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render()
       if (!cancelled) setRendered((r) => r + 1)
     })
@@ -489,7 +567,7 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
       cancelled = true
       task?.cancel()
     }
-  }, [visible, scale, doc, n])
+  }, [near, drawScale, doc, n])
 
   useEffect(() => {
     if (!text.current) return
