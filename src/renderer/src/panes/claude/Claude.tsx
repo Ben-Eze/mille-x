@@ -9,10 +9,12 @@ import { useStore } from '@/state/store'
 import { api } from '@/state/data'
 import { pretty } from '@/state/env'
 import { run, tooltip } from '@/commands/registry'
-import { Check, Seg } from '@/components/ui'
+import { Check, Menu, Seg } from '@/components/ui'
 import { Terminal, ptyWrite } from '@/components/Terminal'
 import { WebView } from '@/components/WebView'
-import { IconText } from '@/components/icons'
+import { Icon, IconText } from '@/components/icons'
+import type { ViewState } from '@shared/types'
+import { CLAUDE_HOME, webBack, webForward, webNewChat, webReload, webSignOut } from './web'
 import { buildContext, contextChoices, type ContextChoice } from './context'
 
 
@@ -26,6 +28,7 @@ export function Claude(): ReactNode {
   const toast = useStore.getState().toast
   const [cwd, setCwd] = useState('')
   const [restart, setRestart] = useState(0)
+  const [web, setWeb] = useState<ViewState | null>(null)
   const [choices, setChoices] = useState<ContextChoice[]>([])
   const [prompt, setPrompt] = useState('Read CONTEXT.md. ')
 
@@ -68,7 +71,9 @@ export function Claude(): ReactNode {
         actions={<Seg spec="P8.1" options={['code', 'web'] as const} value={st.tab} onChange={(v) => set({ tab: v })} labels={{ code: 'Claude Code', web: 'claude.ai' }} />}
         more={[
           { label: 'New terminal session', run: () => setRestart((r) => r + 1) },
-          { label: 'claude.ai: new chat', run: () => window.millex?.send('view:navigate', WEB, 'https://claude.ai/new') }
+          { label: 'claude.ai: new chat', run: () => webNewChat(WEB) },
+          { label: 'claude.ai: sign out (switch account)', run: () => void webSignOut(WEB) },
+          { label: 'claude.ai: sign out, and of the Microsoft / Google sign-in', run: () => void webSignOut(WEB, true) }
         ]}
       />
       <div className="pane-body">
@@ -85,7 +90,25 @@ export function Claude(): ReactNode {
             <Terminal key={restart} id={TERM} restartKey={restart} onCwd={setCwd} />
           </>
         ) : (
-          <WebView id={WEB} url="https://claude.ai/new" style={{ background: '#262624' }} />
+          <>
+            {/* P8.3: get out of any page (a failed sign-in, an error) and switch accounts. */}
+            <div className="toolbar" data-spec-id="P8.3">
+              <button className="btn icon" title={`Back · ${tooltip('claude.web.back')}`} disabled={!web?.canBack} onClick={() => webBack(WEB)}><Icon name="back" size={15} /></button>
+              <button className="btn icon" title="Forward" disabled={!web?.canForward} onClick={() => webForward(WEB)}><Icon name="forward" size={15} /></button>
+              <button className="btn icon" title={web?.loading ? 'Loading… click to reload' : `Reload · ${tooltip('claude.web.reload')}`} onClick={() => webReload(WEB)}><Icon name="reload" size={15} /></button>
+              <button className="btn icon" title={`New chat · ${tooltip('claude.web.new')}`} onClick={() => webNewChat(WEB)}><IconText icon="chatplus" label="New chat" /></button>
+              <span className="muted grow" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={web?.url}>{web?.url && !web.url.startsWith('https://claude.ai') ? new URL(web.url).host : ''}</span>
+              <Menu align="right" width={300} trigger={(o) => <button className="btn icon" title="Sign out · switch account" onClick={o}><IconText icon="signout" label="Sign out" /> <span className="muted">▾</span></button>}>
+                {(close) => (
+                  <>
+                    <div className="menu-item" title={tooltip('claude.web.signOut')} onClick={() => { close(); void webSignOut(WEB) }}>Sign out of claude.ai<div className="muted" style={{ fontSize: 11 }}>Other sign-ins (Browser, Overleaf) stay</div></div>
+                    <div className="menu-item" title={tooltip('claude.web.signOutAll')} onClick={() => { close(); void webSignOut(WEB, true) }}>…and of the Microsoft / Google sign-in<div className="muted" style={{ fontSize: 11 }}>Use this if it keeps picking the wrong account; the Browser may ask you to sign in again</div></div>
+                  </>
+                )}
+              </Menu>
+            </div>
+            <WebView id={WEB} url={CLAUDE_HOME} onState={setWeb} style={{ background: '#262624' }} />
+          </>
         )}
         <div data-spec-id="P8.4" style={{ borderTop: '1px solid var(--line)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
           {st.ctxOpen && (

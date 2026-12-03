@@ -539,7 +539,10 @@ P8
 ├─ P8.1 Tabs        {Claude Code | claude.ai}
 ├─ P8.2 Claude Code xterm.js + node-pty running `claude` in the project's code folder, logged in with the plan
 │                   [New session] [Resume] · cwd chip
-├─ P8.3 claude.ai   embedded web view
+├─ P8.3 claude.ai   embedded web view · toolbar [← →] [Reload] [New chat] … [Sign out ▾] (leader k b / k l / k n)
+│                   Sign out (k o) clears claude.ai's cookies and site data only, then opens the login page, to
+│                   switch accounts; "…and of the Microsoft / Google sign-in" (k s) also clears those sign-in pages
+│                   (the shared session: the Browser may ask you to sign in again)
 ├─ P8.4 Context bar [Hand over context ▾] → checklist (current trail · selected items + PDF paths + highlights ·
 │                   clips · open note · recent claude.ai reply) → [Write CONTEXT.md] in the code folder
 │                   [Catch reply → shelf] Ctrl+⇧+R: last copied Claude output → shelf card tagged with the chat

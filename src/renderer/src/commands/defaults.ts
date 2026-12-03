@@ -1,7 +1,8 @@
 // Default commands and keys, from docs/01-interface.md §4 K.1/K.2. Edit keys in-app (O8) rather than here.
 import { META, PANES, canCopy, paneLabel, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import { PRESETS } from '@/state/layout'
-import { useStore, activePane, activeType, resolveCopy, type PaneStates } from '@/state/store'
+import { useStore, activePane, activeType, claudeWeb, resolveCopy, type PaneStates } from '@/state/store'
+import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
 import { deckEditing } from '@/panes/outputs/DeckEditor'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
@@ -291,7 +292,12 @@ export function registerDefaults(): void {
         }
       }
     },
-    { id: 'claude.newSession', title: 'New Claude Code session', group: 'Claude', spec: 'P8.2', run: placeholder('New Claude Code session') }
+    { id: 'claude.newSession', title: 'New Claude Code session', group: 'Claude', spec: 'P8.2', run: placeholder('New Claude Code session') },
+    { id: 'claude.web.back', title: 'claude.ai: back', group: 'Claude', leader: 'k b', spec: 'P8.3', run: () => CW.webBack(claudeWeb()) },
+    { id: 'claude.web.reload', title: 'claude.ai: reload', group: 'Claude', leader: 'k l', spec: 'P8.3', run: () => CW.webReload(claudeWeb()) },
+    { id: 'claude.web.new', title: 'claude.ai: new chat', group: 'Claude', leader: 'k n', spec: 'P8.3', run: () => { ensureOpen('claude'); S().setPane('claude', { tab: 'web' }); CW.webNewChat(claudeWeb()) } },
+    { id: 'claude.web.signOut', title: 'claude.ai: sign out (switch account)', group: 'Claude', leader: 'k o', spec: 'P8.3', run: () => { ensureOpen('claude'); void CW.webSignOut(claudeWeb()) } },
+    { id: 'claude.web.signOutAll', title: 'claude.ai: sign out, and of the Microsoft / Google sign-in', group: 'Claude', leader: 'k s', spec: 'P8.3', run: () => { ensureOpen('claude'); void CW.webSignOut(claudeWeb(), true) } }
   )
 
   // ---------------------------------------------------------------- help + settings
