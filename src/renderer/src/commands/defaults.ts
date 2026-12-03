@@ -362,6 +362,11 @@ export function registerDefaults(): void {
     { id: 'deck.bold', title: 'Deck: bold', group: 'Pane keys', keys: ['Ctrl+B'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('bold') },
     { id: 'deck.italic', title: 'Deck: italic', group: 'Pane keys', keys: ['Ctrl+I'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('italic') },
     { id: 'deck.underline', title: 'Deck: underline', group: 'Pane keys', keys: ['Ctrl+U'], spec: 'P10.5', when: () => deckEditing, run: () => void document.execCommand('underline') },
+    // P5.8: the picture the cursor is on
+    { id: 'notes.imgWider', title: 'Notes: picture wider', group: 'Pane keys', keys: ['Ctrl+Alt+='], spec: 'P5.8', when: inNote, run: fmt((v) => NL.resizeImage(v, 10) || (S().toast('Put the cursor on a picture’s line', 'info'), false)) },
+    { id: 'notes.imgNarrower', title: 'Notes: picture narrower', group: 'Pane keys', keys: ['Ctrl+Alt+-'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.resizeImage(v, -10) || (S().toast('Put the cursor on a picture’s line', 'info'), false)) },
+    { id: 'notes.imgBeside', title: 'Notes: picture beside the one above', group: 'Pane keys', keys: ['Ctrl+Alt+J'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.imageBeside(v) || (S().toast('Put the cursor on a picture, below another picture', 'info'), false)) },
+    { id: 'notes.imgApart', title: 'Notes: picture onto its own line', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+J'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.imageApart(v) || (S().toast('Put the cursor on a picture in a row', 'info'), false)) },
     { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) }
   )
 

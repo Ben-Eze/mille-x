@@ -1,6 +1,7 @@
 // Compact markdown renderer for notes (P5.2): headings, paragraphs, lists, tasks, quotes and clip blocks, code
 // fences, inline code/bold/italic/links, $maths$ / $$display$$ (KaTeX), @citekey chips and [[links]].
 import { cloneElement, isValidElement, type ReactNode } from 'react'
+import { findImages, imageRow, type Img } from './noteImages'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
@@ -58,7 +59,7 @@ function math(src: string, display: boolean): ReactNode {
 
 // Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
 // digit straight after (so "$5 and $10" stays text).
-const INLINE = /(!\[[^\]]*\]\([^)]+\)|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -69,9 +70,8 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     const t = m[0]
     const k = `${keyBase}-${i++}`
     if (t.startsWith('![')) {
-      const mm = t.match(/!\[([^\]]*)\]\(([^)]+)\)/)!
-      const src = /^(https?|millex-file|data):/.test(mm[2]) ? mm[2] : h.resolveImg?.(mm[2]) ?? mm[2]
-      out.push(<img key={k} src={src} alt={mm[1]} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }} />)
+      const im = findImages(t)[0]
+      out.push(<NoteImg key={k} im={im} h={h} />)
     } else if (t.startsWith('$$')) out.push(<span key={k}>{math(t.slice(2, -2), true)}</span>)
     else if (t.startsWith('$')) out.push(<span key={k}>{math(t.slice(1, -1), false)}</span>)
     else if (t.startsWith('`')) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>)
@@ -104,6 +104,18 @@ const depthOf = (line: string): number => {
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)]|[a-zA-Z]\)|[ivxlcdmIVXLCDM]+\))\s/
 const TASK_ITEM = /^\s*[-*+]\s\[( |x)\]/i
 const BULLET_MARKS = ['•', '◦', '▪']
+
+function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
+  const src = /^(https?|millex-file|data):/.test(im.path) ? im.path : h.resolveImg?.(im.path) ?? im.path
+  const sized = im.width !== null
+  return (
+    <img
+      src={src}
+      alt={im.alt}
+      style={{ width: sized ? `${im.width}%` : undefined, maxWidth: '100%', maxHeight: sized ? undefined : 480, flex: sized ? '0 0 auto' : '0 1 auto', minWidth: 0, borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }}
+    />
+  )
+}
 
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
   const lines = src.split('\n')
@@ -179,9 +191,12 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
         )
       })
       push(<div key={k} className="md-list">{els}</div>)
+    } else if (imageRow(l)) {
+      // P5.8: a line of only pictures is a row, side by side, each at its {width=…%}.
+      push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => <NoteImg key={j} im={im} h={h} />)}</div>)
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1])) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1])) para.push(lines[++i])
       push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }

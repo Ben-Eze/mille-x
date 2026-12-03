@@ -422,7 +422,8 @@ P5
 ├─ P5.4 Ink page  iPad pages (D1.4), searchable once handwriting OCR exists
 ├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
 ├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
-└─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
+├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
+└─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
 
@@ -468,6 +469,14 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
     one at a time; any it reads confidently as maths shine now and then, like a sticker catching the light. Hover
     one for **LaTeX above**, **Convert to LaTeX** (replaces the picture: a `$$` block, or `$…$` inside a line) and
     **LaTeX below**. Undo with `Ctrl+Z`; the image file is kept. The answer is remembered per picture on this computer.
+- **P5.8 Picture size and side by side:** stored as plain markdown, the pandoc way, so it exports as it looks:
+  `![alt](images/a.png){width=40%}` sets a width (% of the text width); pictures on the **same line** sit side by
+  side (`![](a.png){width=49%} ![](b.png){width=49%}`), in Edit and Preview. Hover a picture: drag the **amber corner**
+  to resize (snaps to ¼ ⅓ ½ ⅔ ¾ and full; a badge shows the %; double-click it for the picture's own size); drag the
+  **⠿ grip** onto the left or right half of another picture to put them side by side (the row is shrunk to fit, 1%
+  apart), or between lines to move it onto a line of its own (an amber bar shows where; Esc cancels). Keys, with the
+  cursor on the picture's line: `Ctrl+Alt+=` / `Ctrl+Alt+-` wider / narrower by 10%, `Ctrl+Alt+J` beside the row
+  above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
 - **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in
