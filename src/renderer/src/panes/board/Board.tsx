@@ -9,6 +9,7 @@ import { STATUSES, STATUS_COLOUR, STATUS_LABEL, checklist, rankBetween, relTime,
 import type { Clip } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { typeOf } from '../registry'
+import { shortWhen, whenLabel } from '@shared/when'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import { TYPE_COLOUR, boardColumns, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
@@ -224,7 +225,9 @@ function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel
   const cl = checklist(t.body)
   const s = useStore.getState
   const al = ticketAlert(t, now)
-  const fullTime = (iso: string): string => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const fullTime = (iso: string): string => whenLabel(iso, new Date(now))
+  // Close times read best as a countdown ("in 40 min"), the rest as a day ("Fri 17:00", "Next Mon 9:00", "12th Jan").
+  const soon = (iso: string): string => (Math.abs(Date.parse(iso) - now) < 3 * 3600_000 ? relTime(iso, now) : shortWhen(iso, new Date(now)))
   return (
     <div
       ref={ref}
@@ -281,10 +284,10 @@ function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel
       {t.status !== 'done' && ((t.remind && (al.ringing || Date.parse(t.remind) > now)) || t.deadline) && (
         <div className="ticket-when" data-spec-id="P11.6">
           {t.remind && (al.ringing || Date.parse(t.remind) > now) && (
-            <span className={al.ringing ? 'ring' : ''} title={`Reminder ${fullTime(t.remind)}${al.ringing ? ' · click the card to dismiss' : ''}`}>⏰ {al.ringing ? 'reminder' : relTime(t.remind, now)}</span>
+            <span className={al.ringing ? 'ring' : ''} title={`Reminder ${fullTime(t.remind)}${al.ringing ? ' · click the card to dismiss' : ''}`}>⏰ {al.ringing ? 'reminder' : soon(t.remind)}</span>
           )}
           {t.deadline && (
-            <span className={al.overdue ? 'late' : al.due ? 'soon' : ''} title={`Due ${fullTime(t.deadline)}`}>⚑ {al.overdue ? `overdue · ${relTime(t.deadline, now)}` : `due ${relTime(t.deadline, now)}`}</span>
+            <span className={al.overdue ? 'late' : al.due ? 'soon' : ''} title={`Due ${fullTime(t.deadline)}`}>⚑ {al.overdue ? `overdue · ${relTime(t.deadline, now)}` : `due ${soon(t.deadline)}`}</span>
           )}
         </div>
       )}

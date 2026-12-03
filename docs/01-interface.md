@@ -675,14 +675,22 @@ P11
 ├─ P11.4 Filter   words, #label, *star, !high
 ├─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
 │                 moves it to Done once; [+ Link commit] picks from recent commits
-└─ P11.6 When     optional ⏰ Remind and ⚑ Deadline (detail: date-time field + one-click times, × clear)
+└─ P11.6 When     optional ⏰ Remind and ⚑ Deadline, set in the detail or already in O9 New ticket
+                  pill in words: "Today, 17:00" · "Tomorrow, 9:00" · "This Friday (5th Dec), 17:00" ·
+                  "Next Monday (8th Dec), 9:00" · "Mon 12th Jan, 17:00" (year only when far off) + "in 2 days" · ×
+                  presets below it (In 1 h, This evening, Tomorrow 9:00, Monday 9:00 · Today / Tomorrow / Friday
+                  17:00, In a week); click the pill → picker: type ("fri 5pm", "next mon", "in 2h", "12 jan",
+                  "end of week") with a live preview · presets · three weeks of days from this week (‹ › later) ·
+                  times (9:00 12:00 14:00 17:00 / 9:00 12:00 17:00 23:59, or hh:mm) · [Set ↵]; a day alone gets
+                  9:00 (reminder) or 17:00 (deadline)
                   Remind: at that time a notification (Windows when mille-X is behind, a toast inside it); the card
                   turns yellow until it's seen (card opened, notification clicked, [Seen]); [Snooze 1 h] [Tomorrow]
                   Deadline: reminded before it, by how far away it was when set (Settings › Board, ~10% left):
                   ≤ 4 h → 15 min · ≤ 1 day → 1 h · ≤ 1 month → 1 day · ≤ 2 months → 3 days · further → 1 week;
                   the card is red from that reminder until it's done ("overdue" after the deadline);
                   a deadline under 15 min away gets a rotating joke ("That's now!! Less kanbanning, more doing!")
-                  card foot: ⏰ in 2 h / ⏰ reminder · ⚑ due in 3 days / ⚑ overdue
+                  card foot: within 3 h a countdown (⏰ in 40 min), otherwise the day (⚑ due Fri 17:00,
+                  ⚑ due Next Mon 9:00, ⚑ due 12th Jan) · ⏰ reminder when it's up · ⚑ overdue
 keys (board active, not typing): arrows select · Enter open · [ ] previous / next column · Shift+↑↓ reorder ·
 S star · C copy commit prefix · K send to Claude Code · R remind · D deadline · / filter · Esc close detail ·
 Ctrl+V new ticket from clipboard

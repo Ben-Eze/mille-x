@@ -176,9 +176,8 @@
 .ticket-when .soon { color: #FF8A8A; font-weight: 600; }
 .ticket-when .late { color: #FF6B6B; font-weight: 700; }
 
-.td-when { display: grid; grid-template-columns: 82px 1fr; gap: 6px 8px; align-items: center; font-size: 12px; }
-.td-when input[type='datetime-local'] { color-scheme: dark; padding: 3px 8px; font-size: 12px; }
-.td-when .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.td-when .note { grid-column: 2; font-size: 11px; color: var(--muted); }
+.td-when { display: grid; grid-template-columns: 84px 1fr; gap: 6px 10px; align-items: start; font-size: 12px; }
+.td-when-k { color: var(--muted); font-size: 12px; padding-top: 6px; }
+.td-when .note { grid-column: 2; font-size: 11px; color: var(--muted); margin: -2px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .td-when .note.ring { color: #E8C547; }
 .td-when .note.late { color: #FF8A8A; }

@@ -36,7 +36,7 @@ function writeTicket(slug: string, t: Ticket): Ticket {
   return t
 }
 
-export type NewTicket = Partial<Pick<Ticket, 'title' | 'body' | 'type' | 'status' | 'star' | 'high' | 'labels' | 'refs' | 'device' | 'capture'>>
+export type NewTicket = Partial<Pick<Ticket, 'title' | 'body' | 'type' | 'status' | 'star' | 'high' | 'labels' | 'refs' | 'device' | 'capture' | 'remind' | 'deadline'>>
 
 export function createTicket(slug: string, n: NewTicket): Ticket {
   const all = listTickets(slug)
@@ -63,8 +63,13 @@ export function createTicket(slug: string, n: NewTicket): Ticket {
     log: [[now(), `created${n.device && n.device !== 'laptop' ? ` on the ${n.device}` : ''} in ${STATUS_LABEL[status]}`]],
     device: n.device,
     capture: n.capture,
+    // P11.6: optional times, the deadline's reminder worked out from the tiers
+    remind: n.remind || undefined,
+    ...(n.deadline ? deadlinePatch(n.deadline, normaliseTiers(readConfig().reminders?.tiers)) : {}),
     body: n.body ?? ''
   }
+  if (t.remind) t.log.push([now(), `reminder set for ${stamp(t.remind)}`])
+  if (t.deadline) t.log.push([now(), `deadline set for ${stamp(t.deadline)}`])
   writeTicket(slug, t)
   log('info', 'P11', `ticket ${t.key} created: ${t.title.slice(0, 50)}`)
   return t

@@ -2,9 +2,11 @@
 // place), references (click → back to the source), commits (P11.5), copy-as, Claude Code, activity.
 import { useEffect, useState, type ReactNode } from 'react'
 import { STATUSES, STATUS_LABEL, TYPES, minutesLabel, relTime, ticketAlert, type Ticket, type TicketCommit, type TicketType } from '@shared/tickets'
+import { shortWhen } from '@shared/when'
+import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { COPY_LABEL, TYPE_COLOUR, copyTicket, fromLocalInput, markSeen, moveTo, openRef, quickTimes, sendToClaude, setDeadline, setRemind, snooze, ticketPath, toLocalInput, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
+import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, setDeadline, setRemind, snooze, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
 import { Markdown } from '@/components/Markdown'
 import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
@@ -188,57 +190,39 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
   )
 }
 
-/** P11.6 · Remind me at… and Due by…, each with one-click times. R / D on the board jump here. */
+/** P11.6 · Remind me at… and Due by…: a friendly pill (click for the picker) with the presets below. R / D jump here. */
 function When({ t }: { t: Ticket }): ReactNode {
   const al = ticketAlert(t)
   const done = t.status === 'done'
   const lead = t.deadline && t.deadlineWarn ? Math.round((Date.parse(t.deadline) - Date.parse(t.deadlineWarn)) / 60_000) : null
-  const short = (iso: string): string => new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
   return (
     <>
       <div className="td-sec" data-spec-id="P11.6"><span>Reminder and deadline</span>{done && <span className="muted" style={{ fontSize: 11 }}>done · no more reminders</span>}</div>
       <div className="td-when">
-        <span title="Remind me at this time (R on the board)">⏰ Remind</span>
-        <TimeField id="td-remind" value={t.remind} kind="remind" onSet={(iso) => void setRemind(t, iso)} />
+        <span className="td-when-k">Remind me</span>
+        <WhenPicker id="td-remind" kind="remind" value={t.remind} onChange={(iso) => void setRemind(t, iso)} presets />
         {t.remind && al.ringing && (
           <span className="note ring">
-            Reminder is up ·{' '}
+            Reminder is up ·
             <button className="btn sm ghost" onClick={() => void markSeen(t)}>Seen</button>
             <button className="btn sm ghost" onClick={() => void snooze(t, 60)}>Snooze 1 h</button>
             <button className="btn sm ghost" onClick={() => void snooze(t, 24 * 60)}>Tomorrow</button>
           </span>
         )}
-        {t.remind && !al.ringing && Date.parse(t.remind) > Date.now() && <span className="note">{relTime(t.remind)} · the card turns yellow until you open it</span>}
+        {t.remind && !al.ringing && Date.parse(t.remind) > Date.now() && <span className="note">The card turns yellow then, until you open it</span>}
 
-        <span title="Due by this time (D on the board)">⚑ Deadline</span>
-        <TimeField id="td-deadline" value={t.deadline} kind="deadline" onSet={(iso) => void setDeadline(t, iso)} />
+        <span className="td-when-k">Deadline</span>
+        <WhenPicker id="td-deadline" kind="deadline" value={t.deadline} onChange={(iso) => void setDeadline(t, iso)} presets />
         {t.deadline && !done && (
           <span className={`note${al.overdue || al.due ? ' late' : ''}`}>
             {al.overdue
               ? `Overdue by ${relTime(t.deadline).replace(' ago', '')}`
-              : `Due ${relTime(t.deadline)}${lead ? ` · reminder ${minutesLabel(lead)} before (${short(t.deadlineWarn!)})` : ''} · red from then until done`}
+              : lead
+                ? `Reminder ${minutesLabel(lead)} before (${shortWhen(t.deadlineWarn!)}); red from then until done`
+                : 'Red until done'}
           </span>
         )}
       </div>
     </>
-  )
-}
-
-/** A datetime field that saves on Enter / leaving it (not on every keystroke), with quick picks and clear. */
-function TimeField({ id, value, kind, onSet }: { id: string; value?: string; kind: 'remind' | 'deadline'; onSet: (iso: string | null) => void }): ReactNode {
-  const [v, setV] = useState(toLocalInput(value))
-  useEffect(() => setV(toLocalInput(value)), [value])
-  const commit = (): void => {
-    const iso = fromLocalInput(v)
-    if ((iso ?? undefined) !== (value ?? undefined) && toLocalInput(iso ?? undefined) !== toLocalInput(value)) onSet(iso)
-  }
-  return (
-    <div className="chips">
-      <input id={id} type="datetime-local" className="fld" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setV(toLocalInput(value)); e.stopPropagation() } }} />
-      {quickTimes(kind).map((q) => (
-        <button key={q.label} className="btn sm ghost" title={new Date(q.iso).toLocaleString()} onClick={() => onSet(q.iso)}>{q.label}</button>
-      ))}
-      {value && <button className="btn sm ghost" title="Clear" onClick={() => onSet(null)}>×</button>}
-    </div>
   )
 }

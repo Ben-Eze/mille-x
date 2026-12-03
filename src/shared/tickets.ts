@@ -254,9 +254,14 @@ export function deadlineWarnAt(deadline: string, setAt: string, tiers?: Deadline
   const span = (due - set) / MIN
   if (span <= NOW_MINUTES) return new Date(Math.min(set, due)).toISOString()
   const tier = normaliseTiers(tiers).find((t) => span <= t.within)!
-  // Never before the deadline was set, and never more than half the time there was.
-  return new Date(due - Math.min(tier.lead * MIN, span * MIN * 0.5)).toISOString()
+  // Never more than half the time there was, rounded down to a lead people think in (12 h, not 1242 min).
+  const lead = tier.lead <= span / 2 ? tier.lead : niceFloor(span / 2)
+  return new Date(due - lead * MIN).toISOString()
 }
+
+/** Leads in minutes that read well: 5, 10, 15, 30 min, 1, 2, 3, 6, 12 h, 1, 2, 3 days, 1 week. */
+const NICE = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 10080]
+const niceFloor = (m: number): number => [...NICE].reverse().find((n) => n <= m) ?? Math.max(1, Math.floor(m))
 
 /** Patch fields for setting (or clearing, with undefined) a deadline now. */
 export function deadlinePatch(deadline: string | undefined, tiers?: DeadlineTier[] | null, now = new Date()): Pick<Ticket, 'deadline' | 'deadlineSet' | 'deadlineWarn'> {

@@ -1,12 +1,13 @@
 // P11 helpers shared by the Board pane, the T.7 chip, O9 New ticket, the palette and the shelf: context capture from
 // whatever you're looking at, reopening a reference at its source, promoting, copying and sending to Claude Code.
-import { DONE_FOLD_DAYS, STATUSES, STATUS_LABEL, branchName, isNow, nowJoke, rankBetween, relTime, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
+import { DONE_FOLD_DAYS, STATUSES, STATUS_LABEL, branchName, isNow, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { META, typeOf } from '@/panes/registry'
 import { useStore, activePane, claudeTerminal, copyState, type PaneStates } from './store'
 import { api, itemById, shortLabel, useData } from './data'
 import { openItem, openUrl } from './open'
 import { useTabs } from './browser'
+import { whenLabel } from '@shared/when'
 import { ptyWrite } from '@/components/Terminal'
 
 const S = useStore.getState
@@ -249,15 +250,6 @@ export async function reorderSelected(dir: -1 | 1): Promise<void> {
 
 // ------------------------------------------------------------------------------------------------ P11.6 reminders
 
-/** A Date → the value a datetime-local input wants (local time, minutes). */
-export const toLocalInput = (iso: string | undefined): string => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-export const fromLocalInput = (v: string): string | null => (v && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null)
-
 const at = (days: number, h: number, m = 0, base = new Date()): Date => {
   const d = new Date(base)
   d.setDate(d.getDate() + days)
@@ -289,14 +281,14 @@ export function quickTimes(kind: 'remind' | 'deadline', now = new Date()): { lab
 
 export async function setRemind(t: Ticket, iso: string | null): Promise<void> {
   await api('board:update', t.key, { remind: iso })
-  if (iso) S().toast(`${t.key}: reminder ${relTime(iso)}`, 'ok')
+  if (iso) S().toast(`${t.key}: reminder ${whenLabel(iso)}`, 'ok')
 }
 
 export async function setDeadline(t: Ticket, iso: string | null): Promise<void> {
   await api('board:update', t.key, { deadline: iso })
   if (!iso) return
   if (isNow(iso)) S().toast(nowJoke(), 'warn')
-  else S().toast(`${t.key}: due ${relTime(iso)}`, 'ok')
+  else S().toast(`${t.key}: due ${whenLabel(iso)}`, 'ok')
 }
 
 /** The reminder has been noticed (card opened, notification clicked): the card stops being yellow. */
@@ -308,17 +300,8 @@ export async function markSeen(t: Ticket): Promise<void> {
 /** Snooze: remind again in a while. */
 export const snooze = (t: Ticket, minutes = 60): Promise<void> => setRemind(t, new Date(Date.now() + minutes * 60_000).toISOString())
 
-/** R / D on the board: open the ticket and put the cursor in its reminder or deadline field. */
+/** R / D on the board: open the ticket and its reminder or deadline picker. */
 export function focusWhen(t: Ticket, kind: 'remind' | 'deadline'): void {
   S().setPane('board', { sel: t.key, detail: t.key })
-  setTimeout(() => {
-    const el = document.getElementById(kind === 'remind' ? 'td-remind' : 'td-deadline') as HTMLInputElement | null
-    if (!el) return
-    el.focus()
-    try {
-      el.showPicker()
-    } catch {
-      /* not allowed without a click: the field is focused, type the time */
-    }
-  }, 60)
+  setTimeout(() => (document.getElementById(kind === 'remind' ? 'td-remind' : 'td-deadline') as HTMLButtonElement | null)?.click(), 60)
 }

@@ -72,6 +72,8 @@ assert.equal(lead(10 * 24 * H), 24 * 60, 'within a month: 1 day before')
 assert.equal(lead(45 * 24 * H), 3 * 24 * 60, 'over a month: 3 days before')
 assert.equal(lead(90 * 24 * H), 7 * 24 * 60, 'over two months: a week before')
 assert.equal(lead(20 * M), 10, 'never more than half the time there was')
+assert.equal(lead(41.4 * H), 720, '…rounded down to a nice lead (12 h, not 1242 min)')
+assert.equal(lead(5 * H), 60, 'tier lead used when it fits')
 
 // Settings tiers survive JSON (Infinity → null) and get sorted with a catch-all
 const fromJson = JSON.parse(JSON.stringify([{ within: 1440, lead: 30 }, { within: 60, lead: 5 }, { within: 99999, lead: 120 }]))
