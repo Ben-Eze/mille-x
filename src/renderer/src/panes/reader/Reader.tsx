@@ -363,12 +363,19 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
-  const [selBar, setSelBar] = useState<{ x: number; y: number } | null>(null)
+  // x, y: where the selection ended (window coordinates); top, left: the Reader's scroll position then.
+  const [selBar, setSelBar] = useState<{ x: number; y: number; top: number; left: number } | null>(null)
+  const [selScroll, setSelScroll] = useState<{ top: number; left: number; clip: DOMRect } | null>(null)
   const pressAt = useRef<{ x: number; y: number } | null>(null)
-  // The highlight menu stays where it opened until you click away from it, press Esc, or the Reader changes size.
+  // The highlight menu stays with its text: it moves as the Reader scrolls (hidden while the text is scrolled out of
+  // view) and closes when you click away from it, press Esc, or the Reader changes size.
   useEffect(() => {
     if (!selBar) return
     const close = (): void => setSelBar(null)
+    const sc = wrap.current?.parentElement
+    const onScroll = (): void => void (sc && setSelScroll({ top: sc.scrollTop, left: sc.scrollLeft, clip: sc.getBoundingClientRect() }))
+    setSelScroll(null)
+    sc?.addEventListener('scroll', onScroll, { passive: true })
     const onDown = (e: MouseEvent): void => void (!(e.target as HTMLElement | null)?.closest?.('.sel-bar') && close())
     const onKey = (e: KeyboardEvent): void => void (e.key === 'Escape' && close())
     let first = true
@@ -378,6 +385,7 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('resize', close)
     return () => {
+      sc?.removeEventListener('scroll', onScroll)
       ro.disconnect()
       window.removeEventListener('mousedown', onDown, true)
       window.removeEventListener('keydown', onKey, true)
@@ -484,7 +492,8 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
         const made = e.detail >= 2 || (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4)
         if (!made) return
         const sel = window.getSelection()
-        if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) setSelBar({ x: e.clientX, y: e.clientY })
+        const sc = wrap.current?.parentElement
+        if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) setSelBar({ x: e.clientX, y: e.clientY, top: sc?.scrollTop ?? 0, left: sc?.scrollLeft ?? 0 })
       }}
       onMouseMove={(e) => refs.length && citeHover.move(e.clientX, e.clientY)}
       onMouseLeave={() => citeHover.away()}
@@ -493,15 +502,21 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
         Array.from({ length: doc.numPages }, (_, i) => (
           <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} find={find} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
         ))}
-      {selBar && (
-        <div className="sel-bar fadein" style={{ left: selBar.x - 70, top: selBar.y + 12 }} onMouseDown={(e) => e.preventDefault()}>
+      {selBar && (() => {
+        const x = selBar.x - (selScroll ? selScroll.left - selBar.left : 0)
+        const y = selBar.y - (selScroll ? selScroll.top - selBar.top : 0)
+        const c = selScroll?.clip
+        const out = !!c && (y < c.top || y > c.bottom || x < c.left || x > c.right)
+        return (
+        <div className="sel-bar fadein" style={{ left: x - 70, top: y + 12, visibility: out ? 'hidden' : undefined }} onMouseDown={(e) => e.preventDefault()}>
           {COLOURS.map((c) => (
             <span key={c} className="sw" style={{ background: c }} title="Highlight" onClick={() => { onHighlight(c); setSelBar(null) }} />
           ))}
           <button className="btn sm" title="Clip to the shelf" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="scissors" label="Clip" size={13} /></button>
           <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }} title="Quote it in a new note"><IconText icon="pencil" label="Note" size={13} /></button>
         </div>
-      )}
+        )
+      })()}
       {cite && <div className="cite-mark" style={{ left: cite.box.left - 2, top: cite.box.top - 1, width: cite.box.width + 4, height: cite.box.height + 2 }} />}
       {cite && <CiteCard cite={cite} refs={refs} item={item} onEnter={citeHover.stay} onLeave={citeHover.away} />}
       {hlMenu && ann.highlights.some((h) => h.id === hlMenu.id) && (
