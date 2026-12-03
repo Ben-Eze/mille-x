@@ -1,6 +1,6 @@
 // ST · stage: left column (ST.2), focus area (ST.1), right column (ST.3) and the ST.4 layout machinery.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { META, PANES, paneLabel, typeOf, type PaneId } from '@/panes/registry'
+import { META, PANES, copyNo, paneLabel, typeOf, type PaneId } from '@/panes/registry'
 import { PANE_COMPONENTS } from '@/panes'
 import { MiniBody, paneSubtitle } from '@/panes/minis'
 import { PaneContext } from '@/panes/PaneFrame'
@@ -519,16 +519,20 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
   const layout = useStore((s) => s.layout)
   const fill = useStore((s) => s.fillSlot)
   const inFocus = focusPanes(layout.focus)
-  const options: PaneId[] = [...layout.right, ...layout.left, ...PANES.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i).slice(0, 9)
+  // Every pane not in focus, in launcher order, numbered by its own key (as in the rail and the side columns); extra
+  // copies in the side columns follow their pane, without a key.
+  const order = (id: PaneId): number => PANES.findIndex((p) => p.type === typeOf(id)) * 100 + copyNo(id)
+  const options: PaneId[] = [...layout.right, ...layout.left, ...PANES.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i).sort((a, b) => order(a) - order(b))
+  const keyOf = (id: PaneId): string | undefined => (copyNo(id) === 1 ? META[typeOf(id)].key : undefined)
   useEffect(() => {
     if (!listen) return
     const onKey = (e: KeyboardEvent): void => {
       if (useStore.getState().overlay || isTyping(e.target) || e.ctrlKey || e.altKey) return
-      const n = Number(e.key)
-      if (n >= 1 && n <= options.length) {
+      const hit = options.find((t) => keyOf(t) === e.key)
+      if (hit) {
         e.preventDefault()
         e.stopPropagation()
-        fill(slot, options[n - 1])
+        fill(slot, hit)
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -539,9 +543,9 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
       <span className="label" style={{ marginBottom: 6 }}>Fill the rest{slot === 'cutout' ? ' · cutout' : ''}</span>
       {/* The panes as tiles with their detailed icons (there's room here); names stay while you learn the icons. */}
       <div className="fill-grid">
-        {options.map((t, i) => (
-          <div key={t} className={`fill-tile${i === 0 ? ' sel' : ''}`} title={`${paneLabel(t)} · ${i + 1}`} onClick={() => fill(slot, t)}>
-            <span className="k">{i + 1}</span>
+        {options.map((t) => (
+          <div key={t} className="fill-tile" title={`${paneLabel(t)}${keyOf(t) ? ` · ${keyOf(t)}` : ''}`} onClick={() => fill(slot, t)}>
+            {keyOf(t) && <span className="k">{keyOf(t)}</span>}
             <span style={{ color: META[typeOf(t)].color }}><Icon name={META[typeOf(t)].icon} size={44} large /></span>
             <span className="nm">{paneLabel(t)}</span>
             <span className="sub">{paneSubtitle(t)}</span>

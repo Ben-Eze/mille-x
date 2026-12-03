@@ -1,4 +1,5 @@
-// The panes (P1–P11) and the launcher order (L, Alt+1…0, Alt+B for the Board).
+// The panes (P1–P11) and the launcher order (L). Each pane's key (0–9) is its number everywhere: rail, pane headers,
+// side columns, Fill the rest, Alt+key to open, Alt+Shift+key to open beside.
 import type { IconName } from '@/components/icons'
 
 export type PaneType = 'library' | 'browser' | 'reader' | 'notes' | 'code' | 'write' | 'claude' | 'bib' | 'outputs' | 'board'
@@ -17,17 +18,17 @@ export interface PaneMeta {
 }
 
 export const PANES: PaneMeta[] = [
+  { type: 'board', spec: 'P11', name: 'Board', short: 'Board', color: '#F2A541', native: true, key: '0', icon: 'kanban' },
   // P2 Library holds the map (P1) as its Web and Tree views
   { type: 'library', spec: 'P2', name: 'Library', short: 'Library', color: '#7FB8FF', native: true, key: '1', icon: 'graph' },
-  { type: 'browser', spec: 'P3', name: 'Browser', short: 'Browser', color: '#5FD39A', native: false, key: '3', icon: 'computer' },
-  { type: 'reader', spec: 'P4', name: 'Reader', short: 'Reader', color: '#E58B6B', native: true, key: '4', icon: 'page' },
-  { type: 'notes', spec: 'P5', name: 'Notes', short: 'Notes', color: '#B59CFF', native: true, key: '5', icon: 'notepad' },
-  { type: 'code', spec: 'P6', name: 'Code', short: 'Code', color: '#E58B6B', native: false, key: '6', icon: 'code' },
-  { type: 'write', spec: 'P7', name: 'Write', short: 'Write', color: '#7FB8FF', native: false, key: '7', icon: 'overleaf' },
-  { type: 'claude', spec: 'P8', name: 'Claude', short: 'Claude', color: '#D97757', native: false, key: '8', icon: 'claude' },
-  { type: 'bib', spec: 'P9', name: 'Bibliography', short: 'Bib', color: '#5FD39A', native: true, key: '9', icon: 'shelf' },
-  { type: 'outputs', spec: 'P10', name: 'Outputs', short: 'Outputs', color: '#5FD39A', native: true, key: '0', icon: 'easel' },
-  { type: 'board', spec: 'P11', name: 'Board', short: 'Board', color: '#F2A541', native: true, key: 'B', icon: 'kanban' }
+  { type: 'browser', spec: 'P3', name: 'Browser', short: 'Browser', color: '#5FD39A', native: false, key: '2', icon: 'computer' },
+  { type: 'reader', spec: 'P4', name: 'Reader', short: 'Reader', color: '#E58B6B', native: true, key: '3', icon: 'page' },
+  { type: 'notes', spec: 'P5', name: 'Notes', short: 'Notes', color: '#B59CFF', native: true, key: '4', icon: 'notepad' },
+  { type: 'code', spec: 'P6', name: 'Code', short: 'Code', color: '#E58B6B', native: false, key: '5', icon: 'code' },
+  { type: 'write', spec: 'P7', name: 'Write', short: 'Write', color: '#7FB8FF', native: false, key: '6', icon: 'overleaf' },
+  { type: 'bib', spec: 'P9', name: 'Bibliography', short: 'Bib', color: '#5FD39A', native: true, key: '7', icon: 'shelf' },
+  { type: 'outputs', spec: 'P10', name: 'Outputs', short: 'Outputs', color: '#5FD39A', native: true, key: '8', icon: 'easel' },
+  { type: 'claude', spec: 'P8', name: 'Claude', short: 'Claude', color: '#D97757', native: false, key: '9', icon: 'claude' }
 ]
 
 export const META = Object.fromEntries(PANES.map((p) => [p.type, p])) as Record<PaneType, PaneMeta>

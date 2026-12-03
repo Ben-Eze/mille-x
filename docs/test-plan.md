@@ -33,7 +33,7 @@ phone capture → ticket over HTTP · the VS Code routes over HTTP · screenshot
 
 ### 14 · Board (P11, T.7, O9, `feat/board`) · try with `npm run try -- feat/board`
 **Board pane**
-- [ ] Alt+B (or the rail's Board, or leader b b) opens it: Backlog · To do · Doing · Done
+- [ ] Alt+0 (or the rail's Board, or leader b b) opens it: Backlog · To do · Doing · Done
 - [ ] Drag a card to another column; drag it above/below another card (an orange line shows where it lands)
 - [ ] Keys with the board active: arrows select · Enter opens · `[` `]` move column · Shift+↑↓ reorder · S star ·
       C copy commit prefix · K send to Claude Code · / filter · Esc closes the detail

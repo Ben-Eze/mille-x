@@ -144,7 +144,8 @@ SHELL
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
 │
 ├─ L   Launcher rail (56px, left)
-│   └─ Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs (Alt+1…0), Board (Alt+B)
+│   └─ 0 Board, 1 Library (with the Map), 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs,
+│      9 Claude (Alt+0…9). A pane's number is the same everywhere: rail, pane header, side columns, fill the rest
 │      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
 │      [</>] at the very bottom → DV (red badge = new errors)
 │
@@ -213,7 +214,8 @@ ST.4
 │   PH [Layout ▾] or Ctrl+Alt+L → layout page (six presets + saved layouts)
 │   shift+click in L or a side column → open beside the focus (halves)
 │   Ctrl+Alt+← → ↑ ↓ → snap focused pane
-├─ fill the rest  after a snap, the empty zone lists side-column panes, recent items and [New pane]; 1–9 picks
+├─ fill the rest  after a snap, the empty zone lists side-column panes, recent items and [New pane]; each pane's own
+│                 number (0–9, as in the rail) picks it
 ├─ dividers       drag to resize; double-click → even split
 ├─ cutout         small pane docks in a corner or along an edge of a big pane; the big pane lays out around it
 │                 (text reflows, map nodes avoid it, toolbars shorten); clicking the big pane never hides it
@@ -291,7 +293,7 @@ FM  F11 (leader f)
 
 ```
 K.1 Direct shortcuts (full list in O5; Mac swaps Ctrl for ⌘)
-├─ panes     Alt+1…0 open pane · Alt+⇧+1…0 open beside · Ctrl+← → cycle · Ctrl+⇧+← → move between zones
+├─ panes     Alt+0…9 open pane · Alt+⇧+0…9 open beside · Ctrl+← → cycle · Ctrl+⇧+← → move between zones
 │            Ctrl+W send to side column · Ctrl+⇧+T reopen
 ├─ layout    Ctrl+Alt+arrows snap · Ctrl+Alt+L picker · Ctrl+Alt+C cutout · Ctrl+1…9 saved · Ctrl+Alt+S save · F11
 ├─ capture   Ctrl+⇧+Space quick capture (global, any app) · Ctrl+S save to library · Ctrl+⇧+C clip

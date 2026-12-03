@@ -40,7 +40,7 @@ export function CheatSheet(): ReactNode {
               {g === 'Panes' && (
                 <div className="row-flex" style={{ justifyContent: 'space-between', padding: '3px 0', fontSize: 12.5 }}>
                   <span style={{ color: 'var(--text-2)' }}>Open any pane beside</span>
-                  <Keys k="Alt+Shift+1…0" />
+                  <Keys k="Alt+Shift+0…9" />
                 </div>
               )}
             </div>
