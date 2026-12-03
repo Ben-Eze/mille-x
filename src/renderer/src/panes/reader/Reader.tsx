@@ -3,7 +3,7 @@
 // Highlights and notes are sidecar files (annotations/<item>.json); the PDF is never modified.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
-import type { Annotations, Highlight, Item } from '@shared/types'
+import type { AnnObject, Annotations, Highlight, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
@@ -15,7 +15,8 @@ import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
 import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
 import { Icon, IconText } from '@/components/icons'
-import { strokePath, strokeStyle } from '@shared/ink'
+import { pageOrder, type Inserted } from '@shared/graph'
+import { AnnShapes, Paper } from '@/components/AnnLayer'
 import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
 import './reader.css'
 
@@ -707,9 +708,14 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
       onMouseLeave={() => citeHover.away()}
     >
       {base &&
-        Array.from({ length: doc.numPages }, (_, i) => (
-          <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} spring={spring?.page === i + 1 ? spring : undefined} landing={landing?.page === i + 1 ? landing : undefined} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
-        ))}
+        // D1.3: the PDF's pages and the pages inserted on the iPad (blank, lined, squared), in reading order
+        pageOrder(doc.numPages, (ann.objects ?? []).filter((o): o is Inserted => o.kind === 'page')).map(({ key, inserted }) =>
+          inserted ? (
+            <InsertedPage key={`ins-${key}`} paper={inserted.paper} w={base.w * scale} h={base.w * scale * inserted.aspect} ink={ann.ink.filter((s) => s.page === key)} objects={(ann.objects ?? []).filter((o) => o.page === key && o.kind !== 'page')} />
+          ) : (
+            <Page key={key - 1} doc={doc} n={key} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === key)} ink={ann.ink.filter((s) => s.page === key)} objects={(ann.objects ?? []).filter((o) => o.page === key && o.kind !== 'page')} spring={spring?.page === key ? spring : undefined} landing={landing?.page === key ? landing : undefined} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
+          )
+        )}
       {selBar && (() => {
         const x = selBar.x - (selScroll ? selScroll.left - selBar.left : 0)
         const y = selBar.y - (selScroll ? selScroll.top - selBar.top : 0)
@@ -742,7 +748,19 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
   )
 }
 
-function Page({ doc, n, scale, w, h, hls, ink, spring, landing, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; spring?: SpringMark; landing?: SpringPt & { key: number }; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
+/** D1.3 · A page inserted on the iPad between the PDF's pages: its paper, ink and objects (it has no number). */
+function InsertedPage({ paper, w, h, ink, objects }: { paper: Inserted['paper']; w: number; h: number; ink: Annotations['ink']; objects: AnnObject[] }): ReactNode {
+  return (
+    <div className="pdf-page" data-inserted style={{ width: w, height: h }}>
+      <svg className="ink-layer" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+        <Paper paper={paper} w={w} h={h} />
+        <AnnShapes strokes={ink} objects={objects} w={w} h={h} />
+      </svg>
+    </div>
+  )
+}
+
+function Page({ doc, n, scale, w, h, hls, ink, objects, spring, landing, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; objects: AnnObject[]; spring?: SpringMark; landing?: SpringPt & { key: number }; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
@@ -872,12 +890,10 @@ function Page({ doc, n, scale, w, h, hls, ink, spring, landing, pulse, onDeleteH
           return blocks
         })}
       </div>
-      {ink.length > 0 && (
+      {(ink.length > 0 || objects.length > 0) && (
         <svg className="ink-layer" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-          {/* D1.3: drawn exactly as on the iPad (shared/ink.ts) */}
-          {ink.map((s) => (
-            <path key={s.id} d={strokePath(s, w, h)} {...strokeStyle(s)} style={s.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined} />
-          ))}
+          {/* D1.3: ink, graphs and text boxes, drawn exactly as on the iPad (components/AnnLayer.tsx) */}
+          <AnnShapes strokes={ink} objects={objects} w={w} h={h} />
         </svg>
       )}
       <div ref={text} className="textLayer" />

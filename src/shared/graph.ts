@@ -1,0 +1,193 @@
+// D1.3 · Graph mode and the lasso, as plain geometry (unit-tested): nodes and edges, what a lasso catches, moving and
+// duplicating a selection (edges follow their nodes), tidying a sketched graph, and keys for inserted pages.
+// Positions are fractions of the page; `aspect` is the page's height / width (so distances can be measured fairly).
+import type { AnnObject, InkStroke } from './types'
+
+export type Node = Extract<AnnObject, { kind: 'node' }>
+export type Edge = Extract<AnnObject, { kind: 'edge' }>
+export type TextBox = Extract<AnnObject, { kind: 'text' }>
+export type Inserted = Extract<AnnObject, { kind: 'page' }>
+type XY = [number, number]
+
+export const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+
+/** Distance on the page, in page widths (y is scaled by the aspect so a circle stays a circle). */
+export const dist = (a: XY, b: XY, aspect: number): number => Math.hypot(a[0] - b[0], (a[1] - b[1]) * aspect)
+
+/** The node under a point (within its radius plus a finger's slack), nearest first. */
+export function nodeAt(nodes: Node[], p: XY, aspect: number, slack = 0.012): Node | null {
+  let best: Node | null = null
+  let bd = Infinity
+  for (const n of nodes) {
+    const d = dist([n.x, n.y], p, aspect)
+    if (d <= n.r + slack && d < bd) {
+      best = n
+      bd = d
+    }
+  }
+  return best
+}
+
+/** Distance from point p to segment ab (page widths). */
+export function segDist(p: XY, a: XY, b: XY, aspect: number): number {
+  const [px, py, ax, ay, bx, by] = [p[0], p[1] * aspect, a[0], a[1] * aspect, b[0], b[1] * aspect]
+  const dx = bx - ax
+  const dy = by - ay
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+}
+
+/** The edge under a point. */
+export function edgeAt(edges: Edge[], nodes: Node[], p: XY, aspect: number, slack = 0.012): Edge | null {
+  const by = new Map(nodes.map((n) => [n.id, n]))
+  for (const e of edges) {
+    const a = by.get(e.from)
+    const b = by.get(e.to)
+    if (a && b && segDist(p, [a.x, a.y], [b.x, b.y], aspect) < slack) return e
+  }
+  return null
+}
+
+/** Where an edge's line starts and ends: at the nodes' borders, not their centres (in page pixels w × h). */
+export function edgeEnds(a: Node, b: Node, w: number, h: number): [number, number, number, number] | null {
+  const [x1, y1, x2, y2] = [a.x * w, a.y * h, b.x * w, b.y * h]
+  const len = Math.hypot(x2 - x1, y2 - y1)
+  const r1 = a.r * w
+  const r2 = b.r * w
+  if (len <= r1 + r2) return null
+  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
+  return [x1 + ux * r1, y1 + uy * r1, x2 - ux * r2, y2 - uy * r2]
+}
+
+/** Is p inside the polygon (fractions; a rectangle is a 4-point polygon)? */
+export function inside(p: XY, poly: XY[]): boolean {
+  let c = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]
+    const [xj, yj] = poly[j]
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi || 1e-12) + xi) c = !c
+  }
+  return c
+}
+
+export const rectPoly = (a: XY, b: XY): XY[] => [a, [b[0], a[1]], b, [a[0], b[1]]]
+
+export interface Selection {
+  strokes: string[]
+  objects: string[]
+}
+
+/** What a lasso catches on one page: strokes mostly inside (over half their points), nodes and text boxes whose
+ *  anchor is inside, and edges between two caught nodes. */
+export function lassoSelect(poly: XY[], strokes: InkStroke[], objects: AnnObject[]): Selection {
+  const s = strokes.filter((st) => st.points.filter((p) => inside([p[0], p[1]], poly)).length > st.points.length / 2).map((st) => st.id)
+  const nodes = new Set(objects.filter((o) => o.kind === 'node' && inside([o.x, o.y], poly)).map((o) => o.id))
+  const o = objects
+    .filter((x) => (x.kind === 'node' && nodes.has(x.id)) || (x.kind === 'text' && inside([x.x, x.y], poly)) || (x.kind === 'edge' && nodes.has(x.from) && nodes.has(x.to)))
+    .map((x) => x.id)
+  return { strokes: s, objects: o }
+}
+
+/** The bounds of a selection (fractions): [x0, y0, x1, y1], or null when empty. */
+export function bounds(sel: Selection, strokes: InkStroke[], objects: AnnObject[]): [number, number, number, number] | null {
+  const xs: number[] = []
+  const ys: number[] = []
+  for (const st of strokes) if (sel.strokes.includes(st.id)) for (const p of st.points) xs.push(p[0]), ys.push(p[1])
+  for (const o of objects) {
+    if (!sel.objects.includes(o.id)) continue
+    if (o.kind === 'node') xs.push(o.x - o.r, o.x + o.r), ys.push(o.y - o.r, o.y + o.r)
+    if (o.kind === 'text') xs.push(o.x, o.x + o.size * Math.max(2, o.text.length * 0.55)), ys.push(o.y, o.y + o.size * 1.4)
+  }
+  if (!xs.length) return null
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/** A selection moved by (dx, dy): new versions of the strokes and objects (edges follow their nodes by id). */
+export function moved(sel: Selection, strokes: InkStroke[], objects: AnnObject[], dx: number, dy: number): { strokes: InkStroke[]; objects: AnnObject[] } {
+  return {
+    strokes: strokes.filter((s) => sel.strokes.includes(s.id)).map((s) => ({ ...s, points: s.points.map((p) => (p.length > 2 ? [p[0] + dx, p[1] + dy, p[2]!] : [p[0] + dx, p[1] + dy])) as InkStroke['points'] })),
+    objects: objects.filter((o) => sel.objects.includes(o.id) && (o.kind === 'node' || o.kind === 'text')).map((o) => ({ ...o, x: (o as Node).x + dx, y: (o as Node).y + dy }) as AnnObject)
+  }
+}
+
+/** A copy of a selection, offset and on `page`, with new ids (copied edges join the copied nodes). */
+export function duplicated(sel: Selection, strokes: InkStroke[], objects: AnnObject[], dx: number, dy: number, page?: number): { strokes: InkStroke[]; objects: AnnObject[] } {
+  const ids = new Map<string, string>()
+  const m = moved(sel, strokes, objects, dx, dy)
+  const ss = m.strokes.map((s) => ({ ...s, id: newId(), page: page ?? s.page, created: new Date().toISOString() }))
+  const nodesAndTexts = m.objects.map((o) => {
+    const id = newId()
+    ids.set(o.id, id)
+    return { ...o, id, page: page ?? o.page } as AnnObject
+  })
+  const edges = objects
+    .filter((o): o is Edge => o.kind === 'edge' && sel.objects.includes(o.id) && ids.has(o.from) && ids.has(o.to))
+    .map((e) => ({ ...e, id: newId(), page: page ?? e.page, from: ids.get(e.from)!, to: ids.get(e.to)! }))
+  return { strokes: ss, objects: [...nodesAndTexts, ...edges] }
+}
+
+/** D1.3 Tidy: the same graph, neater. Nodes take one size (the median), then a few rounds of a spring layout (edges
+ *  pull to a common length, nodes push apart) start from where they are, so the picture keeps its shape and its
+ *  connections; then it's scaled back into the area it occupied. */
+export function tidy(nodes: Node[], edges: Edge[], aspect: number, rounds = 120): Node[] {
+  if (nodes.length < 2) return nodes
+  const r = [...nodes.map((n) => n.r)].sort((a, b) => a - b)[Math.floor(nodes.length / 2)]
+  const P = nodes.map((n) => [n.x, n.y * aspect])
+  const idx = new Map(nodes.map((n, i) => [n.id, i]))
+  const E = edges.map((e) => [idx.get(e.from), idx.get(e.to)]).filter((x): x is [number, number] => x[0] !== undefined && x[1] !== undefined && x[0] !== x[1])
+  const box = (q: number[][]): [number, number, number, number] => [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))]
+  const [x0, y0, x1, y1] = box(P)
+  const area = Math.max(1e-4, (x1 - x0) * (y1 - y0))
+  const k = Math.max(r * 4, Math.sqrt(area / nodes.length)) // the ideal edge length
+  for (let it = 0; it < rounds; it++) {
+    const t = k * 0.1 * (1 - it / rounds) // the step shrinks as it settles
+    const D = P.map(() => [0, 0])
+    for (let i = 0; i < P.length; i++)
+      for (let j = i + 1; j < P.length; j++) {
+        const dx = P[i][0] - P[j][0]
+        const dy = P[i][1] - P[j][1]
+        const d = Math.max(1e-4, Math.hypot(dx, dy))
+        const f = (k * k) / d
+        D[i][0] += (dx / d) * f
+        D[i][1] += (dy / d) * f
+        D[j][0] -= (dx / d) * f
+        D[j][1] -= (dy / d) * f
+      }
+    for (const [a, b] of E) {
+      const dx = P[a][0] - P[b][0]
+      const dy = P[a][1] - P[b][1]
+      const d = Math.max(1e-4, Math.hypot(dx, dy))
+      const f = (d * d) / k
+      D[a][0] -= (dx / d) * f
+      D[a][1] -= (dy / d) * f
+      D[b][0] += (dx / d) * f
+      D[b][1] += (dy / d) * f
+    }
+    for (let i = 0; i < P.length; i++) {
+      const m = Math.hypot(D[i][0], D[i][1]) || 1
+      P[i][0] += (D[i][0] / m) * Math.min(m, t)
+      P[i][1] += (D[i][1] / m) * Math.min(m, t)
+    }
+  }
+  // Back into the original area (keeping proportions), so it stays where it was drawn
+  const [a0, b0, a1, b1] = box(P)
+  const s = Math.min((x1 - x0 || k) / (a1 - a0 || 1), (y1 - y0 || k) / (b1 - b0 || 1))
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  const ca = (a0 + a1) / 2
+  const cb = (b0 + b1) / 2
+  return nodes.map((n, i) => ({ ...n, r, x: cx + (P[i][0] - ca) * s, y: (cy + (P[i][1] - cb) * s) / aspect }))
+}
+
+/** A key for a page inserted after page key `after`, before the next page (inserted or the PDF's). */
+export function insertKey(after: number, keys: number[]): number {
+  const next = [...keys].filter((k) => k > after).sort((a, b) => a - b)[0] ?? Math.floor(after) + 1
+  return Math.round(((after + next) / 2) * 1e6) / 1e6
+}
+
+/** All pages in reading order: the PDF's (1…n) and the inserted ones (by key). */
+export function pageOrder(numPages: number, inserted: Inserted[]): { key: number; inserted?: Inserted }[] {
+  const out: { key: number; inserted?: Inserted }[] = Array.from({ length: numPages }, (_, i) => ({ key: i + 1 }))
+  for (const p of inserted) out.push({ key: p.page, inserted: p })
+  return out.sort((a, b) => a.key - b.key)
+}

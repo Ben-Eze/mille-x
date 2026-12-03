@@ -2,7 +2,7 @@
 // tickets, notes, Claude chats) queues locally and is sent when the laptop is reachable, each operation once. The
 // laptop is the master copy; the app shows the last snapshot it got (and what it has queued on top).
 import { create } from 'zustand'
-import type { InkStroke } from '@shared/types'
+import type { AnnObject, InkStroke } from '@shared/types'
 import type { Op, Snapshot } from '@shared/companion'
 import { doneUpload, pendingUploads } from './media'
 
@@ -17,10 +17,13 @@ export interface Capture {
   time: string
 }
 
-interface InkOp {
+/** One change to a paper's ink and page objects (DS.2): put in (or replace by id), take out. */
+export interface InkOp {
   item: string
   add?: InkStroke[]
   erase?: string[]
+  upsert?: AnnObject[]
+  remove?: string[]
 }
 
 /** An operation waiting in the outbox (DS.2), with when it was made (for "queued" labels). */

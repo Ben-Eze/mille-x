@@ -116,11 +116,27 @@ export interface InkStroke {
   points: InkPoint[]
   created: string
   device: string
+  /** thickness, relative to the tool's normal width (1) */
+  width?: number
+  dash?: boolean
+  /** a straight line or an arrow (its two points: start, end) */
+  shape?: 'line' | 'arrow'
 }
+
+/** D1.3 · Things on a page besides strokes: a graph's nodes and edges, text boxes, and pages inserted between the
+ *  PDF's own. Positions are fractions of the page (a node's r of its width). `page` is a page key: the PDF's pages
+ *  are 1, 2, 3…; an inserted page gets a key between its neighbours (3.5 sits between 3 and 4). */
+export type AnnObject =
+  | { id: string; kind: 'node'; page: number; x: number; y: number; r: number; colour: string; fill?: string; label?: string }
+  | { id: string; kind: 'edge'; page: number; from: string; to: string; colour: string; arrow?: boolean; dash?: boolean; label?: string }
+  | { id: string; kind: 'text'; page: number; x: number; y: number; text: string; size: number; colour: string }
+  | { id: string; kind: 'page'; page: number; paper: 'blank' | 'lined' | 'grid'; aspect: number }
 
 export interface Annotations {
   highlights: Highlight[]
   ink: InkStroke[]
+  /** D1.3 nodes, edges, text boxes, inserted pages */
+  objects?: AnnObject[]
   notes: { id: string; text: string; page?: number; created: string }[]
 }
 

@@ -36,8 +36,8 @@ export function mergeItems(keepId: string, dropId: string): MergeResult {
   // Highlights, ink and margin notes
   const a = D.annotations(keepId)
   const b = D.annotations(dropId)
-  if (b.highlights.length || b.ink.length || b.notes.length) {
-    const ann: Annotations = { ...a, highlights: [...a.highlights, ...b.highlights], ink: [...a.ink, ...b.ink], notes: [...a.notes, ...b.notes] }
+  if (b.highlights.length || b.ink.length || b.notes.length || b.objects?.length) {
+    const ann: Annotations = { ...a, highlights: [...a.highlights, ...b.highlights], ink: [...a.ink, ...b.ink], notes: [...a.notes, ...b.notes], objects: [...(a.objects ?? []), ...(b.objects ?? [])] }
     D.saveAnnotations(keepId, ann)
   }
 
