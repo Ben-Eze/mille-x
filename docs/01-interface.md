@@ -408,6 +408,10 @@ item's `resume: { page, at }` is used to scroll back there when the paper is reo
 Resizing never moves you either: showing or hiding the side panel, dragging a divider, changing layout, zooming or
 resizing the window keeps the same spot at the top of the view.
 
+**P4.2 selection menu:** selecting text (a drag, or a double/triple click) opens a small menu where the selection
+ends: highlight colours, [Clip], [Note]. It stays with its text: it moves as the Reader scrolls and hides while that
+text is scrolled out of view. A plain click never moves it; clicking away, Esc, or a resize closes it.
+
 **P4.1 zoom:** − / + in the toolbar, or Ctrl + wheel, Cmd + wheel (macOS) or a touchpad pinch (Windows and macOS)
 over the pages: zooms around the pointer, so the point under it stays put (one wheel notch ≈ 20%; a pinch follows the
 fingers). Pages go up to 4× their printed size. While zooming the pages stretch at once and are redrawn sharply a moment
