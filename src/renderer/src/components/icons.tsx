@@ -88,6 +88,7 @@ const SMALL = {
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
   send: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   shelf: '<path d="M2.5 20.5h19"/><rect x="4.5" y="6" width="3.2" height="14.5" rx=".6"/><rect x="8.7" y="4" width="3.2" height="16.5" rx=".6"/><path d="M13.6 8.3l3-.8 3.3 12.5-3 .8z"/>',
+  signout: '<path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10"/><path d="M15 8l4 4-4 4M19 12H9.5"/>',
   sidepanel: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M14.5 4.5v15M16.8 8.5h1.6M16.8 11.5h1.6"/>',
   status: '<circle cx="12" cy="12" r="8"/><path class="f" d="M12 4a8 8 0 0 1 0 16z"/>',
   sumblk: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M15.5 7.5h-7l4 4.5-4 4.5h7"/>',

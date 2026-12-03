@@ -497,6 +497,7 @@ export function resolveCopy(t: PaneId): PaneId {
 
 /** The terminal of the Claude copy you're using (reuse rule), for 'hand to Claude Code' actions. */
 export const claudeTerminal = (): string => `claude-code${copySuffix(resolveCopy('claude'))}`
+export const claudeWeb = (): string => `claude-web${copySuffix(resolveCopy('claude'))}`
 
 /** A copy's state, typed. */
 export const copyState = <K extends PaneType>(id: PaneId, t: K): PaneStates[K] => {

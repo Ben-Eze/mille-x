@@ -181,6 +181,24 @@ export function registerViews(w: BrowserWindow): void {
   ipcMain.on('view:back', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goBack())
   ipcMain.on('view:forward', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goForward())
   ipcMain.on('view:reload', (_e, id: string) => views.get(id)?.webContents.reload())
+  // P8.3 sign out: clears the cookies and site data of the given sites only (other sign-ins in the shared session stay),
+  // then loads `home`. Used to switch claude.ai accounts; `sites` may add the Microsoft / Google sign-in pages.
+  ipcMain.handle('view:signOut', async (_e, id: string, sites: string[], home: string) => {
+    const v = views.get(id)
+    const s = v?.webContents.session ?? ses
+    const ours = (domain: string): boolean => sites.some((d) => domain.replace(/^\./, '') === d || domain.endsWith('.' + d))
+    const cookies = (await s.cookies.get({})).filter((c) => c.domain && ours(c.domain))
+    for (const c of cookies) {
+      const url = `http${c.secure ? 's' : ''}://${c.domain!.replace(/^\./, '')}${c.path ?? '/'}`
+      await s.cookies.remove(url, c.name).catch(() => undefined)
+    }
+    const origins = sites.flatMap((d) => [`https://${d}`, `https://www.${d}`])
+    for (const origin of origins) await s.clearStorageData({ origin, storages: ['localstorage', 'indexdb', 'cachestorage', 'serviceworkers', 'shadercache', 'filesystem'] }).catch(() => undefined)
+    log('info', 'P8.3', `signed out of ${sites.join(', ')} (${cookies.length} cookies)`)
+    v?.webContents.navigationHistory.clear()
+    await v?.webContents.loadURL(home).catch(() => undefined)
+    return cookies.length
+  })
   ipcMain.on('view:focus', (_e, id: string) => views.get(id)?.webContents.focus())
   ipcMain.on('view:destroy', (_e, id: string) => {
     const v = views.get(id)
