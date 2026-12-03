@@ -8,11 +8,12 @@ import { EditorSelection } from '@codemirror/state'
 import { Modal, Title } from './Popover'
 import { useStore } from '@/state/store'
 import { api } from '@/state/data'
-import { readLocally, renders, type LocalRead } from '@/components/mathocr/ocr'
+import { modelReady, readLocally, renders, type LocalRead } from '@/components/mathocr/ocr'
 import { texMacros } from '@/components/texMacros'
+import { Keys } from '@/components/ui'
 
 type Status = { ready: boolean; bytes: number; dir: string; downloading: boolean }
-type Phase = 'empty' | 'needModel' | 'downloading' | 'reading' | 'done' | 'claude'
+type Phase = 'offer' | 'empty' | 'needModel' | 'downloading' | 'reading' | 'done' | 'claude'
 
 const mb = (b: number): string => `${Math.round(b / 1e6)} MB`
 
@@ -32,15 +33,33 @@ export function ImgLatex(): ReactNode {
   const file = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => void api<Status>('mathocr:status').then(setStatus), [])
+  // An image already on the clipboard: offer it (✓ or Enter), and start reading it now, so by the time you confirm
+  // the answer is usually there.
+  const clip = useRef<{ blob: Blob; url: string; read: Promise<LocalRead> | null } | null>(null)
+  const [offer, setOffer] = useState<string | null>(null)
+  useEffect(() => {
+    void (async () => {
+      const st = await api<Status>('mathocr:status')
+      setStatus(st)
+      const png = await api<Uint8Array | null>('mathocr:clipboard').catch(() => null)
+      if (!png?.length) return
+      const blob = new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })
+      const read = st.ready ? readLocally(blob, st.dir) : null
+      read?.catch(() => {}) // looked at when you confirm
+      clip.current = { blob, url: URL.createObjectURL(blob), read }
+      setOffer(clip.current.url)
+      setPhase((p) => (p === 'empty' ? 'offer' : p))
+    })()
+    return () => void (clip.current && URL.revokeObjectURL(clip.current.url))
+  }, [])
   useEffect(() => window.millex?.on<{ done: number }>('mathocr:progress', (p) => setGot(p.done)), [])
   useEffect(() => () => void (img && URL.revokeObjectURL(img.url)), [img])
 
-  const readHere = async (blob: Blob, dir: string): Promise<void> => {
+  const readHere = async (blob: Blob, dir: string, started?: Promise<LocalRead> | null): Promise<void> => {
     setPhase('reading')
     setErr(null)
     try {
-      const r = await readLocally(blob, dir)
+      const r = await (started ?? readLocally(blob, dir))
       setLocal(r)
       setLatex(r.reason === 'text' ? '' : r.latex) // prose read as \mathrm{…} is no use as a starting point
       setSource('local')
@@ -50,8 +69,9 @@ export function ImgLatex(): ReactNode {
     setPhase('done')
   }
 
-  const take = async (blob: Blob): Promise<void> => {
+  const take = async (blob: Blob, started?: Promise<LocalRead> | null): Promise<void> => {
     if (!blob.type.startsWith('image/')) return setErr('That isn’t an image.')
+    setOffer(null)
     setImg({ blob, url: URL.createObjectURL(blob) })
     setLocal(null)
     setLatex('')
@@ -59,20 +79,24 @@ export function ImgLatex(): ReactNode {
     setClaudeNote(null)
     const st = await api<Status>('mathocr:status')
     setStatus(st)
-    if (st.ready) await readHere(blob, st.dir)
+    if (st.ready) await readHere(blob, st.dir, started)
     else setPhase('needModel')
   }
+  const useClipboard = (): void => void (clip.current && take(clip.current.blob, clip.current.read))
 
-  // Paste anywhere while the panel is open.
+  // Paste anywhere while the panel is open. Caught first (capture) and stopped, so the note underneath, which still
+  // has the cursor, doesn't paste the picture as well. While the clipboard image is on offer, pasting = using it.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent): void => {
       const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'))
       if (!f) return
       e.preventDefault()
-      void take(f)
+      e.stopPropagation()
+      if (phase === 'offer' && clip.current) useClipboard()
+      else void take(f)
     }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
+    window.addEventListener('paste', onPaste, true)
+    return () => window.removeEventListener('paste', onPaste, true)
   })
 
   const download = async (): Promise<void> => {
@@ -81,6 +105,7 @@ export function ImgLatex(): ReactNode {
     try {
       const st = await api<Status>('mathocr:download')
       setStatus({ ...(status as Status), ...st })
+      modelReady(st.dir)
       if (img) await readHere(img.blob, st.dir)
       else setPhase('empty')
     } catch (e) {
@@ -125,10 +150,18 @@ export function ImgLatex(): ReactNode {
     if (phase === 'done') box.current?.focus()
   }, [phase, source])
   // Ctrl+Enter inserts a $$ block, Ctrl+Shift+Enter inline $…$, from anywhere in the panel.
+  // Enter (no keys held) takes the clipboard image while it's on offer.
   const insertRef = useRef(insert)
   insertRef.current = insert
+  const offerRef = useRef<(() => void) | null>(null)
+  offerRef.current = phase === 'offer' ? useClipboard : null
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && offerRef.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        return offerRef.current()
+      }
       if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
       e.preventDefault()
       e.stopPropagation()
@@ -162,10 +195,20 @@ export function ImgLatex(): ReactNode {
           const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'))
           if (f) void take(f)
         }}
-        onClick={() => !img && file.current?.click()}
-        style={{ border: `1.5px dashed ${img ? 'var(--line)' : 'var(--line-strong)'}`, borderRadius: 10, padding: img ? 10 : 26, textAlign: 'center', cursor: img ? 'default' : 'pointer', background: img ? '#fff' : 'transparent' }}
+        onClick={() => !img && !offer && file.current?.click()}
+        style={{ border: `1.5px dashed ${img ? 'var(--line)' : 'var(--line-strong)'}`, borderRadius: 10, padding: img ? 10 : offer ? 14 : 26, textAlign: 'center', cursor: img ? 'default' : 'pointer', background: img ? '#fff' : 'transparent' }}
       >
-        {img ? (
+        {!img && offer && phase === 'offer' ? (
+          <div className="col-flex" style={{ gap: 10, alignItems: 'center' }}>
+            <span className="muted" style={{ fontSize: 12.5 }}>There's an image on the clipboard:</span>
+            <img src={offer} alt="" style={{ maxWidth: '100%', maxHeight: 130, objectFit: 'contain', background: '#fff', borderRadius: 6, padding: 6 }} />
+            <div className="row-flex" style={{ gap: 8 }}>
+              <button className="btn pri" autoFocus onClick={(e) => (e.stopPropagation(), useClipboard())} title="Use the clipboard image (Enter)">✓ Use clipboard <Keys k="Enter" style={{ marginLeft: 6 }} /></button>
+              <button className="btn ghost" onClick={(e) => (e.stopPropagation(), file.current?.click())}>Choose a file…</button>
+            </div>
+            <span className="muted" style={{ fontSize: 11 }}>or drop another image here</span>
+          </div>
+        ) : img ? (
           <img src={img.url} alt="" style={{ maxWidth: '100%', maxHeight: 170, objectFit: 'contain', display: 'block', margin: '0 auto' }} />
         ) : (
           <span className="muted">Drop an image here, paste it (Ctrl+V), or <span style={{ color: 'var(--accent)' }}>choose a file…</span></span>

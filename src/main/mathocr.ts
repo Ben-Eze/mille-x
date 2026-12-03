@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
 import { allowReadDir } from './data'
 import { log } from './logger'
 
@@ -181,5 +181,13 @@ export function registerMathOcr(): void {
   })
   ipcMain.handle('mathocr:cancel', () => download?.abort())
   ipcMain.handle('mathocr:remove', () => rmSync(modelDir(), { recursive: true, force: true }))
+  // The image on the clipboard (if any) as PNG, so the panel can offer it and start reading before you confirm.
+  ipcMain.handle('mathocr:clipboard', async () => {
+    for (const item of await clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith('image/'))
+      if (type) return new Uint8Array(await ((await item.getType(type)) as Blob).arrayBuffer())
+    }
+    return null
+  })
   ipcMain.handle('mathocr:claude', (_e, bytes: Uint8Array, hint: string) => askClaude(bytes, hint ?? ''))
 }
