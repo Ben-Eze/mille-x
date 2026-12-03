@@ -7,7 +7,9 @@ You are building **mille-X**, a desktop research environment for its author, a r
 **Working app (29 Nov 2026).** Phases 0–10 are implemented in a first version on real files (see README *What
 works* / *Not yet*). Main-process modules: `data.ts` (research-root store), `ingest.ts`, `views.ts` (web views),
 `terminals.ts` (node-pty), `outputs.ts`, `server.ts` (companion sync on port 4321). Test without touching real data:
-`npx electron . --sandbox` / `--selftest`; `npm run shots -- --sandbox --only=A2 --shot-delay=4000` screenshots a
+`npx electron . --sandbox` / `--selftest`; add `--hidden` for automated runs (`src/main/quiet.ts`: the window is
+invisible, click-through and never takes focus; links, files and the text clipboard are stood in for, so tests never
+disturb the user); `npm run shots -- --sandbox --only=A2 --shot-delay=4000` screenshots a
 scene (native web views don't appear in screenshots). `npm test` runs unit tests.
 
 Defaults chosen for open questions so far: Q2 side columns auto (live ≥1600px, chips below, thin strip when split
