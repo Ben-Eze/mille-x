@@ -2,11 +2,13 @@
 // (named by citation key), and create the item. Sources: arXiv API, Crossref, YouTube oEmbed, GitHub API, the page
 // itself (citation_* / og: meta tags). No accounts or keys needed.
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { DetectResult, Item, SaveOptions } from '@shared/types'
 import { addMember, addTrail, allItems, currentProject, findDuplicate, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
+import { isAbs } from '@shared/paths'
+import { readConfig } from './config'
 import { log } from './logger'
 
 const UA = 'mille-X research tool (https://github.com/Ben-Eze/mille-x)'
@@ -32,7 +34,7 @@ export function detect(raw: string): DetectResult | null {
   if (YT_RE.test(s)) return { type: 'Video', title: 'YouTube video', sub: 'Title and channel from YouTube', input: s }
   const gh = s.match(GH_RE)
   if (gh) return { type: 'Repo', title: `${gh[1]}/${gh[2]}`, sub: 'GitHub repository · browse or clone into the code folder', input: s }
-  if (/^[a-z]:\\|^\\\\|^\/|^file:/i.test(s)) return { type: 'Local PDF', title: basename(s.replace(/^file:\/+/, '')), sub: 'Referenced where it is (or moved into papers\\)', input: s.replace(/^file:\/+/, '') }
+  if (/^[a-z]:\\|^\\\\|^\/|^file:/i.test(s)) return { type: 'Local PDF', title: basename(s.replace(/^file:\/+/, '')), sub: 'Copied into papers/ so every computer can open it', input: s.replace(/^file:\/+/, '') }
   if (/^(https?:\/\/|www\.)/i.test(s) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(s)) return { type: 'Web page', title: s.replace(/^https?:\/\//, '').split('/')[0], sub: 'Title, authors and dates read from the page', input: /^https?:/i.test(s) ? s : `https://${s}` }
   return { type: 'Snippet', title: s.slice(0, 70) + (s.length > 70 ? '…' : ''), sub: 'Text snippet', input: s }
 }
@@ -262,27 +264,88 @@ export async function save(input: string, opts: SaveOptions = {}): Promise<Item>
   return it
 }
 
-/** Add a local file (PDF, .md, .txt): referenced in place, or moved into papers\ (P2, P3.4 download catch). */
+/** Copy (or move) a file into papers\ under a name no other file there has. Returns its absolute path. */
+function intoPapers(path: string, name: string, move: boolean): string {
+  const dir = join(researchRoot(), 'papers')
+  mkdirSync(dir, { recursive: true })
+  const ext = extname(path).toLowerCase()
+  let dest = join(dir, name + ext)
+  for (let i = 2; existsSync(dest); i++) dest = join(dir, `${name}-${i}${ext}`)
+  if (move) {
+    try {
+      renameSync(path, dest)
+      return dest
+    } catch {
+      /* across drives: copy (the original stays where it was) */
+    }
+  }
+  copyFileSync(path, dest)
+  return dest
+}
+
+/** A file outside the research root exists on one computer only, so it is never referenced in place (P2, OneDrive)...
+ *  except in the GoodNotes export folder, which stays referenced (D1: GoodNotes re-exports over the same file). */
+function outsideRoot(abs: string): boolean {
+  if (!isAbs(toStoredPath(abs))) return false
+  const gn = readConfig().goodnotesFolder
+  const r = gn ? relative(gn, abs) : '..'
+  return !r || r.startsWith('..') || isAbsolute(r)
+}
+
+/** Add a local file (PDF, .md, .txt). Files outside the research root are copied into papers\ (moved with `move`, the
+ *  P3.4 download catch), so every computer that syncs the root can open them. */
 export function addLocalFile(path: string, opts: SaveOptions = {}): Item {
   const ext = extname(path).toLowerCase()
   const title = basename(path, ext).replace(/[_-]+/g, ' ')
+  const name = citeKey([], undefined, title, new Set()) // the file's name in papers\ (the item's key may get a suffix)
+  // Added before, back when files were referenced in place: copy it in now.
+  const old = findDuplicate({ file: toStoredPath(path) })
+  if (old) return attach(adoptFiles(old), opts)
   let stored = path
-  if (opts.move && ext === '.pdf') {
-    const key = citeKey([], undefined, title)
-    const dest = join(researchRoot(), 'papers', `${key}.pdf`)
-    mkdirSync(join(researchRoot(), 'papers'), { recursive: true })
-    try {
-      renameSync(path, dest)
-    } catch {
-      copyFileSync(path, dest) // across drives: copy (the original stays in Downloads)
-    }
-    stored = dest
+  if (outsideRoot(path) || (opts.move && ext === '.pdf')) {
+    const same = join(researchRoot(), 'papers', name + ext) // the same file added again
+    stored = existsSync(same) && statSync(same).size === statSync(path).size ? same : intoPapers(path, name, !!opts.move)
   }
   const dup = findDuplicate({ file: toStoredPath(stored) })
   if (dup) return attach(dup, opts)
   const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(stored), key: citeKey([], undefined, title), tags: opts.tags ?? [], openedFrom: opts.openedFrom, home: currentProject().slug }))
   log('info', 'O2', `added local file: ${basename(stored)}`)
   return attach(it, opts)
+}
+
+/** Items added before local files were copied in point at a file outside the research root (e.g. a Mac's Downloads),
+ *  which only that computer has. On the computer that has it, copy it into papers\ so every computer sees it. */
+export function adoptFiles(it: Item): Item {
+  const patch: Partial<Item> = {}
+  for (const k of ['file', 'annotated'] as const) {
+    const s = it[k]
+    if (!s || !isAbs(s)) continue
+    const rel = toStoredPath(s)
+    if (!isAbs(rel)) {
+      patch[k] = rel // inside the root after all: store it relative
+      continue
+    }
+    if (!existsSync(s) || !outsideRoot(s)) continue // on another computer (adopted when mille-X runs there), or GoodNotes'
+    try {
+      patch[k] = toStoredPath(intoPapers(s, (it.key || 'file') + (k === 'annotated' ? '-annotated' : ''), false))
+      log('info', 'O2', `copied ${basename(s)} into papers\\ so other computers can open it`)
+    } catch (e) {
+      log('warn', 'O2', `couldn't copy ${s} into papers\\: ${(e as Error).message}`)
+    }
+  }
+  return Object.keys(patch).length ? updateItem(it.id, patch) : it
+}
+
+/** adoptFiles for every item; the number changed. */
+export function adoptAllFiles(): number {
+  let n = 0
+  for (const it of allItems()) if (adoptFiles(it) !== it) n++
+  return n
+}
+
+/** Point an item at a file the user picked (its old one is on another computer): copied into papers\. */
+export function relinkFile(it: Item, path: string): Item {
+  return updateItem(it.id, { file: toStoredPath(outsideRoot(path) ? intoPapers(path, it.key || 'file', false) : path) })
 }
 
 /** Minimal BibTeX import (P2.1: Zotero / Research Rabbit exports). */

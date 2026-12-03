@@ -1,10 +1,10 @@
 // IPC for the data layer. Every mutation broadcasts a fresh ProjectData snapshot so all panes stay in sync.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
-import { detect, importBibtex, save, addLocalFile } from './ingest'
+import { detect, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, relinkFile } from './ingest'
 import { writeBib, toBibtex } from './bib'
 import { log } from './logger'
 import { indexDocs } from './search'
@@ -96,7 +96,26 @@ export const dataHandlers: Record<string, Handler> = {
   'item:addToProject': (id: string) => (D.addMember(D.currentProject().slug, id), broadcast()),
   'item:file': (id: string) => {
     const it = D.getItem(id)
-    return it ? D.itemFile(it) : null
+    if (!it) return null
+    const a = adoptFiles(it) // a file outside the research root that this computer has: copy it in (OneDrive)
+    if (a !== it) broadcast()
+    return D.itemFile(a)
+  },
+  /** The item's file isn't on this computer (added on another one, outside the research root). */
+  'item:fileMissing': (id: string) => {
+    const it = D.getItem(id)
+    const f = it && D.itemFile(it)
+    return !!f && !existsSync(f)
+  },
+  /** Pick the file for an item whose file is on another computer; it is copied into papers\. */
+  'item:locate': async (id: string) => {
+    const it = D.getItem(id)
+    if (!it) return null
+    const r = await dialog.showOpenDialog({ title: `Find ${it.title}`, properties: ['openFile'], filters: [{ name: 'Documents', extensions: ['pdf', 'md', 'txt'] }] })
+    if (r.canceled) return null
+    const out = relinkFile(it, r.filePaths[0])
+    broadcast()
+    return D.itemFile(out)
   },
   'item:annotatedFile': (id: string) => {
     const it = D.getItem(id)
@@ -202,4 +221,16 @@ export function registerDataIpc(): void {
       }
     })
   }
+  // Items still pointing outside the research root: copy the ones this computer has into papers\ (OneDrive).
+  setTimeout(() => {
+    try {
+      const n = adoptAllFiles()
+      if (n) {
+        log('info', 'O2', `${n} item file(s) copied into papers/ so every computer can open them`)
+        broadcast()
+      }
+    } catch (e) {
+      log('warn', 'O2', `adopting files: ${(e as Error).message}`)
+    }
+  }, 4000)
 }
