@@ -15,7 +15,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
-import { bounds, dist, duplicated, edgeAt, insertKey, lassoSelect, moved, newId, nodeAt, pageOrder, rectPoly, tidy, type Inserted, type Node, type Selection } from '@shared/graph'
+import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, insertKey, lassoSelect, moved, newId, nodeAt, pageOrder, rectPoly, tidy, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, StrokeShape } from '@/components/AnnLayer'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
 import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
@@ -24,13 +24,12 @@ import { I, Seg, Sheet, SyncDot } from './ui'
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 type Tool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'text'
-type GraphTool = 'point' | 'edge' | 'move' | 'label' | 'colour'
+type GraphTool = 'point' | 'edge' | 'move' | 'label' | 'paint' | 'delete'
 type XY = [number, number]
 const ZOOM_MIN = 0.6
 const ZOOM_MAX = 4
 const GAP = 18
 const PAD = 20
-const NODE_R = { s: 0.011, m: 0.017, l: 0.025 }
 const HOLD_MS = 700
 interface Hl {
   id: string
@@ -91,20 +90,27 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const [tool, setTool] = useState<Tool>('pen')
   const [penColours, setPenColours] = useState<string[]>(() => load('millex.penColours', ['#1F1F1F', '#2B5DA8', '#C0392B', '#1E8449']))
   const [penIdx, setPenIdx] = useState(0)
-  const [penWidth, setPenWidth] = useState(() => load('millex.penWidth', 1))
+  // Three size presets per tool: tap one to use it, tap it again to change it
+  const [penSizes, setPenSizes] = useState<number[]>(() => load('millex.penSizes', [0.6, 1, 1.8]))
+  const [penSizeIdx, setPenSizeIdx] = useState(1)
+  const penWidth = penSizes[penSizeIdx] ?? 1
   const [penDash, setPenDash] = useState(false)
-  const [penShape, setPenShape] = useState<'free' | 'line' | 'arrow'>('free')
+  const [penArrow, setPenArrow] = useState<'none' | 'end' | 'both'>('none')
   const [markColours, setMarkColours] = useState<string[]>(() => load('millex.markColours', ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']))
   const [markIdx, setMarkIdx] = useState(0)
-  const [markSize, setMarkSize] = useState(() => load('millex.markSize', 1))
+  const [markSizes, setMarkSizes] = useState<number[]>(() => load('millex.markSizes', [0.6, 1, 1.6]))
+  const [markSizeIdx, setMarkSizeIdx] = useState(1)
+  const markSize = markSizes[markSizeIdx] ?? 1
+  const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter'; i: number } | null>(null)
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>('free')
   const [textSize, setTextSize] = useState(0.022)
   const [graph, setGraph] = useState(false)
   const [gtool, setGtool] = useState<GraphTool>('point')
-  const [nodeSize, setNodeSize] = useState<'s' | 'm' | 'l'>('m')
+  /** D1.6: node and edge size together, one of five stops; the slider also resizes the cluster in hand */
+  const [graphStop, setGraphStop] = useState(2)
+  const [activeNode, setActiveNode] = useState<string | null>(null)
   const [arrows, setArrows] = useState(false)
-  const [finger, setFinger] = useState(() => localStorage.getItem('millex.fingerDraw') === '1')
-  const [menu, setMenu] = useState<'pen' | 'highlighter' | 'lasso' | 'maths' | null>(null)
+  const [menu, setMenu] = useState<'maths' | null>(null)
   // Selection, clipboard, a pending edge, what's live
   const [sel, setSel] = useState<{ page: number; s: Selection } | null>(null)
   const [clip, setClip] = useState<{ strokes: InkStroke[]; objects: AnnObject[]; page: number } | null>(null)
@@ -141,8 +147,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
 
   useEffect(() => save('millex.penColours', penColours), [penColours])
   useEffect(() => save('millex.markColours', markColours), [markColours])
-  useEffect(() => save('millex.penWidth', penWidth), [penWidth])
-  useEffect(() => save('millex.markSize', markSize), [markSize])
+  useEffect(() => save('millex.penSizes', penSizes), [penSizes])
+  useEffect(() => save('millex.markSizes', markSizes), [markSizes])
 
   // Load the PDF, its ink and page objects, and the laptop's highlights (they belong to the original).
   useEffect(() => {
@@ -242,8 +248,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       inner.style.transform = `translate(${p.m[0] - p.m0[0]}px, ${p.m[1] - p.m0[1]}px) scale(${p.k})`
     }
     const start = (e: TouchEvent): void => {
-      if (stylus(e)) return void e.preventDefault()
-      if (finger && e.touches.length === 1) return void e.preventDefault()
+      // The Pencil mustn't scroll; but a Pencil tap on a button (the lasso's Copy, Delete…) must still click it
+      if (stylus(e)) return void (!(e.target as Element).closest?.('button, input, label, .r-selbar') && e.preventDefault())
       if (e.touches.length !== 2 || !pagesEl.current) return
       e.preventDefault()
       const m0 = mid(e)
@@ -251,7 +257,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       pinch.current = { d0: span(e), m0, q: [m0[0] - r.left, m0[1] - r.top], z0: zoomRef.current, k: 1, m: m0 }
     }
     const move = (e: TouchEvent): void => {
-      if (stylus(e) || (finger && e.touches.length === 1)) return void e.preventDefault()
+      if (stylus(e)) return void (!(e.target as Element).closest?.('button, input, label, .r-selbar') && e.preventDefault())
       const p = pinch.current
       if (!p || e.touches.length !== 2) return
       e.preventDefault()
@@ -287,7 +293,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       el.removeEventListener('gesturestart', gesture)
       el.removeEventListener('gesturechange', gesture)
     }
-  }, [finger])
+  }, [])
   const settle = (): void => {
     const a = anchor.current
     const el = stage.current
@@ -364,8 +370,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penShape, markColours, markIdx, markSize, lassoKind, nodeSize, arrows, aspectOf, textSize })
-  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penShape, markColours, markIdx, markSize, lassoKind, nodeSize, arrows, aspectOf, textSize }
+  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize })
+  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
 
   const impl = useRef<Ctl & { erase(page: number, xy: XY): void }>(null!)
@@ -378,29 +384,35 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
         if (c.graph) {
           if (c.gtool === 'point') {
-            const n: AnnObject = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: NODE_R[c.nodeSize], colour: c.penColours[c.penIdx] }
+            const n: AnnObject = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: GRAPH_SIZES[c.graphStop].r, colour: c.penColours[c.penIdx] }
             putObjects([], [n])
+            setActiveNode(n.id)
             return
           }
           if (c.gtool === 'edge') return setL({ page, kind: 'edge', from: xy, to: xy, a: nodeAt(nodes, xy, a)?.id ?? null })
+          const edges = objs.filter((o): o is Edge => o.kind === 'edge')
+          const hitNode = nodeAt(nodes, xy, a)
+          const hit = hitNode ?? edgeAt(edges, nodes, xy, a)
+          if (hitNode) setActiveNode(hitNode.id)
+          else if (hit && hit.kind === 'edge') setActiveNode(hit.from)
           if (c.gtool === 'move') {
-            const n = nodeAt(nodes, xy, a)
-            if (n) setL({ page, kind: 'node', id: n.id, d: [0, 0], from: xy })
+            if (hitNode) setL({ page, kind: 'node', id: hitNode.id, d: [0, 0], from: xy })
             return
           }
           if (c.gtool === 'label') {
-            const hit = nodeAt(nodes, xy, a) ?? edgeAt(objs.filter((o) => o.kind === 'edge') as never, nodes, xy, a)
             if (hit) setLabelFor(hit)
             return
           }
-          if (c.gtool === 'colour') {
-            const hit = nodeAt(nodes, xy, a) ?? edgeAt(objs.filter((o) => o.kind === 'edge') as never, nodes, xy, a)
-            if (hit) putObjects([hit], [{ ...hit, colour: c.penColours[c.penIdx] } as AnnObject])
+          if (c.gtool === 'paint') {
+            if (hit) putObjects([hit], [{ ...hit, colour: c.penColours[c.penIdx], ...(hit.kind === 'node' ? { fill: undefined } : {}) } as AnnObject])
+            return
+          }
+          if (c.gtool === 'delete') {
+            if (hit) putObjects(withEdges([hit]), [])
             return
           }
         }
         if (c.tool === 'pen' || c.tool === 'highlighter') {
-          if (c.tool === 'pen' && c.penShape !== 'free') return setL({ page, kind: 'shape', from: xy, to: xy })
           hold.current.at = xy
           setL({ page, kind: 'ink', points: [p] })
           return
@@ -464,6 +476,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
             colour: hl ? c.markColours[c.markIdx] : c.penColours[c.penIdx],
             width: hl ? c.markSize : c.penWidth,
             dash: !hl && c.penDash ? true : undefined,
+            arrow: !hl && c.penArrow !== 'none' ? c.penArrow : undefined,
             shape: l.straight ? 'line' : undefined,
             points: l.straight ? [l.points[0], l.points[l.points.length - 1]] : l.points
           })
@@ -471,7 +484,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         }
         if (l.kind === 'shape') {
           if (dist(l.from, l.to, a) < 0.005) return
-          addStroke({ ...base, tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash || undefined, shape: c.penShape === 'arrow' ? 'arrow' : 'line', points: [l.from, l.to] })
+          addStroke({ ...base, tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash || undefined, arrow: c.penArrow !== 'none' ? c.penArrow : undefined, shape: 'line', points: [l.from, l.to] })
           return
         }
         if (l.kind === 'edge') {
@@ -480,7 +493,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           const nodeFor = (xy: XY): string => {
             const hit = nodeAt([...nodes, ...(made as Node[])], xy, a)
             if (hit) return hit.id
-            const n: Node = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: NODE_R[c.nodeSize], colour: c.penColours[c.penIdx] }
+            const n: Node = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: GRAPH_SIZES[c.graphStop].r, colour: c.penColours[c.penIdx] }
             made.push(n)
             return n.id
           }
@@ -488,15 +501,17 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           if (dragged) {
             const from = l.a ?? nodeFor(l.from)
             const to = nodeFor(l.to)
-            if (from !== to) made.push({ id: newId(), kind: 'edge', page, from, to, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined })
+            if (from !== to) made.push({ id: newId(), kind: 'edge', page, from, to, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined, width: GRAPH_SIZES[c.graphStop].w })
             putObjects([], made)
+            setActiveNode(to)
             setPending(null)
             return
           }
           // A tap: the first picks the start (making a node if needed), the second draws the edge
           const target = l.a ?? nodeFor(l.from)
           if (c.pending && c.pending !== target && nodes.some((n) => n.id === c.pending)) {
-            made.push({ id: newId(), kind: 'edge', page, from: c.pending, to: target, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined })
+            made.push({ id: newId(), kind: 'edge', page, from: c.pending, to: target, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined, width: GRAPH_SIZES[c.graphStop].w })
+            setActiveNode(target)
             setPending(null)
           } else setPending(target)
           putObjects([], made)
@@ -568,6 +583,18 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     setTool('lasso')
     setSel({ page, s: { strokes: d.strokes.map((x) => x.id), objects: d.objects.map((x) => x.id) } })
   }
+  /** The size slider: new nodes and edges take it, and the cluster in hand (the last node touched) is resized. */
+  const resizeCluster = (stop: number): void => {
+    setGraphStop(stop)
+    const page = objects.find((o) => o.id === activeNode)?.page
+    if (!activeNode || page === undefined) return
+    const objs = objectsBy.get(page) ?? []
+    const edges = objs.filter((o): o is Edge => o.kind === 'edge')
+    const ids = cluster(activeNode, edges)
+    const { r, w } = GRAPH_SIZES[stop]
+    const before = objs.filter((o) => (o.kind === 'node' && ids.has(o.id)) || (o.kind === 'edge' && ids.has(o.from) && ids.has(o.to)))
+    putObjects(before, before.map((o) => (o.kind === 'node' ? { ...o, r } : { ...o, width: w }) as AnnObject))
+  }
   const tidyPage = (): void => {
     const page = sel?.page ?? current
     const objs = objectsBy.get(page) ?? []
@@ -621,14 +648,30 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const selected = useMemo(() => new Set([...(sel?.s.strokes ?? []), ...(sel?.s.objects ?? [])]), [sel])
   const drawable = !annotated
   const pickTool = (t: Tool): void => {
-    if (tool === t && (t === 'pen' || t === 'highlighter' || t === 'lasso')) return setMenu(menu === t ? null : t)
     setTool(t)
     setMenu(null)
+    setSizeEdit(null)
     setGraph(false)
     if (t !== 'lasso') setSel(null)
   }
-  const swatches = (cols: string[], idx: number, pick: (i: number) => void): ReactNode =>
-    cols.map((c, i) => <button key={i} className={`r-sw${i === idx ? ' on' : ''}`} style={{ background: c }} onClick={() => pick(i)} aria-label={c} />)
+  /** Colours: tap one to use it; tap the one in use to change it (the colour picker). */
+  const swatches = (cols: string[], idx: number, pick: (i: number) => void, change: (cols: string[]) => void): ReactNode =>
+    cols.map((c, i) =>
+      i === idx ? (
+        <label key={i} className="r-sw on" style={{ background: c }} title="Tap to change this colour">
+          <input type="color" value={c} onChange={(e) => change(cols.map((x, j) => (j === i ? e.target.value : x)))} />
+        </label>
+      ) : (
+        <button key={i} className="r-sw" style={{ background: c }} onClick={() => pick(i)} aria-label={c} />
+      )
+    )
+  /** Sizes: tap one to use it; tap the one in use to change it (a slider). */
+  const sizes = (which: 'pen' | 'highlighter', vals: number[], idx: number, pick: (i: number) => void, preview: (v: number) => ReactNode): ReactNode =>
+    vals.map((v, i) => (
+      <button key={i} className={`r-size${i === idx ? ' on' : ''}`} onClick={() => (i === idx ? setSizeEdit(sizeEdit && sizeEdit.i === i && sizeEdit.tool === which ? null : { tool: which, i }) : (pick(i), setSizeEdit(null)))} aria-label={`size ${i + 1}`}>
+        {preview(v)}
+      </button>
+    ))
 
   return (
     <div className="r-root" data-spec-id="D1.3">
@@ -650,25 +693,34 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           <button className={`r-tool${!graph && tool === 'pen' ? ' on' : ''}`} onClick={() => pickTool('pen')} aria-label="Pen"><I n="pen" /></button>
           <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter"><I n="marker" /></button>
           <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" /></button>
-          <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><LassoIcon rect={lassoKind === 'rect'} /></button>
+          <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => (tool === 'lasso' && !graph ? setLassoKind(lassoKind === 'rect' ? 'free' : 'rect') : pickTool('lasso'))} aria-label="Lasso" title="Tap again: rectangle / freeform"><LassoIcon rect={lassoKind === 'rect'} /></button>
           <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 18px var(--serif, Georgia)' }}>T</span></button>
           <button className={`r-tool wide${graph ? ' on' : ''}`} onClick={() => setMenu(menu === 'maths' ? null : 'maths')} aria-label="Maths">∑ ▾</button>
           <span className="r-sep-v" />
           {/* the current tool's colours and sizes, beside it (GoodNotes) */}
-          {(graph || tool === 'pen' || tool === 'text') && swatches(penColours, penIdx, (i) => (i === penIdx && !graph ? setMenu('pen') : setPenIdx(i)))}
+          {(graph || tool === 'pen' || tool === 'text') && swatches(penColours, penIdx, setPenIdx, setPenColours)}
           {!graph && tool === 'pen' && (
             <>
               <span className="r-sep-v" />
-              {[0.6, 1, 1.8].map((w) => <button key={w} className={`r-size${Math.abs(penWidth - w) < 0.05 ? ' on' : ''}`} onClick={() => setPenWidth(w)} aria-label={`width ${w}`}><span style={{ width: 16, height: 2 + w * 2.4, background: 'var(--text)', borderRadius: 3 }} /></button>)}
-              {penShape !== 'free' && <span className="c-chip">{penShape}</span>}
-              {penDash && <span className="c-chip">dashed</span>}
+              {sizes('pen', penSizes, penSizeIdx, setPenSizeIdx, (v) => <span style={{ width: 18, height: Math.max(2, Math.min(14, 1 + v * 2.6)), background: 'var(--text)', borderRadius: 4 }} />)}
+              <span className="r-sep-v" />
+              <button className={`r-tool${penDash ? ' on' : ''}`} onClick={() => setPenDash(!penDash)} aria-label={penDash ? 'Dotted' : 'Solid'} title="Solid / dotted">
+                <svg width={26} height={10} viewBox="0 0 26 10"><path d="M2 5H24" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeDasharray={penDash ? '0.01 5' : undefined} /></svg>
+              </button>
+              <button className={`r-tool${penArrow !== 'none' ? ' on' : ''}`} onClick={() => setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')} aria-label={`Line ends: ${penArrow}`} title="Line / arrow / double arrow">
+                <svg width={28} height={14} viewBox="0 0 28 14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 7H25" />
+                  {penArrow !== 'none' && <path d="M19 2.5L25 7L19 11.5" />}
+                  {penArrow === 'both' && <path d="M9 2.5L3 7L9 11.5" />}
+                </svg>
+              </button>
             </>
           )}
           {!graph && tool === 'highlighter' && (
             <>
-              {swatches(markColours, markIdx, (i) => (i === markIdx ? setMenu('highlighter') : setMarkIdx(i)))}
+              {swatches(markColours, markIdx, setMarkIdx, setMarkColours)}
               <span className="r-sep-v" />
-              {[0.6, 1, 1.6].map((w) => <button key={w} className={`r-size${Math.abs(markSize - w) < 0.05 ? ' on' : ''}`} onClick={() => setMarkSize(w)} aria-label={`size ${w}`}><span style={{ width: 16, height: 4 + w * 6, background: markColours[markIdx], opacity: 0.6, borderRadius: 2 }} /></button>)}
+              {sizes('highlighter', markSizes, markSizeIdx, setMarkSizeIdx, (v) => <span style={{ width: 18, height: Math.max(3, Math.min(18, 3 + v * 6)), background: markColours[markIdx], opacity: 0.7, borderRadius: 2 }} />)}
             </>
           )}
           {!graph && tool === 'lasso' && (
@@ -679,22 +731,24 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           )}
           {!graph && tool === 'text' && [0.016, 0.022, 0.032].map((s) => <button key={s} className={`r-size${textSize === s ? ' on' : ''}`} onClick={() => setTextSize(s)}><span style={{ font: `600 ${10 + s * 300}px var(--font)` }}>A</span></button>)}
           <span className="grow" />
-          <button className={`r-tool${finger ? ' on' : ''}`} title="Draw with a finger (no Pencil)" onClick={() => { setFinger(!finger); localStorage.setItem('millex.fingerDraw', finger ? '0' : '1') }} style={{ fontSize: 18 }}>☝</button>
         </div>
       )}
       {drawable && graph && (
         <div className="r-toolbar r-graphbar" data-spec-id="D1.6">
-          <span className="label" style={{ padding: '0 6px' }}>Graph</span>
-          {(['point', 'edge', 'move', 'label', 'colour'] as const).map((g) => (
-            <button key={g} className={`btn sm${gtool === g ? ' pri' : ''}`} onClick={() => { setGtool(g); setPending(null) }}>{{ point: '• Point', edge: '— Edge', move: '✥ Move', label: 'Aa Label', colour: '◐ Colour' }[g]}</button>
+          {(['point', 'edge', 'move', 'label', 'paint', 'delete'] as const).map((g) => (
+            <button key={g} className={`btn sm${gtool === g ? ' pri' : ''}`} onClick={() => { setGtool(g); setPending(null) }}>{{ point: '● Point', edge: '— Edge', move: '✥ Move', label: 'Aa Label', paint: '◐ Paint', delete: '✕ Delete' }[g]}</button>
           ))}
           <span className="r-sep-v" />
-          <button className={`btn sm${arrows ? ' pri' : ''}`} onClick={() => setArrows(!arrows)} title="Edges with arrowheads (a directed graph)">→ Arrows</button>
-          <Seg options={['s', 'm', 'l'] as const} value={nodeSize} onChange={setNodeSize} labels={{ s: 'S', m: 'M', l: 'L' }} />
+          <button className={`btn sm${arrows ? ' pri' : ''}`} onClick={() => setArrows(!arrows)} title="New edges with arrowheads (a directed graph)">→</button>
+          {/* node and edge size together: five stops, no words; it also resizes the cluster in hand */}
+          <span className="r-graph-size" title="Node and edge size (this cluster)">
+            <span className="dot" style={{ width: 6, height: 6, background: 'var(--text)' }} />
+            <input type="range" min={0} max={GRAPH_SIZES.length - 1} step={1} value={graphStop} onChange={(e) => resizeCluster(Number(e.target.value))} />
+            <span className="dot" style={{ width: 14, height: 14, background: 'var(--text)' }} />
+          </span>
           <button className="btn sm" onClick={tidyPage} title="Even node sizes and spacing, same connections (the selection, or this page)">Tidy</button>
-          <span className="grow" />
-          {pending && <span className="muted" style={{ fontSize: 12 }}>Tap the other end</span>}
           <button className="btn sm" onClick={() => { setGraph(false); setPending(null) }}>Done</button>
+          <span className="grow" />
         </div>
       )}
       {find && (
@@ -724,20 +778,21 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         </div>
       )}
       <div className="r-body">
+        {/* D1.6: what the graph tool in hand does, floating over the page (the bar has no room for it) */}
+        {drawable && graph && <div className="r-hint">{pending ? 'Tap the other end' : { point: 'Tap to place a point', edge: 'Tap two points, or drag between them', move: 'Drag a point; its edges follow', label: 'Tap a point or edge to label it', paint: 'Tap a point or edge to paint it the chosen colour', delete: 'Tap a point or edge to delete it' }[gtool]}</div>}
+        {sizeEdit && (
+          <div className="r-menu" style={{ minWidth: 300 }}>
+            <span className="label">Size {sizeEdit.i + 1} of the {sizeEdit.tool === 'pen' ? 'pen' : 'highlighter'}</span>
+            {sizeEdit.tool === 'pen' ? (
+              <input type="range" min={0.3} max={4} step={0.05} value={penSizes[sizeEdit.i]} onChange={(e) => setPenSizes(penSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+            ) : (
+              <input type="range" min={0.4} max={2.5} step={0.05} value={markSizes[sizeEdit.i]} onChange={(e) => setMarkSizes(markSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+            )}
+            <button className="btn sm" style={{ alignSelf: 'flex-end' }} onClick={() => setSizeEdit(null)}>Done</button>
+          </div>
+        )}
         {menu && (
           <div className="r-menu" onClick={(e) => e.stopPropagation()}>
-            {menu === 'pen' && (
-              <PenMenu colours={penColours} idx={penIdx} setColours={setPenColours} width={penWidth} setWidth={setPenWidth} dash={penDash} setDash={setPenDash} shape={penShape} setShape={setPenShape} />
-            )}
-            {menu === 'highlighter' && (
-              <div className="col-flex" style={{ gap: 10 }}>
-                <span className="label">Highlighter colours (tap one to change it)</span>
-                <ColourSlots colours={markColours} idx={markIdx} set={setMarkColours} pick={setMarkIdx} />
-                <span className="label">Size</span>
-                <input type="range" min={0.4} max={2.5} step={0.1} value={markSize} onChange={(e) => setMarkSize(Number(e.target.value))} />
-              </div>
-            )}
-            {menu === 'lasso' && <Seg options={['free', 'rect'] as const} value={lassoKind} onChange={(v) => { setLassoKind(v); setMenu(null) }} labels={{ free: 'Freeform', rect: 'Rectangle' }} />}
             {menu === 'maths' && (
               <div className="col-flex" style={{ gap: 6, minWidth: 220 }}>
                 <span className="label">Maths modes</span>
@@ -748,7 +803,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
             <button className="btn sm ghost" style={{ alignSelf: 'flex-end' }} onClick={() => setMenu(null)}>Done</button>
           </div>
         )}
-        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => menu && setMenu(null)}>
+        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
@@ -767,12 +822,11 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
                   hls={annotated ? NONE_H : hlBy.get(p.key) ?? NONE_H}
                   marks={marks.get(p.key)}
                   live={live && live.page === p.key ? live : null}
-                  liveStyle={live && live.page === p.key ? { tool: graph ? 'pen' : tool, colour: tool === 'highlighter' ? markColours[markIdx] : penColour, width: tool === 'highlighter' ? markSize : penWidth, dash: penDash, shape: penShape } : null}
+                  liveStyle={live && live.page === p.key ? { tool: graph ? 'pen' : tool, colour: tool === 'highlighter' ? markColours[markIdx] : penColour, width: tool === 'highlighter' ? markSize : penWidth, dash: penDash, arrow: penArrow } : null}
                   selected={selPage === p.key ? selected : null}
                   selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
                   pending={pending}
                   ctl={drawable ? ctl : null}
-                  finger={finger}
                   tapTools={graph || tool === 'text' || tool === 'lasso'}
                   stage={stage}
                   onSelAction={onSelAction}
@@ -834,7 +888,7 @@ interface Ctl {
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveStyle, selected, selBox, pending, ctl, finger, tapTools, stage, onSelAction, hasNodes
+  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveStyle, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -847,12 +901,11 @@ const Page = memo(function Page({
   hls: Hl[]
   marks?: { r: [number, number, number, number]; cur: boolean }[]
   live: Live | null
-  liveStyle: { tool: string; colour: string; width: number; dash: boolean; shape: string } | null
+  liveStyle: { tool: string; colour: string; width: number; dash: boolean; arrow: 'none' | 'end' | 'both' } | null
   selected: Set<string> | null
   selBox: [number, number, number, number] | null
   pending: string | null
   ctl: Ctl | null
-  finger: boolean
   tapTools: boolean
   stage: React.RefObject<HTMLDivElement | null>
   onSelAction: (a: 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy') => void
@@ -931,7 +984,7 @@ const Page = memo(function Page({
     const y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
     return e.pointerType === 'pen' && e.pressure > 0 ? [x, y, Math.round(e.pressure * 1000) / 1000] : [x, y]
   }
-  const draws = (e: React.PointerEvent): boolean => !!ctl && (e.pointerType === 'pen' || e.pointerType === 'mouse' || (finger && e.pointerType === 'touch'))
+  const draws = (e: React.PointerEvent): boolean => !!ctl && (e.pointerType === 'pen' || e.pointerType === 'mouse')
   const flag = (on: boolean): void => void stage.current?.setAttribute('data-drawing', on ? '1' : '0')
   // Drop points under half a pixel apart as they come (the Pencil sends 240 a second)
   const lastPt = useRef<InkPoint | null>(null)
@@ -944,8 +997,8 @@ const Page = memo(function Page({
 
   const liveShape = ((): ReactNode => {
     if (!live || !liveStyle) return null
-    if (live.kind === 'ink') return <StrokeShape s={{ points: live.points, tool: liveStyle.tool === 'highlighter' ? 'highlighter' : 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.tool !== 'highlighter' && liveStyle.dash, shape: live.straight ? 'line' : undefined }} w={width} h={height} live />
-    if (live.kind === 'shape') return <StrokeShape s={{ points: [live.from, live.to], tool: 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.dash, shape: liveStyle.shape === 'arrow' ? 'arrow' : 'line' }} w={width} h={height} />
+    if (live.kind === 'ink') return <StrokeShape s={{ points: live.points, tool: liveStyle.tool === 'highlighter' ? 'highlighter' : 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.tool !== 'highlighter' && liveStyle.dash, arrow: liveStyle.tool !== 'highlighter' && liveStyle.arrow !== 'none' ? liveStyle.arrow : undefined, shape: live.straight ? 'line' : undefined }} w={width} h={height} live={!live.straight} />
+    if (live.kind === 'shape') return <StrokeShape s={{ points: [live.from, live.to], tool: 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.dash, shape: 'line' }} w={width} h={height} />
     if (live.kind === 'edge') return <line x1={live.from[0] * width} y1={live.from[1] * height} x2={live.to[0] * width} y2={live.to[1] * height} stroke={liveStyle.colour} strokeWidth={2} strokeDasharray="4 4" />
     if (live.kind === 'lasso') return <polygon points={live.poly.map(([x, y]) => `${x * width},${y * height}`).join(' ')} fill="rgba(127,184,255,.08)" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" />
     return null
@@ -972,10 +1025,10 @@ const Page = memo(function Page({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        style={{ touchAction: finger ? 'none' : 'pan-x pan-y' }}
+        style={{ touchAction: 'pan-x pan-y' }}
         onPointerDown={(e) => {
           if (!ctl) return
-          if (e.pointerType === 'touch' && !finger) {
+          if (e.pointerType === 'touch') {
             // A finger scrolls; a quick tap still works for taps (graph, text, lasso actions)
             if (tapTools) touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }
             return
@@ -997,7 +1050,7 @@ const Page = memo(function Page({
         onPointerUp={(e) => {
           if (!ctl) return
           const t = touch.current
-          if (e.pointerType === 'touch' && !finger) {
+          if (e.pointerType === 'touch') {
             touch.current = null
             if (t && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && Date.now() - t.t < 450) {
               ctl.down(pageKey, pt(e))
@@ -1022,12 +1075,22 @@ const Page = memo(function Page({
         {sb && <rect x={sb[0] * width - 6} y={sb[1] * height - 6} width={(sb[2] - sb[0]) * width + 12} height={(sb[3] - sb[1]) * height + 12} fill="none" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" rx={4} />}
       </svg>
       {selBox && !shift && (
-        <div className="r-selbar" style={{ left: Math.max(0, selBox[0] * width), top: Math.max(0, selBox[1] * height - 52) }}>
-          <button className="btn sm" onClick={() => onSelAction('copy')}>Copy</button>
-          <button className="btn sm" onClick={() => onSelAction('duplicate')}>Duplicate</button>
-          <button className="btn sm" onClick={() => onSelAction('colour')}>Colour</button>
-          {hasNodes && <button className="btn sm" onClick={() => onSelAction('tidy')}>Tidy</button>}
-          <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={() => onSelAction('delete')}>Delete</button>
+        // The actions run when the finger or Pencil lifts off the button (not on "click": a Pencil tap on iPad, or a tap
+        // right after the lasso closes, doesn't always make one)
+        <div className="r-selbar" style={{ left: Math.max(0, selBox[0] * width), top: Math.max(0, selBox[1] * height - 52) }} onPointerDown={(e) => e.stopPropagation()}>
+          {(
+            [
+              ['copy', 'Copy'],
+              ['duplicate', 'Duplicate'],
+              ['colour', 'Colour'],
+              ...(hasNodes ? [['tidy', 'Tidy']] : []),
+              ['delete', 'Delete']
+            ] as ['copy' | 'duplicate' | 'colour' | 'tidy' | 'delete', string][]
+          ).map(([a, label]) => (
+            <button key={a} className="btn sm" style={a === 'delete' ? { color: '#FF8A8A' } : undefined} onPointerUp={(e) => { e.stopPropagation(); onSelAction(a) }}>
+              {label}
+            </button>
+          ))}
         </div>
       )}
       <span className="r-num">{isPdf ? pageKey : '+'}</span>
@@ -1040,35 +1103,6 @@ function LassoIcon({ rect }: { rect: boolean }): ReactNode {
     <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeDasharray="3 2.5" strokeLinecap="round">
       {rect ? <rect x="4" y="5" width="16" height="13" rx="1.5" /> : <path d="M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4zM8 14.5c-1 2-1 4 1 5.5" />}
     </svg>
-  )
-}
-
-/** Four colour slots: tap to use, tap the one in use to change it (the system colour picker). */
-function ColourSlots({ colours, idx, set, pick }: { colours: string[]; idx: number; set: (c: string[]) => void; pick: (i: number) => void }): ReactNode {
-  return (
-    <div className="row-flex" style={{ gap: 10 }}>
-      {colours.map((c, i) => (
-        <label key={i} className={`r-sw big${i === idx ? ' on' : ''}`} style={{ background: c }} onClick={() => pick(i)}>
-          <input type="color" value={c} onChange={(e) => set(colours.map((x, j) => (j === i ? e.target.value : x)))} style={{ opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} />
-        </label>
-      ))}
-    </div>
-  )
-}
-
-function PenMenu({ colours, idx, setColours, width, setWidth, dash, setDash, shape, setShape }: { colours: string[]; idx: number; setColours: (c: string[]) => void; width: number; setWidth: (w: number) => void; dash: boolean; setDash: (d: boolean) => void; shape: 'free' | 'line' | 'arrow'; setShape: (s: 'free' | 'line' | 'arrow') => void }): ReactNode {
-  return (
-    <div className="col-flex" style={{ gap: 10, minWidth: 280 }}>
-      <span className="label">Pen colours (tap one to change it)</span>
-      <ColourSlots colours={colours} idx={idx} set={setColours} pick={() => undefined} />
-      <span className="label">Thickness</span>
-      <input type="range" min={0.3} max={4} step={0.1} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
-      <span className="label">Line</span>
-      <Seg options={['solid', 'dashed'] as const} value={dash ? 'dashed' : 'solid'} onChange={(v) => setDash(v === 'dashed')} labels={{ solid: 'Solid', dashed: 'Dashed' }} />
-      <span className="label">Draw</span>
-      <Seg options={['free', 'line', 'arrow'] as const} value={shape} onChange={setShape} labels={{ free: 'Freehand', line: '— Line', arrow: '→ Arrow' }} />
-      <span className="muted" style={{ fontSize: 12 }}>Freehand: hold still at the end of a stroke for a straight line.</span>
-    </div>
   )
 }
 

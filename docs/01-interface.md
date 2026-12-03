@@ -695,16 +695,19 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like GoodNotes, fewer buttons. Top: sidebar · title · search · undo · redo · page n/N
 │                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
-│                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's colours and
-│                     sizes; tap the tool again for all its settings. Pen: four colours you set (black, blue, red,
-│                     green), thickness, solid/dashed, freehand/line/arrow; hold still at the end of a stroke →
-│                     straight line. Highlighter: colours, size. Lasso: freeform or rectangle → Copy, Duplicate,
-│                     Colour, Delete, drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
-│                     Pencil draws (pressure rescaled, 240 Hz points thinned, perfect-freehand); one finger scrolls,
-│                     two pinch and pan together; ☝ draws with a finger. The laptop draws all of it the same.
-├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point (tap → node, size S/M/L) · Edge (tap two nodes, or drag between
-│                     them; empty space makes a node, as Fusion's lines) · Move (edges follow) · Label ($maths$) ·
-│                     Colour · → Arrows (directed) · Tidy (one node size, even spacing, same connections)
+│                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's settings:
+│                     colours (tap to use; tap the one in use to change it), three sizes (tap to use; tap the one
+│                     in use for a slider), and for the pen solid/dotted and plain/arrow/double arrow (tap to
+│                     cycle). Hold still at the end of a stroke → straight line. Lasso: freeform or rectangle (tap
+│                     the lasso again to switch) → Copy, Duplicate, Colour, Delete (they act on lift, Pencil or
+│                     finger), drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
+│                     Pencil draws (pressure rescaled, 240 Hz points thinned, perfect-freehand); one finger
+│                     scrolls, two pinch and pan together. The laptop draws all of it the same.
+├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point · Edge (tap two points, or drag between them; empty space makes a
+│                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·
+│                     Delete (a point takes its edges) · → (directed) · size slider (five stops, no words: points
+│                     and edges together, and it resizes the cluster in hand) · Tidy. Points are solid dots. A hint
+│                     for the tool in hand floats over the page.
 ├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
 │                     watched folder; the laptop attaches it as the annotated copy (status shown)
 ├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here

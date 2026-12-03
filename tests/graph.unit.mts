@@ -66,3 +66,16 @@ assert.ok(prep.pts.length < 30 && prep.pressure, `dense Pencil points thinned ($
 assert.ok(strokeGeometry({ points: [[0.1, 0.1], [0.5, 0.5]], tool: 'pen', shape: 'arrow' }, 800, 1040).head, 'arrows have a head')
 assert.ok(strokeGeometry({ points: dense, tool: 'pen', dash: true }, 800, 1040).line, 'dashed strokes are a stroked line')
 console.log('graph: all passed')
+
+// clusters and size stops (D1.6)
+{
+  const { cluster, sizeStop, GRAPH_SIZES } = await import('../src/shared/graph.ts')
+  const es2 = [edge('1', 'a', 'b'), edge('2', 'b', 'c'), edge('3', 'x', 'y')]
+  assert.deepEqual([...cluster('a', es2)].sort(), ['a', 'b', 'c'])
+  assert.deepEqual([...cluster('y', es2)].sort(), ['x', 'y'])
+  assert.deepEqual([...cluster('lonely', es2)], ['lonely'])
+  assert.equal(sizeStop(GRAPH_SIZES[3].r), 3)
+  const g = strokeGeometry({ points: [[0.1, 0.1], [0.2, 0.15], [0.3, 0.1]], tool: 'pen', arrow: 'both' }, 800, 1040)
+  assert.equal((g.head?.match(/Z/g) ?? []).length, 2, 'two arrowheads')
+  console.log('graph clusters: all passed')
+}

@@ -66,34 +66,64 @@ function centrePath(pts: Pt[]): string {
 /** The stroke's width in page pixels. */
 export const strokeWidth = (s: Pick<InkStroke, 'tool' | 'width'>, w: number): number => (s.tool === 'highlighter' ? MARKER : PEN) * (s.width ?? 1) * (w / INK_BASE_WIDTH)
 
-/** How to draw a stroke on a page `w` × `h` px: a filled outline (freehand), or a stroked path (dashed, lines and
- *  arrows), plus an arrowhead. `live`: still being drawn (the end isn't tapered yet). */
-export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape'>, w: number, h: number, live = false): { fill?: string; line?: string; head?: string; width: number } {
+/** An arrowhead at (x2, y2) pointing away from (x1, y1); returns the head and where the shaft should stop. */
+function head(x1: number, y1: number, x2: number, y2: number, width: number): { d: string; base: [number, number] } {
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1
+  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
+  const hl = 4.5 * width + 6
+  const hw = hl * 0.55
+  const [bx, by] = [x2 - ux * hl, y2 - uy * hl]
+  return { d: `M${x2.toFixed(2)} ${y2.toFixed(2)}L${(bx - uy * hw).toFixed(2)} ${(by + ux * hw).toFixed(2)}L${(bx + uy * hw).toFixed(2)} ${(by - ux * hw).toFixed(2)}Z`, base: [bx, by] }
+}
+
+/** The direction a freehand stroke leaves its end: from the point about `back` px before it. */
+function tail(pts: Pt[], fromEnd: boolean, back: number): [number, number] {
+  const seq = fromEnd ? [...pts].reverse() : pts
+  const [x, y] = seq[0]
+  for (const p of seq) if (Math.hypot(p[0] - x, p[1] - y) >= back) return [p[0], p[1]]
+  return [seq[seq.length - 1][0], seq[seq.length - 1][1]]
+}
+
+/** How to draw a stroke on a page `w` × `h` px: a filled outline (freehand), or a stroked path (straight, dotted),
+ *  plus arrowheads (at the end, or both ends). `live`: still being drawn (the end isn't tapered yet). */
+export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape' | 'arrow'>, w: number, h: number, live = false): { fill?: string; line?: string; head?: string; width: number } {
   const width = strokeWidth(s, w)
+  const arrow = s.arrow ?? (s.shape === 'arrow' ? 'end' : undefined)
+  const heads: string[] = []
   if (s.shape && s.points.length >= 2) {
     const a = s.points[0]
     const b = s.points[s.points.length - 1]
-    const [x1, y1, x2, y2] = [a[0] * w, a[1] * h, b[0] * w, b[1] * h]
-    if (s.shape === 'line') return { line: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`, width }
-    // Arrow: the shaft stops at the head's base, so the tip stays sharp
-    const len = Math.hypot(x2 - x1, y2 - y1) || 1
-    const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
-    const hl = Math.min(len * 0.45, 4.5 * width + 6)
-    const hw = hl * 0.55
-    const [bx, by] = [x2 - ux * hl, y2 - uy * hl]
-    return {
-      line: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${bx.toFixed(2)} ${by.toFixed(2)}`,
-      head: `M${x2.toFixed(2)} ${y2.toFixed(2)}L${(bx - uy * hw).toFixed(2)} ${(by + ux * hw).toFixed(2)}L${(bx + uy * hw).toFixed(2)} ${(by - ux * hw).toFixed(2)}Z`,
-      width
+    let [x1, y1, x2, y2] = [a[0] * w, a[1] * h, b[0] * w, b[1] * h]
+    // The shaft stops at each head's base, so the tips stay sharp
+    if (arrow) {
+      const e = head(x1, y1, x2, y2, width)
+      heads.push(e.d)
+      if (arrow === 'both') {
+        const st = head(x2, y2, x1, y1, width)
+        heads.push(st.d)
+        ;[x1, y1] = st.base
+      }
+      ;[x2, y2] = e.base
     }
+    return { line: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`, head: heads.join('') || undefined, width }
   }
   const { pts, pressure } = prepare(s.points, w, h)
-  if (s.dash) return { line: centrePath(pts), width }
+  if (arrow && pts.length > 1 && !live) {
+    const back = 4.5 * width + 6
+    const end = pts[pts.length - 1]
+    const from = tail(pts, true, back)
+    heads.push(head(from[0], from[1], end[0], end[1], width).d)
+    if (arrow === 'both') {
+      const st = tail(pts, false, back)
+      heads.push(head(st[0], st[1], pts[0][0], pts[0][1], width).d)
+    }
+  }
+  if (s.dash) return { line: centrePath(pts), head: heads.join('') || undefined, width }
   const hl = s.tool === 'highlighter'
   const outline = getStroke(pts, hl
     ? { size: width, thinning: 0, smoothing: 0.65, streamline: 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: !live }
     : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live })
-  return { fill: outlinePath(outline), width }
+  return { fill: outlinePath(outline), head: heads.join('') || undefined, width }
 }
 
 /** The filled path for a freehand stroke (kept for callers that only draw outlines). */
