@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_JOKES, intoWorkHours, normaliseHours, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_JOKES, intoWorkHours, nextWorkDay, normaliseHours, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
 
 // Prefixes from project names
 assert.equal(prefixFor('mille-X'), 'MX')
@@ -136,15 +136,26 @@ assert.equal(intoWorkHours(L(3, 12), WH), L(3, 12), 'inside: unchanged')
 assert.equal(intoWorkHours(L(3, 17), WH), L(3, 17), 'the end itself is fine')
 assert.equal(intoWorkHours(L(3, 20), WH), L(3, 17), 'evening → end of that day')
 assert.equal(intoWorkHours(L(3, 3), WH), L(2, 17), 'small hours → end of the day before')
-assert.equal(intoWorkHours(L(3, 8, 30), { start: 8 * 60, end: 18 * 60 }), L(3, 8, 30), 'custom hours')
+assert.equal(intoWorkHours(L(3, 8, 30), { start: 8 * 60, end: 18 * 60, days: [1, 2, 3, 4, 5] }), L(3, 8, 30), 'custom hours')
 const warnAt = (due: number, set: number): number => Date.parse(deadlineWarnAt(iso(due), iso(set), null, WH))
-assert.equal(warnAt(L(15, 8, 30), L(5, 10)), L(13, 17), '1 day before 8:30 = 8:30 the day before → the evening before that')
+assert.equal(warnAt(L(15, 8, 30), L(5, 10)), L(11, 17), '1 day before Tue 8:30 = Mon 8:30 → Sunday evening → back over the weekend to Friday 17:00')
 assert.equal(warnAt(L(3, 22), L(3, 10)), L(3, 17), '1 h before a 22:00 deadline → 17:00')
 assert.equal(warnAt(L(3, 21), L(3, 20)), L(3, 20, 45), 'never before it was set: stays 15 min before')
 assert.equal(warnAt(L(10, 17), L(3, 10)), L(9, 17), 'already inside: unchanged')
 assert.equal(Date.parse(deadlineWarnAt(iso(L(3, 22)), iso(L(3, 10)))), L(3, 21), 'no hours given → no shift')
 assert.deepEqual(normaliseHours({ start: 600, end: 540 }), DEFAULT_WORK_HOURS, 'start after end → defaults')
-assert.deepEqual(normaliseHours({ start: 480, end: 1080 }), { start: 480, end: 1080 })
+assert.deepEqual(normaliseHours({ start: 480, end: 1080 }), { start: 480, end: 1080, days: [1, 2, 3, 4, 5] })
 assert.deepEqual(normaliseHours(undefined), DEFAULT_WORK_HOURS)
+// Working days (Dec 2026: Fri 4, Sat 5, Sun 6, Mon 7)
+assert.equal(intoWorkHours(L(5, 12), WH), L(4, 17), 'Saturday midday → Friday 17:00')
+assert.equal(intoWorkHours(L(6, 20), WH), L(4, 17), 'Sunday evening → Friday 17:00')
+assert.equal(intoWorkHours(L(7, 8), WH), L(4, 17), 'Monday before the start → Friday 17:00')
+assert.equal(intoWorkHours(L(5, 12), { ...WH, days: [1, 2, 3, 4, 5, 6] }), L(5, 12), 'Saturdays on: unchanged')
+assert.equal(intoWorkHours(L(7, 8), { ...WH, days: [2, 3, 4] }), L(3, 17), 'Tue–Thu only: Monday 8:00 → Thursday')
+assert.equal(warnAt(L(7, 9), L(1, 10)), L(4, 17), '1 day before Monday 9:00 = Sunday → Friday 17:00')
+assert.equal(nextWorkDay(new Date(2026, 11, 4, 15)).getDate(), 7, 'after Friday comes Monday')
+assert.equal(nextWorkDay(new Date(2026, 11, 3, 15)).getDate(), 4)
+assert.deepEqual(normaliseHours({ start: 540, end: 1020, days: [] }).days, [1, 2, 3, 4, 5], 'no days → Mon–Fri')
+assert.deepEqual(normaliseHours({ start: 540, end: 1020, days: [6, 1, 1, 9] }).days, [1, 6])
 
 console.log('tickets: all passed')

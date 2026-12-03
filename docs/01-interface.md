@@ -683,13 +683,15 @@ P11
                   "end of week") with a live preview · presets · three weeks of days from this week (‹ › later) ·
                   times (working start, 12:00, 14:00, working end / start, 12:00, end, 23:59, or hh:mm) · [Set ↵];
                   a day alone gets the working day's start (reminder) or end (deadline); presets follow them too
-                  (End of day, Tomorrow 9:00 … with the settings' times)
+                  (End of day, Tomorrow 9:00 … with the settings' times; "Tomorrow" is the next working day, so
+                  Monday on a Friday, also for Snooze); days off are dimmed in the picker
                   Remind: at that time a notification (Windows when mille-X is behind, a toast inside it); the card
                   turns yellow until it's seen (card opened, notification clicked, [Seen]); [Snooze 1 h] [Tomorrow]
                   Deadline: reminded before it, by how far away it was when set (Settings › Board, ~10% left):
                   ≤ 4 h → 15 min · ≤ 1 day → 1 h · ≤ 1 month → 1 day · ≤ 2 months → 3 days · further → 1 week;
-                  and inside working hours (Settings › Board, default 9:00–17:00): one that would fall outside
-                  comes earlier, at the end of that working day or the day before (never before it was set);
+                  and inside working time (Settings › Board, default Mon–Fri 9:00–17:00): one that would fall
+                  outside comes earlier, at the end of that working day or the working day before (Saturday →
+                  Friday 17:00; never before it was set);
                   the card is red from that reminder until it's done ("overdue" after the deadline);
                   a deadline under 15 min away gets a rotating joke ("That's now!! Less kanbanning, more doing!")
                   card foot: within 3 h a countdown (⏰ in 40 min), otherwise the day (⚑ due Fri 17:00,

@@ -247,25 +247,43 @@ export function normaliseTiers(tiers: DeadlineTier[] | undefined | null): Deadli
   return sorted
 }
 
-/** Working hours, minutes after midnight (local time). Deadline reminders land inside them. */
+/** Working time (local): hours as minutes after midnight, days as 0 = Sunday … 6 = Saturday. Deadline reminders
+ *  land inside it. */
 export interface WorkHours {
   start: number
   end: number
+  days: number[]
 }
-export const DEFAULT_WORK_HOURS: WorkHours = { start: 9 * 60, end: 17 * 60 }
+export const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5]
+export const DEFAULT_WORK_HOURS: WorkHours = { start: 9 * 60, end: 17 * 60, days: DEFAULT_WORK_DAYS }
 
 export function normaliseHours(h: Partial<WorkHours> | undefined | null): WorkHours {
   const ok = (m: unknown): m is number => typeof m === 'number' && Number.isFinite(m) && m >= 0 && m <= 24 * 60
-  return h && ok(h.start) && ok(h.end) && h.start < h.end ? { start: h.start, end: h.end } : DEFAULT_WORK_HOURS
+  const days = Array.isArray(h?.days) ? [...new Set(h.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : []
+  const time = h && ok(h.start) && ok(h.end) && h.start < h.end ? { start: h.start, end: h.end } : { start: DEFAULT_WORK_HOURS.start, end: DEFAULT_WORK_HOURS.end }
+  return { ...time, days: days.length ? days : DEFAULT_WORK_DAYS }
 }
 
-/** A moment outside working hours → the end of that working day, or of the day before if it's before the start. */
+export const isWorkDay = (d: Date, wh: Pick<WorkHours, 'days'> = DEFAULT_WORK_HOURS): boolean => (wh.days ?? DEFAULT_WORK_DAYS).includes(d.getDay())
+
+/**
+ * A moment outside working time → the end of the working day it belongs to, going back: the same day if it's after
+ * hours, the day before if it's before the start, and back over days off (a Saturday → Friday's end).
+ */
 export function intoWorkHours(ms: number, wh: WorkHours = DEFAULT_WORK_HOURS): number {
   const d = new Date(ms)
   const m = d.getHours() * 60 + d.getMinutes()
-  if (m >= wh.start && m <= wh.end) return ms
+  if (isWorkDay(d, wh) && m >= wh.start && m <= wh.end) return ms
   const out = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (m < wh.start ? 1 : 0), 0, wh.end, 0, 0)
+  for (let i = 0; i < 7 && !isWorkDay(out, wh); i++) out.setDate(out.getDate() - 1)
   return out.getTime()
+}
+
+/** The next working day after `from` (tomorrow, or Monday on a Friday). */
+export function nextWorkDay(from: Date, wh: Pick<WorkHours, 'days'> = DEFAULT_WORK_HOURS): Date {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1)
+  for (let i = 0; i < 7 && !isWorkDay(d, wh); i++) d.setDate(d.getDate() + 1)
+  return d
 }
 
 /**

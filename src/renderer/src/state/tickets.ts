@@ -1,6 +1,6 @@
 // P11 helpers shared by the Board pane, the T.7 chip, O9 New ticket, the palette and the shelf: context capture from
 // whatever you're looking at, reopening a reference at its source, promoting, copying and sending to Claude Code.
-import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, DONE_FOLD_DAYS, STATUSES, STATUS_LABEL, branchName, isNow, type DeadlineTier, type WorkHours, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, DONE_FOLD_DAYS, nextWorkDay, STATUSES, STATUS_LABEL, branchName, isNow, type DeadlineTier, type WorkHours, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { META, typeOf } from '@/panes/registry'
 import { useStore, activePane, claudeTerminal, copyState, type PaneStates } from './store'
@@ -271,7 +271,8 @@ export function quickTimes(kind: 'remind' | 'deadline', now = new Date()): { lab
       ? [
           ['In 1 h', new Date(now.getTime() + 3600_000)],
           ['End of day', at(0, eh, em, now)],
-          [`Tomorrow ${start}`, at(1, sh, sm, now)],
+          // the next working day (Monday on a Friday)
+          [`${nextWorkLabel(now)} ${start}`, at(dayDiffTo(nextWorkDay(now, useReminderSettings.getState().hours), now), sh, sm, now)],
           [`Monday ${start}`, at(toWeekday(1, now), sh, sm, now)]
         ]
       : [
@@ -304,11 +305,18 @@ export async function markSeen(t: Ticket): Promise<void> {
 
 /** Snooze: remind again in a while. */
 export const snooze = (t: Ticket, minutes = 60): Promise<void> => setRemind(t, new Date(Date.now() + minutes * 60_000).toISOString())
-/** Snooze until the start of tomorrow's working day. */
+/** Snooze until the start of the next working day. */
 export const snoozeTomorrow = (t: Ticket): Promise<void> => {
   const [h, m] = workDefaults().remind
-  return setRemind(t, at(1, h, m).toISOString())
+  const now = new Date()
+  return setRemind(t, at(dayDiffTo(nextWorkDay(now, useReminderSettings.getState().hours), now), h, m, now).toISOString())
 }
+/** "Tomorrow", or the weekday name when the next working day is further (e.g. "Monday" on a Friday). */
+export function nextWorkLabel(now = new Date()): string {
+  const d = nextWorkDay(now, useReminderSettings.getState().hours)
+  return dayDiffTo(d, now) === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'long' })
+}
+const dayDiffTo = (d: Date, now: Date): number => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
 
 // ------------------------------------------------------------------------------------------------ P11.6 settings
 

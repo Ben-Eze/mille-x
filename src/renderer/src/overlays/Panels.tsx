@@ -396,6 +396,7 @@ function ReminderSettings(): ReactNode {
   const [s, setS] = useState<ReminderSettingsT | null>(null)
   const [text, setText] = useState<{ within: string; lead: string }[]>([])
   const [hours, setHours] = useState({ start: '', end: '' })
+  const [days, setDays] = useState<number[]>(DEFAULT_WORK_HOURS.days)
   const [bad, setBad] = useState('')
   const toast = useStore.getState().toast
   const fallback: ReminderSettingsT = { tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS, defaults: { tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS } }
@@ -403,6 +404,7 @@ function ReminderSettings(): ReactNode {
     setS(r)
     setText(r.tiers.map((t) => ({ within: Number.isFinite(t.within) ? minutesLabel(t.within) : '', lead: minutesLabel(t.lead) })))
     setHours({ start: hhmm(r.hours.start), end: hhmm(r.hours.end) })
+    setDays(r.hours.days)
     setBad('')
   }
   useEffect(() => {
@@ -423,8 +425,9 @@ function ReminderSettings(): ReactNode {
     const start = parseHhmm(hours.start)
     const end = parseHhmm(hours.end)
     if (start === null || end === null || start >= end) return setBad('Working hours: write them like 9:00 and 17:30, the start before the end.')
+    if (!days.length) return setBad('Pick at least one working day.')
     if (!tiers) return setBad('Write times like 15 min, 1 h, 3 days, 2 weeks, 1 month.')
-    show(await saveReminderSettings({ tiers, hours: { start, end } }))
+    show(await saveReminderSettings({ tiers, hours: { start, end, days } }))
     toast('Reminder settings saved · open deadlines retimed', 'ok')
   }
   const reset = async (): Promise<void> => {
@@ -448,16 +451,33 @@ function ReminderSettings(): ReactNode {
       </span>
 
       <div className="col-flex" style={{ gap: 6 }}>
-        <span className="label">Working hours</span>
+        <span className="label">Working time</span>
+        <div className="row-flex" style={{ gap: 4 }} role="group" aria-label="Working days">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+            const on = days.includes(d)
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`btn sm${on ? ' on' : ''}`}
+                style={{ width: 44, justifyContent: 'center', ...(on ? { background: 'var(--accent)', color: 'var(--accent-ink)', borderColor: 'var(--accent)' } : { color: 'var(--muted)' }) }}
+                aria-pressed={on}
+                onClick={() => { setDays(on ? days.filter((x) => x !== d) : [...days, d].sort()); setBad('') }}
+              >
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]}
+              </button>
+            )
+          })}
+        </div>
         <div className="row-flex" style={{ gap: 8, fontSize: 12.5 }}>
           <input className="fld" style={fld} value={hours.start} onChange={(e) => { setHours({ ...hours, start: e.target.value }); setBad('') }} placeholder="9:00" />
           <span className="muted">to</span>
           <input className="fld" style={fld} value={hours.end} onChange={(e) => { setHours({ ...hours, end: e.target.value }); setBad('') }} placeholder="17:00" />
         </div>
         <span className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
-          Deadline reminders that would fall outside these hours come earlier instead: at the end of that working day, or
-          the day before. Picking just a day gives reminders the start time and deadlines the end time. Reminders you set
-          to an exact time stay where you put them.
+          Deadline reminders that would fall outside working time come earlier instead: at the end of that working day,
+          or the working day before (a Saturday reminder comes on Friday afternoon). Picking just a day gives reminders the
+          start time and deadlines the end time. Reminders you set to an exact time stay where you put them.
         </span>
       </div>
 

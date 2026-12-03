@@ -219,8 +219,8 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Reminders and deadlines (P11.6): `remind`, `remindSeen`, `deadline`, `deadlineSet`, `deadlineWarn` in the
   frontmatter (ISO times; hand-typed `2026-12-05 17:00` works). `deadlineWarn` is worked out in `board.ts` when the
   deadline is set, from the tiers (`DEFAULT_TIERS` in `shared/tickets.ts`, overridden per computer in
-  `config.json › reminders.tiers`) and moved earlier into working hours (`reminders.workHours`, minutes after
-  midnight, default 9:00–17:00; `intoWorkHours`), so the iPad, phone and VS Code read the same time; saving the tiers retimes open
+  `config.json › reminders.tiers`) and moved earlier into working hours (`reminders.workHours`: start/end in minutes after
+  midnight and days 0–6, default Mon–Fri 9:00–17:00; `intoWorkHours`), so the iPad, phone and VS Code read the same time; saving the tiers retimes open
   deadlines. Words and typed times: `src/shared/when.ts` (tests `tests/when.unit.mts`); picker:
   `components/WhenPicker.tsx` (portal popover, so it works inside O9). `src/main/reminders.ts` checks every project every 30 s and notifies each reminder once per run
   (in-memory, so an unseen reminder notifies again after a restart; long-overdue deadlines don't).

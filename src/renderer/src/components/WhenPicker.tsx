@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MONTHS, clock, dayDiff, parseWhen, weekGrid, whenLabel, type WhenKind } from '@shared/when'
-import { relTime } from '@shared/tickets'
+import { isWorkDay, relTime } from '@shared/tickets'
 import { quickTimes, useReminderSettings, workDefaults } from '@/state/tickets'
 import './when.css'
 
@@ -54,7 +54,7 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
   const [from, setFrom] = useState(() => (value ? Math.max(0, Math.floor(weeksFromNow(new Date(value), now) / WEEKS) * WEEKS) : 0))
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
-  useReminderSettings((x) => x.hours) // re-render when working hours change
+  const work = useReminderSettings((x) => x.hours) // re-render when working time changes
   const typed = text.trim() ? parseWhen(text, kind, now, workDefaults()) : null
 
   // Below the pill when it fits, otherwise above; never off screen.
@@ -153,7 +153,7 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
           {grid.flat().map((d) => {
             const n = dayDiff(d, now)
             const isSel = !!sel && dayDiff(d, sel) === 0
-            const cls = ['when-day', n < 0 ? 'past' : '', n === 0 ? 'today' : '', d.getDay() === 0 || d.getDay() === 6 ? 'wkend' : '', isSel ? 'sel' : ''].filter(Boolean).join(' ')
+            const cls = ['when-day', n < 0 ? 'past' : '', n === 0 ? 'today' : '', !isWorkDay(d, work) ? 'wkend' : '', isSel ? 'sel' : ''].filter(Boolean).join(' ')
             return (
               <button key={d.toISOString()} type="button" className={cls} disabled={n < 0} onClick={() => pickDay(d)} onDoubleClick={() => { pickDay(d); setTimeout(() => box.current?.querySelector<HTMLButtonElement>('.when-set')?.click(), 0) }} title={d.toDateString()}>
                 {d.getDate() === 1 ? <><small>{MONTHS[d.getMonth()]}</small>1</> : n === 0 ? <><small>today</small>{d.getDate()}</> : d.getDate()}
