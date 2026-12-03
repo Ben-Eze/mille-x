@@ -53,11 +53,18 @@ function notifyDevices(): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('devices:changed', list)
 }
 
+/** DS.2 · The device behind a request. Only the app's own calls say who they are (a PDF or picture fetched by the
+ *  page doesn't): those don't count. One device can come with several ids: the app keeps its id per address, and
+ *  Safari and each Home Screen icon have separate storage. So a new id with the same name and kind replaces the old
+ *  entry rather than adding "another iPad". */
 function seen(req: IncomingMessage): string {
-  const id = String(req.headers['x-device-id'] ?? 'unknown')
+  const header = req.headers['x-device-id']
+  if (!header) return 'unknown'
+  const id = String(header)
   const name = decodeURIComponent(String(req.headers['x-device-name'] ?? 'Device'))
   const kind = (String(req.headers['x-device-kind'] ?? 'other') as DeviceInfo['kind'])
   const queued = Number(req.headers['x-device-queued'] ?? 0)
+  if (!devices.has(id)) for (const [other, d] of devices) if (d.name === name && d.kind === kind) devices.delete(other)
   const prev = devices.get(id)
   if (!prev || Date.now() - Date.parse(prev.lastSeen) > 10 * 60000) {
     log('info', 'DS', `device connected: ${name} (${kind}) from ${req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '?'}`)
@@ -555,12 +562,23 @@ export function serverInfo(): ServerInfo | null {
 export function startServer(listen = true, host = '0.0.0.0'): void {
   devicesFile = join(app.getPath('userData'), 'devices.json')
   try {
-    for (const d of JSON.parse(readFileSync(devicesFile, 'utf8')) as DeviceInfo[]) devices.set(d.id, d)
+    // Newest first; one entry per name and kind (see seen()); none unseen for 60 days
+    const saved = (JSON.parse(readFileSync(devicesFile, 'utf8')) as DeviceInfo[]).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen))
+    for (const d of saved) {
+      if (Date.now() - Date.parse(d.lastSeen) > 60 * 86400000 || d.id === 'unknown') continue
+      if ([...devices.values()].some((x) => x.name === d.name && x.kind === d.kind)) continue
+      devices.set(d.id, d)
+    }
   } catch {
     /* none yet */
   }
   ipcMain.on('state:current', (_e, id: string | null) => (current = id))
   ipcMain.handle('devices:list', () => [...devices.values()])
+  ipcMain.handle('devices:forget', (_e, id: string) => {
+    devices.delete(id)
+    notifyDevices()
+    return [...devices.values()]
+  })
   ipcMain.handle('server:info', () => serverInfo())
   ipcMain.handle('server:pairCode', () => newPairCode())
   ipcMain.handle('server:addressMode', (_e, m: AddressMode) => {

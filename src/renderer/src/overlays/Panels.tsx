@@ -239,15 +239,19 @@ export function DevicesPanel(): ReactNode {
           <span className="muted" style={{ fontSize: 11 }}>The laptop is the master copy. The iPad and phone app is served from this laptop on your Wi-Fi.</span>
         </div>
         {devices.length === 0 && <span className="muted" style={{ fontSize: 12 }}>No devices have connected yet. Pair one below.</span>}
-        {devices.map((d) => (
-          <div key={d.id} data-spec-id="DS.2" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 10, border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg-raised)' }}>
-            <span style={{ fontSize: 20 }}>{d.kind === 'ipad' ? '▭' : '▯'}</span>
-            <div className="col-flex grow" style={{ gap: 2 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{d.name}</span>
-              <span className="muted" style={{ fontSize: 11 }}>Last seen {ago(d.lastSeen)}{d.queued ? ` · ${d.queued} queued` : ''}</span>
+        {/* DS.2: one row per device (the laptop merges a device's several ids), newest first, scrolling past a few */}
+        <div className="col-flex" style={{ gap: 6, maxHeight: 230, overflowY: 'auto' }}>
+          {[...devices].sort((x, y) => y.lastSeen.localeCompare(x.lastSeen)).map((d) => (
+            <div key={d.id} data-spec-id="DS.2" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg-raised)', flexShrink: 0 }}>
+              <span style={{ fontSize: 18 }}>{d.kind === 'ipad' ? '▭' : '▯'}</span>
+              <div className="col-flex grow" style={{ gap: 2 }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{d.name}</span>
+                <span className="muted" style={{ fontSize: 11 }}>Last seen {ago(d.lastSeen)}{d.queued ? ` · ${d.queued} queued` : ''}</span>
+              </div>
+              <button className="btn icon ghost" title="Forget this device (it reappears when it next syncs)" onClick={() => void api('devices:forget', d.id)}>×</button>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
         <div data-spec-id="DS.3" style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
           <strong>Address</strong> · {info ? <span className="mono" style={{ fontSize: 11 }}>{info.url}</span> : <span className="muted">companion server not running</span>}
           <div className="muted" style={{ fontSize: 11 }}>
