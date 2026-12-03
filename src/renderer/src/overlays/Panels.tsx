@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
 import type { Item } from '@shared/types'
+import { DEFAULT_TIERS, NOW_MINUTES, minutesLabel, parseMinutes, type DeadlineTier } from '@shared/tickets'
 import { useStore } from '@/state/store'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
@@ -322,7 +323,7 @@ export function DevicesPanel(): ReactNode {
 }
 
 export function Settings(): ReactNode {
-  type Tab = 'Storage' | 'Project' | 'Macros' | 'Claude' | 'Keys' | 'Look'
+  type Tab = 'Storage' | 'Project' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Look'
   const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
   const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
@@ -337,8 +338,9 @@ export function Settings(): ReactNode {
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Board', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
       {tab === 'Macros' && <MacrosSettings />}
+      {tab === 'Board' && <ReminderSettings />}
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
           <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
@@ -385,6 +387,78 @@ export function Settings(): ReactNode {
         </div>
       )}
     </Modal>
+  )
+}
+
+/** P11.6 · How long before a deadline to remind, by how far away the deadline is when it's set. */
+function ReminderSettings(): ReactNode {
+  const [tiers, setTiers] = useState<DeadlineTier[] | null>(null)
+  const [defaults, setDefaults] = useState<DeadlineTier[]>(DEFAULT_TIERS)
+  const [text, setText] = useState<{ within: string; lead: string }[]>([])
+  const [bad, setBad] = useState(false)
+  const toast = useStore.getState().toast
+  const show = (list: DeadlineTier[]): void => {
+    setTiers(list)
+    setText(list.map((t) => ({ within: Number.isFinite(t.within) ? minutesLabel(t.within) : '', lead: minutesLabel(t.lead) })))
+    setBad(false)
+  }
+  useEffect(() => {
+    if (!window.millex) return show(DEFAULT_TIERS)
+    api<{ tiers: DeadlineTier[]; defaults: DeadlineTier[] }>('reminders:tiers').then((r) => { setDefaults(r.defaults); show(r.tiers) }).catch(() => show(DEFAULT_TIERS))
+  }, [])
+  const parsed = (): DeadlineTier[] | null => {
+    const out: DeadlineTier[] = []
+    for (let i = 0; i < text.length; i++) {
+      const last = i === text.length - 1
+      const within = last ? Infinity : parseMinutes(text[i].within)
+      const lead = parseMinutes(text[i].lead)
+      if (within === null || lead === null) return null
+      out.push({ within, lead })
+    }
+    return out
+  }
+  const save = async (list: DeadlineTier[] | null): Promise<void> => {
+    const r = await api<DeadlineTier[]>('reminders:setTiers', list)
+    show(r)
+    toast(list ? 'Deadline reminders updated · open deadlines retimed' : 'Deadline reminders back to the defaults', 'ok')
+  }
+  const edit = (i: number, f: 'within' | 'lead', v: string): void => {
+    setText(text.map((r, j) => (j === i ? { ...r, [f]: v } : r)))
+    setBad(false)
+  }
+  const isDefault = tiers && JSON.stringify(tiers.map((t) => [t.within, t.lead])) === JSON.stringify(defaults.map((t) => [t.within, t.lead]))
+  if (!tiers) return <span className="muted">Loading…</span>
+  return (
+    <div className="col-flex" style={{ gap: 10 }} data-spec-id="P11.6">
+      <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+        A ticket can have a <strong>reminder</strong> (the card turns yellow until you open it) and a <strong>deadline</strong> (the
+        card turns red some time before it and stays red until it's done). How long before depends on how far away the
+        deadline is when you set it: about a tenth of the time, rounded. A deadline under {NOW_MINUTES} min away is “now”.
+        Notifications show in Windows when mille-X isn't in front. This computer only.
+      </span>
+      <div className="col-flex" style={{ gap: 6 }}>
+        {text.map((r, i) => {
+          const last = i === text.length - 1
+          return (
+            <div key={i} className="row-flex" style={{ gap: 8, fontSize: 12.5 }}>
+              <span style={{ width: 150 }}>{last ? (text.length > 1 ? `Further than ${text[i - 1].within || '…'}` : 'Any deadline') : 'Deadline up to'}</span>
+              {!last ? <input className="fld" style={{ width: 90, padding: '3px 8px' }} value={r.within} onChange={(e) => edit(i, 'within', e.target.value)} /> : <span style={{ width: 90 }} />}
+              <span className="muted">away → remind</span>
+              <input className="fld" style={{ width: 90, padding: '3px 8px' }} value={r.lead} onChange={(e) => edit(i, 'lead', e.target.value)} />
+              <span className="muted">before</span>
+              {text.length > 1 && <button className="btn sm ghost" title="Remove this row" onClick={() => setText(text.filter((_, j) => j !== i))}>×</button>}
+            </div>
+          )
+        })}
+      </div>
+      {bad && <span style={{ color: '#FF8A8A', fontSize: 12 }}>Write times like 15 min, 1 h, 3 days, 2 weeks, 1 month.</span>}
+      <div className="row-flex">
+        <button className="btn" onClick={() => setText([...text.slice(0, -1), { within: '', lead: '' }, text[text.length - 1]])}>+ Row</button>
+        <span className="spacer" />
+        {!isDefault && <button className="btn ghost" onClick={() => void save(null)}>Reset to defaults</button>}
+        <button className="btn pri" onClick={() => { const p = parsed(); if (!p) return setBad(true); void save(p) }}>Save</button>
+      </div>
+    </div>
   )
 }
 

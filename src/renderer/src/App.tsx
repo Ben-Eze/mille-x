@@ -21,6 +21,7 @@ import { Tips } from './components/Tip'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
+import { api, useData } from './state/data'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
@@ -112,7 +113,18 @@ function MainShell(): ReactNode {
       useStore.getState().setPane('board', { sel: key, detail: key })
       useStore.getState().openPane('board')
     })
+    // P11.6: a ticket reminder came up (toast), or its notification was clicked (open it, in its project).
+    const offAlert = window.millex?.on<{ key: string; title: string; kind: 'remind' | 'deadline'; text: string }>('board:alert', (e) =>
+      useStore.getState().toast(`${e.kind === 'deadline' ? '⚑' : '⏰'} ${e.key} · ${e.title.slice(0, 60)} — ${e.text}`, e.kind === 'deadline' ? 'warn' : 'info')
+    )
+    const offReveal = window.millex?.on<{ slug: string; key: string }>('board:reveal', async ({ slug, key }) => {
+      if (useData.getState().data?.project.slug !== slug) await api('project:switch', slug).catch(() => {})
+      useStore.getState().setPane('board', { sel: key, detail: key })
+      useStore.getState().openPane('board')
+    })
     return () => {
+      offAlert?.()
+      offReveal?.()
       offBoard?.()
       offCmd?.()
       offClip?.()

@@ -215,6 +215,8 @@ export function registerDefaults(): void {
     { id: 'board.detail', title: 'Board: open ticket', group: 'Pane keys', keys: ['Enter'], scope: 'board', spec: 'P11.3', run: onSel((t) => S().setPane('board', { detail: t.key })) },
     { id: 'board.copy', title: 'Board: copy commit prefix', group: 'Pane keys', keys: ['C'], scope: 'board', spec: 'P11.5', run: onSel((t) => TK.copyTicket(t, 'commit')) },
     { id: 'board.claude', title: 'Board: send ticket to Claude Code', group: 'Pane keys', keys: ['K'], scope: 'board', spec: 'P8', run: onSel(TK.sendToClaude) },
+    { id: 'board.remind', title: 'Board: set a reminder', group: 'Pane keys', keys: ['R'], scope: 'board', spec: 'P11.6', run: onSel((t) => TK.focusWhen(t, 'remind')) },
+    { id: 'board.deadline', title: 'Board: set a deadline', group: 'Pane keys', keys: ['D'], scope: 'board', spec: 'P11.6', run: onSel((t) => TK.focusWhen(t, 'deadline')) },
     { id: 'board.filter', title: 'Board: filter', group: 'Pane keys', keys: ['/'], scope: 'board', spec: 'P11.4', run: () => (document.querySelector('[data-spec-id="P11.4"] input') as HTMLInputElement | null)?.focus() }
   )
 

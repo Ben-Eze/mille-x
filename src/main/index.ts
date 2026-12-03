@@ -26,6 +26,7 @@ import { registerGoodNotes } from './goodnotes'
 import { registerMerge } from './merge'
 import { registerSearch } from './search'
 import { registerBoard } from './board'
+import { registerReminders } from './reminders'
 
 /** Window/taskbar icon: build/icon.ico from source, resources/icon.ico when packaged (the .exe itself isn't stamped,
  *  since signAndEditExecutable is off). Regenerate with `npm run icons`. */
@@ -266,6 +267,7 @@ app.whenReady().then(() => {
   registerMerge()
   registerSearch()
   registerBoard()
+  registerReminders(() => win)
   registerMathOcr()
   // Screenshots of the sandbox keep the API for tests, but on this computer only (no phones joining in).
   startServer(!shotsArg || sandbox, shotsArg ? '127.0.0.1' : '0.0.0.0')

@@ -216,8 +216,17 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Phone: capture with Attach to = Ticket → `POST /api/capture` creates a Backlog ticket, idempotent by capture id.
 - Claude: Hand over context has "Working on" (starred tickets, with the commit-message convention); [→ Claude]
   pastes a one-line instruction pointing at the ticket file into Claude Code (not submitted).
+- Reminders and deadlines (P11.6): `remind`, `remindSeen`, `deadline`, `deadlineSet`, `deadlineWarn` in the
+  frontmatter (ISO times; hand-typed `2026-12-05 17:00` works). `deadlineWarn` is worked out in `board.ts` when the
+  deadline is set, from the tiers (`DEFAULT_TIERS` in `shared/tickets.ts`, overridden per computer in
+  `config.json › reminders.tiers`), so the iPad, phone and VS Code read the same time; saving the tiers retimes open
+  deadlines. `src/main/reminders.ts` checks every project every 30 s and notifies each reminder once per run
+  (in-memory, so an unseen reminder notifies again after a restart; long-overdue deadlines don't).
 - **Accept:** select text in a paper → Ctrl+Alt+N → title → Enter: Backlog ticket quoting it with a link back to the
-  page; star it → T.7 shows it; commit "fixes KEY" in a linked repo → Done; phone Ticket capture lands in Backlog.
+  page; star it → T.7 shows it; commit "fixes KEY" in a linked repo → Done; phone Ticket capture lands in Backlog;
+  a reminder 1 min away → a minute later the card is yellow (and a Windows notification shows if mille-X is behind
+  another app), opening it clears the yellow; a deadline in 10 days → red from 9 days, overdue after, plain once Done;
+  a deadline 10 min away → a joke.
 
 ### D1 / D2 / DS · Companions and sync
 - Companion PWA (Vite) served by the laptop's Fastify server over HTTPS.

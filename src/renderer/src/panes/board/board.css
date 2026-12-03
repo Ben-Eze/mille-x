@@ -166,3 +166,19 @@
 .tix-pop { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
 .tix-card { background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .tix-card .row-flex { gap: 6px; }
+
+/* P11.6 · reminders (yellow until seen) and deadlines (red from the reminder until done) */
+.ticket.ringing { border-color: #E8C547; background: color-mix(in srgb, #E8C547 13%, var(--bg-raised)); box-shadow: 0 0 0 1px #E8C547 inset; }
+.ticket.due { border-color: #FF6B6B; background: color-mix(in srgb, #FF6B6B 14%, var(--bg-raised)); box-shadow: 0 0 0 1px #FF6B6B inset; }
+.ticket.ringing.due { border-color: #FF6B6B; box-shadow: 0 0 0 1px #FF6B6B inset, 0 0 0 3px color-mix(in srgb, #E8C547 55%, transparent); }
+.ticket-when { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); }
+.ticket-when .ring { color: #E8C547; font-weight: 600; }
+.ticket-when .soon { color: #FF8A8A; font-weight: 600; }
+.ticket-when .late { color: #FF6B6B; font-weight: 700; }
+
+.td-when { display: grid; grid-template-columns: 82px 1fr; gap: 6px 8px; align-items: center; font-size: 12px; }
+.td-when input[type='datetime-local'] { color-scheme: dark; padding: 3px 8px; font-size: 12px; }
+.td-when .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.td-when .note { grid-column: 2; font-size: 11px; color: var(--muted); }
+.td-when .note.ring { color: #E8C547; }
+.td-when .note.late { color: #FF8A8A; }
