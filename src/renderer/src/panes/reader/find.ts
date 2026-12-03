@@ -1,0 +1,135 @@
+// P4.1 · Find in the PDF, like a browser's: every match in the whole document (not only the pages drawn), "3 / 17",
+// Enter / Shift+Enter to step, the exact words marked with the CSS Custom Highlight API (no change to the text
+// layer). Matches ignore case and run across line ends.
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+
+/** A page's text as one searchable string, with where each character came from. */
+export interface PageText {
+  /** lower-cased, runs of white space as one space, a space at each line end */
+  text: string
+  /** per character: its text item, and its offset in that item (-1 for an added space) */
+  item: number[]
+  at: number[]
+  /** per text item: its top left as fractions of the page */
+  pos: [number, number][]
+}
+
+export interface Match {
+  page: number
+  /** offsets in that page's text */
+  s: number
+  e: number
+  /** where it is on the page (fractions), to scroll to it before the page is drawn */
+  fx: number
+  fy: number
+}
+
+const cache = new WeakMap<PDFDocumentProxy, Promise<PageText[]>>()
+
+/** Every page's text (read once per document). */
+export function textIndex(doc: PDFDocumentProxy): Promise<PageText[]> {
+  let p = cache.get(doc)
+  if (!p) {
+    p = (async () => {
+      const out: PageText[] = []
+      for (let n = 1; n <= doc.numPages; n++) {
+        const page = await doc.getPage(n)
+        const vp = page.getViewport({ scale: 1 })
+        const tc = await page.getTextContent()
+        const pt: PageText = { text: '', item: [], at: [], pos: [] }
+        let text = ''
+        // The same items, in the same order, as the text layer's elements (those with a string).
+        const items = tc.items.filter((i) => 'str' in i) as { str: string; hasEOL: boolean; transform: number[] }[]
+        items.forEach((it, i) => {
+          const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5])
+          const h = Math.hypot(it.transform[2], it.transform[3])
+          pt.pos.push([x / vp.width, Math.max(0, y - h) / vp.height])
+          for (let j = 0; j < it.str.length; j++) {
+            const c = it.str[j]
+            if (/\s/.test(c)) {
+              if (text.endsWith(' ') || !text) continue
+              text += ' '
+            } else text += c.toLowerCase()
+            pt.item.push(i)
+            pt.at.push(j)
+          }
+          if (it.hasEOL && text && !text.endsWith(' ') && !text.endsWith('-')) {
+            text += ' '
+            pt.item.push(i)
+            pt.at.push(-1)
+          }
+        })
+        pt.text = text
+        out.push(pt)
+      }
+      return out
+    })()
+    cache.set(doc, p)
+  }
+  return p
+}
+
+/** All matches of `q`, page by page, in reading order. */
+export function search(pages: PageText[], q: string): Match[] {
+  const needle = q.toLowerCase().replace(/\s+/g, ' ').trim()
+  if (!needle) return []
+  const out: Match[] = []
+  pages.forEach((pt, i) => {
+    for (let k = pt.text.indexOf(needle); k >= 0; k = pt.text.indexOf(needle, k + needle.length)) {
+      const [fx, fy] = pt.pos[pt.item[k]] ?? [0, 0]
+      out.push({ page: i + 1, s: k, e: k + needle.length, fx, fy })
+    }
+  })
+  return out
+}
+
+/** The text layer's elements per text item, kept by Page when it draws a text layer. */
+export const layerDivs = new WeakMap<HTMLElement, HTMLElement[]>()
+
+/** DOM ranges covering a match in a drawn text layer (one per text item it spans). */
+export function rangesFor(pt: PageText, divs: HTMLElement[], m: Match): Range[] {
+  const spans = new Map<number, [number, number]>()
+  for (let k = m.s; k < m.e; k++) {
+    const i = pt.item[k]
+    const j = pt.at[k]
+    if (j < 0) continue
+    const r = spans.get(i)
+    spans.set(i, r ? [Math.min(r[0], j), Math.max(r[1], j + 1)] : [j, j + 1])
+  }
+  const out: Range[] = []
+  for (const [i, [a, b]] of spans) {
+    const node = divs[i]?.firstChild
+    if (!node || !divs[i].isConnected) continue
+    const r = document.createRange()
+    r.setStart(node, Math.min(a, node.textContent?.length ?? 0))
+    r.setEnd(node, Math.min(b, node.textContent?.length ?? 0))
+    out.push(r)
+  }
+  return out
+}
+
+/** Mark the matches on the drawn pages of one Reader (all matches, and the current one more strongly). */
+export function paint(sc: HTMLElement | null, pages: PageText[] | null, matches: Match[], cur: number): void {
+  const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights
+  if (!reg) return
+  if (!sc || !pages || !matches.length) {
+    reg.delete('mx-find')
+    reg.delete('mx-find-cur')
+    return
+  }
+  const all: Range[] = []
+  const now: Range[] = []
+  const byPage = new Map<number, number[]>()
+  matches.forEach((m, i) => byPage.set(m.page, [...(byPage.get(m.page) ?? []), i]))
+  for (const el of sc.querySelectorAll<HTMLElement>('[data-page]')) {
+    const n = Number(el.dataset.page)
+    const idx = byPage.get(n)
+    const tl = el.querySelector<HTMLElement>('.textLayer')
+    const divs = tl && layerDivs.get(tl)
+    if (!idx || !divs) continue
+    for (const i of idx) (i === cur ? now : all).push(...rangesFor(pages[n - 1], divs, matches[i]))
+  }
+  const H = (window as unknown as { Highlight: new (...r: Range[]) => unknown }).Highlight
+  reg.set('mx-find', new H(...all))
+  reg.set('mx-find-cur', new H(...now))
+}

@@ -409,8 +409,20 @@ P4
 ├─ P4.3 Left strip pages · outline · your highlights
 ├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
-└─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
+├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
+└─ P4.7 Spring      [spring] / B: a point to come back to; B again springs back (and back again) · Shift+B removes
 ```
+**P4.1 find:** Ctrl+F (or the magnifier) opens a find bar in the toolbar: it searches the whole PDF as you type
+(ignoring case, across line ends), marks every match and the current one more strongly, and shows `3 / 17`. Enter /
+Shift+Enter (or ˄ ˅, or F3 / Shift+F3) step through them, wrapping at the ends; the view scrolls only when the
+match is off screen. Esc closes it and clears the marks.
+
+**P4.7 spring:** B (or the spring button) plants a spring where you are reading: a dashed line across the page with a
+spring tag in the margin, and the button shows its page. Scroll or search anywhere; while the spring is off screen a
+chip at the top or bottom edge points to it (`↑ p.4 B ×`). B (or the chip) springs you back to exactly the same view,
+with a brief flash where you land, and the spring moves to where you just were, so B bounces between the two places.
+Shift+B, Shift+click on the button or × on the chip removes it. One spring per paper, kept for the session.
+
 **P4.4 resume:** the Reader remembers where you were in each paper: the page at the top of the view and how far down
 it. It saves this 0.8 s after you stop scrolling, and straight away when you switch paper or close the window. The
 item's `resume: { page, at }` is used to scroll back there when the paper is reopened, at any zoom or pane width.

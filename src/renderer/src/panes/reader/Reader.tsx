@@ -10,11 +10,12 @@ import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { openItem, openUrl } from '@/state/open'
 import { pretty } from '@/state/env'
 import { run, tooltip } from '@/commands/registry'
-import { Seg } from '@/components/ui'
+import { Keys, Seg } from '@/components/ui'
 import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
 import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
 import { Icon, IconText } from '@/components/icons'
+import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -34,6 +35,14 @@ export function Reader(): ReactNode {
   const [zoom, setZoom] = useState(1)
   const [find, setFind] = useState('')
   const [findOpen, setFindOpen] = useState(false)
+  const [index, setIndex] = useState<PageText[] | null>(null)
+  const [matches, setMatches] = useState<Match[]>([])
+  const [cur, setCur] = useState(-1)
+  const findInput = useRef<HTMLInputElement>(null)
+  const [spring, setSpringNow] = useState<SpringPt | null>(null)
+  const [springDir, setSpringDir] = useState<'up' | 'down' | null>(null)
+  const [flash, setFlash] = useState(0)
+  const [landing, setLanding] = useState<(SpringPt & { key: number }) | null>(null)
   const [colour, setColour] = useState(COLOURS[0])
   const [refs, setRefs] = useState<Ref[] | null>(null)
   const [outline, setOutline] = useState<{ title: string; page: number }[]>([])
@@ -202,6 +211,131 @@ export function Reader(): ReactNode {
     return () => window.removeEventListener('millex:reader-highlight', onHl)
   }, [addHighlight])
 
+  // ---------------------------------------------------------------- P4.1 find
+  useEffect(() => {
+    setIndex(null)
+    setMatches([])
+    setCur(-1)
+  }, [doc])
+  useEffect(() => {
+    if (findOpen && doc && !index) void textIndex(doc).then(setIndex)
+  }, [findOpen, doc, index])
+  /** Scroll a match into view, unless it is already comfortably in view. */
+  const reveal = (m: Match): void => {
+    const sc = scroller.current
+    const el = sc?.querySelector<HTMLElement>(`[data-page="${m.page}"]`)
+    if (!sc || !el) return
+    const y = el.offsetTop + m.fy * el.offsetHeight - sc.scrollTop
+    if (y < sc.clientHeight * 0.1 || y > sc.clientHeight * 0.8) scrollToPoint(sc, m)
+    const x = el.offsetLeft + m.fx * el.offsetWidth - sc.scrollLeft
+    if (sc.scrollWidth > sc.clientWidth && (x < 40 || x > sc.clientWidth - 80)) sc.scrollLeft = el.offsetLeft + m.fx * el.offsetWidth - sc.clientWidth / 3
+  }
+  // Search as you type: the first match at or after the view becomes the current one.
+  useEffect(() => {
+    if (!findOpen || !index) {
+      setMatches([])
+      setCur(-1)
+      return
+    }
+    const t = setTimeout(() => {
+      const ms = search(index, find)
+      setMatches(ms)
+      const sc = scroller.current
+      const here = sc && pointAt(sc, 0)
+      let i = ms.findIndex((m) => !here || m.page > here.page || (m.page === here.page && m.fy >= here.fy - 0.01))
+      if (i < 0 && ms.length) i = 0
+      setCur(i)
+      if (i >= 0) reveal(ms[i])
+    }, 120)
+    return () => clearTimeout(t)
+  }, [find, index, findOpen])
+  const step = (d: 1 | -1): void => {
+    if (!matches.length) return
+    const i = (cur + d + matches.length) % matches.length
+    setCur(i)
+    reveal(matches[i])
+  }
+  // Mark the matches on the drawn pages, and again whenever a page draws its text.
+  const painted = useRef({ index, matches, cur, findOpen })
+  painted.current = { index, matches, cur, findOpen }
+  useEffect(() => {
+    const draw = (): void => {
+      const p = painted.current
+      paint(scroller.current, p.index, p.findOpen ? p.matches : [], p.cur)
+    }
+    draw()
+    window.addEventListener('millex:reader-textlayer', draw)
+    return () => window.removeEventListener('millex:reader-textlayer', draw)
+  }, [index, matches, cur, findOpen])
+  useEffect(() => () => paint(null, null, [], -1), [])
+  const closeFind = (): void => {
+    setFindOpen(false)
+    findInput.current?.blur()
+  }
+
+  // ---------------------------------------------------------------- P4.7 spring
+  // B plants a spring where you are; B again springs you back to it, and the spring moves to where you were, so
+  // B keeps bouncing between the two places. Shift+B (or × on its chip) removes it. Kept per paper for the session.
+  useEffect(() => {
+    setSpringNow(it ? (springs.get(it.id) ?? null) : null)
+    setLanding(null)
+  }, [it?.id])
+  const setSpring = (p: SpringPt | null): void => {
+    if (it) p ? springs.set(it.id, p) : springs.delete(it.id)
+    setSpringNow(p)
+  }
+  const springDirOf = (): void => {
+    const sc = scroller.current
+    const el = spring && sc?.querySelector<HTMLElement>(`[data-page="${spring.page}"]`)
+    if (!sc || !el) return setSpringDir(null)
+    const y = el.offsetTop + spring.fy * el.offsetHeight - sc.scrollTop
+    setSpringDir(y < 12 ? 'up' : y > sc.clientHeight - 12 ? 'down' : null)
+  }
+  useEffect(springDirOf, [spring, zoom, doc, st.side])
+  const springNow = (): void => {
+    const sc = scroller.current
+    const here = sc && pointAt(sc)
+    if (!sc || !here) return
+    if (!spring) {
+      setSpring(here)
+      setFlash((f) => f + 1)
+      return
+    }
+    if (samePlace(sc, here, spring)) {
+      setFlash((f) => f + 1)
+      useStore.getState().toast('You are at the spring · Shift+B removes it', 'info')
+      return
+    }
+    scrollToPoint(sc, spring)
+    setLanding({ ...spring, key: Date.now() })
+    setSpring(here)
+    setFlash((f) => f + 1)
+  }
+  const springRef = useRef(springNow)
+  springRef.current = springNow
+  const mine = (): boolean => activeReader() === scroller.current
+  useEffect(() => {
+    const onSpring = (e: Event): void => {
+      if (!mine()) return
+      if ((e as CustomEvent<{ clear?: boolean }>).detail?.clear) {
+        setSpring(null)
+        useStore.getState().toast('Spring removed', 'info')
+      } else springRef.current()
+    }
+    const onFind = (): void => {
+      if (!mine()) return
+      setFindOpen(true)
+      setTimeout(() => findInput.current?.select(), 0)
+    }
+    window.addEventListener('millex:reader-spring', onSpring)
+    window.addEventListener('millex:reader-find', onFind)
+    return () => {
+      window.removeEventListener('millex:reader-spring', onSpring)
+      window.removeEventListener('millex:reader-find', onFind)
+    }
+  }, [it?.id])
+  const springMark: SpringMark | undefined = spring ? { ...spring, flash } : undefined
+
   const goto = (n: number): void => {
     const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)
     if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop - 16, behavior: 'smooth' })
@@ -239,10 +373,44 @@ export function Reader(): ReactNode {
         </div>
         <button className="btn icon" title={tooltip('reader.note')} onClick={() => set({ tab: 'notes', side: true })}><IconText icon="pencil" label="Note" /></button>
         {findOpen ? (
-          <input className="fld" autoFocus placeholder="Find in PDF" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setFindOpen(false), setFind(''))} style={{ width: 160, padding: '3px 8px' }} />
+          <div className="find-bar" data-spec-id="P4.1">
+            <Icon name="search" size={13} />
+            <input
+              ref={findInput}
+              autoFocus
+              placeholder="Find in PDF"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  step(e.shiftKey ? -1 : 1)
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  closeFind()
+                } else if (e.key === 'F3') {
+                  e.preventDefault()
+                  step(e.shiftKey ? -1 : 1)
+                }
+              }}
+            />
+            <span className={`find-count${find.trim() && index && !matches.length ? ' none' : ''}`}>{!find.trim() ? '' : !index ? '…' : matches.length ? `${cur + 1} / ${matches.length}` : 'No results'}</span>
+            <button className="btn icon sm" title="Previous match · Shift+Enter" disabled={!matches.length} onClick={() => step(-1)}><Icon name="up" size={13} /></button>
+            <button className="btn icon sm" title="Next match · Enter" disabled={!matches.length} onClick={() => step(1)}><Icon name="down" size={13} /></button>
+            <button className="btn icon sm" title="Close · Esc" onClick={closeFind}><Icon name="close" size={12} /></button>
+          </div>
         ) : (
-          <button className="btn icon" title="Find in the PDF" onClick={() => setFindOpen(true)}><IconText icon="search" label="Find" /></button>
+          <button className="btn icon" title={tooltip('reader.find')} onClick={() => { setFindOpen(true); setTimeout(() => findInput.current?.select(), 0) }}><IconText icon="search" label="Find" /></button>
         )}
+        <button
+          className={`btn icon${spring ? ' on spring-on' : ''}`}
+          data-spec-id="P4.7"
+          title={spring ? `Spring back to p.${spring.page} · ${tooltip('reader.spring')}\nShift+click or Shift+B removes it` : `Set a spring here, to come back to · ${tooltip('reader.spring')}`}
+          onClick={(e) => (e.shiftKey ? setSpring(null) : springNow())}
+        >
+          <IconText icon="spring" label="Spring" />
+          {spring && <span style={{ fontSize: 11 }}>p.{spring.page}</span>}
+        </button>
         {!ctx.tbNarrow && (
           <>
             <button className="btn icon" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>−</button>
@@ -262,6 +430,16 @@ export function Reader(): ReactNode {
       </div>
       <div className="pane-body" style={{ flexDirection: 'row' }}>
         {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
+        <div className="grow" style={{ position: 'relative', display: 'flex', minWidth: 0, minHeight: 0 }}>
+        {spring && springDir && (
+          <div className={`spring-chip ${springDir}`} title="Spring back here · B" onClick={springNow}>
+            <span>{springDir === 'up' ? '↑' : '↓'}</span>
+            <Icon name="spring" size={13} />
+            <span>p.{spring.page}</span>
+            <Keys k="B" />
+            <span className="x" title="Remove the spring · Shift+B" onClick={(e) => { e.stopPropagation(); setSpring(null) }}>×</span>
+          </div>
+        )}
         <div
           ref={scroller}
           data-reader-scroll
@@ -275,6 +453,7 @@ export function Reader(): ReactNode {
             for (const p of pages) if (p.offsetTop - el.scrollTop < el.clientHeight / 2) cur = Number(p.dataset.page)
             if (cur !== page) setPage(cur)
             trackPos(el, cur)
+            springDirOf()
           }}
         >
           {err === MISSING && it && (
@@ -289,7 +468,8 @@ export function Reader(): ReactNode {
           )}
           {err && err !== MISSING && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
           {!file && <NoFile it={it} />}
-          {doc && <Pages doc={doc} zoom={zoom} onZoom={setZoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
+          {doc && <Pages doc={doc} zoom={zoom} onZoom={setZoom} ann={ann} spring={springMark} landing={landing ?? undefined} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
+        </div>
         </div>
         {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} onHide={() => set({ side: false })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
       </div>
@@ -343,6 +523,33 @@ function NoFile({ it }: { it: Item }): ReactNode {
 // every scroll and put back before the resized pages are painted. Kept per paper for the session, too, so a Reader
 // that is re-created by a layout change reopens exactly there rather than at the last saved position.
 type Spot = { page: number; at: number }
+
+// P4.7 · spring: a point in the paper you can spring back to (fractions of a page; the line drawn on the page).
+type SpringPt = { page: number; fy: number }
+type SpringMark = SpringPt & { flash: number }
+const springs = new Map<string, SpringPt>()
+/** Where on the page the view is anchored: this far down the view (a spring puts it back at the same height). */
+const SPRING_AT = 0.35
+function pointAt(sc: HTMLElement, frac = SPRING_AT): SpringPt | null {
+  const y = sc.scrollTop + sc.clientHeight * frac
+  for (const p of sc.querySelectorAll<HTMLElement>('[data-page]')) {
+    if (p.offsetTop + p.offsetHeight + 16 > y && p.offsetHeight) return { page: Number(p.dataset.page), fy: Math.min(1, Math.max(0, (y - p.offsetTop) / p.offsetHeight)) }
+  }
+  return null
+}
+function scrollToPoint(sc: HTMLElement, pt: SpringPt, frac = SPRING_AT): void {
+  const el = sc.querySelector<HTMLElement>(`[data-page="${pt.page}"]`)
+  if (el) sc.scrollTop = el.offsetTop + pt.fy * el.offsetHeight - sc.clientHeight * frac
+}
+function samePlace(sc: HTMLElement, a: SpringPt, b: SpringPt): boolean {
+  const y = (p: SpringPt): number => {
+    const el = sc.querySelector<HTMLElement>(`[data-page="${p.page}"]`)
+    return el ? el.offsetTop + p.fy * el.offsetHeight : NaN
+  }
+  return Math.abs(y(a) - y(b)) < 60
+}
+/** The Reader that pane keys act on (the focused one, else the only one). */
+const activeReader = (): HTMLElement | null => document.querySelector<HTMLElement>('.pane.in-focus.active [data-reader-scroll]') ?? document.querySelector<HTMLElement>('[data-reader-scroll]')
 const MAX_SCALE = 4 // ×  the PDF's own size
 /** A point on a page (fractions of its size) and where it sits in the view (px from the view's top left). */
 type Anchor = { page: number; fx: number; fy: number; vx: number; vy: number }
@@ -359,7 +566,7 @@ function spotOf(sc: HTMLElement): Spot | null {
   return null
 }
 
-function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; onZoom: (z: number) => void; ann: Annotations; find: string; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
+function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; onZoom: (z: number) => void; ann: Annotations; spring?: SpringMark; landing?: SpringPt & { key: number }; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
@@ -500,7 +707,7 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
     >
       {base &&
         Array.from({ length: doc.numPages }, (_, i) => (
-          <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} find={find} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
+          <Page key={i} doc={doc} n={i + 1} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === i + 1)} ink={ann.ink.filter((s) => s.page === i + 1)} spring={spring?.page === i + 1 ? spring : undefined} landing={landing?.page === i + 1 ? landing : undefined} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
         ))}
       {selBar && (() => {
         const x = selBar.x - (selScroll ? selScroll.left - selBar.left : 0)
@@ -534,7 +741,7 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
   )
 }
 
-function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; find: string; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
+function Page({ doc, n, scale, w, h, hls, ink, spring, landing, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; spring?: SpringMark; landing?: SpringPt & { key: number }; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
@@ -602,8 +809,12 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
       const tl = text.current!
       tl.innerHTML = ''
       tl.style.setProperty('--total-scale-factor', String(scaleNow.current))
-      await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render()
-      if (!cancelled) setRendered((r) => r + 1)
+      const layer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp })
+      await layer.render()
+      layerDivs.set(tl, layer.textDivs)
+      if (cancelled) return
+      setRendered((r) => r + 1)
+      window.dispatchEvent(new CustomEvent('millex:reader-textlayer')) // find re-marks its matches
     })
     return () => {
       cancelled = true
@@ -611,11 +822,6 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
     }
   }, [near, drawScale, doc, n])
 
-  useEffect(() => {
-    if (!text.current) return
-    const q = find.trim().toLowerCase()
-    text.current.querySelectorAll('span').forEach((s) => s.classList.toggle('find-hit', q.length > 1 && (s.textContent ?? '').toLowerCase().includes(q)))
-  }, [find, rendered])
 
   return (
     <div
@@ -673,6 +879,12 @@ function Page({ doc, n, scale, w, h, hls, ink, find, pulse, onDeleteHl, onClickH
         </svg>
       )}
       <div ref={text} className="textLayer" />
+      {spring && (
+        <div key={spring.flash} className="spring-mark" style={{ top: `${spring.fy * 100}%` }}>
+          <span className="spring-tag" title="Your spring · B springs here and back · Shift+B removes it"><Icon name="spring" size={13} /></span>
+        </div>
+      )}
+      {landing && <div key={landing.key} className="spring-landing" style={{ top: `${landing.fy * 100}%` }} />}
       <span className="pnum">{n}</span>
     </div>
   )
