@@ -11,6 +11,7 @@ import { Keys, Seg, Toggle } from '@/components/ui'
 import { Anchored, Modal, Title } from './Popover'
 import { Logo, useDevices } from '@/shell/TopBar'
 import { pretty } from '@/state/env'
+import { MacrosSettings } from './MacrosSettings'
 
 const ago = (iso: string): string => {
   const s = (Date.now() - Date.parse(iso)) / 1000
@@ -179,7 +180,9 @@ export function DevicesPanel(): ReactNode {
 }
 
 export function Settings(): ReactNode {
-  const [tab, setTab] = useState<'Storage' | 'Project' | 'Claude' | 'Keys' | 'Look'>('Storage')
+  type Tab = 'Storage' | 'Project' | 'Macros' | 'Claude' | 'Keys' | 'Look'
+  const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
+  const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
   const data = useData((d) => d.data)
   const sideMode = useStore((s) => s.sideMode)
@@ -190,7 +193,8 @@ export function Settings(): ReactNode {
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      {tab === 'Macros' && <MacrosSettings />}
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
           <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />

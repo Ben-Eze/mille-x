@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { CodeEditor } from '@/components/CodeEditor'
+import { EditorSelection } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages, slashCompletions } from '@/components/notesLive'
 import { run, tooltip } from '@/commands/registry'
 import type { Clip, Item, TrashedNote } from '@shared/types'
@@ -39,6 +41,21 @@ export function Notes(): ReactNode {
   const [trash, setTrash] = useState<TrashedNote[]>([])
   const [trashText, setTrashText] = useState('')
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Double-click in Preview opens Edit with the cursor on what you clicked (line, and the word if there is one).
+  const editAt = useRef<{ line: number; word: string } | null>(null)
+  const onEditorReady = (v: EditorView | null): void => {
+    setActiveNotesView(v)
+    const at = editAt.current
+    if (!v) return
+    editAt.current = null
+    if (!at) return
+    const doc = v.state.doc
+    const line = doc.line(Math.min(doc.lines, at.line + 1))
+    const i = at.word ? doc.sliceString(line.from).indexOf(at.word) : -1
+    const sel = i >= 0 ? EditorSelection.range(line.from + i, line.from + i + at.word.length) : EditorSelection.cursor(line.to)
+    v.dispatch({ selection: sel, scrollIntoView: true })
+    v.focus()
+  }
 
   useEffect(() => {
     if (!name || !window.millex) return
@@ -149,7 +166,8 @@ export function Notes(): ReactNode {
         more={[
           ...(roomForList ? [{ label: st.list ? 'Hide notes list' : 'Show notes list', run: () => set({ list: !st.list }), keys: 'Ctrl+Shift+L' }] : []),
           ...(name ? [{ label: 'Delete this note (to Recently deleted)', run: () => void remove({ name, title }) }] : []),
-          ...(roomForList ? [{ label: `Recently deleted · ${trash.length}`, run: () => setTrashView(true) }] : [])
+          ...(roomForList ? [{ label: `Recently deleted · ${trash.length}`, run: () => setTrashView(true) }] : []),
+          { label: 'LaTeX macros…', run: () => run('notes.macros', 'mouse') }
         ]}
         actions={
           <>
@@ -236,6 +254,17 @@ export function Notes(): ReactNode {
               <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => create('Untitled note')}>New note</button>
             </div>
           ) : st.preview ? (
+            <div
+              title="Double-click to edit"
+              onDoubleClick={(e) => {
+                const t = e.target as HTMLElement
+                if (t.closest('a, .md-cite, .md-wikilink, .md-task')) return
+                const line = Number(t.closest<HTMLElement>('[data-line]')?.dataset.line ?? 0)
+                const word = (window.getSelection()?.toString() ?? '').trim()
+                editAt.current = { line, word: /\n/.test(word) ? '' : word }
+                set({ preview: false })
+              }}
+            >
             <Markdown
               src={text}
               h={{
@@ -246,8 +275,9 @@ export function Notes(): ReactNode {
                 onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) }
               }}
             />
+            </div>
           ) : (
-            <Editor value={text} onChange={write} items={data?.allItems ?? []} noteTitles={notes.map((n) => n.title)} />
+            <Editor value={text} onChange={write} items={data?.allItems ?? []} noteTitles={notes.map((n) => n.title)} onReady={onEditorReady} />
           )}
         </div>
         {showSide && name && (
@@ -264,7 +294,7 @@ export function Notes(): ReactNode {
   )
 }
 
-function Editor({ value, onChange, items, noteTitles }: { value: string; onChange: (v: string) => void; items: Item[]; noteTitles: string[] }): ReactNode {
+function Editor({ value, onChange, items, noteTitles, onReady }: { value: string; onChange: (v: string) => void; items: Item[]; noteTitles: string[]; onReady: (v: EditorView | null) => void }): ReactNode {
   // @ cites from the library, [[ links notes and items (P5.2).
   const complete: CompletionSource = (ctx) => {
     const slash = slashCompletions(ctx)
@@ -283,7 +313,7 @@ function Editor({ value, onChange, items, noteTitles }: { value: string; onChang
       onChange={onChange}
       language={notesMarkdown}
       extensions={live}
-      onReady={setActiveNotesView}
+      onReady={onReady}
       gutter={false}
       completions={complete}
       autoFocus

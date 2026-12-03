@@ -11,9 +11,15 @@ import { broadcast } from './ipc-data'
 import { log } from './logger'
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// P5.6 LaTeX macros: read once per export (not once per equation); KaTeX writes into the object, so hand out copies.
+let macroCache = { at: 0, m: {} as Record<string, string> }
+const macros = (): Record<string, string> => {
+  if (Date.now() - macroCache.at > 2000) macroCache = { at: Date.now(), m: D.currentMacros() }
+  return { ...macroCache.m }
+}
 const math = (tex: string, display: boolean): string => {
   try {
-    return katex.renderToString(tex, { output: 'mathml', displayMode: display, throwOnError: false })
+    return katex.renderToString(tex, { output: 'mathml', displayMode: display, throwOnError: false, macros: macros() })
   } catch {
     return `<code>${esc(tex)}</code>`
   }

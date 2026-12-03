@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "shots": "electron-vite build && electron . --shots",
     "postinstall": "node scripts/copy-pdfjs.cjs",
-    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts && tsx tests/highlights.unit.mts && tsx tests/mathblock.unit.mts && tsx tests/paths.unit.mts && tsx --tsconfig tsconfig.node.json tests/adopt.unit.mts && tsx --tsconfig tsconfig.node.json tests/dupes.unit.mts && tsx --tsconfig tsconfig.web.json tests/layout.unit.mts && tsx --tsconfig tsconfig.web.json tests/stage.unit.mts",
+    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts && tsx tests/highlights.unit.mts && tsx tests/mathblock.unit.mts && tsx tests/paths.unit.mts && tsx --tsconfig tsconfig.node.json tests/adopt.unit.mts && tsx --tsconfig tsconfig.node.json tests/dupes.unit.mts && tsx --tsconfig tsconfig.web.json tests/layout.unit.mts && tsx --tsconfig tsconfig.web.json tests/stage.unit.mts && tsx --tsconfig tsconfig.web.json tests/lists.unit.mts && tsx tests/macros.unit.mts",
     "package": "electron-vite build && electron-builder --dir",
     "promote": "node scripts/promote.cjs",
     "icons": "electron scripts/make-icons.cjs",

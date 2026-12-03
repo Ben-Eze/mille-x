@@ -32,6 +32,7 @@ type Handler = (...args: never[]) => unknown
 export const dataHandlers: Record<string, Handler> = {
   'data:load': () => ({ data: D.projectData(), projects: D.listProjects() }),
   'data:projects': () => D.listProjects(),
+  'macros:save': (scope: 'global' | 'project', m: Record<string, string>) => (D.writeMacros(scope, m), broadcast()),
   'project:switch': (slug: string) => (D.setCurrentProject(slug), broadcast()),
   'project:create': (name: string, size: 'Big' | 'Small', code: 'new' | 'none') => {
     const p = D.createProject(name, size)
