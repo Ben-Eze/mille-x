@@ -47,7 +47,7 @@ export function IPad(): ReactNode {
     if (follow && current && current !== doc?.id && remote?.library.some((i) => i.id === current && i.pdf)) read(current)
   }, [follow, current])
 
-  if (!paired) return <div className="cmp"><Unpaired /></div>
+  if (!paired) return <div className="cmp ipad" style={{ position: 'relative' }}><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
   const reading = remote?.reading ?? []
   return (
     <div className="cmp ipad" data-spec-id="D1" style={{ position: 'relative', flexDirection: 'row' }}>

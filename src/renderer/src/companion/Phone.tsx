@@ -2,7 +2,7 @@
 // project, quick notes, looking things up in the library, capturing. Tabs: Board · Notes · ＋ · Claude · Library.
 import { useState, type ReactNode } from 'react'
 import { standalone, useCmp } from './state'
-import { ScanQr } from './scan'
+import { PairCode, ScanQr } from './scan'
 import { Board } from './board'
 import { Notes } from './notes'
 import { Claude } from './claude'
@@ -30,7 +30,7 @@ export function Phone(): ReactNode {
     setTab(t)
     localStorage.setItem('millex.tab', t)
   }
-  if (!paired) return <div className="cmp"><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
+  if (!paired) return <div className="cmp" style={{ position: 'relative' }}><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
   return (
     <div className="cmp phone" data-spec-id="D2" style={{ position: 'relative' }}>
       <div className="c-main">
@@ -66,9 +66,11 @@ export function Unpaired(): ReactNode {
           Not paired yet. In mille-X on the laptop open Devices (top bar) › Pair new device, then scan its QR code here.
         </span>
       ) : (
-        <span className="muted" style={{ lineHeight: 1.5 }}>In mille-X on the laptop open Devices (top bar) › Pair new device, then scan the QR code with this device's camera or the button below. Both must be on the same Wi-Fi.</span>
+        <span className="muted" style={{ lineHeight: 1.5 }}>In mille-X on the laptop open Devices (top bar) › Pair new device, then scan the QR code with this device's camera or the button below. Both must be on the same Wi-Fi, or both on Tailscale.</span>
       )}
       <div style={{ alignSelf: 'center' }}><ScanQr big /></div>
+      <span className="muted" style={{ fontSize: 13 }}>or type the 6-digit code shown under the QR code</span>
+      <PairCode />
     </div>
   )
 }
