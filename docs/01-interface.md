@@ -186,6 +186,12 @@ names, top-bar search placeholder, Capture keys, device names, pane and toolbar 
 - Words stay where they carry meaning an icon can't: titles, the Reader status (Unread · Reading · Read · Key), Save /
   Read PDF / Get PDF, the duplicates *Review* banner, menus, empty states, side-panel tabs.
 
+### LK · Web links in text
+
+A web link in mille-X text (ticket descriptions, note previews) opens in mille-X's Browser when clicked. Resting the
+pointer on it (~0.35 s) shows a small menu: [Open in mille-X] [Open in default browser] [Copy link] and the full
+address (`src/renderer/src/components/LinkOut.tsx`). Links to files still open with their app.
+
 ### SH · Shelf (persistent clipboard)
 
 ```

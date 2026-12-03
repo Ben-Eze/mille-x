@@ -330,3 +330,7 @@ table.grid tr.new td { background: #1e2a22; }
 /* Tooltips (components/Tip.tsx) */
 .tip { position: fixed; z-index: 1000; pointer-events: none; max-width: 320px; padding: 5px 9px; border-radius: 6px; background: #0b0d10; color: var(--text); border: 1px solid var(--line-strong); font-size: 12px; line-height: 1.35; white-space: pre-line; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); animation: tip-in 0.08s ease-out; }
 @keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+/* A web link's hover menu (components/LinkOut.tsx) */
+.link-pop { position: fixed; z-index: 95; width: 240px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5); padding: 4px; }
+.link-pop .menu-item { padding: 6px 9px; font-size: 12.5px; }
+.link-pop-url { font-size: 10.5px; padding: 4px 9px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--line); margin-top: 3px; }
