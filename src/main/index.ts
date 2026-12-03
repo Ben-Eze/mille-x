@@ -10,6 +10,7 @@ import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { registerDataIpc } from './ipc-data'
+import { registerMathOcr } from './mathocr'
 import { captureVisibleViews, registerViews } from './views'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerDecks } from './decks'
@@ -245,6 +246,7 @@ app.whenReady().then(() => {
   registerMerge()
   registerSearch()
   registerBoard()
+  registerMathOcr()
   // Screenshots of the sandbox keep the API for tests, but on this computer only (no phones joining in).
   startServer(!shotsArg || sandbox, shotsArg ? '127.0.0.1' : '0.0.0.0')
   createWindow()

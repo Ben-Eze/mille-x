@@ -306,3 +306,7 @@ table.grid tr.new td { background: #1e2a22; }
 .md-box { width: 15px; height: 15px; margin-top: 4px; border: 1.5px solid var(--muted); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; color: #0E1013; }
 .md-box.on { background: var(--green); border-color: var(--green); }
 .katex { color: var(--text); }
+
+/* P5.7 · something is working ("Reading the maths…") */
+.breathe { animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }

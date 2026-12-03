@@ -16,6 +16,7 @@ import { Palette } from './overlays/Palette'
 import { QuickCapture } from './overlays/Capture'
 import { NewTicket } from './overlays/NewTicket'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
+import { ImgLatex } from './overlays/ImgLatex'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
@@ -37,7 +38,8 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   newProject: NewProject,
   merge: Merge,
   inbox: Inbox,
-  about: About
+  about: About,
+  imgLatex: ImgLatex
 }
 
 /** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail / shelf. */

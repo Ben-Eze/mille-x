@@ -104,10 +104,15 @@ export function toStoredPath(abs: string): string {
   return rel && !rel.startsWith('..') && !isAbsolute(rel) ? toPortable(rel) : abs
 }
 
+/** Other folders the UI may read through millex-file:// (e.g. the downloaded maths-reading model, P5.7). */
+const extraDirs: string[] = []
+export const allowReadDir = (dir: string): void => void extraDirs.push(dir)
+
 /** Files the UI may read through millex-file://: anything in the two roots, or a file an item points to. */
 export function isAllowedFile(abs: string): boolean {
   const norm = (p: string): string => normalize(p).toLowerCase()
   const a = norm(abs)
+  if (extraDirs.some((d) => a.startsWith(norm(d) + sep))) return true
   let r: { research: string; code: string }
   try {
     r = roots()

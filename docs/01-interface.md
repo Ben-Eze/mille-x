@@ -421,7 +421,8 @@ P5
 ├─ P5.3 Backlinks what links here; map location
 ├─ P5.4 Ink page  iPad pages (D1.4), searchable once handwriting OCR exists
 ├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
-└─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
+├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
+└─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
 
@@ -452,6 +453,14 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   offered inside code or maths, where `\` is LaTeX.
 - **P5.2 maths in preview/export:** `$$` blocks end at the next `$$` (own line or same line). A TeX mistake shows its
   source and a one-line reason; a `$$` that's never closed shows "Line N: … never closed" and the rest still renders.
+- **P5.7 Image → LaTeX:** toolbar ▣→∑ Image, `Ctrl+Alt+T`, leader `n i` or `\imglatex`. Drop, paste or choose a
+  picture of maths. It's read on this computer by a maths model (Pix2Text-MFR) that's downloaded the first time you
+  use it (118 MB, kept per computer, offline after that; the panel offers the download, or Ask Claude instead). The
+  LaTeX is editable with a live preview (your macros apply). The panel says how sure it is: **✓ Read**, **Read, but
+  not sure about** the named bits, or **Couldn't read this** (blurry, cut off, or text rather than maths). **Ask
+  Claude** reads the same image with your Claude plan through Claude Code (a few seconds; it says plainly when it
+  can't). **Insert $…$** or **Insert $$ block $$** (`Ctrl+Enter` block, `Ctrl+Shift+Enter` inline) puts it at the
+  cursor: a block fills an empty line, or goes below the current one. Printed maths only for now.
 - **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in
