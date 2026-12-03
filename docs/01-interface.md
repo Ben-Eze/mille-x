@@ -394,6 +394,11 @@ item's `resume: { page, at }` is used to scroll back there when the paper is reo
 Resizing never moves you either: showing or hiding the side panel, dragging a divider, changing layout, zooming or
 resizing the window keeps the same spot at the top of the view.
 
+**P4.1 zoom:** − / + in the toolbar, or Ctrl + wheel, Cmd + wheel (macOS) or a touchpad pinch (Windows and macOS)
+over the pages: zooms around the pointer, so the point under it stays put (one wheel notch ≈ 20%; a pinch follows the
+fingers). Pages go up to 4× their printed size. While zooming the pages stretch at once and are redrawn sharply a moment
+after you stop; only pages near the view are drawn.
+
 **P4.2 highlights:** drawn as one soft block per line (split only at a column gutter), at low opacity. Every block
 has the height of the text and sits centred on its line; pieces of equations (sub/superscripts, tall brackets) are
 folded into their line, so maths-heavy selections still give smooth, even bands. Click a
