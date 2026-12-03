@@ -59,6 +59,37 @@ export function setToken(t: string): void {
   manifestLink()
   useCmp.setState({ paired: true })
 }
+/** DS.3: the laptop's .local name, when the QR code gave it (remembered for ⋯ › connection). */
+export const nameHint = (): string | null => localStorage.getItem('millex.nameHint')
+/** 'yes' / 'no': whether this device reached the laptop by name on this network, last time it tried. */
+export const nameWorks = (): string | null => localStorage.getItem('millex.nameWorks')
+const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)
+async function tryName(host: string): Promise<boolean> {
+  const ctl = new AbortController()
+  const t = setTimeout(() => ctl.abort(), 3000)
+  try {
+    await fetch(`${location.protocol}//${host}:${location.port}/ping`, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(t)
+  }
+}
+// DS.3: opened from the QR code at the number (always works on this Wi-Fi) with the name as a hint. If this device
+// can reach the laptop by name, move there: the Home Screen app added from it is then one app on every Wi-Fi. If the
+// network blocks names (most university Wi-Fi), stay on the number.
+if (params.get('name')) {
+  const host = params.get('name')!
+  localStorage.setItem('millex.nameHint', host)
+  if (isIp)
+    void tryName(host).then((ok) => {
+      localStorage.setItem('millex.nameWorks', ok ? 'yes' : 'no')
+      if (ok) location.replace(`${location.protocol}//${host}:${location.port}${location.pathname}?t=${encodeURIComponent(token())}`)
+      else history.replaceState(null, '', `${location.pathname}?t=${encodeURIComponent(token())}`)
+    })
+}
+
 /** DS.7: the build this page came from (the laptop adds it when serving the page). */
 export const pageBuild = document.querySelector('meta[name="millex-build"]')?.getAttribute('content') ?? null
 let reloadPending = false

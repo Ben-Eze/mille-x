@@ -1,6 +1,6 @@
 // ⋯ on the phone and iPad: the rare things. Sync now, the shelf, pairing again, what's queued, which build.
 import { useState, type ReactNode } from 'react'
-import { pageBuild, standalone, sync, useCmp } from './state'
+import { nameHint, nameWorks, pageBuild, standalone, sync, useCmp } from './state'
 import { ShelfSheet } from './capture'
 import { ScanQr } from './scan'
 import { Sheet } from './ui'
@@ -27,6 +27,14 @@ export function DeviceMenu({ onClose }: { onClose: () => void }): ReactNode {
         <span className="muted" style={{ fontSize: 13, lineHeight: 1.5 }}>Laptop › Devices › Pair new device shows a QR code. Scan it here to pair again (another laptop, or after the pairing changed).</span>
         <ScanQr label="Scan QR code" />
       </div>
+      {/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && nameHint() && (
+        // DS.3: tied to this Wi-Fi's address
+        <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+          {nameWorks() === 'yes'
+            ? `This app uses this Wi-Fi's address, which changes on other networks. For one app on any Wi-Fi: delete this icon, scan the QR code again and add it to the Home Screen (it opens as ${nameHint()}).`
+            : "This Wi-Fi doesn't let devices find the laptop by name, so this app uses this Wi-Fi's address. On another network, scan the QR code again (or set up the secure address on the laptop)."}
+        </span>
+      )}
       <span className="muted" style={{ fontSize: 11 }}>
         {location.host} · build {pageBuild ?? 'dev'}{standalone() ? ' · Home Screen app' : ''}{window.isSecureContext ? ' · works offline' : ''}
       </span>
