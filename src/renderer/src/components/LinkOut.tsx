@@ -10,7 +10,7 @@ import { Icon } from './icons'
 const OPEN_DELAY = 350 // ms resting on the link before the menu shows
 const CLOSE_DELAY = 250 // ms to move from the link onto the menu
 
-export const isWebUrl = (u: string): boolean => /^https?:\/\//i.test(u)
+export { isWebUrl } from './mdLink'
 export const openInDefault = (u: string): void => void window.millex?.invoke('shell:openExternal', u)
 
 export function LinkOut({ href, children }: { href: string; children: ReactNode }): ReactNode {

@@ -101,6 +101,49 @@ function allowedCode(p: string): boolean {
   return roots.some((r) => a.startsWith(normalize(r).toLowerCase() + sep) || a === normalize(r).toLowerCase())
 }
 
+/** Ask Claude Code something in terminal `id` (P10.5 "Ask Claude", ready to use; D2 from the phone): if Claude isn't
+ *  running there, wait for the shell and start it with the request (claude '<request>'); if it is, type the request
+ *  and press Enter. */
+export function askClaude(id: string, request: string): 'sent' | 'started' {
+  let s = sessions.get(id)
+  if (!s) s = spawnSession(id, projectCodeFolder(), 120, 32)
+  const one = request.replace(/[\r\n]+/g, ' ').trim()
+  const plain = (): string => plainText(s!.buffer)
+  const atShell = (): boolean => (process.platform === 'win32' ? /PS [^\r\n]*>$/ : /[$%#]$/).test(plain())
+  if (s.claude && !atShell()) {
+    s.proc.write(one)
+    setTimeout(() => s!.proc.write('\r'), 80)
+    return 'sent'
+  }
+  const ps = /powershell|pwsh/i.test(shellCmd().file)
+  // Windows PowerShell mangles double quotes inside arguments to native programs, so the request uses single quotes.
+  const q = ps ? `'${one.replace(/"/g, "'").replace(/'/g, "''")}'` : `'${one.replace(/'/g, "'\\''")}'`
+  const start = Date.now()
+  const go = (): void => {
+    if (!atShell() && Date.now() - start < 6000) return void setTimeout(go, 120) // the shell is still starting
+    s!.claude = true
+    s!.proc.write(ps ? `claude ${q}\r` : `claude --settings '${writeGuard()}' ${q}\r`)
+  }
+  go()
+  return 'started'
+}
+
+/** A terminal's text without colour and cursor codes. */
+const plainText = (b: string): string =>
+  b.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b[()][0-9A-B]/g, '').trimEnd()
+
+/** D2: the last lines of terminal `id` as plain text (what Claude Code shows now), or null when it isn't open. */
+export function terminalTail(id: string, lines = 60): { text: string; claude: boolean } | null {
+  const s = sessions.get(id)
+  if (!s) return null
+  // A carriage return redraws a line in place: keep what's after the last one on each line; drop runs of blank lines.
+  const all = plainText(s.buffer.slice(-60000))
+    .split('\n')
+    .map((l) => l.split('\r').filter(Boolean).pop() ?? '')
+  const kept = all.filter((l, i) => l.trim() || (all[i - 1] ?? '').trim())
+  return { text: kept.slice(-lines).join('\n'), claude: !!s.claude }
+}
+
 // ------------------------------------------------------------------------------------------------ IPC
 
 export function registerTerminals(): void {
@@ -110,31 +153,7 @@ export function registerTerminals(): void {
     return { cwd: s.cwd, buffer: s.buffer }
   })
   ipcMain.on('pty:write', (_e, id: string, data: string) => sessions.get(id)?.proc.write(data))
-  // Ask Claude Code something in terminal `id` (P10.5 "Ask Claude", ready to use): if Claude isn't running there, wait
-  // for the shell and start it with the request (claude '<request>'); if it is, type the request and press Enter.
-  ipcMain.handle('claude:ask', (_e, id: string, request: string) => {
-    let s = sessions.get(id)
-    if (!s) s = spawnSession(id, projectCodeFolder(), 120, 32)
-    const one = request.replace(/[\r\n]+/g, ' ').trim()
-    const plain = (): string => s!.buffer.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').trimEnd()
-    const atShell = (): boolean => (process.platform === 'win32' ? /PS [^\r\n]*>$/ : /[$%#]$/).test(plain())
-    if (s.claude && !atShell()) {
-      s.proc.write(one)
-      setTimeout(() => s!.proc.write('\r'), 80)
-      return 'sent'
-    }
-    const ps = /powershell|pwsh/i.test(shellCmd().file)
-    // Windows PowerShell mangles double quotes inside arguments to native programs, so the request uses single quotes.
-    const q = ps ? `'${one.replace(/"/g, "'").replace(/'/g, "''")}'` : `'${one.replace(/'/g, "'\\''")}'`
-    const start = Date.now()
-    const go = (): void => {
-      if (!atShell() && Date.now() - start < 6000) return void setTimeout(go, 120) // the shell is still starting
-      s!.claude = true
-      s!.proc.write(ps ? `claude ${q}\r` : `claude --settings '${writeGuard()}' ${q}\r`)
-    }
-    go()
-    return 'started'
-  })
+  ipcMain.handle('claude:ask', (_e, id: string, request: string) => askClaude(id, request))
   // ST.5: closing an extra Claude copy ends its terminal.
   ipcMain.on('pty:kill', (_e, id: string) => {
     sessions.get(id)?.proc.kill()

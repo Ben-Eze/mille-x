@@ -17,6 +17,7 @@ import { STATUSES } from '@shared/tickets'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
 import { startMdns } from './mdns'
+import * as C from './companionApi'
 import { buildVsix } from './vsix'
 import { execFile } from 'node:child_process'
 
@@ -66,10 +67,14 @@ function seen(req: IncomingMessage): string {
   return id
 }
 
-async function body<T>(req: IncomingMessage): Promise<T> {
+async function rawBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []
   for await (const c of req) chunks.push(c as Buffer)
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as T
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+async function body<T>(req: IncomingMessage): Promise<T> {
+  return JSON.parse((await rawBody(req)) || '{}') as T
 }
 
 const json = (res: ServerResponse, code: number, v: unknown): void => {
@@ -327,7 +332,68 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const device = seen(req)
   try {
-    if (url.pathname === '/api/state') return json(res, 200, state())
+    if (url.pathname === '/api/state') {
+      // D1/D2: one snapshot for both apps; unchanged since the device's last one → 204 (it keeps what it has)
+      const s = JSON.stringify({ ...(state() as object), ...C.snapshotExtras() })
+      const tag = C.etag(s)
+      if (req.headers['x-have'] === tag) {
+        res.writeHead(204, { 'X-Etag': tag, 'Cache-Control': 'no-store' })
+        return void res.end()
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Etag': tag })
+      return void res.end(s)
+    }
+    // DS.2 outbox: one operation from a device, applied once
+    if (url.pathname === '/api/op' && req.method === 'POST') {
+      const op = await body<C.Op>(req)
+      if (!op?.id || !op.kind) return json(res, 400, { error: 'Not an operation' })
+      const out = C.applyOp(op, devices.get(device)?.kind ?? 'phone')
+      broadcast()
+      return json(res, 200, { ok: true, result: out ?? null })
+    }
+    // D2 · iOS Shortcuts "Send to mille-X" (share sheet → POST text here with ?t=): plain text or {text, title, link}
+    if (url.pathname === '/api/share' && req.method === 'POST') {
+      const raw = (await rawBody(req)).trim()
+      let b: { text?: string; title?: string; link?: string } = {}
+      try {
+        b = raw.startsWith('{') ? (JSON.parse(raw) as typeof b) : { text: raw }
+      } catch {
+        b = { text: raw }
+      }
+      const text = (b.text ?? '').trim()
+      if (!text) return json(res, 400, { error: 'Nothing to save' })
+      const link = b.link ?? text.match(/https:\/\/claude\.ai\/(share|chat)\/\S+/)?.[0]
+      const kind = url.searchParams.get('kind') ?? 'claude'
+      const id = `share-${C.etag(text)}`
+      const out =
+        kind === 'note'
+          ? C.applyOp({ id, kind: 'note.new', title: b.title ?? text.split('\n')[0].slice(0, 60), body: text }, 'phone')
+          : kind === 'ticket'
+            ? C.applyOp({ id, kind: 'ticket.new', title: b.title ?? text.split('\n')[0].slice(0, 120), body: text.split('\n').slice(1).join('\n').trim() }, 'phone')
+            : C.applyOp({ id, kind: 'claude.save', title: b.title ?? '', text, link }, 'phone')
+      broadcast()
+      return json(res, 200, { ok: true, result: out })
+    }
+    if (url.pathname.startsWith('/api/ticket/')) {
+      const t = C.ticket(decodeURIComponent(url.pathname.slice(12)))
+      return t ? json(res, 200, t) : json(res, 404, { error: 'No such ticket' })
+    }
+    if (url.pathname.startsWith('/api/note/')) {
+      const n = C.note(decodeURIComponent(url.pathname.slice(10)))
+      return n ? json(res, 200, n) : json(res, 404, { error: 'No such note' })
+    }
+    if (url.pathname.startsWith('/api/bib/')) return json(res, 200, { bibtex: C.bibtex(url.pathname.slice(9)) })
+    // Pictures in notes (notes/images/… or a path relative to the research root), only from inside the project's notes
+    if (url.pathname.startsWith('/api/noteimg/')) {
+      const rel = decodeURIComponent(url.pathname.slice(13))
+      const notes = join(D.researchRoot(), 'projects', D.currentProject().slug, 'notes')
+      const p = normalize(/^(inbox|papers|web|projects)[\\/]/.test(rel) ? join(D.researchRoot(), rel) : join(notes, rel))
+      if (!p.startsWith(normalize(D.researchRoot())) || !existsSync(p) || !/\.(png|jpe?g|gif|webp|svg)$/i.test(p)) return json(res, 404, { error: 'No picture' })
+      res.writeHead(200, { 'Content-Type': { '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' }[extname(p).toLowerCase()] ?? 'image/jpeg', 'Cache-Control': 'max-age=3600' })
+      return void createReadStream(p).pipe(res)
+    }
+    if (url.pathname.startsWith('/api/ann/')) return json(res, 200, C.highlights(url.pathname.slice(9)))
+    if (url.pathname === '/api/claude/tail') return json(res, 200, C.claudeTail())
     if (url.pathname === '/api/capture' && req.method === 'POST') {
       const b = await body<{ id: string; text: string; attach: string; item?: string }>(req)
       const slug = D.currentProject().slug
@@ -383,11 +449,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return json(res, 200, { ok: true })
     }
     if (url.pathname.startsWith('/api/pdf/')) {
-      const it = D.getItem(url.pathname.slice(9))
-      const f = it && D.itemFile(it)
-      if (!f || !existsSync(f)) return json(res, 404, { error: 'No PDF' })
-      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(f).size })
-      return void createReadStream(f).pipe(res)
+      const f = C.pdfFor(url.pathname.slice(9), url.searchParams.get('annotated') === '1')
+      if (!f) return json(res, 404, { error: 'No PDF' })
+      // Named by citation key: "Open in GoodNotes" keeps the name, so its export finds the paper again (D1, P5.4)
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(f.path).size, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}` })
+      return void createReadStream(f.path).pipe(res)
     }
     if (url.pathname.startsWith('/api/ink/')) {
       const id = url.pathname.slice(9)
