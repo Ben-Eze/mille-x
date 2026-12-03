@@ -14,7 +14,7 @@ import * as NL from '@/components/notesLive'
 import * as TK from '@/state/tickets'
 
 const S = useStore.getState
-const LEADER_PANE: Record<PaneType, string> = { map: 'm', library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j' }
+const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j' }
 const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', bigStack: 'b' }
 
 const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
@@ -230,7 +230,7 @@ export function registerDefaults(): void {
     { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => trailStep(1) },
     { id: 'trail.open', title: 'Show current trail', group: 'Research', leader: 't t', spec: 'O3', run: () => S().open({ id: 'trail' }) },
     { id: 'trail.name', title: 'Name this thread', group: 'Research', leader: 't n', spec: 'O3', run: () => S().open({ id: 'trail', props: { naming: true } }) },
-    { id: 'trail.map', title: 'Show trail on map', group: 'Research', leader: 't m', spec: 'O3', run: () => { ensureOpen('map'); S().setPane('map', { focusTrail: true, zoom: 'Threads' }) } },
+    { id: 'trail.map', title: 'Show trail on map', group: 'Research', leader: 't m', spec: 'O3', run: () => { ensureOpen('library'); S().setPane('library', { view: 'web', focusTrail: true, zoom: 'Threads' }) } },
     {
       id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1',
       run: () => {
@@ -384,16 +384,17 @@ export function registerDefaults(): void {
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)
-  const map = (patch: Partial<PaneStates['map']>) => () => S().setPane('map', patch)
+  // P2 Library, with the map (P1) as its Map view: zoom keys apply there
+  const lib = (patch: Partial<PaneStates['library']>) => () => S().setPane('library', patch)
+  const zoom = (z: PaneStates['library']['zoom']) => lib({ view: 'web', zoom: z })
   cmds.push(
-    { id: 'map.zoom1', title: 'Map: Themes', group: 'Pane keys', keys: ['1'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Themes' }) },
-    { id: 'map.zoom2', title: 'Map: Threads', group: 'Pane keys', keys: ['2'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Threads' }) },
-    { id: 'map.zoom3', title: 'Map: Items', group: 'Pane keys', keys: ['3'], scope: 'map', spec: 'P1.2', run: map({ zoom: 'Items' }) },
-    { id: 'map.zoom4', title: 'Map: Detail', group: 'Pane keys', keys: ['4'], scope: 'map', spec: 'P1.2', run: () => S().setPane('map', { zoom: 'Detail', detail: S().panes.map.detail ?? 'aa' }) },
-    { id: 'map.web', title: 'Map: Web view', group: 'Pane keys', keys: ['W'], scope: 'map', spec: 'P1.1', run: map({ view: 'web' }) },
-    { id: 'map.tree', title: 'Map: Tree view', group: 'Pane keys', keys: ['T'], scope: 'map', spec: 'P1.1', run: map({ view: 'tree' }) },
-    { id: 'map.list', title: 'Map: List view', group: 'Pane keys', keys: ['L'], scope: 'map', spec: 'P1.1', run: map({ view: 'list' }) },
-    { id: 'map.trail', title: 'Map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'map', spec: 'P1.4', run: () => S().setPane('map', { focusTrail: !S().panes.map.focusTrail }) },
+    { id: 'map.zoom1', title: 'Library map: Themes', group: 'Pane keys', keys: ['1'], scope: 'library', spec: 'P1.2', run: zoom('Themes') },
+    { id: 'map.zoom2', title: 'Library map: Threads', group: 'Pane keys', keys: ['2'], scope: 'library', spec: 'P1.2', run: zoom('Threads') },
+    { id: 'map.zoom3', title: 'Library map: Items', group: 'Pane keys', keys: ['3'], scope: 'library', spec: 'P1.2', run: zoom('Items') },
+    { id: 'map.web', title: 'Library: Map view', group: 'Pane keys', keys: ['M'], leader: 'p m', scope: 'library', spec: 'P1.1', run: () => { ensureOpen('library'); lib({ view: 'web' })() } },
+    { id: 'map.tree', title: 'Library: Tree view', group: 'Pane keys', keys: ['T'], scope: 'library', spec: 'P1.1', run: lib({ view: 'tree' }) },
+    { id: 'map.list', title: 'Library: List view', group: 'Pane keys', keys: ['L'], scope: 'library', spec: 'P1.1', run: lib({ view: 'list' }) },
+    { id: 'map.trail', title: 'Library map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'library', spec: 'P1.4', run: () => S().setPane('library', { view: 'web', focusTrail: !S().panes.library.focusTrail }) },
     { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },
     { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes', side: true }) },
     { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs', side: true }) },

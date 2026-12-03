@@ -6,7 +6,8 @@ import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { DetectResult, Item, SaveOptions } from '@shared/types'
-import { addMember, addTrail, allItems, currentProject, findDuplicate, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
+import { addMember, addTrail, allItems, currentProject, findDuplicate, getItem, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
+import { sameWork } from '@shared/dupes'
 import { isAbs } from '@shared/paths'
 import { readConfig } from './config'
 import { log } from './logger'
@@ -251,6 +252,18 @@ export async function save(input: string, opts: SaveOptions = {}): Promise<Item>
     log('info', 'O2', `already in library: ${dup.key ?? dup.title}`)
     return attach(dup, opts)
   }
+  // P2.5: the link of a PDF already in the library (same title, or the PDF was downloaded from this link): one item
+  const cand = { id: '', type, title: meta.title, url: meta.url, doi: meta.doi, arxiv: meta.arxiv }
+  const pdf = allItems().find((i) => !i.url && sameWork(cand, i))
+  if (pdf) {
+    const fill: Partial<Item> = { url: meta.url }
+    if (!pdf.authors.length && meta.authors.length) fill.authors = meta.authors
+    for (const k of ['year', 'venue', 'abstract', 'doi', 'arxiv', 'site'] as const) if (!pdf[k] && meta[k]) Object.assign(fill, { [k]: meta[k] })
+    if (type === 'paper') fill.type = 'paper'
+    const it = updateItem(pdf.id, fill)
+    log('info', 'P2.5', `link ${meta.url} added to ${it.key ?? it.title}`)
+    return attach(it, opts)
+  }
   const keyWho = meta.authors.length ? meta.authors : [(meta.site ?? '').replace(/\.(com|org|net|io|ai|google)$/i, '').split('.').pop() ?? '']
   const key = citeKey(keyWho, meta.year, type === 'repo' ? meta.title.split('/').pop() ?? meta.title : meta.title)
   let it = newItem({ type, title: meta.title, authors: meta.authors, year: meta.year, venue: meta.venue, abstract: meta.abstract, doi: meta.doi, arxiv: meta.arxiv, url: meta.url, site: meta.site, key, ...base })
@@ -301,6 +314,16 @@ export function addLocalFile(path: string, opts: SaveOptions = {}): Item {
   // Added before, back when files were referenced in place: copy it in now.
   const old = findDuplicate({ file: toStoredPath(path) })
   if (old) return attach(adoptFiles(old), opts)
+  // P2.5 one work, one item: a PDF of something already saved as a link (downloaded from it, or the same title)
+  // becomes that item's PDF instead of a second item.
+  const cand = { id: '', type: 'pdf' as const, title, file: path }
+  const target = opts.separate ? undefined : (opts.attachTo ? getItem(opts.attachTo) : undefined) ?? allItems().find((i) => !i.file && sameWork(cand, i))
+  if (target && !target.file && ext === '.pdf') {
+    const file = outsideRoot(path) || opts.move ? intoPapers(path, target.key || name, !!opts.move) : path
+    const it = updateItem(target.id, { file: toStoredPath(file), ...(target.type === 'web' ? { type: 'pdf' as const } : {}) })
+    log('info', 'P2.5', `PDF ${basename(path)} attached to ${it.key ?? it.title}`)
+    return attach(it, { ...opts, openedFrom: opts.openedFrom === it.id ? undefined : opts.openedFrom })
+  }
   let stored = path
   if (outsideRoot(path) || (opts.move && ext === '.pdf')) {
     const same = join(researchRoot(), 'papers', name + ext) // the same file added again
@@ -311,6 +334,30 @@ export function addLocalFile(path: string, opts: SaveOptions = {}): Item {
   const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(stored), key: citeKey([], undefined, title), tags: opts.tags ?? [], openedFrom: opts.openedFrom, home: currentProject().slug }))
   log('info', 'O2', `added local file: ${basename(stored)}`)
   return attach(it, opts)
+}
+
+/** P2.5: get the PDF of an item saved as a link, for offline reading and highlights. Tries the link itself (a PDF,
+ *  or a page that names its PDF), then arXiv. Returns the item (with `file` when it worked). */
+export async function fetchPdfFor(id: string): Promise<Item> {
+  const it = getItem(id)
+  if (!it) throw new Error('No such item')
+  if (it.file) return it
+  const key = it.key || citeKey(it.authors, it.year, it.title)
+  const tries: string[] = []
+  if (it.url) {
+    try {
+      const m = await fromWeb(it.url)
+      if (m.pdf) tries.push(m.pdf)
+    } catch {
+      /* page unreachable: try the others */
+    }
+  }
+  if (it.arxiv) tries.push(`https://arxiv.org/pdf/${it.arxiv}`)
+  for (const u of tries) {
+    const file = await downloadPdf(u, key)
+    if (file) return updateItem(id, { file, ...(it.type === 'web' ? { type: 'pdf' as const } : {}) })
+  }
+  throw new Error(it.url ? "Couldn't find a PDF at that link · download it in the Browser and it attaches to this item" : 'This item has no link to fetch a PDF from')
 }
 
 /** Items added before local files were copied in point at a file outside the research root (e.g. a Mac's Downloads),
@@ -345,7 +392,8 @@ export function adoptAllFiles(): number {
 
 /** Point an item at a file the user picked (its old one is on another computer): copied into papers\. */
 export function relinkFile(it: Item, path: string): Item {
-  return updateItem(it.id, { file: toStoredPath(outsideRoot(path) ? intoPapers(path, it.key || 'file', false) : path) })
+  const file = toStoredPath(outsideRoot(path) ? intoPapers(path, it.key || 'file', false) : path)
+  return updateItem(it.id, { file, ...(it.type === 'web' && /\.pdf$/i.test(path) ? { type: 'pdf' as const } : {}) })
 }
 
 /** Minimal BibTeX import (P2.1: Zotero / Research Rabbit exports). */

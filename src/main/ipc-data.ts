@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
-import { detect, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, relinkFile } from './ingest'
+import { detect, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
+import { mergeItems } from './dedupe'
 import { writeBib, toBibtex } from './bib'
 import { log } from './logger'
 import { indexDocs } from './search'
@@ -100,6 +101,18 @@ export const dataHandlers: Record<string, Handler> = {
     const a = adoptFiles(it) // a file outside the research root that this computer has: copy it in (OneDrive)
     if (a !== it) broadcast()
     return D.itemFile(a)
+  },
+  /** P2.5: merge a duplicate into the item kept (link + PDF become one item). */
+  'item:merge': (keepId: string, dropId: string) => {
+    const r = mergeItems(keepId, dropId)
+    broadcast()
+    return r
+  },
+  /** P2.5: fetch the PDF of an item saved as a link. */
+  'item:fetchPdf': async (id: string) => {
+    const it = await fetchPdfFor(id)
+    broadcast()
+    return it
   },
   /** The item's file isn't on this computer (added on another one, outside the research root). */
   'item:fileMissing': (id: string) => {

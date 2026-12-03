@@ -24,7 +24,7 @@ export interface PaneCtx {
   reserve: { w: number; h: number; corner: string } | null
 }
 
-export const PaneContext = createContext<PaneCtx>({ id: 'map', type: 'map', width: 1000, narrow: false, tiny: false, tbNarrow: false, inCutout: false, reserve: null })
+export const PaneContext = createContext<PaneCtx>({ id: 'library', type: 'library', width: 1000, narrow: false, tiny: false, tbNarrow: false, inCutout: false, reserve: null })
 export const usePaneCtx = (): PaneCtx => useContext(PaneContext)
 
 /** ST.5 · this copy's state and setter. Inside a pane of type `t` it's that pane's own copy; elsewhere it's the

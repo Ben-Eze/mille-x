@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react'
 import type { PaneType } from './registry'
-import { MapPane } from './map/Map'
 import { Library } from './library/Library'
 import { Browser } from './browser/Browser'
 import { Reader } from './reader/Reader'
@@ -13,7 +12,6 @@ import { Outputs } from './outputs/Outputs'
 import { Board } from './board/Board'
 
 export const PANE_COMPONENTS: Record<PaneType, ComponentType> = {
-  map: MapPane,
   library: Library,
   browser: Browser,
   reader: Reader,

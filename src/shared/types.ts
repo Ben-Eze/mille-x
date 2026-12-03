@@ -198,8 +198,12 @@ export interface SaveOptions {
   tags?: string[]
   note?: string
   how?: TrailHow
-  /** for local files: move into papers\ instead of referencing in place */
+  /** for local files: move into papers\ instead of copying */
   move?: boolean
+  /** P2.5 for a PDF: make it this item's PDF (the item it was downloaded from) instead of a new item */
+  attachTo?: string
+  /** P2.5: always a new item, even if it looks like the PDF of an item saved as a link */
+  separate?: boolean
   /** extra metadata scraped from an open browser page */
   meta?: Record<string, string | string[]>
 }

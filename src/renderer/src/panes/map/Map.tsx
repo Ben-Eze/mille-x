@@ -1,9 +1,9 @@
-// P1 · Map: built from your items and their "opened from" links, notes that cite them, trails, named threads and
+// P1 · Map, now the Library's Web and Tree views (P2): built from your items and their "opened from" links, notes that cite them, trails, named threads and
 // manual links. Views (P1.1), zoom levels (P1.2), filters (P1.3), tools (P1.4), suggestions (P1.5).
 // Positions you drag are saved to projects\<slug>\map.json; everything else is laid out automatically.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Item, MapState, Status, Theme } from '@shared/types'
-import { PaneHeader, usePaneCtx } from '../PaneFrame'
+import { usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
@@ -76,9 +76,10 @@ function useSuggestions(items: Item[], files: Record<string, string>): Suggestio
   return out
 }
 
-export function MapPane(): ReactNode {
-  const st = useStore((s) => s.panes.map)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('map', patch)
+/** P1 Web view of the Library: the map canvas with its own toolbar (zoom levels, filters, tools). */
+export function WebView(): ReactNode {
+  const st = useStore((s) => s.panes.library)
+  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('library', patch)
   const data = useData((s) => s.data)
   const ctx = usePaneCtx()
   const [filters, setFilters] = useState({ papers: true, web: true, code: true, notes: true, unread: true, suggestions: true })
@@ -99,15 +100,13 @@ export function MapPane(): ReactNode {
   }, [data?.items.length, data?.notes.length])
 
   const suggestions = useSuggestions(data?.items ?? [], files)
-  if (!data) return <PaneHeader title="Map" research={false} spec="P1" />
+  if (!data) return null
 
   return (
-    <>
-      <PaneHeader title="Map" chip={`${data.items.length} items · ${data.notes.length} notes`} research={false} spec="P1" />
+    <div className="col-flex grow" style={{ gap: 0, minHeight: 0, minWidth: 0 }}>
       <div className="toolbar">
-        <Seg spec="P1.1" options={['web', 'tree', 'list'] as const} value={st.view} onChange={(v) => set({ view: v })} labels={{ web: 'Web', tree: 'Tree', list: 'List' }} />
-        {st.view === 'web' && <Seg spec="P1.2" options={['Themes', 'Threads', 'Items'] as const} value={st.zoom === 'Detail' ? 'Items' : st.zoom} onChange={(z) => set({ zoom: z })} />}
-        <Menu width={220} trigger={(open) => <button className="btn" data-spec-id="P1.3" onClick={open} title="Filter">{ctx.tbNarrow ? '⏷' : 'Filter ▾'}</button>}>
+        <Seg spec="P1.2" options={['Themes', 'Threads', 'Items'] as const} value={st.zoom === 'Detail' ? 'Items' : st.zoom} onChange={(z) => set({ zoom: z })} />
+        <Menu width={220} trigger={(open) => <button className="btn" data-spec-id="P1.3" onClick={open} title="Filter">{ctx.tbNarrow ? '⏷' : 'Show ▾'}</button>}>
           {() => (
             <div className="col-flex" style={{ padding: 8 }}>
               <span className="label">Show</span>
@@ -125,24 +124,18 @@ export function MapPane(): ReactNode {
         {!ctx.tbNarrow && <button className="btn" onClick={() => { const name = prompt('New theme (group) name'); if (name) void api('project:themes', [...data.project.themes, { id: `t${Date.now()}`, name, colour: THEME_TINTS[data.project.themes.length % THEME_TINTS.length] }]) }}>+ Group</button>}
         <button className={`btn ${st.focusTrail ? 'pri' : 'on'}`} title={tooltip('map.trail')} onClick={() => set({ focusTrail: !st.focusTrail })}>{ctx.tbNarrow ? 'Trail' : 'Focus trail'}</button>
       </div>
-      <div className="pane-body">
-        {data.items.length === 0 ? (
-          <div className="muted" style={{ padding: 30, lineHeight: 1.6, maxWidth: 520 }}>The map builds itself as you capture and follow links: each item you open from another becomes a connected node. Capture something to start (Ctrl+Shift+Space).</div>
-        ) : st.view === 'list' ? (
-          <ListView items={data.items} />
-        ) : st.view === 'tree' ? (
-          <TreeView items={data.items} />
-        ) : (
-          <Canvas filters={filters} notes={noteText} suggestions={filters.suggestions ? suggestions : []} />
-        )}
-      </div>
-    </>
+      {data.items.length === 0 ? (
+        <div className="muted" style={{ padding: 30, lineHeight: 1.6, maxWidth: 520 }}>The map builds itself as you capture and follow links: each item you open from another becomes a connected node. Capture something to start (Ctrl+Shift+Space).</div>
+      ) : (
+        <Canvas filters={filters} notes={noteText} suggestions={filters.suggestions ? suggestions : []} />
+      )}
+    </div>
   )
 }
 
 function Canvas({ filters, notes, suggestions }: { filters: Record<string, boolean>; notes: { name: string; title: string; text: string }[]; suggestions: Suggestion[] }): ReactNode {
-  const st = useStore((s) => s.panes.map)
-  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('map', patch)
+  const st = useStore((s) => s.panes.library)
+  const set = (patch: Partial<typeof st>): void => useStore.getState().setPane('library', patch)
   const data = useData((s) => s.data)!
   const hoverClip = useStore((s) => s.hoverClip)
   const ref = useRef<HTMLDivElement>(null)
@@ -421,7 +414,7 @@ function Legend(): ReactNode {
   )
 }
 
-function depthOf(items: Item[], it: Item): number {
+export function depthOf(items: Item[], it: Item): number {
   let d = 0
   let cur: Item | undefined = it
   const ids = new Set(items.map((i) => i.id))
@@ -433,7 +426,7 @@ function depthOf(items: Item[], it: Item): number {
   return d
 }
 
-function treeOrder(items: Item[]): Item[] {
+export function treeOrder(items: Item[]): Item[] {
   const ids = new Set(items.map((i) => i.id))
   const out: Item[] = []
   const walk = (parent: string | undefined): void => {
@@ -447,7 +440,7 @@ function treeOrder(items: Item[]): Item[] {
   return out
 }
 
-function TreeView({ items }: { items: Item[] }): ReactNode {
+export function TreeView({ items }: { items: Item[] }): ReactNode {
   const trail = new Set(currentTrail(useData.getState().data?.trails ?? []))
   return (
     <div className="scroll" style={{ flex: 1, padding: 20, background: 'var(--bg-canvas)' }}>
@@ -466,35 +459,6 @@ function TreeView({ items }: { items: Item[] }): ReactNode {
           )
         })}
       </div>
-    </div>
-  )
-}
-
-function ListView({ items }: { items: Item[] }): ReactNode {
-  const [sort, setSort] = useState<'tree' | 'year' | 'status' | 'added'>('tree')
-  const rows = sort === 'tree' ? treeOrder(items) : [...items].sort((a, b) => (sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
-  const H = ({ k, children }: { k: typeof sort; children: ReactNode }): ReactNode => <th style={{ cursor: 'pointer' }} onClick={() => setSort(k)}>{children}{sort === k ? ' ▾' : ''}</th>
-  return (
-    <div className="scroll" style={{ flex: 1 }}>
-      <table className="grid">
-        <thead>
-          <tr><H k="tree">Item</H><th>Type</th><H k="status">Status</H><H k="year">Year</H><H k="added">Added</H></tr>
-        </thead>
-        <tbody>
-          {rows.map((it) => {
-            const d = sort === 'tree' ? depthOf(items, it) : 0
-            return (
-              <tr key={it.id} className="clickable" onDoubleClick={() => openItem(it)}>
-                <td style={{ paddingLeft: 10 + d * 18 }}>{d > 0 ? '└ ' : ''}{shortLabel(it)}</td>
-                <td>{TYPE_LABEL[it.type]}</td>
-                <td style={{ color: STATUS_COLOURS[it.status] }}>{it.status}</td>
-                <td>{it.year ?? '—'}</td>
-                <td className="muted">{new Date(it.added).toLocaleDateString()}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
     </div>
   )
 }

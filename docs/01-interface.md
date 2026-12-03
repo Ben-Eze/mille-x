@@ -323,10 +323,12 @@ O5  Cheat sheet  Ctrl+/   ·   O6 Leader menu  Ctrl+Space   ·   O7 Learning hin
 
 ## 6. Panes
 
-### P1 · Map
+### P1 · Map (the Library's Map view)
+The map is not a pane of its own: it is the **Map** view of the Library (P2), next to List and Tree (Library key
+`M`, leader `p m`). Layouts saved with a Map pane show the Library there.
 ```
 P1
-├─ P1.1 View        {Web | Tree | List}
+├─ P1.1 View        Library {List | Tree | Map}
 ├─ P1.2 Zoom        Themes ─ Threads ─ Items ─ Detail (scroll or 1–4); zoom is local to a region
 │   Themes  labelled clusters with counts · Threads  rabbit-hole paths · Items  nodes (title, year, status dot)
 │   Detail  node expands to a card: summary, notes, highlights, opened-from
@@ -337,21 +339,27 @@ P1
 └─ node: click → open in focus · double-click → Detail · right-click → link, group, mark key, cite, send to iPad,
    open code · drop a clip on a node → attach
 ```
-Tree = layout by *opened from*. List = sortable table with depth indent. Legend: unread / read / key / trail /
+Tree = layout by *opened from*. List = the Library table (sort by *Opened from* to indent by depth). Legend: unread / read / key / trail /
 suggested. Status colours: unread grey, reading blue, read green, key amber.
 
 ### P2 · Library
 ```
 P2
+├─ P1.1 Views       {List | Tree | Map}: the table, the opened-from tree, the map (P1)
 ├─ P2.1 [+ Add ▾]   paste URL / DOI / arXiv · add local file · import .bib/RIS · watch folder
-├─ P2.2 Filters     type, status, tag, theme, no notes yet, from phone, missing file
-├─ P2.3 Table       ● status · Title · Authors · Year · Type · Location (path or domain; red if moved) · Opened from
-│                   · Used in · Notes · Added
-├─ P2.4 Drawer      metadata (editable) · citation key · file path · links · notes · [Open] [Show in folder]
-├─ bulk             tag, status, add to group, export
-└─ download catch   "<file>.pdf appeared in Downloads" [Add from Downloads] [Move to papers folder & add]
+├─ P2.2 Filters     type, status, from phone, with PDF, link only, Duplicates (shown when there are any)
+├─ P2.3 Table       ● status · Title · Authors · Year · Type · Has (PDF · link domain) · Opened from · Key
+├─ P2.4 Drawer      metadata (editable) · Read as: Link [Open online] / PDF [Read] [Get PDF] [Attach…]
+│                   · citation key · identifiers · [Open] [Show in folder] [\cite]
+├─ P2.5 Duplicates  banner "N possible duplicates" [Review] → pairs: Keep · Merge in · why
+│                   [Merge] [Keep the other] [Not the same] · [Merge all]; two ticked rows → [Merge into one]
+├─ bulk             tag, status, merge, add/remove from project
+└─ download catch   (P3.4) PDF of a page you saved: [Save as this item's PDF] [Add as a new item];
+                    otherwise [Move to papers & add]
 ```
-Scope per PR.3.
+Scope per PR.3. **One work, one item (P2.5):** a paper (book, page…) is a link, a PDF, or both. Link for light
+reading in the Browser; PDF for offline reading and highlights. Both is one item: Open reads the PDF, *Open online*
+the link.
 
 ### P3 · Browser
 ```

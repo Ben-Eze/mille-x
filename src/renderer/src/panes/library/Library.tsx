@@ -1,16 +1,22 @@
-// P2 · Library: add (P2.1), filters (P2.2), table (P2.3), drawer (P2.4), bulk actions, scope (PR.3).
+// P2 · Library: everything you've saved, as a list (P2.3), a tree by "opened from", or the map (P1, Web view).
+// Add (P2.1), filters (P2.2), drawer (P2.4), duplicates (P2.5), bulk actions, scope (PR.3).
+// P2.5 one work, one item: a paper can be a link (light reading), a PDF (offline, highlights), or both.
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Item, Status } from '@shared/types'
+import { duplicatePairs, keeper, type DupPair } from '@shared/dupes'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, authorsShort, itemById, shortLabel, useData } from '@/state/data'
-import { openItem } from '@/state/open'
+import { openItem, openUrl } from '@/state/open'
 import { pretty } from '@/state/env'
 import { run } from '@/commands/registry'
 import { Menu, Seg } from '@/components/ui'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
+import { TreeView, WebView, depthOf, treeOrder } from '../map/Map'
 
-const FILTERS: [string, (r: Item, notes: Set<string>) => boolean][] = [
+const isDoc = (r: Item): boolean => r.type === 'paper' || r.type === 'pdf' || r.type === 'web'
+
+const FILTERS: [string, (r: Item, dups: Set<string>) => boolean][] = [
   ['All', () => true],
   ['Papers', (r) => r.type === 'paper' || r.type === 'pdf'],
   ['Web', (r) => r.type === 'web'],
@@ -21,11 +27,29 @@ const FILTERS: [string, (r: Item, notes: Set<string>) => boolean][] = [
   ['Reading', (r) => r.status === 'reading'],
   ['Key', (r) => r.status === 'key'],
   ['From phone', (r) => r.tags.includes('phone')],
-  ['No PDF yet', (r) => (r.type === 'paper' || r.type === 'pdf') && !r.file],
-  ['No notes yet', (r, n) => !n.has(r.key ?? '#')]
+  ['With PDF', (r) => !!r.file],
+  ['Link only', (r) => isDoc(r) && !!r.url && !r.file],
+  ['Duplicates', (r, d) => d.has(r.id)]
 ]
 
-type Sort = 'added' | 'title' | 'year' | 'status'
+type Sort = 'added' | 'title' | 'year' | 'status' | 'tree'
+
+/** Pairs the user said aren't the same work (this computer). */
+const NOT_DUPES = 'millex.notDupes'
+const loadNotDupes = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(NOT_DUPES) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}
+const pairKey = (p: DupPair): string => [p.keep.id, p.drop.id].sort().join('|')
+
+async function merge(keep: Item, drop: Item): Promise<void> {
+  const r = await api<{ item: Item; notes: number }>('item:merge', keep.id, drop.id)
+  const has = [r.item.url && 'link', r.item.file && 'PDF'].filter(Boolean).join(' + ')
+  useStore.getState().toast(`Merged into ${shortLabel(r.item)}${has ? ` · ${has}` : ''}${r.notes ? ` · ${r.notes} note(s) re-cited` : ''}`, 'ok')
+}
 
 export function Library(): ReactNode {
   const st = useStore((s) => s.panes.library)
@@ -37,19 +61,33 @@ export function Library(): ReactNode {
   const [sort, setSort] = useState<Sort>('added')
   const [q, setQ] = useState('')
   const [dropOver, setDropOver] = useState(false)
+  const [notDupes, setNotDupes] = useState<string[]>(loadNotDupes)
 
   const pool = st.scope === 'all' ? data?.allItems ?? [] : data?.items ?? []
-  const notedKeys = useMemo(() => new Set<string>(), [])
+  const pairs = useMemo(() => duplicatePairs(pool).filter((p) => !notDupes.includes(pairKey(p))), [pool, notDupes])
+  const dupIds = useMemo(() => new Set(pairs.flatMap((p) => [p.keep.id, p.drop.id])), [pairs])
   const f = FILTERS.find(([n]) => n === st.filter)?.[1] ?? (() => true)
-  const rows = pool
-    .filter((r) => f(r, notedKeys) && (!q || `${r.title} ${r.authors.join(' ')} ${r.key ?? ''} ${r.tags.join(' ')} ${r.year ?? ''}`.toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
+  const matching = pool.filter((r) => f(r, dupIds) && (!q || `${r.title} ${r.authors.join(' ')} ${r.key ?? ''} ${r.tags.join(' ')} ${r.year ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+  const rows =
+    sort === 'tree'
+      ? treeOrder(matching)
+      : matching.sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
   const sel = st.sel ? itemById(st.sel) : undefined
   const members = new Set(data?.project.members ?? [])
+  const view = st.view ?? 'list'
 
   const bulk = async (patch: Partial<Item>): Promise<void> => {
     await Promise.all(checked.map((id) => api('item:update', id, patch)))
     toast(`Updated ${checked.length} items`, 'ok')
+  }
+  const notSame = (p: DupPair): void => {
+    const next = [...notDupes, pairKey(p)]
+    setNotDupes(next)
+    try {
+      localStorage.setItem(NOT_DUPES, JSON.stringify(next))
+    } catch {
+      /* private window */
+    }
   }
 
   const onDrop = async (e: React.DragEvent): Promise<void> => {
@@ -68,12 +106,13 @@ export function Library(): ReactNode {
   const H = ({ k, children }: { k: Sort; children: ReactNode }): ReactNode => (
     <th style={{ cursor: 'pointer' }} onClick={() => setSort(k)}>{children}{sort === k ? ' ▾' : ''}</th>
   )
+  const checkedItems = checked.map((id) => itemById(id)).filter((x): x is Item => !!x)
 
   return (
     <>
       <PaneHeader
         title="Library"
-        chip={`${data?.items.length ?? 0} items`}
+        chip={`${data?.items.length ?? 0} items${data?.notes.length ? ` · ${data.notes.length} notes` : ''}`}
         research={false}
         spec="P2"
         actions={
@@ -95,12 +134,23 @@ export function Library(): ReactNode {
         }
       />
       <div className="toolbar">
-        <Seg spec="PR.3" options={['project', 'all'] as const} value={st.scope} onChange={(v) => set({ scope: v })} labels={{ project: `This project · ${data?.items.length ?? 0}`, all: `All projects · ${data?.allItems.length ?? 0}` }} />
-        <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Seg spec="P1.1" options={['list', 'tree', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: 'List', tree: 'Tree', web: 'Map' }} />
+        <Seg spec="PR.3" options={['project', 'all'] as const} value={st.scope} onChange={(v) => set({ scope: v })} labels={{ project: ctx.tbNarrow ? 'Project' : `This project · ${data?.items.length ?? 0}`, all: ctx.tbNarrow ? 'All' : `All projects · ${data?.allItems.length ?? 0}` }} />
+        {view !== 'web' && <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />}
         <span className="grow" />
-        {checked.length > 0 && (
+        {view === 'list' && checked.length > 0 && (
           <>
             <span className="muted" style={{ fontSize: 12 }}>{checked.length} selected</span>
+            {checkedItems.length === 2 && (
+              <button
+                className="btn"
+                data-spec-id="P2.5"
+                title="The same work saved twice (e.g. a link and a PDF): make it one item with both"
+                onClick={() => { const [k, d] = keeper(checkedItems[0], checkedItems[1]); void merge(k, d).then(() => setChecked([])) }}
+              >
+                Merge into one
+              </button>
+            )}
             <Menu width={150} trigger={(o) => <button className="btn" onClick={o}>Status ▾</button>}>
               {(close) => (['unread', 'reading', 'read', 'key'] as Status[]).map((s) => <div key={s} className="menu-item" onClick={() => { void bulk({ status: s }); close() }}><span className="dot" style={{ background: STATUS_COLOURS[s] }} />{s}</div>)}
             </Menu>
@@ -110,61 +160,138 @@ export function Library(): ReactNode {
           </>
         )}
       </div>
-      <div className="pane-body" style={{ flexDirection: 'row', outline: dropOver ? '2px dashed var(--accent)' : undefined, outlineOffset: -4 }} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) { e.preventDefault(); setDropOver(true) } }} onDragLeave={() => setDropOver(false)} onDrop={onDrop}>
-        {!ctx.tiny && (
-          <div data-spec-id="P2.2" style={{ width: 132, borderRight: '1px solid var(--line)', padding: '8px 6px', display: 'flex', flexDirection: 'column', gap: 1, fontSize: 12, flexShrink: 0, overflow: 'auto' }}>
-            {FILTERS.map(([n, fn]) => (
-              <div key={n} className={`list-row${st.filter === n ? ' sel' : ''}`} style={{ fontSize: 12, padding: '5px 8px' }} onClick={() => set({ filter: n })}>
-                <span className="grow">{n}</span>
-                <span className="muted" style={{ fontSize: 10 }}>{pool.filter((r) => fn(r, notedKeys)).length}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="grow scroll" data-spec-id="P2.3">
-          {pool.length === 0 ? (
-            <Empty />
-          ) : (
-            <table className="grid">
-              <thead>
-                <tr>
-                  <th style={{ width: 24 }} />
-                  <th />
-                  <H k="title">Title</H>
-                  {!ctx.narrow && <th>Authors</th>}
-                  <H k="year">Year</H>
-                  <th>Type</th>
-                  {!ctx.narrow && <th>Location</th>}
-                  {ctx.width > 1000 && <th>Opened from</th>}
-                  {ctx.width > 1100 && <th>Key</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside">
-                    <td onClick={(e) => { e.stopPropagation(); setChecked(checked.includes(r.id) ? checked.filter((x) => x !== r.id) : [...checked, r.id]) }}>
-                      <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
-                    </td>
-                    <td><span className="dot" title={r.status} style={{ background: STATUS_COLOURS[r.status] }} /></td>
-                    <td style={{ maxWidth: 380 }} title={r.title}>
-                      {r.title}
-                      {st.scope === 'all' && !members.has(r.id) && <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>{r.home}</span>}
-                    </td>
-                    {!ctx.narrow && <td className="muted">{authorsShort(r)}</td>}
-                    <td>{r.year ?? '—'}</td>
-                    <td>{TYPE_LABEL[r.type]}</td>
-                    {!ctx.narrow && <td className="mono" style={{ fontSize: 11, color: 'var(--muted)' }} title={r.file ? pretty(r.file) : r.url}>{r.file ? pretty(r.file) : r.url ? new URL(r.url).hostname.replace(/^www\./, '') : '—'}</td>}
-                    {ctx.width > 1000 && <td className="muted">{r.openedFrom ? shortLabel(itemById(r.openedFrom) ?? r).split(' · ')[0] : '—'}</td>}
-                    {ctx.width > 1100 && <td className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>{r.key ?? ''}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+      {view === 'web' ? (
+        <div className="pane-body">
+          <WebView />
         </div>
-        {sel && ctx.width > 700 && <Drawer it={sel} onClose={() => set({ sel: null })} />}
-      </div>
+      ) : (
+        <div className="pane-body" style={{ flexDirection: 'row', outline: dropOver ? '2px dashed var(--accent)' : undefined, outlineOffset: -4 }} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) { e.preventDefault(); setDropOver(true) } }} onDragLeave={() => setDropOver(false)} onDrop={onDrop}>
+          {!ctx.tiny && (
+            <div data-spec-id="P2.2" style={{ width: 132, borderRight: '1px solid var(--line)', padding: '8px 6px', display: 'flex', flexDirection: 'column', gap: 1, fontSize: 12, flexShrink: 0, overflow: 'auto' }}>
+              {FILTERS.filter(([n]) => n !== 'Duplicates' || dupIds.size > 0).map(([n, fn]) => (
+                <div key={n} className={`list-row${st.filter === n ? ' sel' : ''}`} style={{ fontSize: 12, padding: '5px 8px', color: n === 'Duplicates' ? 'var(--accent)' : undefined }} onClick={() => set({ filter: n })}>
+                  <span className="grow">{n}</span>
+                  <span className="muted" style={{ fontSize: 10 }}>{pool.filter((r) => fn(r, dupIds)).length}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="grow scroll" data-spec-id="P2.3">
+            {pairs.length > 0 && (st.filter === 'Duplicates' ? <DupList pairs={pairs} onNotSame={notSame} /> : <DupBanner n={pairs.length} onReview={() => set({ filter: 'Duplicates' })} />)}
+            {pool.length === 0 ? (
+              <Empty />
+            ) : view === 'tree' ? (
+              <TreeView items={matching} />
+            ) : st.filter === 'Duplicates' ? null : (
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th style={{ width: 24 }} />
+                    <th />
+                    <H k="title">Title</H>
+                    {!ctx.narrow && <th>Authors</th>}
+                    <H k="year">Year</H>
+                    <th>Type</th>
+                    <th title="A link (read online) and/or a PDF (offline, highlights)">Has</th>
+                    {ctx.width > 1000 && <H k="tree">Opened from</H>}
+                    {ctx.width > 1100 && <th>Key</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const d = sort === 'tree' ? depthOf(matching, r) : 0
+                    return (
+                      <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside">
+                        <td onClick={(e) => { e.stopPropagation(); setChecked(checked.includes(r.id) ? checked.filter((x) => x !== r.id) : [...checked, r.id]) }}>
+                          <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
+                        </td>
+                        <td><span className="dot" title={r.status} style={{ background: STATUS_COLOURS[r.status] }} /></td>
+                        <td style={{ maxWidth: 380, paddingLeft: 10 + d * 16 }} title={r.title}>
+                          {d > 0 && <span className="muted">└ </span>}
+                          {r.title}
+                          {dupIds.has(r.id) && <span className="chip" title="Possibly the same work as another item · see Duplicates" style={{ marginLeft: 6, fontSize: 10, color: 'var(--accent)' }}>dup?</span>}
+                          {st.scope === 'all' && !members.has(r.id) && <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>{r.home}</span>}
+                        </td>
+                        {!ctx.narrow && <td className="muted">{authorsShort(r)}</td>}
+                        <td>{r.year ?? '—'}</td>
+                        <td>{TYPE_LABEL[r.type]}</td>
+                        <td><Has it={r} /></td>
+                        {ctx.width > 1000 && <td className="muted">{r.openedFrom ? shortLabel(itemById(r.openedFrom) ?? r).split(' · ')[0] : '—'}</td>}
+                        {ctx.width > 1100 && <td className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>{r.key ?? ''}</td>}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {sel && ctx.width > 700 && <Drawer it={sel} pairs={pairs} onClose={() => set({ sel: null })} />}
+        </div>
+      )}
     </>
+  )
+}
+
+/** Link and/or PDF chips: what you can read this item as. */
+function Has({ it }: { it: Item }): ReactNode {
+  return (
+    <span className="row-flex" style={{ gap: 4 }}>
+      {it.file && <span className="chip" style={{ fontSize: 10, color: '#E58B6B' }} title={`PDF · ${pretty(it.file)}`}>PDF</span>}
+      {it.url && <span className="chip" style={{ fontSize: 10, color: 'var(--blue)' }} title={it.url}>{host(it.url)}</span>}
+      {!it.file && !it.url && <span className="muted">—</span>}
+    </span>
+  )
+}
+
+const host = (u: string): string => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '')
+  } catch {
+    return 'link'
+  }
+}
+
+function DupBanner({ n, onReview }: { n: number; onReview: () => void }): ReactNode {
+  return (
+    <div data-spec-id="P2.5" className="row-flex" style={{ margin: '8px 10px', padding: '8px 10px', borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12 }}>
+      <span className="grow">{n} possible duplicate{n > 1 ? 's' : ''}: the same work saved twice, e.g. as a link and as a PDF</span>
+      <button className="btn sm" onClick={onReview}>Review</button>
+    </div>
+  )
+}
+
+function DupList({ pairs, onNotSame }: { pairs: DupPair[]; onNotSame: (p: DupPair) => void }): ReactNode {
+  const side = (it: Item, label: string): ReactNode => (
+    <div className="col-flex" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+      <span className="label">{label}</span>
+      <span style={{ fontSize: 12.5, cursor: 'pointer' }} onDoubleClick={() => openItem(it)} title="Double-click to open">{it.title}</span>
+      <span className="muted" style={{ fontSize: 11 }}>{TYPE_LABEL[it.type]} · {it.key ?? '—'} · added {new Date(it.added).toLocaleDateString()}</span>
+      <Has it={it} />
+    </div>
+  )
+  return (
+    <div data-spec-id="P2.5" className="col-flex" style={{ padding: 10, gap: 10 }}>
+      <div className="row-flex">
+        <span className="muted grow" style={{ fontSize: 12, lineHeight: 1.5 }}>
+          Merging makes one item with both the link and the PDF. Highlights, notes' citations, trails, map links and projects move to it; the other item's record is kept in <span className="mono">items/.merged/</span>.
+        </span>
+        {pairs.length > 1 && <button className="btn pri" onClick={async () => { for (const p of pairs) await merge(p.keep, p.drop) }}>Merge all {pairs.length}</button>}
+      </div>
+      {pairs.map((p) => (
+        <div key={pairKey(p)} className="col-flex" style={{ gap: 8, padding: 10, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--bg-raised)' }}>
+          <div className="row-flex" style={{ alignItems: 'flex-start', gap: 14 }}>
+            {side(p.keep, 'Keep')}
+            {side(p.drop, 'Merge in')}
+          </div>
+          <div className="row-flex">
+            <span className="muted grow" style={{ fontSize: 11 }}>Why: {p.why}</span>
+            <button className="btn sm ghost" title="Keep the other one instead" onClick={() => void merge(p.drop, p.keep)}>Keep the other</button>
+            <button className="btn sm ghost" onClick={() => onNotSame(p)}>Not the same</button>
+            <button className="btn sm pri" onClick={() => void merge(p.keep, p.drop)}>Merge</button>
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -183,9 +310,12 @@ function Empty(): ReactNode {
   )
 }
 
-function Drawer({ it, onClose }: { it: Item; onClose: () => void }): ReactNode {
+function Drawer({ it, pairs, onClose }: { it: Item; pairs: DupPair[]; onClose: () => void }): ReactNode {
   const up = (patch: Partial<Item>): void => void api('item:update', it.id, patch)
   const toast = useStore.getState().toast
+  const [busy, setBusy] = useState(false)
+  const pair = pairs.find((p) => p.keep.id === it.id || p.drop.id === it.id)
+  const twin = pair && (pair.keep.id === it.id ? pair.drop : pair.keep)
   const F = ({ k, children }: { k: string; children: ReactNode }): ReactNode => (
     <>
       <span className="label" style={{ marginTop: 6 }}>{k}</span>
@@ -198,6 +328,17 @@ function Drawer({ it, onClose }: { it: Item; onClose: () => void }): ReactNode {
     ) : (
       <input className={`fld${mono ? ' mono' : ''}`} defaultValue={v} onBlur={(e) => e.target.value !== v && onSave(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ fontSize: 12, padding: '5px 8px' }} />
     )
+  const fetchPdf = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await api('item:fetchPdf', it.id)
+      toast('PDF saved to papers/ · readable offline, with highlights', 'ok')
+    } catch (e) {
+      toast((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'info')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div data-spec-id="P2.4" className="scroll" key={it.id} style={{ width: 280, borderLeft: '1px solid var(--line)', padding: 14, display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
       <div className="row-flex" style={{ alignItems: 'flex-start' }}>
@@ -205,6 +346,45 @@ function Drawer({ it, onClose }: { it: Item; onClose: () => void }): ReactNode {
         <button className="btn icon ghost" onClick={onClose}>×</button>
       </div>
       <Edit v={it.title} onSave={(title) => up({ title })} area />
+      {pair && twin && (
+        <div data-spec-id="P2.5" style={{ margin: '6px 0', padding: 8, borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12, lineHeight: 1.45 }}>
+          Looks like the same work as <b>{shortLabel(twin)}</b> ({pair.why}).
+          <div className="row-flex" style={{ marginTop: 6 }}>
+            <button className="btn sm pri" onClick={() => void merge(pair.keep, pair.drop)}>Merge into one</button>
+          </div>
+        </div>
+      )}
+      {/* P2.5: what you can read it as */}
+      <F k="Read as">
+        <div className="col-flex" style={{ gap: 6 }}>
+          <div className="row-flex" style={{ gap: 6 }}>
+            <span className="tag" style={{ color: 'var(--blue)', width: 34 }}>Link</span>
+            {it.url ? (
+              <>
+                <span className="mono grow" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={it.url}>{host(it.url)}</span>
+                <button className="btn sm" title="Light reading in the Browser" onClick={() => openUrl(it.url!, { itemId: it.id })}>Open online</button>
+              </>
+            ) : (
+              <span className="muted grow">none</span>
+            )}
+          </div>
+          <div className="row-flex" style={{ gap: 6 }}>
+            <span className="tag" style={{ color: '#E58B6B', width: 34 }}>PDF</span>
+            {it.file ? (
+              <>
+                <span className="mono grow" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pretty(it.file)}>{it.file.split(/[\\/]/).pop()}</span>
+                <button className="btn sm" title="Offline, with highlights" onClick={() => openItem(it)}>Read</button>
+              </>
+            ) : (
+              <>
+                <span className="muted grow">none</span>
+                {(it.url || it.arxiv) && <button className="btn sm" disabled={busy} title="Save the PDF to papers/: offline reading and highlights" onClick={fetchPdf}>{busy ? 'Fetching…' : 'Get PDF'}</button>}
+                <button className="btn sm ghost" title="Pick a PDF on this computer (copied into papers/)" onClick={() => api('item:locate', it.id)}>Attach…</button>
+              </>
+            )}
+          </div>
+        </div>
+      </F>
       <F k="Authors"><Edit v={it.authors.join('; ')} onSave={(s) => up({ authors: s.split(';').map((a) => a.trim()).filter(Boolean) })} /></F>
       <div className="row-flex">
         <div className="col-flex" style={{ gap: 2, flex: 1 }}><F k="Year"><Edit v={String(it.year ?? '')} onSave={(s) => up({ year: Number(s) || undefined })} /></F></div>
@@ -215,14 +395,12 @@ function Drawer({ it, onClose }: { it: Item; onClose: () => void }): ReactNode {
       </F>
       <F k="Citation key"><Edit v={it.key ?? ''} onSave={(key) => up({ key })} mono /></F>
       <F k="Tags"><Edit v={it.tags.join(', ')} onSave={(s) => up({ tags: s.split(',').map((t) => t.trim()).filter(Boolean) })} /></F>
-      {it.file && <F k="File"><span className="mono" style={{ fontSize: 11, wordBreak: 'break-all' }}>{pretty(it.file)}</span></F>}
-      {it.url && <F k="URL"><span className="mono" style={{ fontSize: 11, wordBreak: 'break-all', color: 'var(--blue)', cursor: 'pointer' }} onClick={() => api('shell:openExternal', it.url)}>{it.url}</span></F>}
       {(it.doi || it.arxiv) && <F k="Identifiers"><span className="mono" style={{ fontSize: 11 }}>{[it.doi && `doi:${it.doi}`, it.arxiv && `arXiv:${it.arxiv}`].filter(Boolean).join(' · ')}</span></F>}
       {it.openedFrom && <F k="Opened from">{shortLabel(itemById(it.openedFrom) ?? it)}</F>}
       {it.abstract && <F k="Abstract"><div style={{ color: 'var(--text-2)', lineHeight: 1.5, maxHeight: 160, overflow: 'auto', userSelect: 'text' }}>{it.abstract}</div></F>}
       <div className="row-flex" style={{ marginTop: 10, flexWrap: 'wrap' }}>
         <button className="btn pri" onClick={(e) => openItem(it, { newCopy: e.shiftKey })} title="Shift+click: open in a new copy beside">Open</button>
-        <button className="btn" onClick={() => api('item:showInFolder', it.id)}>{it.file ? 'Show in folder' : 'Open in browser'}</button>
+        {it.file && <button className="btn" onClick={() => api('item:showInFolder', it.id)}>Show in folder</button>}
         {it.key && <button className="btn" onClick={() => { void api('clipboard:write', `\\cite{${it.key}}`); toast(`Copied \\cite{${it.key}}`, 'ok') }}>\cite</button>}
       </div>
     </div>

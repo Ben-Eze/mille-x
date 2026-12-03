@@ -27,11 +27,10 @@ export function paneSubtitle(id: PaneId): string {
     case 'notes': return d?.notes.find((n) => n.name === p.notes.note)?.title ?? ''
     case 'code': return p.code.file.split(/[\\/]/).pop() ?? ''
     case 'claude': return p.claude.tab === 'code' ? 'Claude Code' : 'claude.ai'
-    case 'library': return `${d?.items.length ?? 0} items`
+    case 'library': return p.library.view === 'web' ? `map · ${p.library.zoom}` : `${d?.items.length ?? 0} items`
     case 'bib': return `${d?.items.filter((i) => i.key).length ?? 0} entries`
     case 'outputs': return `${d?.outputs.length ?? 0} files`
     case 'write': return 'Overleaf'
-    case 'map': return p.map.zoom
     case 'board': {
       const t = d?.tickets ?? []
       return `${t.filter((x) => x.status === 'doing').length} doing · ${t.filter((x) => x.status === 'todo').length} to do`
@@ -80,15 +79,28 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
           {p.claude.tab === 'code' ? '> claude\n\nClaude Code · your Claude plan\n\n> _' : 'claude.ai'}
         </div>
       )
-    case 'map': {
-      const items = (data?.items ?? []).slice(0, 14)
+    case 'library': {
+      // P2: the map view shows map nodes; the list and tree show titles
+      if (p.library.view === 'web') {
+        const items = (data?.items ?? []).slice(0, 14)
+        return (
+          <div style={{ position: 'absolute', inset: 0, background: 'var(--bg-canvas)', padding: 8, display: 'flex', flexWrap: 'wrap', gap: 4, alignContent: 'flex-start' }}>
+            {items.map((i) => (
+              <span key={i.id} style={{ fontSize: 9, border: '1px solid var(--line)', borderRadius: 4, padding: '2px 5px', display: 'flex', gap: 3, alignItems: 'center', background: 'var(--bg-raised)' }}>
+                <span className="dot" style={{ width: 5, height: 5, background: STATUS_COLOURS[i.status] }} />
+                {shortLabel(i).split(' · ')[0]}
+              </span>
+            ))}
+          </div>
+        )
+      }
       return (
-        <div style={{ position: 'absolute', inset: 0, background: 'var(--bg-canvas)', padding: 8, display: 'flex', flexWrap: 'wrap', gap: 4, alignContent: 'flex-start' }}>
-          {items.map((i) => (
-            <span key={i.id} style={{ fontSize: 9, border: '1px solid var(--line)', borderRadius: 4, padding: '2px 5px', display: 'flex', gap: 3, alignItems: 'center', background: 'var(--bg-raised)' }}>
-              <span className="dot" style={{ width: 5, height: 5, background: STATUS_COLOURS[i.status] }} />
-              {shortLabel(i).split(' · ')[0]}
-            </span>
+        <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
+          {(data?.items ?? []).slice(0, 10).map((r) => (
+            <div key={r.id} className="row-flex" style={{ gap: 6, fontSize: 10, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+              <span className="dot" style={{ width: 6, height: 6, background: STATUS_COLOURS[r.status] }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</span>
+            </div>
           ))}
         </div>
       )
@@ -102,17 +114,6 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
         </div>
       )
     }
-    case 'library':
-      return (
-        <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
-          {(data?.items ?? []).slice(0, 10).map((r) => (
-            <div key={r.id} className="row-flex" style={{ gap: 6, fontSize: 10, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-              <span className="dot" style={{ width: 6, height: 6, background: STATUS_COLOURS[r.status] }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</span>
-            </div>
-          ))}
-        </div>
-      )
     case 'bib':
       return (
         <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }} className="mono">

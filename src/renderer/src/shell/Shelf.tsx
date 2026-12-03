@@ -123,7 +123,7 @@ function Card({ c, n }: { c: Clip; n?: number }): ReactNode {
     if (to === 'Ticket') s().open({ id: 'newTicket', props: { draft: draftFromClip(c) } })
     else if (to === 'Note') s().dropClip('notes', c.id)
     else if (to === 'Claude Code') s().dropClip('claude', c.id)
-    else if (to === 'Map') s().dropClip('map', c.id)
+    else if (to === 'Map') s().dropClip('library', c.id)
     else s().toast(`Sent to ${to}`, 'ok')
   }
   return (

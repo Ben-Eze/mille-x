@@ -40,8 +40,17 @@ export interface SavedLayout {
 }
 
 export interface PaneStates {
-  map: { view: 'web' | 'tree' | 'list'; zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'; detail: string | null; accepted: string[]; dismissed: string[]; focusTrail: boolean; pulse: string | null; region: string | null }
-  library: { filter: string; sel: string | null; scope: 'project' | 'all'; downloadToast: boolean }
+  /** P2 Library, with the map's views (P1): list (the table), tree (by "opened from") and web (the map canvas) */
+  library: {
+    filter: string
+    sel: string | null
+    scope: 'project' | 'all'
+    downloadToast: boolean
+    view: 'list' | 'tree' | 'web'
+    zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'
+    detail: string | null
+    focusTrail: boolean
+  }
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[]; /** ST.5: the tab this copy shows (copies share one set of tabs) */ tabId?: string }
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
   reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
@@ -58,8 +67,7 @@ export interface PaneStates {
 }
 
 export const DEFAULT_PANES: PaneStates = {
-  map: { view: 'web', zoom: 'Items', detail: null, accepted: [], dismissed: [], focusTrail: false, pulse: null, region: null },
-  library: { filter: 'All', sel: null, scope: 'project', downloadToast: true },
+  library: { filter: 'All', sel: null, scope: 'project', downloadToast: true, view: 'list', zoom: 'Items', detail: null, focusTrail: false },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
   reader: { doc: '', tab: 'refs', side: true, status: 'Reading', hover: false, strip: null, hlOutline: false },
   notes: { note: 'toy', preview: true, kind: 'All', atMenu: false, list: true },
@@ -72,8 +80,8 @@ export const DEFAULT_PANES: PaneStates = {
 }
 
 export const DEFAULT_LAYOUT: L.Layout = {
-  focus: { preset: 'cutoutCorner', slots: ['map'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'map' },
-  left: ['reader', 'library', 'bib'],
+  focus: { preset: 'cutoutCorner', slots: ['library'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'library' },
+  left: ['reader', 'bib'],
   right: ['browser', 'claude', 'code', 'outputs', 'write', 'board'],
   pinned: []
 }
@@ -98,7 +106,7 @@ const saveJson = (key: string, v: unknown): void => localStorage.setItem(key, JS
 
 /** Rebuild a saved layout against the current column contents so every pane still appears exactly once. */
 /** Layouts saved before the six presets (2/3 + 1/3, cutout strip) become halves. */
-const migrateLayout = (l: L.Layout): L.Layout => ({ ...l, focus: L.migrateFocus(l.focus) })
+const migrateLayout = (l: L.Layout): L.Layout => L.withoutMapPane({ ...l, focus: L.migrateFocus(l.focus) })
 
 function normaliseLayout(target: L.Layout): L.Layout {
   const focus = L.focusPanes(target.focus)
@@ -306,7 +314,6 @@ export const useStore = create<State>((set, get) => ({
       notes: 'embedded in the note with a backlink to its source',
       claude: 'pasted into the Claude Code terminal',
       write: 'dropped into Overleaf as LaTeX',
-      map: 'attached to the selected map node',
       reader: 'attached as a side note',
       board: 'turned into a Backlog ticket'
     }
