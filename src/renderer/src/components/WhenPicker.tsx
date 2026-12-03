@@ -3,16 +3,18 @@
 // week (most tickets land there; ‹ › for later), and the usual times. Keyboard: type → Enter; Esc closes.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DEFAULT_HOUR, MONTHS, clock, dayDiff, parseWhen, weekGrid, whenLabel, type WhenKind } from '@shared/when'
+import { MONTHS, clock, dayDiff, parseWhen, weekGrid, whenLabel, type WhenKind } from '@shared/when'
 import { relTime } from '@shared/tickets'
-import { quickTimes } from '@/state/tickets'
+import { quickTimes, useReminderSettings, workDefaults } from '@/state/tickets'
 import './when.css'
 
 const ICON: Record<WhenKind, string> = { remind: '⏰', deadline: '⚑' }
 const EMPTY: Record<WhenKind, string> = { remind: 'Add reminder', deadline: 'Add deadline' }
-const TIMES: Record<WhenKind, [number, number][]> = {
-  remind: [[9, 0], [12, 0], [14, 0], [17, 0]],
-  deadline: [[9, 0], [12, 0], [17, 0], [23, 59]]
+/** Time chips: the working day's start and end plus the usual in-betweens. */
+function times(kind: WhenKind): [number, number][] {
+  const { remind: s, deadline: e } = workDefaults()
+  const list: [number, number][] = kind === 'remind' ? [s, [12, 0], [14, 0], e] : [s, [12, 0], e, [23, 59]]
+  return list.filter((x, i) => list.findIndex((y) => y[0] === x[0] && y[1] === x[1]) === i).sort((a, b) => a[0] * 60 + a[1] - (b[0] * 60 + b[1]))
 }
 const WEEKS = 3
 
@@ -52,7 +54,8 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
   const [from, setFrom] = useState(() => (value ? Math.max(0, Math.floor(weeksFromNow(new Date(value), now) / WEEKS) * WEEKS) : 0))
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
-  const typed = text.trim() ? parseWhen(text, kind, now) : null
+  useReminderSettings((x) => x.hours) // re-render when working hours change
+  const typed = text.trim() ? parseWhen(text, kind, now, workDefaults()) : null
 
   // Below the pill when it fits, otherwise above; never off screen.
   useLayoutEffect(() => {
@@ -161,7 +164,7 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
       </div>
 
       <div className="when-times">
-        {TIMES[kind].map(([h, m]) => {
+        {times(kind).map(([h, m]) => {
           const on = !!sel && sel.getHours() === h && sel.getMinutes() === m
           return <button key={`${h}:${m}`} type="button" className={`when-chip${on ? ' on' : ''}`} onClick={() => pickTime(h, m)}>{clock(new Date(2000, 0, 1, h, m))}</button>
         })}
@@ -208,10 +211,10 @@ function TimeInput({ value, onTime }: { value: Date | null; onTime: (h: number, 
 }
 
 function defaultTime(kind: WhenKind, day: Date, now: Date): [number, number] {
-  const h = DEFAULT_HOUR[kind]
+  const [h, m] = workDefaults()[kind]
   // Today and the usual time has gone: the next whole hour.
-  if (dayDiff(day, now) === 0 && now.getHours() >= h) return [Math.min(23, now.getHours() + 1), 0]
-  return [h, 0]
+  if (dayDiff(day, now) === 0 && now.getHours() * 60 + now.getMinutes() >= h * 60 + m) return [Math.min(23, now.getHours() + 1), 0]
+  return [h, m]
 }
 
 const weeksFromNow = (d: Date, now: Date): number => Math.floor((dayDiff(d, now) + ((now.getDay() + 6) % 7)) / 7)

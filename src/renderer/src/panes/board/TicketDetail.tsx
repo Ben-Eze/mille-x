@@ -6,7 +6,7 @@ import { shortWhen } from '@shared/when'
 import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, setDeadline, setRemind, snooze, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
+import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, setDeadline, setRemind, snooze, snoozeTomorrow, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
 import { Markdown } from '@/components/Markdown'
 import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
@@ -206,7 +206,7 @@ function When({ t }: { t: Ticket }): ReactNode {
             Reminder is up ·
             <button className="btn sm ghost" onClick={() => void markSeen(t)}>Seen</button>
             <button className="btn sm ghost" onClick={() => void snooze(t, 60)}>Snooze 1 h</button>
-            <button className="btn sm ghost" onClick={() => void snooze(t, 24 * 60)}>Tomorrow</button>
+            <button className="btn sm ghost" onClick={() => void snoozeTomorrow(t)}>Tomorrow</button>
           </span>
         )}
         {t.remind && !al.ringing && Date.parse(t.remind) > Date.now() && <span className="note">The card turns yellow then, until you open it</span>}

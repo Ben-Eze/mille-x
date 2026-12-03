@@ -138,7 +138,7 @@ SHELL
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
 │   ├─ T.5 Devices                devices icon, then a dot per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   ├─ T.6 [⚙]                    settings: roots, devices, board (deadline reminders), Claude, keymap, look (incl. Button labels)
+│   ├─ T.6 [⚙]                    settings: roots, devices, board (working hours, deadline reminders), Claude, keymap, look (incl. Button labels)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
 │                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
@@ -681,12 +681,15 @@ P11
                   presets below it (In 1 h, This evening, Tomorrow 9:00, Monday 9:00 · Today / Tomorrow / Friday
                   17:00, In a week); click the pill → picker: type ("fri 5pm", "next mon", "in 2h", "12 jan",
                   "end of week") with a live preview · presets · three weeks of days from this week (‹ › later) ·
-                  times (9:00 12:00 14:00 17:00 / 9:00 12:00 17:00 23:59, or hh:mm) · [Set ↵]; a day alone gets
-                  9:00 (reminder) or 17:00 (deadline)
+                  times (working start, 12:00, 14:00, working end / start, 12:00, end, 23:59, or hh:mm) · [Set ↵];
+                  a day alone gets the working day's start (reminder) or end (deadline); presets follow them too
+                  (End of day, Tomorrow 9:00 … with the settings' times)
                   Remind: at that time a notification (Windows when mille-X is behind, a toast inside it); the card
                   turns yellow until it's seen (card opened, notification clicked, [Seen]); [Snooze 1 h] [Tomorrow]
                   Deadline: reminded before it, by how far away it was when set (Settings › Board, ~10% left):
                   ≤ 4 h → 15 min · ≤ 1 day → 1 h · ≤ 1 month → 1 day · ≤ 2 months → 3 days · further → 1 week;
+                  and inside working hours (Settings › Board, default 9:00–17:00): one that would fall outside
+                  comes earlier, at the end of that working day or the day before (never before it was set);
                   the card is red from that reminder until it's done ("overdue" after the deadline);
                   a deadline under 15 min away gets a rotating joke ("That's now!! Less kanbanning, more doing!")
                   card foot: within 3 h a countdown (⏰ in 40 min), otherwise the day (⚑ due Fri 17:00,

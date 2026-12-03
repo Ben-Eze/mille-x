@@ -68,8 +68,11 @@ export function shortWhen(iso: string, now = new Date()): string {
 // ------------------------------------------------------------------------------------------------ typed times
 
 export type WhenKind = 'remind' | 'deadline'
-/** The time a day gets when only the day is picked: reminders in the morning, deadlines at the end of the day. */
+/** The time a day gets when only the day is picked: reminders in the morning, deadlines at the end of the day.
+ *  The app passes the working day's start and end (Settings › Board) instead. */
 export const DEFAULT_HOUR: Record<WhenKind, number> = { remind: 9, deadline: 17 }
+export type WhenDefaults = Record<WhenKind, [number, number]>
+const BUILT_IN: WhenDefaults = { remind: [DEFAULT_HOUR.remind, 0], deadline: [DEFAULT_HOUR.deadline, 0] }
 
 const WD_RE = /^(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(day|nesday|sday|urday|rsday)?$/
 const MONTH_RE = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*$/
@@ -92,7 +95,7 @@ function parseClock(s: string): [number, number] | null {
  * "today", "tonight", "tomorrow 9", "fri", "fri 5pm", "next mon", "in 2h", "in 3 days", "next week", "end of week",
  * "12 jan", "jan 12", "5th dec 14:00", "12/1" (day/month), "17:00", "5pm". Returns null when it can't tell.
  */
-export function parseWhen(text: string, kind: WhenKind = 'remind', now = new Date()): Date | null {
+export function parseWhen(text: string, kind: WhenKind = 'remind', now = new Date(), defaults: WhenDefaults = BUILT_IN): Date | null {
   let s = text.trim().toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ')
   if (!s) return null
   // Relative: in 2h, in 30 min, in 3 days, in 2 weeks, +2h
@@ -102,7 +105,7 @@ export function parseWhen(text: string, kind: WhenKind = 'remind', now = new Dat
     const u = rel[2]
     const ms = /^m/.test(u) ? 60_000 : /^h/.test(u) ? 3_600_000 : /^d/.test(u) ? DAY : 7 * DAY
     const d = new Date(now.getTime() + n * ms)
-    if (ms >= DAY) d.setHours(DEFAULT_HOUR[kind], 0, 0, 0)
+    if (ms >= DAY) d.setHours(defaults[kind][0], defaults[kind][1], 0, 0)
     return d
   }
   let day: Date | null = null
@@ -123,7 +126,7 @@ export function parseWhen(text: string, kind: WhenKind = 'remind', now = new Dat
       i++
     } else if ((w === 'end' && words[i + 1] === 'of' && words[i + 2] === 'week') || w === 'eow') {
       set(plus((5 - now.getDay() + 7) % 7))
-      time ??= [17, 0]
+      time ??= defaults.deadline
       if (w === 'end') i += 2
     } else if ((w === 'next' || w === 'this') && WD_RE.test(words[i + 1] ?? '')) {
       const target = WEEKDAYS.findIndex((x) => x.toLowerCase().startsWith(words[i + 1].slice(0, 3)))
@@ -156,7 +159,7 @@ export function parseWhen(text: string, kind: WhenKind = 'remind', now = new Dat
   }
   if (!day && !time) return null
   const base: Date = day ?? startOfDay(now)
-  const [h, m] = time ?? [DEFAULT_HOUR[kind], 0]
+  const [h, m] = time ?? defaults[kind]
   const out = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0, 0)
   // Only a time, and it's already gone today → tomorrow.
   if (!day && out.getTime() <= now.getTime()) out.setDate(out.getDate() + 1)

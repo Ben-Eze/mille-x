@@ -1,12 +1,13 @@
 // P11.6 · Ticket reminders and deadlines. Every 30 s, across all projects: a ticket whose remind time has come (and
 // that nobody has seen yet) or whose deadline reminder has come notifies once (a Windows notification when mille-X
 // isn't in front, a toast inside it). Clicking the notification opens the ticket on the board and counts as seen.
-// The deadline tiers (how long before a deadline to remind) are a per-computer setting (config.json).
+// The deadline tiers (how long before a deadline to remind) and working hours (deadline reminders land inside them)
+// are per-computer settings (config.json › reminders).
 import { BrowserWindow, Notification, ipcMain } from 'electron'
-import { DEFAULT_TIERS, deadlineWarnAt, deadlineWarnTime, isNow, normaliseTiers, nowJoke, relTime, type DeadlineTier, type Ticket } from '@shared/tickets'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, deadlineWarnAt, deadlineWarnTime, isNow, normaliseHours, normaliseTiers, nowJoke, relTime, type DeadlineTier, type Ticket, type WorkHours } from '@shared/tickets'
 import * as D from './data'
 import { readConfig, writeConfig } from './config'
-import { updateTicket } from './board'
+import { reminderSettings, updateTicket } from './board'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
 import { quiet } from './quiet'
@@ -20,7 +21,6 @@ export interface ReminderEvent {
   text: string
 }
 
-export const reminderTiers = (): DeadlineTier[] => normaliseTiers(readConfig().reminders?.tiers)
 
 const fired = new Set<string>()
 let getWin: () => BrowserWindow | null = () => null
@@ -113,13 +113,14 @@ export function checkReminders(now = Date.now()): ReminderEvent[] {
   return out
 }
 
-/** Settings › Board changed the tiers: work the deadline reminders of open tickets out again. */
-function retime(tiers: DeadlineTier[]): number {
+/** Settings › Board changed: work the deadline reminders of open tickets out again. */
+function retime(): number {
+  const { tiers, hours } = reminderSettings()
   let n = 0
   for (const p of D.listProjects()) {
     for (const t of D.listTickets(p.slug)) {
       if (!t.deadline || t.status === 'done') continue
-      const warn = deadlineWarnAt(t.deadline, t.deadlineSet ?? t.created, tiers)
+      const warn = deadlineWarnAt(t.deadline, t.deadlineSet ?? t.created, tiers, hours)
       if (warn !== t.deadlineWarn) {
         updateTicket(p.slug, t.key, { deadlineWarn: warn })
         n++
@@ -129,17 +130,27 @@ function retime(tiers: DeadlineTier[]): number {
   return n
 }
 
+export interface ReminderSettings {
+  tiers: DeadlineTier[]
+  hours: WorkHours
+  defaults: { tiers: DeadlineTier[]; hours: WorkHours }
+}
+const settings = (): ReminderSettings => ({ ...reminderSettings(), defaults: { tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS } })
+
 export function registerReminders(win: () => BrowserWindow | null): void {
   getWin = win
-  ipcMain.handle('reminders:tiers', () => ({ tiers: reminderTiers(), defaults: DEFAULT_TIERS }))
-  ipcMain.handle('reminders:setTiers', (_e, tiers: DeadlineTier[] | null) => {
+  ipcMain.handle('reminders:settings', settings)
+  /** Either part may be left out (kept) or null (back to the default). */
+  ipcMain.handle('reminders:save', (_e, next: { tiers?: DeadlineTier[] | null; hours?: WorkHours | null }) => {
     const c = readConfig()
-    const next = tiers ? normaliseTiers(tiers) : undefined
-    writeConfig({ ...c, reminders: next ? { tiers: next } : undefined })
-    const n = retime(next ?? DEFAULT_TIERS)
+    const r = { ...c.reminders }
+    if (next.tiers !== undefined) r.tiers = next.tiers ? normaliseTiers(next.tiers) : undefined
+    if (next.hours !== undefined) r.workHours = next.hours ? normaliseHours(next.hours) : undefined
+    writeConfig({ ...c, reminders: r.tiers || r.workHours ? r : undefined })
+    const n = retime()
     if (n) broadcast()
-    log('info', 'P11.6', `deadline tiers ${next ? 'changed' : 'reset'}; ${n} open deadline(s) retimed`)
-    return reminderTiers()
+    log('info', 'P11.6', `reminder settings saved; ${n} open deadline(s) retimed`)
+    return settings()
   })
   ipcMain.handle('reminders:reveal', (_e, slug: string, key: string) => reveal(slug, key))
   const tick = (): void => {

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { ipcMain } from 'electron'
-import { closesKey, deadlinePatch, keysInMessage, minutesLabel, nextKey, normaliseTiers, prefixFor, serializeTicket, STATUS_LABEL, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
+import { closesKey, deadlinePatch, keysInMessage, minutesLabel, nextKey, normaliseHours, normaliseTiers, prefixFor, type DeadlineTier, type WorkHours, serializeTicket, STATUS_LABEL, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
 import { readConfig } from './config'
 import * as D from './data'
 import { broadcast } from './ipc-data'
@@ -36,6 +36,16 @@ function writeTicket(slug: string, t: Ticket): Ticket {
   return t
 }
 
+/** P11.6 settings (per computer): deadline tiers and working hours. */
+export function reminderSettings(): { tiers: DeadlineTier[]; hours: WorkHours } {
+  const r = readConfig().reminders
+  return { tiers: normaliseTiers(r?.tiers), hours: normaliseHours(r?.workHours) }
+}
+const deadlineFields = (deadline: string | undefined): Pick<Ticket, 'deadline' | 'deadlineSet' | 'deadlineWarn'> => {
+  const { tiers, hours } = reminderSettings()
+  return deadlinePatch(deadline, tiers, new Date(), hours)
+}
+
 export type NewTicket = Partial<Pick<Ticket, 'title' | 'body' | 'type' | 'status' | 'star' | 'high' | 'labels' | 'refs' | 'device' | 'capture' | 'remind' | 'deadline'>>
 
 export function createTicket(slug: string, n: NewTicket): Ticket {
@@ -65,7 +75,7 @@ export function createTicket(slug: string, n: NewTicket): Ticket {
     capture: n.capture,
     // P11.6: optional times, the deadline's reminder worked out from the tiers
     remind: n.remind || undefined,
-    ...(n.deadline ? deadlinePatch(n.deadline, normaliseTiers(readConfig().reminders?.tiers)) : {}),
+    ...(n.deadline ? deadlineFields(n.deadline) : {}),
     body: n.body ?? ''
   }
   if (t.remind) t.log.push([now(), `reminder set for ${stamp(t.remind)}`])
@@ -80,7 +90,7 @@ export function updateTicket(slug: string, key: string, patch: Partial<Ticket>, 
   if (!t) throw new Error(`No ticket ${key}`)
   // P11.6: null clears a time (IPC-friendly); a new deadline gets its reminder time from the tiers (how far away it is now).
   for (const f of ['remind', 'remindSeen', 'deadline'] as const) if (f in patch && !patch[f]) patch[f] = undefined
-  if ('deadline' in patch && patch.deadline !== t.deadline) Object.assign(patch, deadlinePatch(patch.deadline || undefined, normaliseTiers(readConfig().reminders?.tiers)))
+  if ('deadline' in patch && patch.deadline !== t.deadline) Object.assign(patch, deadlineFields(patch.deadline || undefined))
   const next: Ticket = { ...t, ...patch, key: t.key, updated: now() }
   const entries: [string, string][] = []
   if ('remind' in patch && patch.remind !== t.remind) entries.push([now(), patch.remind ? `reminder set for ${stamp(patch.remind)}` : 'reminder cleared'])

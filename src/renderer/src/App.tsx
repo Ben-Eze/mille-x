@@ -22,6 +22,7 @@ import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Setting
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
 import { api, useData } from './state/data'
+import { loadReminderSettings } from './state/tickets'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
@@ -113,6 +114,7 @@ function MainShell(): ReactNode {
       useStore.getState().setPane('board', { sel: key, detail: key })
       useStore.getState().openPane('board')
     })
+    void loadReminderSettings()
     // P11.6: a ticket reminder came up (toast), or its notification was clicked (open it, in its project).
     const offAlert = window.millex?.on<{ key: string; title: string; kind: 'remind' | 'deadline'; text: string }>('board:alert', (e) =>
       useStore.getState().toast(`${e.kind === 'deadline' ? '⚑' : '⏰'} ${e.key} · ${e.title.slice(0, 60)} — ${e.text}`, e.kind === 'deadline' ? 'warn' : 'info')

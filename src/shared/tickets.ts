@@ -247,8 +247,32 @@ export function normaliseTiers(tiers: DeadlineTier[] | undefined | null): Deadli
   return sorted
 }
 
-/** When to warn about a deadline set at `setAt`: the lead depends on how far away the deadline was then. */
-export function deadlineWarnAt(deadline: string, setAt: string, tiers?: DeadlineTier[] | null): string {
+/** Working hours, minutes after midnight (local time). Deadline reminders land inside them. */
+export interface WorkHours {
+  start: number
+  end: number
+}
+export const DEFAULT_WORK_HOURS: WorkHours = { start: 9 * 60, end: 17 * 60 }
+
+export function normaliseHours(h: Partial<WorkHours> | undefined | null): WorkHours {
+  const ok = (m: unknown): m is number => typeof m === 'number' && Number.isFinite(m) && m >= 0 && m <= 24 * 60
+  return h && ok(h.start) && ok(h.end) && h.start < h.end ? { start: h.start, end: h.end } : DEFAULT_WORK_HOURS
+}
+
+/** A moment outside working hours → the end of that working day, or of the day before if it's before the start. */
+export function intoWorkHours(ms: number, wh: WorkHours = DEFAULT_WORK_HOURS): number {
+  const d = new Date(ms)
+  const m = d.getHours() * 60 + d.getMinutes()
+  if (m >= wh.start && m <= wh.end) return ms
+  const out = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (m < wh.start ? 1 : 0), 0, wh.end, 0, 0)
+  return out.getTime()
+}
+
+/**
+ * When to warn about a deadline set at `setAt`: the lead depends on how far away the deadline was then, and the
+ * warning moves earlier into working hours (never before the deadline was set).
+ */
+export function deadlineWarnAt(deadline: string, setAt: string, tiers?: DeadlineTier[] | null, hours?: WorkHours | null): string {
   const due = Date.parse(deadline)
   const set = Date.parse(setAt)
   const span = (due - set) / MIN
@@ -256,7 +280,10 @@ export function deadlineWarnAt(deadline: string, setAt: string, tiers?: Deadline
   const tier = normaliseTiers(tiers).find((t) => span <= t.within)!
   // Never more than half the time there was, rounded down to a lead people think in (12 h, not 1242 min).
   const lead = tier.lead <= span / 2 ? tier.lead : niceFloor(span / 2)
-  return new Date(due - lead * MIN).toISOString()
+  const warn = due - lead * MIN
+  if (!hours) return new Date(warn).toISOString()
+  const shifted = intoWorkHours(warn, hours)
+  return new Date(shifted >= set ? shifted : warn).toISOString()
 }
 
 /** Leads in minutes that read well: 5, 10, 15, 30 min, 1, 2, 3, 6, 12 h, 1, 2, 3 days, 1 week. */
@@ -264,10 +291,10 @@ const NICE = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 10080]
 const niceFloor = (m: number): number => [...NICE].reverse().find((n) => n <= m) ?? Math.max(1, Math.floor(m))
 
 /** Patch fields for setting (or clearing, with undefined) a deadline now. */
-export function deadlinePatch(deadline: string | undefined, tiers?: DeadlineTier[] | null, now = new Date()): Pick<Ticket, 'deadline' | 'deadlineSet' | 'deadlineWarn'> {
+export function deadlinePatch(deadline: string | undefined, tiers?: DeadlineTier[] | null, now = new Date(), hours?: WorkHours | null): Pick<Ticket, 'deadline' | 'deadlineSet' | 'deadlineWarn'> {
   if (!deadline) return { deadline: undefined, deadlineSet: undefined, deadlineWarn: undefined }
   const set = now.toISOString()
-  return { deadline, deadlineSet: set, deadlineWarn: deadlineWarnAt(deadline, set, tiers) }
+  return { deadline, deadlineSet: set, deadlineWarn: deadlineWarnAt(deadline, set, tiers, hours) }
 }
 
 /** A deadline within NOW_MINUTES of now. */

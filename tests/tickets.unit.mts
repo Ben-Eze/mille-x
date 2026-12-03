@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_TIERS, NOW_JOKES, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_JOKES, intoWorkHours, normaliseHours, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
 
 // Prefixes from project names
 assert.equal(prefixFor('mille-X'), 'MX')
@@ -128,5 +128,23 @@ assert.equal(parseMinutes('1 week'), 7 * 24 * 60)
 assert.equal(parseMinutes('2 months'), 62 * 24 * 60)
 assert.equal(parseMinutes('soon'), null)
 for (const x of DEFAULT_TIERS) assert.equal(parseMinutes(minutesLabel(x.lead)), x.lead, 'labels read back')
+
+// Working hours: deadline reminders land inside them (local time)
+const L = (day: number, h: number, m = 0): number => new Date(2026, 11, day, h, m).getTime()
+const WH = DEFAULT_WORK_HOURS
+assert.equal(intoWorkHours(L(3, 12), WH), L(3, 12), 'inside: unchanged')
+assert.equal(intoWorkHours(L(3, 17), WH), L(3, 17), 'the end itself is fine')
+assert.equal(intoWorkHours(L(3, 20), WH), L(3, 17), 'evening → end of that day')
+assert.equal(intoWorkHours(L(3, 3), WH), L(2, 17), 'small hours → end of the day before')
+assert.equal(intoWorkHours(L(3, 8, 30), { start: 8 * 60, end: 18 * 60 }), L(3, 8, 30), 'custom hours')
+const warnAt = (due: number, set: number): number => Date.parse(deadlineWarnAt(iso(due), iso(set), null, WH))
+assert.equal(warnAt(L(15, 8, 30), L(5, 10)), L(13, 17), '1 day before 8:30 = 8:30 the day before → the evening before that')
+assert.equal(warnAt(L(3, 22), L(3, 10)), L(3, 17), '1 h before a 22:00 deadline → 17:00')
+assert.equal(warnAt(L(3, 21), L(3, 20)), L(3, 20, 45), 'never before it was set: stays 15 min before')
+assert.equal(warnAt(L(10, 17), L(3, 10)), L(9, 17), 'already inside: unchanged')
+assert.equal(Date.parse(deadlineWarnAt(iso(L(3, 22)), iso(L(3, 10)))), L(3, 21), 'no hours given → no shift')
+assert.deepEqual(normaliseHours({ start: 600, end: 540 }), DEFAULT_WORK_HOURS, 'start after end → defaults')
+assert.deepEqual(normaliseHours({ start: 480, end: 1080 }), { start: 480, end: 1080 })
+assert.deepEqual(normaliseHours(undefined), DEFAULT_WORK_HOURS)
 
 console.log('tickets: all passed')

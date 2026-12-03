@@ -60,6 +60,13 @@ assert.equal(p('9am'), '2026-12-4 9:00', 'a time already gone today means tomorr
 assert.equal(p('noon'), '2026-12-3 12:00')
 assert.equal(p('soonish'), null)
 assert.equal(p('31 feb'), null)
+// Working-hours defaults from Settings › Board
+const wd = { remind: [8, 30] as [number, number], deadline: [18, 0] as [number, number] }
+const pw = (s: string, kind: 'remind' | 'deadline'): string => { const r = parseWhen(s, kind, now, wd)!; return `${r.getDate()} ${r.getHours()}:${String(r.getMinutes()).padStart(2, '0')}` }
+assert.equal(pw('tomorrow', 'remind'), '4 8:30')
+assert.equal(pw('fri', 'deadline'), '4 18:00')
+assert.equal(pw('end of week', 'remind'), '4 18:00', 'end of week = end of the working day')
+assert.equal(pw('in 2 days', 'deadline'), '5 18:00')
 assert.equal(p(''), null)
 
 // The picker grid: Monday-first weeks from this week
