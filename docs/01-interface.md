@@ -746,6 +746,9 @@ DS
 │                   university-managed iPad, laptop awake
 ├─ DS.7 Updates    the laptop serves the app; the page carries its build, sync reports the laptop's, and the app
 │                   reloads itself when they differ (not while typing or drawing: when it's next opened)
+├─ DS.8 Computers  Devices › Computers sharing the research folder: each computer running mille-X notes itself
+│                   in .millex/computers/ (every 5 min); "last here hours ago" while it's on = OneDrive isn't
+│                   syncing the two (its additions, merges and deletions won't arrive)
 └─ DS.5 Shared shelf (instead of a shared clipboard)
     laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
     phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")

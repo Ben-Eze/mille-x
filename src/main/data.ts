@@ -27,7 +27,8 @@ export const codeRoot = (): string => roots().code
 
 function readJson<T>(p: string, fallback: T): T {
   try {
-    return JSON.parse(readFileSync(p, 'utf8')) as T
+    // Some editors and tools start a file with a byte-order mark, which JSON.parse rejects
+    return JSON.parse(readFileSync(p, 'utf8').replace(/^﻿/, '')) as T
   } catch {
     return fallback
   }

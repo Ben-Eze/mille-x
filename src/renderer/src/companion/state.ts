@@ -147,6 +147,20 @@ export function headers(): Record<string, string> {
 }
 
 export const pdfUrl = (id: string, annotated = false): string => `/api/pdf/${id}?t=${token()}${annotated ? '&annotated=1' : ''}`
+/** An error on this device, sent to the laptop's log (D1/D2: there's no console to look at on an iPad). A few a
+ *  minute at most; the same message once. */
+const reported = new Set<string>()
+export function reportError(where: string, e: unknown): void {
+  const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+  console.error(where, e)
+  const key = `${where}|${msg}`
+  if (reported.has(key) || reported.size > 40) return
+  reported.add(key)
+  void fetch('/api/clientlog', { method: 'POST', headers: headers(), body: JSON.stringify({ where, msg: msg.slice(0, 500), stack: e instanceof Error ? e.stack?.slice(0, 800) : undefined, ua: navigator.userAgent, secure: window.isSecureContext }) }).catch(() => undefined)
+}
+addEventListener('error', (e) => reportError('page', e.error ?? e.message))
+addEventListener('unhandledrejection', (e) => reportError('promise', e.reason))
+
 /** A laptop path with the pairing code, for links and images (which can't send headers). */
 export const authed = (p: string): string => `${p}${p.includes('?') ? '&' : '?'}t=${encodeURIComponent(token())}`
 /** The address a Shortcut posts to (D2 "Send to mille-X"). */

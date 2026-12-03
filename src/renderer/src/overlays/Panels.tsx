@@ -80,6 +80,81 @@ interface ServerInfo {
 
 type TS = { state: 'missing' } | { state: 'stopped'; detail: string } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean }
 
+interface RootsHealth {
+  root: string | null
+  synced: boolean
+  better: string | null
+}
+
+/** PR · The research folder must be one OneDrive syncs, or nothing reaches the other computers. */
+export function SyncCheck({ onSwitched }: { onSwitched?: () => void }): ReactNode {
+  const [h, setH] = useState<RootsHealth | null>(null)
+  useEffect(() => void api<RootsHealth>('roots:health').then(setH).catch(() => undefined), [])
+  if (!h || h.synced) return null
+  return (
+    <div data-spec-id="PR" style={{ padding: 10, borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12, lineHeight: 1.5 }}>
+      <b>This research folder isn't in OneDrive</b>, so nothing in it syncs with your other computers, and nothing from them arrives here.
+      {h.better ? (
+        <>
+          {' '}The synced one, which your other computers use, is <span className="mono">{pretty(h.better)}</span>.
+          <div className="row-flex" style={{ marginTop: 8 }}>
+            <button className="btn pri" onClick={async () => { setH(await api<RootsHealth>('roots:useSynced')); onSwitched?.(); useStore.getState().toast('Now using the synced research folder', 'ok') }}>Use the synced folder</button>
+            <span className="muted">The folder in use now is left as it is: anything added only there stays there.</span>
+          </div>
+        </>
+      ) : (
+        <> Choose a folder inside OneDrive with Change folders…</>
+      )}
+    </div>
+  )
+}
+
+interface Computer {
+  name: string
+  os: string
+  version: string
+  root: string
+  lastSeen: string
+  items: number
+  self?: boolean
+}
+
+/** DS.8 · Computers sharing the research folder (through OneDrive), and when each was last seen in it. */
+function Computers(): ReactNode {
+  const [list, setList] = useState<Computer[]>([])
+  useEffect(() => {
+    const load = (): void => void api<Computer[]>('computers:list').then(setList).catch(() => setList([]))
+    load()
+    const t = setInterval(load, 30000)
+    return () => clearInterval(t)
+  }, [])
+  const others = list.filter((c) => !c.self)
+  if (!list.length) return null
+  return (
+    <div data-spec-id="DS.8" className="col-flex" style={{ gap: 4, fontSize: 12 }}>
+      <span className="label">Computers sharing the research folder</span>
+      {list.map((c) => {
+        const stale = !c.self && Date.now() - Date.parse(c.lastSeen) > 30 * 60000
+        return (
+          <div key={c.name} className="row-flex" style={{ gap: 8 }} title={`${c.root}
+${c.items} items · mille-X ${c.version}`}>
+            <span className="dot" style={{ background: c.self ? 'var(--green)' : stale ? 'var(--faint)' : 'var(--green)' }} />
+            <span className="grow">{c.name}{c.self ? ' (this computer)' : ''} · {c.os}</span>
+            <span className="muted">{c.self ? `${c.items} items` : `last here ${ago(c.lastSeen)} · ${c.items} items`}</span>
+          </div>
+        )
+      })}
+      {others.length === 0 ? (
+        <span className="muted" style={{ fontSize: 11 }}>No other computer has been seen in this folder yet (each one appears once it runs this version of mille-X).</span>
+      ) : (
+        <span className="muted" style={{ fontSize: 11, lineHeight: 1.45 }}>
+          While another computer runs mille-X, it shows here as last seen a few minutes ago. If it's on but shows hours ago, OneDrive isn't syncing it with this one, and its changes (additions, merges, deletions) won't arrive. Check OneDrive on that computer, and that its mille-X uses the same folder (hover for its path).
+        </span>
+      )}
+    </div>
+  )
+}
+
 function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
   const [ts, setTs] = useState<TS | null>(null)
   const [busy, setBusy] = useState(false)
@@ -184,6 +259,7 @@ export function DevicesPanel(): ReactNode {
           )}
         </div>
         {window.millex && <SecureAddress onChange={() => { loadInfo(); setPair(false) }} />}
+        {window.millex && <Computers />}
         {recent.length > 0 && (
           <div data-spec-id="DS.6" className="col-flex" style={{ gap: 3, fontSize: 11 }}>
             <span className="label">Recent</span>
@@ -244,6 +320,7 @@ export function Settings(): ReactNode {
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
           <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
+          <SyncCheck onSwitched={() => window.millex?.getConfig().then(setCfg)} />
           <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} open={cfg?.roots?.codeRoot} />
           <GoodNotesFolder />
           <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Items are plain JSON in items\, PDFs in papers\, each project in projects\&lt;name&gt;\ (notes, outputs, trails, shelf, map). Everything stays readable without mille-X.</span>

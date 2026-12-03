@@ -6,6 +6,7 @@ import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent 
 import * as D from './data'
 import { detect, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
 import { mergeItems } from './dedupe'
+import { watchResearchRoot } from './watch'
 import { writeBib, toBibtex } from './bib'
 import { log } from './logger'
 import { indexDocs } from './search'
@@ -235,6 +236,8 @@ export function registerDataIpc(): void {
       }
     })
   }
+  // PR: what OneDrive syncs in from the other computer shows up without a restart
+  watchResearchRoot(broadcast)
   // Items still pointing outside the research root: copy the ones this computer has into papers\ (OneDrive).
   setTimeout(() => {
     try {

@@ -382,6 +382,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const n = C.note(decodeURIComponent(url.pathname.slice(10)))
       return n ? json(res, 200, n) : json(res, 404, { error: 'No such note' })
     }
+    // D1/D2: errors on a device, into this log (an iPad has no console to read)
+    if (url.pathname === '/api/clientlog' && req.method === 'POST') {
+      const b = await body<{ where?: string; msg?: string; stack?: string; ua?: string; secure?: boolean }>(req)
+      log('warn', 'D1', `${devices.get(device)?.name ?? 'device'}: ${b.where ?? '?'}: ${b.msg ?? ''}`, { stack: b.stack, data: { ua: b.ua, secure: b.secure } })
+      return json(res, 200, { ok: true })
+    }
     if (url.pathname.startsWith('/api/bib/')) return json(res, 200, { bibtex: C.bibtex(url.pathname.slice(9)) })
     // Pictures in notes (notes/images/… or a path relative to the research root), only from inside the project's notes
     if (url.pathname.startsWith('/api/noteimg/')) {
