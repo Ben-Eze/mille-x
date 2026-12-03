@@ -72,6 +72,10 @@ interface ServerInfo {
   pairUrl: string
   secure: boolean
   recent: { t: string; text: string; bad?: boolean }[]
+  byName: string | null
+  byNumber: string
+  mode: 'name' | 'number'
+  build: string
 }
 
 type TS = { state: 'missing' } | { state: 'stopped'; detail: string } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean }
@@ -165,7 +169,19 @@ export function DevicesPanel(): ReactNode {
         ))}
         <div data-spec-id="DS.3" style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
           <strong>Address</strong> · {info ? <span className="mono" style={{ fontSize: 11 }}>{info.url}</span> : <span className="muted">companion server not running</span>}
-          <div className="muted" style={{ fontSize: 11 }}>{info?.secure ? 'Secure (Tailscale): works from anywhere your devices are signed in to Tailscale, offline mode on.' : 'Plain HTTP on this Wi-Fi. Set up the secure address below for offline mode and the iOS clipboard.'}</div>
+          <div className="muted" style={{ fontSize: 11 }}>
+            {info?.secure
+              ? 'Secure (Tailscale): works from anywhere your devices are signed in to Tailscale, offline mode on.'
+              : info?.mode === 'name' && info.byName
+                ? "By name: the same address (and the same Home Screen app) on any Wi-Fi this laptop and the iPad share. Set up the secure address below to also work away from that Wi-Fi."
+                : 'By number: only for this Wi-Fi; the address changes on another network. Use the name unless this network blocks it.'}
+          </div>
+          {!info?.secure && info?.byName && (
+            <div className="row-flex" data-spec-id="DS.3" style={{ marginTop: 4 }}>
+              <Seg options={['name', 'number'] as const} value={info.mode} labels={{ name: 'By name', number: 'By number' }} onChange={(m) => { void api<ServerInfo | null>('server:addressMode', m).then(setInfo); setPair(false) }} />
+              <span className="muted mono" style={{ fontSize: 10 }}>{info.mode === 'name' ? info.byNumber : info.byName}</span>
+            </div>
+          )}
         </div>
         {window.millex && <SecureAddress onChange={() => { loadInfo(); setPair(false) }} />}
         {recent.length > 0 && (
