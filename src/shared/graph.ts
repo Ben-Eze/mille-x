@@ -191,3 +191,31 @@ export function pageOrder(numPages: number, inserted: Inserted[]): { key: number
   for (const p of inserted) out.push({ key: p.page, inserted: p })
   return out.sort((a, b) => a.key - b.key)
 }
+
+/** Graph sizes (D1.6): five stops for a node's radius (fraction of the page width) with its edges' width, together. */
+export const GRAPH_SIZES: { r: number; w: number }[] = [
+  { r: 0.004, w: 0.6 },
+  { r: 0.0062, w: 0.85 },
+  { r: 0.0085, w: 1.1 },
+  { r: 0.0115, w: 1.45 },
+  { r: 0.016, w: 1.9 }
+]
+/** The stop nearest a node's radius. */
+export const sizeStop = (r: number): number => GRAPH_SIZES.reduce((best, s, i) => (Math.abs(s.r - r) < Math.abs(GRAPH_SIZES[best].r - r) ? i : best), 0)
+
+/** A node's cluster: every node connected to it by edges (itself included). */
+export function cluster(id: string, edges: Edge[]): Set<string> {
+  const seen = new Set([id])
+  const todo = [id]
+  while (todo.length) {
+    const n = todo.pop()!
+    for (const e of edges) {
+      const other = e.from === n ? e.to : e.to === n ? e.from : null
+      if (other && !seen.has(other)) {
+        seen.add(other)
+        todo.push(other)
+      }
+    }
+  }
+  return seen
+}

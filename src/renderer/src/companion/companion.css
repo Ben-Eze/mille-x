@@ -153,3 +153,15 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-menu input[type=range] { width: 100%; accent-color: var(--accent); }
 .r-selbar { position: absolute; z-index: 4; display: flex; gap: 4px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.4); white-space: nowrap; }
 .r-root .c-icon:disabled { opacity: .3; }
+
+/* Round 2 (D1.3): colours spaced out; the colour in use holds the colour picker; the graph size slider */
+.r-toolbar .r-sw { width: 30px; height: 30px; margin: 0 6px; border-radius: 50%; border: 2px solid transparent; position: relative; overflow: hidden; display: inline-block; cursor: pointer; flex-shrink: 0; }
+.r-toolbar .r-sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.r-sw input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.r-graph-size { display: inline-flex; align-items: center; gap: 8px; padding: 0 6px; }
+.r-graph-size input[type=range] { width: 130px; accent-color: var(--accent); }
+.r-hint { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); background: rgba(20,24,29,.88); color: var(--text-2); border: 1px solid var(--line); border-radius: 14px; padding: 5px 12px; font-size: 12.5px; pointer-events: none; white-space: nowrap; }
+
+.r-graphbar { gap: 4px; }
+.r-graphbar .btn.sm { padding: 6px 9px; min-height: 36px; }
+.r-graphbar .r-graph-size input[type=range] { width: 96px; }

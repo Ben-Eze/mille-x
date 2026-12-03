@@ -27,7 +27,7 @@ export function mathHtml(text: string): string {
 }
 
 /** One stroke. */
-export function StrokeShape({ s, w, h, live = false, faded = false }: { s: Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape'>; w: number; h: number; live?: boolean; faded?: boolean }): ReactNode {
+export function StrokeShape({ s, w, h, live = false, faded = false }: { s: Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape' | 'arrow'>; w: number; h: number; live?: boolean; faded?: boolean }): ReactNode {
   const g = strokeGeometry(s, w, h, live)
   const hl = s.tool === 'highlighter'
   const op = (hl ? 0.38 : 1) * (faded ? 0.45 : 1)
@@ -35,7 +35,8 @@ export function StrokeShape({ s, w, h, live = false, faded = false }: { s: Pick<
   return (
     <g opacity={op} style={blend}>
       {g.fill && <path d={g.fill} fill={s.colour} />}
-      {g.line && <path d={g.line} fill="none" stroke={s.colour} strokeWidth={g.width} strokeLinecap={hl ? 'butt' : 'round'} strokeLinejoin="round" strokeDasharray={s.dash ? `${g.width * 2.6} ${g.width * 2.2}` : undefined} />}
+      {/* dotted: round dots (a near-zero dash with round caps), spaced by the line's width */}
+      {g.line && <path d={g.line} fill="none" stroke={s.colour} strokeWidth={g.width} strokeLinecap={hl && !s.dash ? 'butt' : 'round'} strokeLinejoin="round" strokeDasharray={s.dash ? `0.01 ${g.width * 2.1}` : undefined} />}
       {g.head && <path d={g.head} fill={s.colour} />}
     </g>
   )
@@ -47,6 +48,15 @@ function Label({ x, y, text, size, colour }: { x: number; y: number; text: strin
   return (
     <foreignObject x={x - W / 2} y={y - size * 0.9} width={W} height={size * 1.9} style={{ overflow: 'visible', pointerEvents: 'none' }}>
       <div className="ann-label" style={{ font: `${size}px/1.4 var(--serif, Georgia, serif)`, color: colour, textAlign: 'center', whiteSpace: 'nowrap' }} dangerouslySetInnerHTML={{ __html: mathHtml(text) }} />
+    </foreignObject>
+  )
+}
+
+/** A label starting at (x, y), to the right of what it names. */
+function LabelBeside({ x, y, text, size, colour }: { x: number; y: number; text: string; size: number; colour: string }): ReactNode {
+  return (
+    <foreignObject x={x} y={y - size * 0.95} width={Math.max(120, text.length * size)} height={size * 1.9} style={{ overflow: 'visible', pointerEvents: 'none' }}>
+      <div className="ann-label" style={{ font: `${size}px/1.4 var(--serif, Georgia, serif)`, color: colour, whiteSpace: 'nowrap' }} dangerouslySetInnerHTML={{ __html: mathHtml(text) }} />
     </foreignObject>
   )
 }
@@ -67,15 +77,15 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
         const e = edgeEnds(a, b, w, h)
         if (!e) return null
         const [x1, y1, x2, y2] = e
-        const width = 2 * k
+        const width = 2 * k * (o.width ?? 1)
         const len = Math.hypot(x2 - x1, y2 - y1) || 1
         const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
-        const hl = 10 * k
+        const hl = 10 * k * Math.sqrt(o.width ?? 1)
         const [bx, by] = o.arrow ? [x2 - ux * hl, y2 - uy * hl] : [x2, y2]
         return (
           <g key={o.id}>
             {sel(o.id) && <path d={`M${x1} ${y1}L${x2} ${y2}`} stroke="#7FB8FF" strokeWidth={width + 7 * k} strokeOpacity={0.35} strokeLinecap="round" />}
-            <path d={`M${x1} ${y1}L${bx} ${by}`} stroke={o.colour} strokeWidth={width} strokeLinecap="round" strokeDasharray={o.dash ? `${6 * k} ${5 * k}` : undefined} />
+            <path d={`M${x1} ${y1}L${bx} ${by}`} stroke={o.colour} strokeWidth={width} strokeLinecap="round" strokeDasharray={o.dash ? `0.01 ${width * 2.1}` : undefined} />
             {o.arrow && <path d={`M${x2} ${y2}L${bx - uy * hl * 0.55} ${by + ux * hl * 0.55}L${bx + uy * hl * 0.55} ${by - ux * hl * 0.55}Z`} fill={o.colour} />}
             {o.label && <Label x={(x1 + x2) / 2 - uy * 12 * k} y={(y1 + y2) / 2 + ux * 12 * k} text={o.label} size={13 * k} colour={o.colour} />}
           </g>
@@ -83,12 +93,13 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
       })}
       {nodes.map((n) => {
         const r = n.r * w
-        const long = (n.label ?? '').replace(/\$/g, '').length > 3
+        // Solid dots, the label beside them (to the right, a little up)
+        const size = Math.max(11 * k, Math.min(16 * k, 10 * k + r * 0.5))
         return (
           <g key={n.id}>
             {(sel(n.id) || pending === n.id) && <circle cx={n.x * w} cy={n.y * h} r={r + 5 * k} fill="none" stroke={pending === n.id ? '#F2A541' : '#7FB8FF'} strokeWidth={3 * k} strokeOpacity={0.8} />}
-            <circle cx={n.x * w} cy={n.y * h} r={r} fill={n.fill ?? '#fff'} stroke={n.colour} strokeWidth={2 * k} />
-            {n.label && (long ? <Label x={n.x * w + r + (n.label.length * 6.5 * k) / 2 + 4 * k} y={n.y * h - r} text={n.label} size={13 * k} colour={n.colour} /> : <Label x={n.x * w} y={n.y * h} text={n.label} size={Math.max(9 * k, Math.min(r * 1.05, 16 * k))} colour={n.colour} />)}
+            <circle cx={n.x * w} cy={n.y * h} r={r} fill={n.fill ?? n.colour} />
+            {n.label && <LabelBeside x={n.x * w + r + 4 * k} y={n.y * h - r * 0.6} text={n.label} size={size} colour={n.colour} />}
           </g>
         )
       })}
