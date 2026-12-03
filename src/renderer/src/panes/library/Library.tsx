@@ -58,7 +58,7 @@ export function Library(): ReactNode {
     const files = [...e.dataTransfer.files]
     if (files.length && window.millex) {
       for (const file of files) await api('ingest:file', window.millex.pathForFile(file), {})
-      toast(`Added ${files.length} file${files.length > 1 ? 's' : ''} · referenced where they are`, 'ok')
+      toast(`Added ${files.length} file${files.length > 1 ? 's' : ''} · copied into papers/`, 'ok')
       return
     }
     const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')

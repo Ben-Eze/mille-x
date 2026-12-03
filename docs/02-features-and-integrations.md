@@ -93,6 +93,11 @@ Easy wins may be pulled earlier (quick capture, download catch).
   heuristics or the browser session; YouTube → page metadata (oEmbed) + transcript where available; GitHub →
   repo metadata via public API (unauthenticated) or `gh` if present; other URLs → web snapshot (MHTML via
   WebContents.savePage) + readability text; local files → hash + metadata extraction (PDF.js / GROBID optional later).
+- Local files from outside the research root (Downloads, Desktop…) are **copied into `papers/`**, never referenced
+  in place: a path outside the root exists on one computer only. Items added before this are adopted on whichever
+  computer has the file (at start and when opened); elsewhere the Reader says the file is on another computer and
+  offers *Find the file…*. Exception: the GoodNotes export folder stays referenced (D1). Stored paths inside the root
+  are relative with `/` (P4.4, P5.1).
 - Citation key `authorYEARword`; collision suffix a/b; never changes once cited.
 - "Opened from" defaults to the current focus item.
 - **Accept:** arXiv link → PDF at `papers\lam2023graphcast.pdf`, item JSON, member of current project, bib entry,

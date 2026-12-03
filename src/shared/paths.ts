@@ -2,7 +2,8 @@
 // syncs it through OneDrive, Windows and macOS alike. They are stored relative to the root with '/' separators;
 // older files written on Windows use '\', so reading accepts either.
 
-const isAbs = (p: string): boolean => /^([a-z]:[\\/]|\\\\|\/)/i.test(p)
+/** Absolute on any OS (C:\..., \server\..., /Users/...), whichever computer this runs on. */
+export const isAbs = (p: string): boolean => /^([a-z]:[\\/]|\\\\|\/)/i.test(p)
 
 /** A stored path as an absolute one on this computer: relative paths join the root, with this OS's separator. */
 export function storedToAbs(root: string, stored: string, sep: '/' | '\\'): string {

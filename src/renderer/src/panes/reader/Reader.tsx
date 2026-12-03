@@ -18,6 +18,7 @@ import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
 const EMPTY: Annotations = { highlights: [], ink: [], notes: [] }
+const MISSING = '@@file-missing' // err value: the file is on another computer
 
 export function Reader(): ReactNode {
   const [st, set] = usePaneState('reader') // ST.5: this copy's state
@@ -81,7 +82,10 @@ export function Reader(): ReactNode {
           if (!cancelled) setOutline(flat)
         }
       } catch (e) {
-        if (!cancelled) setErr((e as Error).message)
+        if (cancelled) return
+        // Added on another computer from outside the research root: say so, rather than PDF.js's server error.
+        const missing = await api<boolean>('item:fileMissing', it.id).catch(() => false)
+        if (!cancelled) setErr(missing ? MISSING : (e as Error).message)
       }
     })
     return () => {
@@ -272,7 +276,17 @@ export function Reader(): ReactNode {
             trackPos(el, cur)
           }}
         >
-          {err && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
+          {err === MISSING && it && (
+            <div style={{ padding: 20, maxWidth: 620, lineHeight: 1.5 }}>
+              <div style={{ color: '#FF8A8A', marginBottom: 8 }}>This PDF isn't on this computer.</div>
+              <div className="muted" style={{ marginBottom: 12 }}>
+                It was added from <code>{file}</code>, outside your research folder, so OneDrive never synced it. Open mille-X once on the computer
+                that has it and it copies the file into <code>papers/</code>; it then appears here. Or find a copy on this computer:
+              </div>
+              <button className="btn pri" onClick={() => void api('item:locate', it.id)}>Find the file…</button>
+            </div>
+          )}
+          {err && err !== MISSING && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
           {!file && <NoFile it={it} />}
           {doc && <Pages doc={doc} zoom={zoom} ann={ann} find={find} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
         </div>
