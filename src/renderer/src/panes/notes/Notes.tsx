@@ -330,7 +330,8 @@ const FORMATS: { id: string; label: string; short: string }[] = [
   { id: 'notes.task', label: '☐ Tasks', short: '☐' },
   { id: 'notes.codeBlock', label: '</> Code', short: '</>' },
   { id: 'notes.inlineMath', label: '∑ Inline', short: '∑' },
-  { id: 'notes.mathBlock', label: '∑ Block', short: '∑∑' }
+  { id: 'notes.mathBlock', label: '∑ Block', short: '∑∑' },
+  { id: 'notes.imgLatex', label: '▣→∑ Image', short: '▣→∑' }
 ]
 
 function FormatBar({ compact }: { compact: boolean }): ReactNode {

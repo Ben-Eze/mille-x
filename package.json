@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "shots": "electron-vite build && electron . --shots",
     "postinstall": "node scripts/copy-pdfjs.cjs",
-    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts && tsx tests/highlights.unit.mts && tsx tests/mathblock.unit.mts && tsx tests/paths.unit.mts && tsx --tsconfig tsconfig.node.json tests/adopt.unit.mts && tsx --tsconfig tsconfig.node.json tests/dupes.unit.mts && tsx --tsconfig tsconfig.web.json tests/layout.unit.mts && tsx --tsconfig tsconfig.web.json tests/stage.unit.mts && tsx --tsconfig tsconfig.web.json tests/lists.unit.mts && tsx tests/macros.unit.mts",
+    "test": "tsx tests/refs.unit.mts && tsx tests/goodnotes.unit.mts && tsx tests/tickets.unit.mts && tsx tests/highlights.unit.mts && tsx tests/mathblock.unit.mts && tsx tests/paths.unit.mts && tsx --tsconfig tsconfig.node.json tests/adopt.unit.mts && tsx --tsconfig tsconfig.node.json tests/dupes.unit.mts && tsx --tsconfig tsconfig.web.json tests/layout.unit.mts && tsx --tsconfig tsconfig.web.json tests/stage.unit.mts && tsx --tsconfig tsconfig.web.json tests/lists.unit.mts && tsx tests/macros.unit.mts && tsx --tsconfig tsconfig.web.json tests/mathocr.unit.mts",
     "package": "electron-vite build && electron-builder --dir",
     "promote": "node scripts/promote.cjs",
     "icons": "electron scripts/make-icons.cjs",
@@ -28,6 +28,7 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "onnxruntime-web": "^1.31.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"

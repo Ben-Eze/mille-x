@@ -335,6 +335,14 @@ export function registerDefaults(): void {
     { id: 'notes.task', title: 'Notes: checklist', group: 'Pane keys', keys: ['Ctrl+Shift+9'], spec: 'P5.2', run: fmt(NL.toggleTask) },
     { id: 'notes.lettered', title: 'Notes: lettered list a) b) c)', group: 'Pane keys', keys: ['Ctrl+Shift+6'], spec: 'P5.2', run: fmt(NL.toggleLettered) },
     { id: 'notes.roman', title: 'Notes: roman list i) ii) iii)', group: 'Pane keys', keys: ['Ctrl+Shift+5'], spec: 'P5.2', run: fmt(NL.toggleRoman) },
+    {
+      id: 'notes.imgLatex', title: 'Notes: image → LaTeX…', group: 'Pane keys', keys: ['Ctrl+Alt+T'], leader: 'n i', spec: 'P5.7',
+      run: () => {
+        const v = NL.activeNotesView()
+        if (!v) return S().toast('Open a note in Edit mode first', 'info')
+        S().open({ id: 'imgLatex', props: { view: v } })
+      }
+    },
     { id: 'notes.macros', title: 'Notes: LaTeX macros…', group: 'Pane keys', leader: 'n m', spec: 'P5.6', run: () => S().open({ id: 'settings', props: { tab: 'Macros' } }) },
     { id: 'notes.inlineCode', title: 'Notes: inline code', group: 'Pane keys', keys: ['Ctrl+E'], spec: 'P5.2', run: fmt(NL.insertInlineCode) },
     { id: 'notes.codeBlock', title: 'Notes: code block', group: 'Pane keys', keys: ['Ctrl+Shift+K'], spec: 'P5.2', run: fmt(NL.insertCodeBlock) },

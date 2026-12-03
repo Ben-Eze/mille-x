@@ -10,7 +10,7 @@ import { claim, isLocal, isRemote, isWorkspace, returnToMain, useWindows } from 
 
 export type OverlayId =
   | 'palette' | 'capture' | 'trail' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
-  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket'
+  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket' | 'imgLatex'
 
 export interface Overlay {
   id: OverlayId

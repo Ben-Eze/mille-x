@@ -520,6 +520,7 @@ const SLASH: { name: string; detail: string; run: (v: EditorView) => boolean }[]
   { name: 'bold', detail: '*bold*', run: toggleBold },
   { name: 'italic', detail: '_italic_', run: toggleItalic },
   { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
+  { name: 'imglatex', detail: 'image → LaTeX…', run: () => (void import('@/commands/registry').then((m) => m.run('notes.imgLatex', 'key')), true) },
   { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) }
 ]
 

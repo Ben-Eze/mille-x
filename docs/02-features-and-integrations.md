@@ -40,6 +40,8 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
 - `projects\<slug>\trails.json` (ordered opened-from events with time and method)
 - `projects\<slug>\shelf.json` + `clips\` (clip payloads, images)
 - `projects\<slug>\notes\*.md`, `ink\*.inklog` (change log), `outputs\…`
+- Per computer, outside the research root: `<appData>/mille-x-models/pix2text-mfr/` (P5.7 maths model, downloaded
+  on first use, shared by the stable and Dev builds)
 - `macros.json` (research root, global) and `projects\<slug>\macros.json` (project): LaTeX macros for notes (P5.6), `{ "\\vec": "\\mathbf{#1}" }`
 - `projects\<slug>\tickets\<KEY>.md` (P11): one file per ticket, YAML frontmatter (values written as JSON) + markdown
   description; deleted tickets go to `tickets\_trash\`. The key prefix is fixed in `project.json` (`ticketPrefix`).
