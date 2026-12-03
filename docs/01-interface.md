@@ -686,26 +686,37 @@ Tickets are plain `.md` files (`projects\<slug>\tickets\MX-12.md`, YAML frontmat
 Offline-first web apps (PWAs) served by the laptop. Open the address once in Safari, Share › Add to Home Screen;
 they run full screen. No Xcode needed.
 
+What each app is for, and so what it shows first, is in `docs/05-companion.md`.
+
 ### D1 · iPad (read and annotate)
 ```
-D1
-├─ D1.1 Pairing       QR from T.5
-├─ D1.2 Reading list  "on laptop now" + items sent with Ctrl+I + ink notebooks
-├─ D1.3 Reader        PDF + Pencil: pen, highlighter, eraser, lasso → clip; colours
-├─ D1.4 Ink notebook  blank/grid pages attached to an item or thread → P5 Ink
-└─ D1.5 [Follow laptop] toggle: iPad shows whatever PDF/page is in focus on the laptop
+D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [Capture] · ⋯ (folds away while reading)
+├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
+├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
+├─ D1.3 Reader        Pencil draws, a finger scrolls (☝ toggle: draw with a finger) · pen, highlighter, eraser,
+│                     colours · undo/redo · pinch or ± zoom · pages render as you reach them · page jump (n / N)
+│                     · back to your page · the laptop's highlights shown · Original | GoodNotes
+├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
+│                     watched folder; the laptop attaches it as the annotated copy (status shown)
+├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here
+└─ (later) ink notebooks: blank/grid pages attached to an item or thread → P5 Ink
 ```
-GoodNotes still possible: a watched export folder attaches exported PDFs to the item.
 
-### D2 · Phone (capture)
+### D2 · Phone
 ```
-D2
-├─ tabs {Capture | Shelf | Read}
-├─ D2.1 Capture box  paste link / text / Claude summary · [Save]
-├─ D2.2 [Voice note] (transcript later) · D2.3 [Photo]
-├─ D2.4 Attach to {Inbox | Current trail | Pick item | Ticket}  (Ticket → Backlog ticket, first line = title)
-└─ D2.5 Recent captures with status (on laptop ✓ / queued)
+D2  tabs {Board · Notes · ＋ · Claude · Library} · ⋯ {sync, shelf, scan QR to pair again}
+├─ D2.6 Board        one column at a time {To do · Doing · Done · Backlog} (all four on the iPad) · tap a card:
+│                    [Start] [Done ✓] [Back], ☆ star, description; ⋯ edit, priority, type, move · ＋ new ticket
+├─ D2.7 Notes        find · read (markdown, maths, pictures) · ＋ quick note · [+] add to the end · ⋯ edit the
+│                    whole note (a clash with the laptop keeps both)
+├─ D2.1 ＋ Capture    text → {Note | Ticket | Inbox} (links default to Inbox) · D2.2 Voice · D2.3 Photo
+├─ D2.9 Claude       paste a reply / conversation / share link → a claude-… note in the project, [ ] + ticket,
+│                    [ ] then ask Claude Code on the laptop · Ask Claude Code + its last lines · saved chats ·
+│                    "Send to mille-X" Shortcut (share sheet → POST /api/share)
+└─ D2.8 Library      {Papers | Recent (the laptop's trail) | Bibliography} · status · Read PDF / Open link ·
+                     \cite · BibTeX · on the iPad's list
 ```
+Not on the phone: code, Overleaf, presentations, the map, layouts.
 
 ### DS · Sync, offline and the shared shelf
 ```
@@ -714,6 +725,8 @@ DS
 │   works offline: reading sent/pinned PDFs, Pencil ink, ink pages, captures, the shelf
 │   needs the laptop: opening anything not yet on the device
 ├─ DS.2 Sync      automatic when the laptop is reachable; laptop is the master copy
+│                   outbox: tickets, notes, Claude chats, status changes queue as operations, each applied once
+│                   (by id) when they arrive; /api/state is one snapshot (unchanged → 204)
 │   ink is saved as a list of changes (draw, erase, move); erase and undo work as normal, devices never
 │   overwrite each other · notes and captures keep history · status in T.5 · [Sync now]
 ├─ DS.3 Connection  default: Tailscale (HTTPS ….ts.net, no certificates, works away from home)

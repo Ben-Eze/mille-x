@@ -16,6 +16,8 @@ import { loadEnv } from './state/env'
 import { installDataSync, itemById, shortLabel, useData } from './state/data'
 import { useStore } from './state/store'
 import { paneLabel, typeOf } from './panes/registry'
+import { LinkOut } from './components/LinkOut'
+import { setWebLink } from './components/mdLink'
 
 installErrorHooks()
 registerDefaults()
@@ -24,6 +26,8 @@ installWindows() // ST.6
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()
 installDataSync()
+// LK: web links in notes open in mille-X, with a hover menu (the phone/iPad apps keep plain links)
+setWebLink((href, children, key) => <LinkOut key={key} href={href}>{children}</LinkOut>)
 
 // SH / Q7 default: copies made inside mille-X land on the shelf automatically, tagged with where they came from.
 document.addEventListener('copy', () => {

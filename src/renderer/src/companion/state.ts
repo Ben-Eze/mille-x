@@ -1,8 +1,12 @@
-// Companion sync (DS.1/DS.2): talks to the laptop's server with the pairing token; captures and ink changes queue
-// locally (localStorage) and are sent when the laptop is reachable. The laptop is the master copy.
+// Companion sync (DS.1/DS.2): talks to the laptop's server with the pairing token. What you do here (captures, ink,
+// tickets, notes, Claude chats) queues locally and is sent when the laptop is reachable, each operation once. The
+// laptop is the master copy; the app shows the last snapshot it got (and what it has queued on top).
 import { create } from 'zustand'
-import type { Clip, InkStroke } from '@shared/types'
+import type { InkStroke } from '@shared/types'
+import type { Op, Snapshot } from '@shared/companion'
 import { doneUpload, pendingUploads } from './media'
+
+export type { Snapshot, CTicket, CNote, CItem, ReadingItem } from '@shared/companion'
 
 export interface Capture {
   id: string
@@ -13,37 +17,23 @@ export interface Capture {
   time: string
 }
 
-export interface ReadingItem {
-  id: string
-  title: string
-  short: string
-  page?: number
-  pages?: number
-  sent: boolean
-}
-
-interface Remote {
-  build?: string
-  project: string
-  current: string | null
-  reading: ReadingItem[]
-  shelf: Clip[]
-  trail: string | null
-  items: { id: string; title: string }[]
-}
-
 interface InkOp {
   item: string
   add?: InkStroke[]
   erase?: string[]
 }
 
+/** An operation waiting in the outbox (DS.2), with when it was made (for "queued" labels). */
+export type Queued = Op & { at: string }
+type OpIn = Op extends infer O ? (O extends { id: string } ? Omit<O, 'id'> : never) : never
+
 interface CmpState {
   online: boolean
   paired: boolean
-  remote: Remote | null
+  remote: Snapshot | null
   captures: Capture[]
   inkQueue: InkOp[]
+  outbox: Queued[]
   follow: boolean
   toast: string | null
   uploadsPending: number
@@ -65,6 +55,7 @@ manifestLink()
 /** Pair with a scanned code (DS.4). */
 export function setToken(t: string): void {
   localStorage.setItem('millex.token', t)
+  localStorage.removeItem('millex.etag')
   manifestLink()
   useCmp.setState({ paired: true })
 }
@@ -90,18 +81,26 @@ export const isIPad = (): boolean => /iPad/.test(ua) || (/Macintosh/.test(ua) &&
 const deviceName = (): string => (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? (isIPad() ? 'Android tablet' : 'Android phone') : isIPad() ? 'Tablet' : 'Phone')
 const load = <T,>(k: string, d: T): T => {
   try {
-    return JSON.parse(localStorage.getItem(k) ?? '') as T
+    return (JSON.parse(localStorage.getItem(k) ?? '') as T) ?? d
   } catch {
     return d
+  }
+}
+const store = (k: string, v: unknown): void => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v))
+  } catch {
+    /* full: the laptop still has everything */
   }
 }
 
 export const useCmp = create<CmpState>((set, get) => ({
   online: false,
   paired: !!token(),
-  remote: load<Remote | null>('millex.remote', null),
+  remote: load<Snapshot | null>('millex.remote', null),
   captures: load<Capture[]>('millex.captures', []),
   inkQueue: load<InkOp[]>('millex.inkQueue', []),
+  outbox: load<Queued[]>('millex.outbox', []),
   follow: true,
   toast: null,
   uploadsPending: 0,
@@ -109,21 +108,31 @@ export const useCmp = create<CmpState>((set, get) => ({
     const c: Capture = { id: `${deviceId}-${Date.now()}`, text, attach, item, status: 'queued', time: new Date().toTimeString().slice(0, 5) }
     const captures = [c, ...get().captures].slice(0, 100)
     set({ captures })
-    localStorage.setItem('millex.captures', JSON.stringify(captures))
+    store('millex.captures', captures)
     void sync()
   },
   queueInk: (op) => {
     const q = [...get().inkQueue, op]
     set({ inkQueue: q })
-    localStorage.setItem('millex.inkQueue', JSON.stringify(q))
+    store('millex.inkQueue', q)
     void sync()
   },
   say: (t) => {
     set({ toast: t })
-    setTimeout(() => get().toast === t && set({ toast: null }), 1900)
+    setTimeout(() => get().toast === t && set({ toast: null }), 2200)
   },
   set: (p) => set(p)
 }))
+
+/** Queue an operation for the laptop (DS.2); it's applied there once, on this or a later sync. Returns its id. */
+export function send(op: OpIn): string {
+  const id = `${deviceId}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const outbox = [...useCmp.getState().outbox, { ...op, id, at: new Date().toISOString() } as Queued]
+  useCmp.setState({ outbox })
+  store('millex.outbox', outbox)
+  void sync()
+  return id
+}
 
 export function headers(): Record<string, string> {
   const s = useCmp.getState()
@@ -133,24 +142,43 @@ export function headers(): Record<string, string> {
     'X-Device-Id': deviceId,
     'X-Device-Kind': isIPad() ? 'ipad' : 'phone',
     'X-Device-Name': encodeURIComponent(deviceName()),
-    'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length + s.uploadsPending)
+    'X-Device-Queued': String(s.captures.filter((c) => c.status === 'queued').length + s.inkQueue.length + s.uploadsPending + s.outbox.length)
   }
 }
 
-export const pdfUrl = (id: string): string => `/api/pdf/${id}?t=${token()}`
+export const pdfUrl = (id: string, annotated = false): string => `/api/pdf/${id}?t=${token()}${annotated ? '&annotated=1' : ''}`
+/** A laptop path with the pairing code, for links and images (which can't send headers). */
+export const authed = (p: string): string => `${p}${p.includes('?') ? '&' : '?'}t=${encodeURIComponent(token())}`
+/** The address a Shortcut posts to (D2 "Send to mille-X"). */
+export const shareUrl = (kind: 'claude' | 'note' | 'ticket'): string => `${location.origin}/api/share?kind=${kind}&t=${encodeURIComponent(token())}`
+
+/** A detail from the laptop (a note, a ticket, BibTeX…): fetched when online, else the last copy this device saw. */
+export async function fetchCached<T>(path: string): Promise<T | null> {
+  const k = `millex.c:${path}`
+  try {
+    const r = await fetch(path, { headers: headers() })
+    if (!r.ok) throw new Error(String(r.status))
+    const v = (await r.json()) as T
+    store(k, v)
+    return v
+  } catch {
+    return load<T | null>(k, null)
+  }
+}
+export const cachedCopy = <T,>(path: string): T | null => load<T | null>(`millex.c:${path}`, null)
 
 let syncing = false
 export async function sync(): Promise<void> {
   if (syncing || !token()) return
   syncing = true
   try {
-    // Send queued captures first (idempotent on the laptop by capture id), then ink, then pull state.
+    // Send queued captures first (idempotent on the laptop by capture id), then uploads, ink, the outbox; then pull.
     for (const c of useCmp.getState().captures.filter((x) => x.status === 'queued').reverse()) {
       const r = await fetch('/api/capture', { method: 'POST', headers: headers(), body: JSON.stringify(c) })
       if (!r.ok) throw new Error(String(r.status))
       const captures = useCmp.getState().captures.map((x) => (x.id === c.id ? { ...x, status: 'on laptop' as const } : x))
       useCmp.setState({ captures })
-      localStorage.setItem('millex.captures', JSON.stringify(captures))
+      store('millex.captures', captures)
     }
     for (const u of await pendingUploads()) {
       const r = await fetch('/api/upload', { method: 'POST', headers: headers(), body: JSON.stringify(u) })
@@ -164,16 +192,36 @@ export async function sync(): Promise<void> {
       if (!r.ok) throw new Error(String(r.status))
       const q = useCmp.getState().inkQueue.slice(1)
       useCmp.setState({ inkQueue: q })
-      localStorage.setItem('millex.inkQueue', JSON.stringify(q))
+      store('millex.inkQueue', q)
     }
-    const r = await fetch('/api/state', { headers: headers() })
+    while (useCmp.getState().outbox.length) {
+      const { at: _at, ...op } = useCmp.getState().outbox[0]
+      const r = await fetch('/api/op', { method: 'POST', headers: headers(), body: JSON.stringify(op) })
+      if (r.status === 401) throw new Error('401')
+      // A rejected operation (e.g. a ticket deleted on the laptop meanwhile) is dropped, not retried forever.
+      if (!r.ok && r.status !== 500 && r.status !== 400) throw new Error(String(r.status))
+      if (!r.ok) useCmp.getState().say("One change couldn't be applied on the laptop")
+      else {
+        const res = (await r.json()) as { result?: { conflict?: boolean; name?: string } }
+        if (res.result?.conflict) useCmp.getState().say(`Changed on the laptop meanwhile: saved as ${res.result.name}`)
+      }
+      const q = useCmp.getState().outbox.filter((x) => x.id !== op.id)
+      useCmp.setState({ outbox: q })
+      store('millex.outbox', q)
+    }
+    const r = await fetch('/api/state', { headers: { ...headers(), 'X-Have': localStorage.getItem('millex.etag') ?? '' } })
     if (r.status === 401) {
       useCmp.setState({ online: false, paired: false })
       return
     }
-    const remote = (await r.json()) as Remote
+    if (r.status === 204) {
+      useCmp.setState({ online: true, paired: true })
+      return
+    }
+    const remote = (await r.json()) as Snapshot
     useCmp.setState({ online: true, paired: true, remote })
-    localStorage.setItem('millex.remote', JSON.stringify(remote))
+    store('millex.remote', remote)
+    localStorage.setItem('millex.etag', r.headers.get('X-Etag') ?? '')
     maybeReload(remote.build)
   } catch {
     useCmp.setState({ online: false })
@@ -185,8 +233,9 @@ export async function sync(): Promise<void> {
 export function startSync(): void {
   void pendingUploads().then((u) => useCmp.setState({ uploadsPending: u.length })).catch(() => undefined)
   void sync()
-  setInterval(() => void sync(), 4000)
+  setInterval(() => document.visibilityState === 'visible' && void sync(), 4000)
   addEventListener('online', () => void sync())
+  addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void sync())
 }
 
 /** Copy on iOS over plain HTTP: navigator.clipboard needs HTTPS, so fall back to a hidden textarea. */
@@ -206,4 +255,14 @@ export function copyText(t: string): boolean {
   const ok = document.execCommand('copy')
   ta.remove()
   return ok
+}
+
+/** "3 min ago", "yesterday", "12 Nov". */
+export function ago(iso: string): string {
+  const s = (Date.now() - Date.parse(iso)) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.round(s / 60)} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  if (s < 172800) return 'yesterday'
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }

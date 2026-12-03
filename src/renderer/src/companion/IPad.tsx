@@ -1,167 +1,111 @@
-// D1 · iPad companion: reading list from the laptop (D1.2), PDF reader with Apple Pencil ink (D1.3) saved to the
-// laptop as a list of operations (draw/erase), Follow laptop (D1.5). Ink appears live in the laptop's Reader.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { InkStroke } from '@shared/types'
-import { Toggle } from '@/components/ui'
-import { headers, pdfUrl, sync, useCmp } from './state'
+// D1 · the iPad app. First: read and annotate with the Pencil (and GoodNotes); then the phone's set with more room
+// (board, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Notes · Library · Claude.
+import { useEffect, useState, type ReactNode } from 'react'
+import { useCmp } from './state'
 import { Unpaired } from './Phone'
+import { Reader } from './reader'
+import { Board } from './board'
+import { Notes } from './notes'
+import { Library } from './library'
+import { Claude } from './claude'
+import { CaptureSheet } from './capture'
+import { DeviceMenu } from './menu'
+import { Empty, I, SyncDot, type CIcon } from './ui'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
-
-type Tool = 'pen' | 'highlighter' | 'eraser'
-const COLOURS = ['#C0392B', '#2B5DA8', '#1E8449', '#111111']
+type Section = 'read' | 'board' | 'notes' | 'library' | 'claude'
+const SECTIONS: [Section, string, CIcon][] = [
+  ['read', 'Read', 'read'],
+  ['board', 'Board', 'board'],
+  ['notes', 'Notes', 'notes'],
+  ['library', 'Library', 'library'],
+  ['claude', 'Claude', 'claude']
+]
 
 export function IPad(): ReactNode {
-  const { remote, follow, set, online, paired, toast } = useCmp()
-  const [doc, setDoc] = useState<string | null>(null)
-  const [tool, setTool] = useState<Tool>('pen')
-  const [colour, setColour] = useState(COLOURS[0])
-  const root = useRef<HTMLDivElement>(null)
-  const [narrow, setNarrow] = useState(false)
-  const [sideOpen, setSideOpen] = useState(false)
+  const { remote, follow, set, paired, toast } = useCmp()
+  const [section, setSection] = useState<Section>(() => (localStorage.getItem('millex.section') as Section | null) ?? 'read')
+  const [doc, setDoc] = useState<{ id: string; annotated?: boolean } | null>(() => {
+    const id = localStorage.getItem('millex.doc')
+    return id ? { id } : null
+  })
+  const [side, setSide] = useState(true)
+  const [menu, setMenu] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const go = (s: Section): void => {
+    setSection(s)
+    localStorage.setItem('millex.section', s)
+  }
+  const read = (id: string, annotated?: boolean): void => {
+    setDoc({ id, annotated })
+    localStorage.setItem('millex.doc', id)
+    go('read')
+    setSide(false)
+  }
+  // D1.5 Follow laptop: what the laptop's Reader opens, opens here
+  const current = remote?.current
   useEffect(() => {
-    if (!root.current) return
-    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 1000))
-    ro.observe(root.current)
-    return () => ro.disconnect()
-  }, [])
-  const active = follow && remote?.current && remote.reading.some((r) => r.id === remote.current) ? remote.current : doc ?? remote?.reading[0]?.id ?? null
-  const item = remote?.reading.find((r) => r.id === active)
-  const queued = useCmp((s) => s.inkQueue.length)
-  const showSide = !narrow || sideOpen
+    if (follow && current && current !== doc?.id && remote?.library.some((i) => i.id === current && i.pdf)) read(current)
+  }, [follow, current])
 
   if (!paired) return <div className="cmp"><Unpaired /></div>
-
+  const reading = remote?.reading ?? []
   return (
-    <div ref={root} className="cmp" data-spec-id="D1" style={{ position: 'relative' }}>
-      <div className="ip-top safe-top" style={{ height: 'auto', minHeight: 54, paddingBottom: 8 }}>
-        {narrow && <button className="btn icon" onClick={() => setSideOpen(!sideOpen)}>☰</button>}
-        <strong>mille-X</strong>
-        <span className="muted row-flex" style={{ gap: 6, cursor: 'pointer' }} data-spec-id="D1.1" onClick={() => void sync()}>
-          <span className="dot" style={{ background: online ? 'var(--green)' : 'var(--faint)' }} />
-          {online ? `Connected · ${remote?.project ?? ''}` : 'Laptop away · working offline'}
-        </span>
-        <span className="grow" />
-        <span style={{ color: queued ? 'var(--accent)' : 'var(--green)', fontSize: 13 }}>{queued ? `${queued} ink changes queued` : online ? 'Saved to laptop' : ''}</span>
-        <span className="row-flex" data-spec-id="D1.5" style={{ gap: 8 }}>
-          <Toggle on={follow} onChange={(v) => set({ follow: v })} />
-          Follow laptop
-        </span>
-      </div>
-      <div style={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}>
-        {showSide && (
-          <div className="ip-side" data-spec-id="D1.2" style={narrow ? { position: 'absolute', zIndex: 5, top: 0, bottom: 0, left: 0, background: 'var(--bg-pane)', boxShadow: '10px 0 30px rgba(0,0,0,.4)' } : undefined} onClick={() => narrow && setSideOpen(false)}>
-            <span className="label">Reading list</span>
-            {(remote?.reading ?? []).length === 0 && <span className="muted" style={{ fontSize: 12, padding: 6 }}>Send papers from the laptop (Ctrl+I), or open one there with Follow laptop on.</span>}
-            {(remote?.reading ?? []).map((r) => (
-              <div key={r.id} className={`list-row${r.id === active ? ' sel' : ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3 }} onClick={() => { setDoc(r.id); set({ follow: false }) }}>
-                {r.title}
-                <span className="muted" style={{ fontSize: 11 }}>{r.short}{r.id === remote?.current ? ' · open on laptop' : r.sent ? ' · sent' : ''}</span>
-              </div>
-            ))}
+    <div className="cmp ipad" data-spec-id="D1" style={{ position: 'relative', flexDirection: 'row' }}>
+      {side && (
+        <aside className="ip-nav safe-top">
+          <div className="row-flex" style={{ padding: '4px 8px 10px', gap: 8 }}>
+            <strong className="grow">mille-X</strong>
+            <SyncDot />
+          </div>
+          {SECTIONS.map(([s, label, icon]) => (
+            <button key={s} className={`ip-nav-row${section === s ? ' on' : ''}`} onClick={() => go(s)}>
+              <I n={icon} />
+              <span className="grow">{label}</span>
+              {s === 'board' && <span className="muted" style={{ fontSize: 12 }}>{remote?.tickets.filter((t) => t.status === 'doing').length || ''}</span>}
+            </button>
+          ))}
+          {section === 'read' && (
+            <div className="ip-nav-list">
+              <span className="label" style={{ padding: '12px 8px 4px' }}>Reading list</span>
+              {reading.length === 0 && <span className="muted" style={{ fontSize: 12, padding: 8 }}>Send papers from the laptop (Ctrl+I), mark them Reading, or open one there with Follow laptop on. All PDFs are in Library.</span>}
+              {reading.map((r) => (
+                <button key={r.id} className={`ip-doc${doc?.id === r.id ? ' on' : ''}`} onClick={() => { read(r.id); set({ follow: false }) }}>
+                  <span className="ellipsis">{r.title}</span>
+                  <span className="muted" style={{ fontSize: 11 }}>{r.short}{r.id === current ? ' · open on laptop' : ''}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="grow" />
+          <label className="ip-nav-row" data-spec-id="D1.5">
+            <I n="follow" />
+            <span className="grow">Follow laptop</span>
+            <input type="checkbox" checked={follow} onChange={(e) => set({ follow: e.target.checked })} />
+          </label>
+          <div className="row-flex" style={{ gap: 6, padding: '6px 4px' }}>
+            <button className="btn grow" onClick={() => setAdding(true)}><I n="plus" s={16} /> Capture</button>
+            <button className="c-icon" onClick={() => setMenu(true)} aria-label="More"><I n="more" /></button>
+          </div>
+        </aside>
+      )}
+      <main className="ip-main">
+        {section === 'read' ? (
+          doc ? <Reader key={`${doc.id}-${doc.annotated}`} id={doc.id} annotated={doc.annotated} onSide={() => setSide(!side)} /> : (
+            <div className="c-view">
+              {!side && <button className="c-icon" style={{ margin: 12 }} onClick={() => setSide(true)}><I n="side" /></button>}
+              <Empty>Choose a paper from the reading list, or from Library.</Empty>
+            </div>
+          )
+        ) : (
+          <div className="c-view">
+            {!side && <button className="c-icon ip-side-btn" onClick={() => setSide(true)} aria-label="Sidebar"><I n="side" /></button>}
+            {section === 'board' ? <Board /> : section === 'notes' ? <Notes /> : section === 'library' ? <Library onRead={read} /> : <Claude />}
           </div>
         )}
-        <div className="ip-stage" data-spec-id="D1.3" style={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', gap: 16 }}>
-          {item ? <PdfInk key={item.id} id={item.id} tool={tool} colour={colour} /> : <span className="muted" style={{ marginTop: 80 }}>Nothing to read yet.</span>}
-          <div className="ip-tools">
-            {([['pen', '✎'], ['highlighter', '▬'], ['eraser', '⌫']] as const).map(([t, g]) => (
-              <button key={t} className={`tool${tool === t ? ' on' : ''}`} title={t} onClick={() => setTool(t)}>{g}</button>
-            ))}
-            {COLOURS.map((c) => <span key={c} className={`sw${colour === c ? ' on' : ''}`} style={{ background: c }} onClick={() => setColour(c)} />)}
-          </div>
-        </div>
-      </div>
+      </main>
       {toast && <div className="m-toast fadein">{toast}</div>}
-    </div>
-  )
-}
-
-function PdfInk({ id, tool, colour }: { id: string; tool: Tool; colour: string }): ReactNode {
-  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
-  const [strokes, setStrokes] = useState<InkStroke[]>([])
-  const [err, setErr] = useState<string | null>(null)
-  useEffect(() => {
-    pdfjs.getDocument({ url: pdfUrl(id) }).promise.then(setDoc).catch((e) => setErr((e as Error).message))
-    fetch(`/api/ink/${id}`, { headers: headers() }).then((r) => r.json()).then((s: InkStroke[]) => setStrokes(s)).catch(() => undefined)
-  }, [id])
-  if (err) return <span className="muted" style={{ marginTop: 60 }}>Can't load this PDF offline yet ({err}).</span>
-  if (!doc) return <span className="muted" style={{ marginTop: 60 }}>Loading…</span>
-  return (
-    <>
-      {Array.from({ length: Math.min(doc.numPages, 60) }, (_, i) => (
-        <InkPage key={i} doc={doc} n={i + 1} item={id} tool={tool} colour={colour} strokes={strokes.filter((s) => s.page === i + 1)} onChange={(add, erase) => {
-          setStrokes((cur) => [...cur.filter((s) => !erase.includes(s.id)), ...add])
-          useCmp.getState().queueInk({ item: id, add, erase })
-        }} />
-      ))}
-    </>
-  )
-}
-
-function InkPage({ doc, n, item, tool, colour, strokes, onChange }: { doc: PDFDocumentProxy; n: number; item: string; tool: Tool; colour: string; strokes: InkStroke[]; onChange: (add: InkStroke[], erase: string[]) => void }): ReactNode {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
-  const [live, setLive] = useState<[number, number][] | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    doc.getPage(n).then(async (page) => {
-      const width = Math.min(760, (box.current?.parentElement?.clientWidth ?? 800) - 110)
-      const base = page.getViewport({ scale: 1 })
-      const vp = page.getViewport({ scale: width / base.width })
-      if (cancelled || !canvas.current) return
-      const dpr = window.devicePixelRatio || 1
-      canvas.current.width = vp.width * dpr
-      canvas.current.height = vp.height * dpr
-      setSize({ w: vp.width, h: vp.height })
-      await page.render({ canvas: canvas.current, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined } as never).promise
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [doc, n])
-  const pt = (e: React.PointerEvent): [number, number] => {
-    const r = box.current!.getBoundingClientRect()
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
-  }
-  const eraseAt = (p: [number, number]): void => {
-    const hit = strokes.find((s) => s.points.some(([x, y]) => Math.hypot(x - p[0], (y - p[1]) * 1.3) < 0.015))
-    if (hit) onChange([], [hit.id])
-  }
-  const path = (pts: [number, number][]): string => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * (size?.w ?? 1)).toFixed(1)} ${(y * (size?.h ?? 1)).toFixed(1)}`).join(' ')
-  return (
-    <div ref={box} style={{ position: 'relative', width: size?.w, height: size?.h, background: '#fff', boxShadow: '0 6px 24px rgba(0,0,0,.35)', flexShrink: 0 }}>
-      <canvas ref={canvas} style={{ width: size?.w, height: size?.h, display: 'block' }} />
-      <svg
-        className="ink"
-        width={size?.w}
-        height={size?.h}
-        // Pencil draws; one finger scrolls (palm-friendly). Mouse draws too, for testing on a laptop.
-        style={{ touchAction: 'pan-y' }}
-        onPointerDown={(e) => {
-          if (e.pointerType === 'touch') return
-          ;(e.target as Element).setPointerCapture(e.pointerId)
-          if (tool === 'eraser') eraseAt(pt(e))
-          else setLive([pt(e)])
-        }}
-        onPointerMove={(e) => {
-          if (e.pointerType === 'touch') return
-          if (tool === 'eraser' && e.buttons) eraseAt(pt(e))
-          else if (live) setLive([...live, pt(e)])
-        }}
-        onPointerUp={() => {
-          if (live && live.length > 1 && tool !== 'eraser') onChange([{ id: `${Date.now()}${Math.random().toString(36).slice(2, 6)}`, page: n, tool, colour, points: live, created: new Date().toISOString(), device: 'ipad' }], [])
-          setLive(null)
-        }}
-      >
-        {strokes.map((s) => <path key={s.id} d={path(s.points)} fill="none" stroke={s.colour} strokeWidth={s.tool === 'highlighter' ? 14 : 2.4} strokeOpacity={s.tool === 'highlighter' ? 0.35 : 1} strokeLinecap="round" strokeLinejoin="round" />)}
-        {live && <path d={path(live)} fill="none" stroke={colour} strokeWidth={tool === 'highlighter' ? 14 : 2.4} strokeOpacity={tool === 'highlighter' ? 0.35 : 1} strokeLinecap="round" strokeLinejoin="round" />}
-      </svg>
-      <span style={{ position: 'absolute', right: -28, top: 0, font: '11px var(--mono)', color: '#888' }}>{n}</span>
-      <span hidden>{item}</span>
+      {menu && <DeviceMenu onClose={() => setMenu(false)} />}
+      {adding && <CaptureSheet onClose={() => setAdding(false)} />}
     </div>
   )
 }
