@@ -319,3 +319,10 @@ table.grid tr.new td { background: #1e2a22; }
 .millex-img-ghost { position: fixed; width: 120px; max-height: 90px; object-fit: contain; opacity: .7; pointer-events: none; z-index: 10000; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.5); background: #fff; }
 .millex-img-drop { position: fixed; display: none; background: #F2A541; border-radius: 2px; pointer-events: none; z-index: 9999; box-shadow: 0 0 8px rgba(242,165,65,.6); }
 .md-img-row { display: flex; column-gap: 1%; align-items: flex-start; }
+
+/* Icons (components/icons.tsx): line drawings in the current colour; brand marks keep theirs */
+.ic-svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; display: block; }
+.ic-svg .f { fill: currentColor; stroke: none; }
+.ic-svg .t { fill: currentColor; stroke: none; opacity: 0.55; }
+.ic-text { display: inline-flex; align-items: center; gap: 5px; }
+.btn .ic-svg { margin: -1px 0; }

@@ -8,6 +8,7 @@ import { run, tooltip } from '@/commands/registry'
 import { Keys, useWindowSize } from '@/components/ui'
 import { getEnv } from '@/state/env'
 import { ActiveTickets } from './ActiveTickets'
+import { Icon, IconText, useWords } from '@/components/icons'
 
 /** IBM Plex Mono Bold "1", "0", "0", "0" as outlines, placed in the gaps of the 512-unit mark. */
 const DIGITS =
@@ -56,6 +57,7 @@ export function TopBar(): ReactNode {
   const { w } = useWindowSize()
   const devices = useDevices()
   const chain = currentTrail(data?.trails ?? [])
+  const words = useWords()
   const crumbs = chain.slice(-4).map((id) => itemById(id)).filter(Boolean)
 
   return (
@@ -67,11 +69,12 @@ export function TopBar(): ReactNode {
         {data?.project.name ?? 'mille-X'} <span className="muted">▾</span>
       </button>
       <div className="search-box" data-spec-id="T.2" onClick={() => run('palette')} title={tooltip('palette')}>
-        ⌕ <span className="t">Search items, notes, clips, or run a command</span>
+        <Icon name="search" size={14} />
+        <span className="t">{words ? 'Search items, notes, clips, or run a command' : ''}</span>
         <Keys k="Ctrl+K" />
       </div>
       <div className="trail" data-spec-id="T.3" title="Current trail · click to expand (O3)" onClick={() => open('trail')}>
-        <span style={{ color: 'var(--accent)' }}>⟿</span>
+        <span style={{ color: 'var(--accent)' }}><Icon name="feet" size={15} /></span>
         {crumbs.length === 0 && <span className="muted">No trail yet · open something</span>}
         {crumbs.map((it, i) => (
           <span key={it!.id} style={{ display: 'contents' }}>
@@ -93,20 +96,22 @@ export function TopBar(): ReactNode {
       <ActiveTickets />
       {getEnv()?.build === 'Dev' && <span className="chip" title="You're in the Dev build (this repo). Your stable mille-X is installed by npm run promote." style={{ color: 'var(--purple)', borderColor: '#4A3F70' }}>DEV</span>}
       <button className="btn pri" data-spec-id="T.4" title={tooltip('capture.quick')} onClick={() => run('capture.quick')}>
-        + Capture {w >= 1440 && <Keys k="Ctrl+Shift+Space" style={{ opacity: 0.7, transform: 'scale(.9)' }} />}
+        <IconText icon="capture" label="Capture" /> {words && w >= 1440 && <Keys k="Ctrl+Shift+Space" style={{ opacity: 0.7, transform: 'scale(.9)' }} />}
       </button>
       <div className="devices" data-spec-id="T.5" onClick={() => open('devices')} title="Devices · sync status">
-        {devices.length === 0 && <span className="row-flex" style={{ gap: 5 }}><span className="dot" style={{ background: 'var(--line-strong)' }} />No devices</span>}
+        {/* A tablet-and-phone icon, then a dot per device (green: seen in the last minute) and what's queued for it. */}
+        <Icon name="devices" size={15} />
+        {devices.length === 0 && (words ? <span>No devices</span> : <span className="dot" style={{ background: 'var(--line-strong)' }} />)}
         {devices.slice(0, 3).map((d) => (
-          <span key={d.id} className="row-flex" style={{ gap: 5 }}>
+          <span key={d.id} className="row-flex" style={{ gap: 4 }} title={`${d.name} · ${seenRecently(d) ? 'connected' : 'not seen in the last minute'}${d.queued ? ` · ${d.queued} waiting` : ''}`}>
             <span className="dot" style={{ background: seenRecently(d) ? 'var(--green)' : 'var(--line-strong)' }} />
-            {d.kind === 'ipad' ? 'iPad' : d.kind === 'phone' ? 'Phone' : d.name}
+            {words && (d.kind === 'ipad' ? 'iPad' : d.kind === 'phone' ? 'Phone' : d.name)}
             {d.queued > 0 && <span className="q">{d.queued}</span>}
           </span>
         ))}
       </div>
       <button className="btn icon" data-spec-id="T.6" title={tooltip('settings')} onClick={() => run('settings')}>
-        ⚙
+        <Icon name="gear" size={16} />
       </button>
     </div>
   )

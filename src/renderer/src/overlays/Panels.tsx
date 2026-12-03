@@ -187,6 +187,8 @@ export function Settings(): ReactNode {
   const data = useData((d) => d.data)
   const sideMode = useStore((s) => s.sideMode)
   const setSideMode = useStore((s) => s.setSideMode)
+  const buttonLabels = useStore((s) => s.buttonLabels)
+  const setButtonLabels = useStore((s) => s.setButtonLabels)
   useEffect(() => {
     window.millex?.getConfig().then(setCfg)
   }, [])
@@ -228,9 +230,15 @@ export function Settings(): ReactNode {
         </div>
       )}
       {tab === 'Look' && (
-        <div className="row-flex">
-          <span className="grow">Side columns <span className="muted" style={{ fontSize: 11 }}>(auto: live previews ≥1600px, chips below)</span></span>
-          <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
+        <div className="col-flex" style={{ gap: 12 }}>
+          <div className="row-flex">
+            <span className="grow">Side columns <span className="muted" style={{ fontSize: 11 }}>(auto: live previews ≥1600px, chips below)</span></span>
+            <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
+          </div>
+          <div className="row-flex">
+            <span className="grow">Button labels <span className="muted" style={{ fontSize: 11 }}>(icons show their name and key on hover)</span></span>
+            <Seg options={['icons', 'words'] as const} value={buttonLabels} onChange={setButtonLabels} labels={{ icons: 'Icons', words: 'Icons and words' }} />
+          </div>
         </div>
       )}
     </Modal>

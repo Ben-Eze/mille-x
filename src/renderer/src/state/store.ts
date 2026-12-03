@@ -144,6 +144,8 @@ export interface State {
   focusMode: boolean
   fmPill: number
   sideMode: SideMode
+  /** Settings › Look › Button labels: icons only (default) or icons and words */
+  buttonLabels: 'icons' | 'words'
   savedLayouts: (SavedLayout | null)[]
   lastLayoutName: string
   badges: Partial<Record<PaneType, number>>
@@ -186,6 +188,7 @@ export interface State {
   applySaved(slot: number): void
   toggleFocusMode(): void
   setSideMode(m: SideMode): void
+  setButtonLabels(m: 'icons' | 'words'): void
 
   // panes
   /** set the state of a type's current copy (what commands and 'open a paper' use) */
@@ -235,6 +238,7 @@ export const useStore = create<State>((set, get) => ({
   focusMode: false,
   fmPill: 0,
   sideMode: loadJson<SideMode>('millex.sideMode', 'auto'),
+  buttonLabels: loadJson<'icons' | 'words'>('millex.buttonLabels', 'icons'),
   savedLayouts: loadJson<(SavedLayout | null)[]>('millex.savedLayouts', SAVED_DEFAULTS).map((x) => (x ? { ...x, layout: migrateLayout(x.layout) } : x)),
   lastLayoutName: 'Mapping',
   badges: {},
@@ -395,6 +399,10 @@ export const useStore = create<State>((set, get) => ({
   setSideMode: (m) => {
     set({ sideMode: m })
     saveJson('millex.sideMode', m)
+  },
+  setButtonLabels: (m) => {
+    set({ buttonLabels: m })
+    saveJson('millex.buttonLabels', m)
   },
 
   setPane: (t, patch) => {

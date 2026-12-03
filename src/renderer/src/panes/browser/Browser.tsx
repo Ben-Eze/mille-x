@@ -12,6 +12,7 @@ import { host, rootOf, useTabs, type Tab } from '@/state/browser'
 import { WebView, viewSend } from '@/components/WebView'
 import { run, tooltip } from '@/commands/registry'
 import { Menu } from '@/components/ui'
+import { Icon, IconText } from '@/components/icons'
 import { Transcript } from './Transcript'
 
 const GROUP_COLOURS = ['#7FB8FF', '#F2A541', '#B59CFF', '#5FD39A', '#E58B6B', '#FF7AC6']
@@ -202,7 +203,7 @@ export function Browser(): ReactNode {
           <Menu align="right" width={160} trigger={(o) => <button className="btn" data-spec-id="TG.3" onClick={o}>{st.groupBy} ▾</button>}>
             {(close2) => (['Trail', 'Site', 'Type'] as const).map((g) => <div key={g} className={`menu-item${g === st.groupBy ? ' sel' : ''}`} onClick={() => { set({ groupBy: g }); close2() }}>{g}</div>)}
           </Menu>
-          <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" onClick={() => run('group.tree')}>Tree</button>
+          <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" title="Trail tree" onClick={() => run('group.tree')}><IconText icon="tree" label="Tree" /></button>
         </div>
       )}
       <div data-spec-id="TG.2" style={{ display: 'flex', gap: 3, padding: '5px 8px 0', background: 'var(--bg-canvas)', flexShrink: 0, overflow: 'hidden' }}>
@@ -218,9 +219,9 @@ export function Browser(): ReactNode {
         <div className="muted" style={{ padding: '5px 10px', cursor: 'pointer' }} title={tooltip('tab.new')} onClick={() => run('tab.new')}>+</div>
       </div>
       <div className="toolbar" data-spec-id="P3.2">
-        <button className="btn icon" disabled={!tab?.canBack} onClick={() => tab && viewSend('view:back', tab.id)}>←</button>
-        <button className="btn icon" disabled={!tab?.canForward} onClick={() => tab && viewSend('view:forward', tab.id)}>→</button>
-        <button className="btn icon" onClick={() => tab && viewSend('view:reload', tab.id)}>{tab?.loading ? '×' : '↻'}</button>
+        <button className="btn icon" title="Back" disabled={!tab?.canBack} onClick={() => tab && viewSend('view:back', tab.id)}><Icon name="back" size={15} /></button>
+        <button className="btn icon" title="Forward" disabled={!tab?.canForward} onClick={() => tab && viewSend('view:forward', tab.id)}><Icon name="forward" size={15} /></button>
+        <button className="btn icon" title={tab?.loading ? 'Stop' : 'Reload'} onClick={() => tab && viewSend('view:reload', tab.id)}><Icon name={tab?.loading ? 'close' : 'reload'} size={15} /></button>
         <input
           className="fld grow"
           style={{ padding: '4px 10px', fontSize: 12.5 }}
@@ -245,8 +246,8 @@ export function Browser(): ReactNode {
           <div className="row-flex" data-spec-id="P3.3" style={{ gap: 6, paddingLeft: 8, borderLeft: '1px solid var(--line)' }}>
             {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? '#24533A' : '#5A4520', maxWidth: 170 }}>● {status.text}</span>}
             <button className="btn pri" disabled={busy} title={tooltip('item.save')} onClick={() => (item ? openItem(item) : save())}>{busy ? 'Saving…' : item ? (item.file ? 'Read PDF' : '✓ Saved') : 'Save'}</button>
-            <button className="btn" title={tooltip('clip')} onClick={clip}>{tab.detected?.kind === 'video' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'}</button>
-            {tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && <button className={`btn${transcript ? ' on' : ''}`} onClick={() => setTranscript(!transcript)}>Transcript</button>}
+            <button className="btn icon" title={tooltip('clip')} onClick={clip}><IconText icon="scissors" label={tab.detected?.kind === 'video' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'} /></button>
+            {tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && <button className={`btn icon${transcript ? ' on' : ''}`} title="Transcript" onClick={() => setTranscript(!transcript)}><IconText icon="captions" label="Transcript" /></button>}
           </div>
         )}
       </div>

@@ -10,6 +10,7 @@ import { useStore } from '@/state/store'
 import { copySuffix, type PaneId } from '@/panes/registry'
 import * as L from '@/state/layout'
 import { Menu } from '@/components/ui'
+import { IconText } from '@/components/icons'
 import './deck.css'
 
 const W = 1920
@@ -626,7 +627,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   return (
     <div className="deck" data-spec-id="P10.5" onKeyDown={onKeyDown}>
       <div className="deck-bar">
-        <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list">← Outputs</button>
+        <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list"><IconText icon="back" label="Outputs" size={14} /></button>
         <strong className="deck-name">{name.replace(/\.deck$/, '')}</strong>
         <span className="deck-sep" />
         <button className="btn sm" disabled={!undo.current.length} onClick={() => { undoOnce(); refocus() }} title="Undo (Ctrl+Z)">↶</button>
@@ -669,7 +670,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           → Talk
         </button>
         <button className="btn pri sm" onClick={() => api('deck:present', name, cur + 1)} title="Present in your browser (local server) from this slide · F full screen, O overview">Present ▸</button>
-        <Menu align="right" width={260} trigger={(o) => <button className="btn sm" onClick={o}>Export ▾</button>}>
+        <Menu align="right" width={260} trigger={(o) => <button className="btn sm" title="Export" onClick={o}><IconText icon="export" label="Export" size={13} /> ▾</button>}>
           {(close) => (
             <>
               <div className="menu-item" onClick={async () => { close(); const p = await api<string>('deck:exportHtml', name); toast(`One self-contained file · ${p.split(/[\\/]/).pop()}`, 'ok') }}>Single HTML file (images inside)</div>

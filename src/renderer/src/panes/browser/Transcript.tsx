@@ -2,6 +2,7 @@
 // link) or add a note at that time. Saved with the item (web\<item>\transcript.json) so it works offline later.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '@/state/store'
+import { Icon, IconText } from '@/components/icons'
 import { api } from '@/state/data'
 
 interface Line {
@@ -103,7 +104,7 @@ export function Transcript({ tabId, url, title, itemId, onClose }: { tabId: stri
       </div>
       <div className="row-flex" style={{ padding: '6px 10px' }}>
         <input className="fld" placeholder="Search transcript" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px' }} />
-        <button className={`btn sm${follow ? ' on' : ''}`} title="Scroll with playback" onClick={() => setFollow(!follow)}>Follow</button>
+        <button className={`btn sm${follow ? ' on' : ''}`} title="Follow playback: scroll with the video" onClick={() => setFollow(!follow)}><IconText icon="follow" label="Follow" size={13} /></button>
       </div>
       <div ref={list} className="scroll" style={{ flex: 1, padding: '0 6px 10px' }}>
         {!lines && !err && <div className="muted" style={{ padding: 12, fontSize: 12 }}>Reading YouTube's transcript…</div>}
@@ -113,8 +114,8 @@ export function Transcript({ tabId, url, title, itemId, onClose }: { tabId: stri
             <span className="mono" style={{ fontSize: 11, color: '#3EA6FF', minWidth: 38 }}>{fmt(l.t)}</span>
             <span className="grow" style={{ color: l.i === current ? 'var(--text)' : 'var(--text-2)', userSelect: 'text' }}>{l.text}</span>
             <span className="tr-acts" style={{ display: 'flex', gap: 2 }} onClick={(e) => e.stopPropagation()}>
-              <button className="btn sm ghost" title="Clip this moment" onClick={() => clip(l)}>✂</button>
-              <button className="btn sm ghost" title="Note at this time" onClick={() => noteAt(l)}>✎</button>
+              <button className="btn sm ghost" title="Clip this moment" onClick={() => clip(l)}><Icon name="scissors" size={13} /></button>
+              <button className="btn sm ghost" title="Note at this time" onClick={() => noteAt(l)}><Icon name="pencil" size={13} /></button>
             </span>
           </div>
         ))}
