@@ -477,6 +477,8 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   apart), or between lines to move it onto a line of its own (an amber bar shows where; Esc cancels). Keys, with the
   cursor on the picture's line: `Ctrl+Alt+=` / `Ctrl+Alt+-` wider / narrower by 10%, `Ctrl+Alt+J` beside the row
   above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
+  The picture's markdown is never shown in the editor: the cursor steps over a picture, and Backspace / Delete next to
+  one removes it whole (Undo brings it back). The markdown is still in the `.md` file.
 - **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in
