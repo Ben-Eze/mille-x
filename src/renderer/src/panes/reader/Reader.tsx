@@ -15,6 +15,7 @@ import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
 import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
 import { Icon, IconText } from '@/components/icons'
+import { strokePath, strokeStyle } from '@shared/ink'
 import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
 import './reader.css'
 
@@ -872,9 +873,10 @@ function Page({ doc, n, scale, w, h, hls, ink, spring, landing, pulse, onDeleteH
         })}
       </div>
       {ink.length > 0 && (
-        <svg className="ink-layer" viewBox="0 0 1 1" preserveAspectRatio="none">
+        <svg className="ink-layer" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+          {/* D1.3: drawn exactly as on the iPad (shared/ink.ts) */}
           {ink.map((s) => (
-            <path key={s.id} d={s.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')} fill="none" stroke={s.colour} strokeOpacity={s.tool === 'highlighter' ? 0.35 : 1} strokeWidth={s.tool === 'highlighter' ? 0.02 : 0.003} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ strokeWidth: s.tool === 'highlighter' ? 14 : 2.4 }} />
+            <path key={s.id} d={strokePath(s, w, h)} {...strokeStyle(s)} style={s.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined} />
           ))}
         </svg>
       )}

@@ -104,7 +104,12 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-top .c-bar-title strong { font-size: 16px; }
 .r-top .c-seg { flex-shrink: 0; }
 .r-body { flex: 1; min-height: 0; position: relative; display: flex; }
-.r-stage { flex: 1; overflow: auto; background: #2A2F36; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 0 60px; -webkit-overflow-scrolling: touch; }
+/* The stage scrolls; the pages sit in .r-pages, centred with margin:auto (flex centring would cut off the left of a
+   zoomed page). Gap and padding are set inline and scale with the zoom. */
+.r-stage { flex: 1; overflow: auto; background: #2A2F36; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.r-pages { width: max-content; margin: 0 auto; display: flex; flex-direction: column; align-items: center; }
+.r-canvas { position: absolute; inset: 0; }
+.r-canvas canvas { width: 100%; height: 100%; display: block; }
 .r-page { position: relative; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35); flex-shrink: 0; }
 .r-failed { position: absolute; left: 16px; right: 16px; top: 40%; text-align: center; color: #B03A2E; font-size: 14px; }
 .r-num { position: absolute; right: -26px; top: 0; font: 11px var(--mono); color: #8a8f96; }
