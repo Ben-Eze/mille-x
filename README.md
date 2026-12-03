@@ -68,7 +68,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 - **Companions**: phone capture with an offline queue, voice notes and photos, shared shelf, iPad reading list with
   Pencil ink that appears in the laptop's Reader; secure address via Tailscale so they work offline and over HTTPS.
 - **Search**: full-text index of papers, notes and clips (SQLite FTS5, a per-computer cache) in the palette.
-- **Board** (Alt+B): Backlog / To do / Doing / Done tickets as `.md` files; Ctrl+Alt+N from anywhere quotes the
+- **Board** (Alt+0): Backlog / To do / Doing / Done tickets as `.md` files; Ctrl+Alt+N from anywhere quotes the
   selection with a link back to it; starred tickets stay in the top bar; commits mentioning the key are linked and
   "fixes KEY" closes it; tickets from the phone.
 - **Also**: YouTube transcripts beside videos, merging a small project into a big one (undoable), GoodNotes export
@@ -85,7 +85,7 @@ Search doesn't index tickets or YouTube transcripts yet (the palette finds ticke
 | Ctrl+K | Palette: items, notes, clips, outputs, every command |
 | Ctrl+/ | Cheat sheet (generated from the command registry) |
 | Ctrl+Space | Leader menu |
-| Alt+1…0 | Open a pane · Alt+Shift+1…0 beside · Alt+B the board |
+| Alt+0…9 | Open a pane (0 Board, 1 Library, 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs, 9 Claude) · Alt+Shift+0…9 beside |
 | Ctrl+Alt+N | New ticket from anywhere (quotes the selection, or what you copied in another app) |
 | Ctrl+← / → | Cycle panes through the focus |
 | Ctrl+Alt+L | Layout presets · drag a pane header or side card into the focus to snap it |
