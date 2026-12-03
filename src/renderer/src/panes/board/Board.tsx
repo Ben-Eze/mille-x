@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine'
 import { attachClosestEdge, extractClosestEdge, type Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
-import { STATUSES, STATUS_LABEL, checklist, rankBetween, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
+import { STATUSES, STATUS_COLOUR, STATUS_LABEL, checklist, rankBetween, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { typeOf } from '../registry'
@@ -18,7 +18,7 @@ import { TicketDetail } from './TicketDetail'
 import { IconText } from '@/components/icons'
 import './board.css'
 
-const COL_COLOUR: Record<TicketStatus, string> = { backlog: '#7D8794', todo: '#7FB8FF', doing: '#F2A541', done: '#5FD39A' }
+const COL_COLOUR = STATUS_COLOUR
 
 /** Optimistic local move so the card lands immediately; the file write follows. */
 function moveLocally(key: string, status: TicketStatus, rank: number): void {

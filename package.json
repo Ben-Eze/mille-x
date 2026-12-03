@@ -58,6 +58,7 @@
     "katex": "^0.19.1",
     "multicast-dns": "^7.2.5",
     "pdfjs-dist": "^6.5.438",
+    "perfect-freehand": "^1.2.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

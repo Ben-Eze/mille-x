@@ -9,7 +9,7 @@ import { Claude } from './claude'
 import { Library } from './library'
 import { CaptureSheet } from './capture'
 import { DeviceMenu } from './menu'
-import { I, type CIcon } from './ui'
+import { I, paneMeta, type CIcon } from './ui'
 
 type Tab = 'board' | 'notes' | 'claude' | 'library'
 const TABS: [Tab | 'add', string, CIcon][] = [
@@ -44,7 +44,8 @@ export function Phone(): ReactNode {
             <button key={t} className="c-fab" onClick={() => setAdding(true)} aria-label="Capture"><I n="plus" s={26} /></button>
           ) : (
             <button key={t} className={t === tab ? 'on' : ''} onClick={() => go(t)}>
-              <I n={icon} s={22} />
+              {/* the laptop's pane icon, in its colour when it's the open one (as the laptop's rail) */}
+              <span style={{ color: t === tab ? paneMeta(t).color : undefined, display: 'grid' }}><I n={icon} s={24} /></span>
               {label}
             </button>
           )

@@ -30,7 +30,7 @@ export function Library({ onRead }: { onRead?: (id: string, annotated?: boolean)
   const list = items.filter((i) => match(i) && (filter === 'all' || i.status === filter)).sort((a, b) => b.added.localeCompare(a.added))
   return (
     <div className="c-view" data-spec-id="D2.8">
-      <Bar title="Library" sub={`${items.length} items`} right={<SyncDot text={false} />} />
+      <Bar pane="library" title="Library" sub={`${items.length} items`} right={<SyncDot text={false} />} />
       <div className="c-pad col-flex" style={{ gap: 8 }}>
         <Seg options={['papers', 'recent', 'bib'] as const} value={tab} onChange={setTab} labels={{ papers: 'Papers', recent: 'Recent', bib: 'Bibliography' }} />
         {tab !== 'recent' && <div className="c-search"><I n="search" s={16} /><input placeholder={tab === 'bib' ? 'Find a key or title' : 'Title, author, key, year'} value={q} onChange={(e) => setQ(e.target.value)} /></div>}

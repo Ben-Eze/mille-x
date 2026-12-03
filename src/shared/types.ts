@@ -105,13 +105,15 @@ export interface Highlight {
   created: string
 }
 
+export type InkPoint = [number, number] | [number, number, number]
+
 export interface InkStroke {
   id: string
   page: number
   tool: 'pen' | 'highlighter'
   colour: string
-  /** points as fractions of the page */
-  points: [number, number][]
+  /** points as fractions of the page, with the Pencil's pressure (0–1) when there was some */
+  points: InkPoint[]
   created: string
   device: string
 }

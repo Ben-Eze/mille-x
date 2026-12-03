@@ -11,7 +11,7 @@ import { ptyWrite } from '@/components/Terminal'
 
 const S = useStore.getState
 
-export const TYPE_COLOUR = { task: '#7FB8FF', bug: '#FF8A8A', idea: '#B59CFF' } as const
+export { TYPE_COLOUR } from '@shared/tickets'
 
 export const tickets = (): Ticket[] => useData.getState().data?.tickets ?? []
 export const ticketByKey = (key: string | null | undefined): Ticket | undefined => (key ? tickets().find((t) => t.key === key) : undefined)

@@ -10,7 +10,7 @@ import { Library } from './library'
 import { Claude } from './claude'
 import { CaptureSheet } from './capture'
 import { DeviceMenu } from './menu'
-import { Empty, I, SyncDot, type CIcon } from './ui'
+import { Empty, I, paneMeta, SyncDot, type CIcon } from './ui'
 
 type Section = 'read' | 'board' | 'notes' | 'library' | 'claude'
 const SECTIONS: [Section, string, CIcon][] = [
@@ -59,7 +59,7 @@ export function IPad(): ReactNode {
           </div>
           {SECTIONS.map(([s, label, icon]) => (
             <button key={s} className={`ip-nav-row${section === s ? ' on' : ''}`} onClick={() => go(s)}>
-              <I n={icon} />
+              <span style={{ color: paneMeta(s === 'read' ? 'reader' : s).color, display: 'grid' }}><I n={icon} s={24} /></span>
               <span className="grow">{label}</span>
               {s === 'board' && <span className="muted" style={{ fontSize: 12 }}>{remote?.tickets.filter((t) => t.status === 'doing').length || ''}</span>}
             </button>
