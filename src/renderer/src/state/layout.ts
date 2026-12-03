@@ -96,7 +96,7 @@ export function open(l: Layout, t: PaneId, from?: 'left' | 'right'): Layout {
   if (f.cutout && f.active === f.cutout.pane) {
     const displaced = f.cutout.pane
     next = pushSide(next, displaced, cameFrom)
-    if (META[typeOf(f.slots[0] ?? 'map')].native || !META[typeOf(t)].native) {
+    if (META[typeOf(f.slots[0] ?? 'library')].native || !META[typeOf(t)].native) {
       return { ...next, focus: { ...f, cutout: { ...f.cutout, pane: t }, active: t } }
     }
   }
@@ -323,3 +323,19 @@ export function moveToColumn(l: Layout, t: PaneId, side: 'left' | 'right'): Layo
 
 export const isOpen = (l: Layout, t: PaneId): boolean =>
   focusPanes(l.focus).includes(t) || l.left.includes(t) || l.right.includes(t)
+
+/** P2: the Map pane became the Library's Web and Tree views. A layout saved with a Map shows the Library there. */
+export function withoutMapPane(l: Layout): Layout {
+  const all = [...l.focus.slots, l.focus.cutout?.pane, ...l.left, ...l.right, ...l.pinned]
+  if (!all.includes('map')) return l
+  const swap = (p: PaneId | null): PaneId | null => (p === 'map' ? 'library' : p)
+  const slots = l.focus.slots.map(swap)
+  const slotsOnce = slots.map((p, i) => (p === 'library' && slots.indexOf('library') !== i ? null : p))
+  const cut = l.focus.cutout ? swap(l.focus.cutout.pane) : null
+  const cutout = l.focus.cutout && cut && !slotsOnce.includes(cut) ? { ...l.focus.cutout, pane: cut } : null
+  const inFocus = new Set([...slotsOnce, cutout?.pane].filter(Boolean))
+  const col = (c: PaneId[]): PaneId[] => [...new Set(c.map((p) => swap(p)!))].filter((p) => !inFocus.has(p))
+  const left = col(l.left)
+  const right = col(l.right).filter((p) => !left.includes(p))
+  return { ...l, focus: { ...l.focus, slots: slotsOnce, cutout: l.focus.cutout ? cutout : null, active: swap(l.focus.active) }, left, right, pinned: [...new Set(l.pinned.map((p) => swap(p)!))] }
+}

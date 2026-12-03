@@ -68,6 +68,18 @@ export function newItem(partial: Partial<Item> & Pick<Item, 'type' | 'title'>): 
   return { id: randomUUID().slice(0, 12), authors: [], status: 'unread', added: now(), tags: [], ...partial }
 }
 
+/** Take an item out of the library (P2.5 merge: the caller keeps its record in items/.merged/). */
+export function forgetItem(id: string): void {
+  allItems()
+  itemCache!.delete(id)
+  if (existsSync(itemPath(id))) unlinkSync(itemPath(id))
+}
+
+export function writeTextAtomic(p: string, text: string): void {
+  writeFileSync(p + '.tmp', text)
+  renameSync(p + '.tmp', p)
+}
+
 export function updateItem(id: string, patch: Partial<Item>): Item {
   const it = getItem(id)
   if (!it) throw new Error(`No item ${id}`)

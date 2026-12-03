@@ -1,8 +1,8 @@
 // npm test — ST.4 layouts: drag-and-drop placement, cutout rules (D5), migration of the old presets
 import assert from 'node:assert/strict'
-import { PRESETS, cantPlace, migrateFocus, placeIn, type Layout } from '../src/renderer/src/state/layout.ts'
+import { PRESETS, cantPlace, migrateFocus, placeIn, withoutMapPane, type Layout } from '../src/renderer/src/state/layout.ts'
 
-const base = (focus: Layout['focus']): Layout => ({ focus, left: ['library'], right: ['map', 'notes', 'browser', 'claude'], pinned: [] })
+const base = (focus: Layout['focus']): Layout => ({ focus, left: ['library'], right: ['bib', 'notes', 'browser', 'claude'], pinned: [] })
 const halves = base({ preset: 'halves', slots: ['reader', 'code'], ratios: [3, 1], rowRatio: 1, cutout: null, active: 'reader' })
 
 assert.deepEqual(PRESETS.map((p) => p.id), ['single', 'halves', 'thirds', 'grid', 'bigStack', 'cutoutCorner'])
@@ -25,8 +25,8 @@ r = placeIn(halves, 'reader', 'halves', 1).layout
 assert.deepEqual(r.focus.slots, ['code', 'reader'])
 
 // Single: everything else goes to the right column.
-r = placeIn(halves, 'map', 'single', 0).layout
-assert.deepEqual(r.focus.slots, ['map'])
+r = placeIn(halves, 'bib', 'single', 0).layout
+assert.deepEqual(r.focus.slots, ['bib'])
 assert.ok(r.right.includes('reader') && r.right.includes('code'))
 
 // 2×2 with three panes: one empty slot left for "fill the rest".
@@ -47,17 +47,17 @@ assert.equal(cantPlace(halves, 'browser', 'cutoutCorner', 'cutout'), null, 'a we
 assert.equal(placeIn(overCode, 'notes', 'cutoutCorner', 'cutout').layout, overCode, 'banned drop changes nothing')
 
 // Big native pane as the base, the active one goes in the corner.
-r = placeIn(halves, 'map', 'cutoutCorner', 0).layout
-assert.deepEqual(r.focus.slots, ['map'])
+r = placeIn(halves, 'bib', 'cutoutCorner', 0).layout
+assert.deepEqual(r.focus.slots, ['bib'])
 assert.equal(r.focus.cutout?.pane, 'reader')
 
 // Old presets migrate to halves with the same look.
 const two = migrateFocus({ preset: 'twoThirds' as never, slots: ['write', 'bib'], ratios: [2, 1], rowRatio: 1, cutout: null, active: 'write' })
 assert.equal(two.preset, 'halves')
 assert.deepEqual(two.ratios, [2, 1])
-const strip = migrateFocus({ preset: 'cutoutStrip' as never, slots: ['map'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'map' })
+const strip = migrateFocus({ preset: 'cutoutStrip' as never, slots: ['bib'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'bib' })
 assert.equal(strip.preset, 'halves')
-assert.deepEqual(strip.slots, ['map', 'notes'])
+assert.deepEqual(strip.slots, ['bib', 'notes'])
 assert.equal(strip.cutout, null)
 assert.equal(migrateFocus(halves.focus), halves.focus, 'current presets are untouched')
 
@@ -73,7 +73,7 @@ assert.equal(paneLabel('reader'), 'Reader')
 assert.equal(copySuffix('claude#2'), '-2')
 assert.equal(copySuffix('claude'), '')
 assert.equal(nextCopyId('reader', ['reader', 'reader#2', 'reader#4']), 'reader#3')
-for (const t of ['map', 'library', 'bib', 'board'] as const) assert.equal(canCopy(t), false)
+for (const t of ['library', 'bib', 'board'] as const) assert.equal(canCopy(t), false)
 for (const t of ['reader', 'notes', 'browser', 'code', 'claude', 'write', 'outputs'] as const) assert.equal(canCopy(t), true)
 
 // Copies behave like any pane in layouts: two Readers side by side, a copy as a cutout over a native pane.
@@ -83,3 +83,18 @@ assert.equal(cantPlace(halves, 'reader#2', 'cutoutCorner', 0), null, 'a Reader c
 assert.match(cantPlace(halves, 'claude#2', 'cutoutCorner', 0) ?? '', /Claude/)
 
 console.log('copies: all passed')
+
+// P2: layouts saved with the old Map pane show the Library there, once
+{
+  const old: Layout = { focus: { preset: 'halves', slots: ['map', 'library'], ratios: [1, 1], rowRatio: 1, cutout: null, active: 'map' }, left: ['reader'], right: ['bib'], pinned: [] }
+  const m = withoutMapPane(old)
+  assert.deepEqual(m.focus.slots, ['library', null])
+  assert.equal(m.focus.active, 'library')
+  const side: Layout = { focus: { preset: 'single', slots: ['reader'], ratios: [1], rowRatio: 1, cutout: { pane: 'map', corner: 'tr' }, active: 'reader' }, left: ['library', 'map'], right: ['bib'], pinned: ['map'] }
+  const n = withoutMapPane(side)
+  assert.equal(n.focus.cutout?.pane, 'library')
+  assert.deepEqual(n.left, [])
+  assert.deepEqual(n.pinned, ['library'])
+  assert.equal(withoutMapPane(base(old.focus)).right.includes('map'), false)
+  console.log('layout (no map pane): all passed')
+}

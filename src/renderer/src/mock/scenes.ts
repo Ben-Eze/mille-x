@@ -19,7 +19,7 @@ const focus = (slots: PaneId[], preset: Layout['focus']['preset'] = slots.length
 
 function columnsWithout(f: Layout['focus']): Pick<Layout, 'left' | 'right' | 'pinned'> {
   const used = [...f.slots, f.cutout?.pane]
-  const left = (['reader', 'map', 'library', 'bib'] as PaneType[]).filter((p) => !used.includes(p))
+  const left = (['reader', 'library', 'bib'] as PaneType[]).filter((p) => !used.includes(p))
   const right = (['browser', 'claude', 'notes', 'code', 'outputs', 'write', 'board'] as PaneType[]).filter((p) => !used.includes(p) && !left.includes(p))
   return { left, right, pinned: [] }
 }
@@ -94,10 +94,17 @@ export const SCENES: Scene[] = [
     }
   },
   {
-    id: 'A5', title: 'Map: zoom levels (Themes), Tree and List views',
+    id: 'A4b', title: 'Library: duplicates (P2.5) · a link and its PDF saved as two items',
     apply: () => {
-      base(focus(['map']))
-      pane().setPane('map', { zoom: 'Themes' })
+      base(focus(['library']))
+      pane().setPane('library', { view: 'list', filter: 'Duplicates' })
+    }
+  },
+  {
+    id: 'A5', title: 'Library: Map view (P1, Themes zoom); List and Tree are its other views',
+    apply: () => {
+      base(focus(['library']))
+      pane().setPane('library', { view: 'web', zoom: 'Themes' })
     }
   },
   { id: 'A6', title: 'Code + Claude Code (split focus)', apply: () => base(focus(['code', 'claude'])) },
@@ -186,7 +193,7 @@ export const SCENES: Scene[] = [
       })()
     }
   },
-  { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['map']), { overlay: { id: 'settings' } }) },
+  { id: 'A17', title: 'Settings: storage roots, devices, Claude, keymap', apply: () => base(focus(['library']), { overlay: { id: 'settings' } }) },
   { id: 'A18', title: 'Browser: YouTube video mode', apply: () => { base(focus(['browser'])); pane().setPane('browser', { group: 0, tab: 2 }) } },
   { id: 'A19', title: 'Claude: claude.ai chat beside the Reader', apply: () => { base(focus(['reader', 'claude'])); pane().setPane('claude', { tab: 'web' }); pane().setPane('reader', { doc: 'aardvark' }) } },
   { id: 'B1', title: 'Browser: an arXiv paper page (live)', apply: () => { base(focus(['browser'])); useTabs.getState().open('https://arxiv.org/abs/2212.12794') } },

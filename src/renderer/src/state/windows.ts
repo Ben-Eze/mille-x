@@ -117,8 +117,8 @@ export function installWindows(): void {
       document.title = `mille-X · window ${init.n}`
       const s = useStore.getState()
       if (init.restore) {
-        for (const [id, st] of Object.entries(init.restore.states)) if (st) s.setCopy(id, st as Record<string, unknown>)
-        s.setLayout({ ...init.restore.layout, left: [], right: [], pinned: [] })
+        for (const [id, st] of Object.entries(init.restore.states)) if (st && id !== 'map') s.setCopy(id, st as Record<string, unknown>) // P2: no Map pane any more
+        s.setLayout(L.withoutMapPane({ ...init.restore.layout, left: [], right: [], pinned: [] }))
       } else s.setLayout({ focus: { preset: 'single', slots: [null], ratios: [1], rowRatio: 1, cutout: null, active: null }, left: [], right: [], pinned: [] })
       for (const c of init.claim) claim(c.id, c.mode)
       useStore.subscribe((a, b) => (a.layout !== b.layout || a.panes !== b.panes) && report())

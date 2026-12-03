@@ -261,12 +261,15 @@ export function Browser(): ReactNode {
         <div data-spec-id="P3.4" className="row-flex fadein" style={{ padding: '7px 12px', borderBottom: '1px solid var(--line)', background: 'var(--bg-raised)', fontSize: 12.5, flexShrink: 0 }}>
           <span className="tag" style={{ color: '#E58B6B' }}>{dl.pdf ? 'PDF' : 'FILE'}</span>
           <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dl.name} downloaded</span>
-          {dl.pdf && (
+          {dl.pdf && (item && !item.file ? (
+            // P2.5 one work, one item: the PDF of the page you saved joins that item (link + PDF)
             <>
-              <button className="btn" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { openedFrom: item?.id ?? tab?.from }); setDl(null); toast(`Added · ${shortLabel(it)} (left in Downloads)`, 'ok') }}>Add from Downloads</button>
-              <button className="btn pri" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item?.id ?? tab?.from }); setDl(null); toast('Moved to papers\\ and added', 'ok'); openItem(it) }}>Move to papers &amp; add</button>
+              <button className="btn" title="A separate item, opened from this one" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item.id, separate: true }); setDl(null); toast(`Added · ${shortLabel(it)}`, 'ok') }}>Add as a new item</button>
+              <button className="btn pri" title="One item with both: read online, or the PDF offline with highlights" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, attachTo: item.id }); setDl(null); toast(`PDF saved to ${shortLabel(it)} · offline and highlights`, 'ok'); openItem(it) }}>Save as this item's PDF</button>
             </>
-          )}
+          ) : (
+            <button className="btn pri" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item?.id ?? tab?.from }); setDl(null); toast('Moved to papers/ and added', 'ok'); openItem(it) }}>Move to papers &amp; add</button>
+          ))}
           <button className="btn icon ghost" onClick={() => setDl(null)}>×</button>
         </div>
       )}

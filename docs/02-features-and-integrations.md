@@ -98,6 +98,14 @@ Easy wins may be pulled earlier (quick capture, download catch).
   computer has the file (at start and when opened); elsewhere the Reader says the file is on another computer and
   offers *Find the file…*. Exception: the GoodNotes export folder stays referenced (D1). Stored paths inside the root
   are relative with `/` (P4.4, P5.1).
+- **One work, one item (P2.5).** `url` and `file` live on the same item. Same work = same arXiv id or DOI, same
+  link, a PDF whose file name is the link's (downloaded from it), or the same title (≥ 12 characters); never two
+  items that each have a different PDF. A PDF of an item saved as a link becomes its PDF (also from the Browser's
+  download catch); capturing a link whose PDF is already in the library adds the link to it. Older duplicates are
+  listed in the Library (Duplicates) and merged on request: the kept item (better metadata, else older) takes the
+  other's link/PDF and missing fields, highlights, members, trails, map positions/links/threads, shelf sources,
+  ticket refs, and `@key` citations in notes; the other item's JSON goes to `items/.merged/`. *Get PDF* fetches a
+  link-only item's PDF (the page's `citation_pdf_url`, the link itself, or arXiv).
 - Citation key `authorYEARword`; collision suffix a/b; never changes once cited.
 - "Opened from" defaults to the current focus item.
 - **Accept:** arXiv link → PDF at `papers\lam2023graphcast.pdf`, item JSON, member of current project, bib entry,
@@ -127,7 +135,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Semantic zoom: themes (clusters, user-named, auto-suggested by community detection on links), threads (named
   trails), items, detail card.
 - Suggestions: items cited by ≥ 3 members (from parsed references) shown as ghosts; A/X.
-- Tree view: opened-from forest; List view: table with depth.
+- Tree view: opened-from forest; List view: the Library table. The map is the Library's Map view (P2), not a pane.
 - **Accept:** 150 items readable at Themes; zooming one region keeps others collapsed.
 
 ### SH · Shelf and O4 provenance
