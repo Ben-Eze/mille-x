@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_JOKES, intoWorkHours, nextWorkDay, normaliseHours, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_JOKES, intoWorkHours, nextWorkDay, normaliseHours, remindAfterDeadline, branchName, checklist, closesKey, deadlinePatch, deadlineWarnAt, isNow, keysInMessage, minutesLabel, nextKey, normaliseTiers, nowJoke, parseMinutes, parseTicket, prefixFor, rankBetween, relTime, serializeTicket, ticketAlert, type Ticket } from '../src/shared/tickets.ts'
 
 // Prefixes from project names
 assert.equal(prefixFor('mille-X'), 'MX')
@@ -157,5 +157,12 @@ assert.equal(nextWorkDay(new Date(2026, 11, 4, 15)).getDate(), 7, 'after Friday 
 assert.equal(nextWorkDay(new Date(2026, 11, 3, 15)).getDate(), 4)
 assert.deepEqual(normaliseHours({ start: 540, end: 1020, days: [] }).days, [1, 2, 3, 4, 5], 'no days → Mon–Fri')
 assert.deepEqual(normaliseHours({ start: 540, end: 1020, days: [6, 1, 1, 9] }).days, [1, 6])
+
+// A reminder can't be after the deadline
+assert.equal(remindAfterDeadline(iso(base + 2 * H), iso(base + H)), true)
+assert.equal(remindAfterDeadline(iso(base + H), iso(base + H)), false, 'the same time is fine')
+assert.equal(remindAfterDeadline(iso(base), iso(base + H)), false)
+assert.equal(remindAfterDeadline(undefined, iso(base)), false)
+assert.equal(remindAfterDeadline(iso(base), null), false)
 
 console.log('tickets: all passed')

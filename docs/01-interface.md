@@ -693,6 +693,8 @@ P11
                   outside comes earlier, at the end of that working day or the working day before (Saturday →
                   Friday 17:00; never before it was set);
                   the card is red from that reminder until it's done ("overdue" after the deadline);
+                  a reminder can't be after the deadline (refused; later days greyed in its picker); moving the
+                  deadline before an existing reminder deletes the reminder and says so
                   a deadline under 15 min away gets a rotating joke ("That's now!! Less kanbanning, more doing!")
                   card foot: within 3 h a countdown (⏰ in 40 min), otherwise the day (⚑ due Fri 17:00,
                   ⚑ due Next Mon 9:00, ⚑ due 12th Jan) · ⏰ reminder when it's up · ⚑ overdue

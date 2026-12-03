@@ -315,6 +315,10 @@ export function deadlinePatch(deadline: string | undefined, tiers?: DeadlineTier
   return { deadline, deadlineSet: set, deadlineWarn: deadlineWarnAt(deadline, set, tiers, hours) }
 }
 
+/** A reminder can't come after the deadline (the same time is fine). */
+export const remindAfterDeadline = (remind: string | null | undefined, deadline: string | null | undefined): boolean =>
+  !!remind && !!deadline && Date.parse(remind) > Date.parse(deadline)
+
 /** A deadline within NOW_MINUTES of now. */
 export const isNow = (deadline: string, now = Date.now()): boolean => Date.parse(deadline) - now <= NOW_MINUTES * MIN
 

@@ -200,7 +200,7 @@ function When({ t }: { t: Ticket }): ReactNode {
       <div className="td-sec" data-spec-id="P11.6"><span>Reminder and deadline</span>{done && <span className="muted" style={{ fontSize: 11 }}>done · no more reminders</span>}</div>
       <div className="td-when">
         <span className="td-when-k">Remind me</span>
-        <WhenPicker id="td-remind" kind="remind" value={t.remind} onChange={(iso) => void setRemind(t, iso)} presets />
+        <WhenPicker id="td-remind" kind="remind" value={t.remind} max={t.deadline} onChange={(iso) => void setRemind(t, iso)} presets />
         {t.remind && al.ringing && (
           <span className="note ring">
             Reminder is up ·

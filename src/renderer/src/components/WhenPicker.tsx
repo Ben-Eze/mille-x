@@ -18,7 +18,8 @@ function times(kind: WhenKind): [number, number][] {
 }
 const WEEKS = 3
 
-export function WhenPicker({ id, kind, value, onChange, presets = false }: { id?: string; kind: WhenKind; value?: string | null; onChange: (iso: string | null) => void; presets?: boolean }): ReactNode {
+export function WhenPicker({ id, kind, value, onChange, presets = false, max }: { id?: string; kind: WhenKind; value?: string | null; onChange: (iso: string | null) => void; presets?: boolean; /** nothing after this (a reminder's deadline) */ max?: string | null }): ReactNode {
+  const maxMs = max ? Date.parse(max) : Infinity
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const set = (iso: string | null): void => {
@@ -37,17 +38,19 @@ export function WhenPicker({ id, kind, value, onChange, presets = false }: { id?
       </div>
       {presets && (
         <div className="when-presets">
-          {quickTimes(kind).map((q) => (
+          {quickTimes(kind).filter((q) => Date.parse(q.iso) <= maxMs).map((q) => (
             <button key={q.label} type="button" className="when-chip" title={whenLabel(q.iso)} onClick={() => onChange(q.iso)}>{q.label}</button>
           ))}
         </div>
       )}
-      {open && <Popover anchor={trigger.current!} kind={kind} value={value ?? null} onSet={set} onClose={() => setOpen(false)} />}
+      {open && <Popover anchor={trigger.current!} kind={kind} value={value ?? null} max={max ?? null} onSet={set} onClose={() => setOpen(false)} />}
     </div>
   )
 }
 
-function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement; kind: WhenKind; value: string | null; onSet: (iso: string | null) => void; onClose: () => void }): ReactNode {
+function Popover({ anchor, kind, value, max, onSet, onClose }: { anchor: HTMLElement; kind: WhenKind; value: string | null; max: string | null; onSet: (iso: string | null) => void; onClose: () => void }): ReactNode {
+  const maxMs = max ? Date.parse(max) : Infinity
+  const maxDay = max ? new Date(max) : null
   const now = new Date()
   const [pending, setPending] = useState<Date | null>(value ? new Date(value) : null)
   const [text, setText] = useState('')
@@ -98,8 +101,9 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
     setText('')
   }
   const result = typed ?? pending
+  const tooLate = !!result && result.getTime() > maxMs
   const apply = (): void => {
-    if (result) onSet(result.toISOString())
+    if (result && !tooLate) onSet(result.toISOString())
   }
 
   const grid = weekGrid(from, WEEKS, now)
@@ -137,7 +141,7 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
       )}
 
       <div className="when-presets">
-        {quickTimes(kind).map((q) => (
+        {quickTimes(kind).filter((q) => Date.parse(q.iso) <= maxMs).map((q) => (
           <button key={q.label} type="button" className="when-chip" title={whenLabel(q.iso)} onClick={() => onSet(q.iso)}>{q.label}</button>
         ))}
       </div>
@@ -153,9 +157,10 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
           {grid.flat().map((d) => {
             const n = dayDiff(d, now)
             const isSel = !!sel && dayDiff(d, sel) === 0
-            const cls = ['when-day', n < 0 ? 'past' : '', n === 0 ? 'today' : '', !isWorkDay(d, work) ? 'wkend' : '', isSel ? 'sel' : ''].filter(Boolean).join(' ')
+            const after = !!maxDay && dayDiff(d, maxDay) > 0
+            const cls = ['when-day', n < 0 || after ? 'past' : '', maxDay && dayDiff(d, maxDay) === 0 ? 'due' : '', n === 0 ? 'today' : '', !isWorkDay(d, work) ? 'wkend' : '', isSel ? 'sel' : ''].filter(Boolean).join(' ')
             return (
-              <button key={d.toISOString()} type="button" className={cls} disabled={n < 0} onClick={() => pickDay(d)} onDoubleClick={() => { pickDay(d); setTimeout(() => box.current?.querySelector<HTMLButtonElement>('.when-set')?.click(), 0) }} title={d.toDateString()}>
+              <button key={d.toISOString()} type="button" className={cls} disabled={n < 0 || after} onClick={() => pickDay(d)} onDoubleClick={() => { pickDay(d); setTimeout(() => box.current?.querySelector<HTMLButtonElement>('.when-set')?.click(), 0) }} title={after ? 'After the deadline' : maxDay && dayDiff(d, maxDay) === 0 ? 'The deadline' : d.toDateString()}>
                 {d.getDate() === 1 ? <><small>{MONTHS[d.getMonth()]}</small>1</> : n === 0 ? <><small>today</small>{d.getDate()}</> : d.getDate()}
               </button>
             )
@@ -172,9 +177,11 @@ function Popover({ anchor, kind, value, onSet, onClose }: { anchor: HTMLElement;
       </div>
 
       <div className="when-foot">
-        <span className={`when-sum${pastSel ? ' past' : ''}`}>{result ? whenLabel(result.toISOString()) : <span className="muted">Pick a day, or type</span>}</span>
+        <span className={`when-sum${pastSel || tooLate ? ' past' : ''}`} title={tooLate ? `The deadline is ${whenLabel(max!)}` : undefined}>
+          {result ? (tooLate ? `After the deadline (${whenLabel(max!)})` : whenLabel(result.toISOString())) : <span className="muted">Pick a day, or type</span>}
+        </span>
         {value && <button type="button" className="btn sm ghost" onClick={() => onSet(null)}>Remove</button>}
-        <button type="button" className="btn sm pri when-set" disabled={!result} onClick={apply}>Set <span className="mono" style={{ fontSize: 10, opacity: 0.7 }}>↵</span></button>
+        <button type="button" className="btn sm pri when-set" disabled={!result || tooLate} onClick={apply}>Set <span className="mono" style={{ fontSize: 10, opacity: 0.7 }}>↵</span></button>
       </div>
     </div>,
     document.body

@@ -3,7 +3,7 @@
 // Drafts: closing without adding (Esc, Cancel, clicking outside) keeps what you wrote as the draft; New ticket opens
 // it again, with [Clear draft]. One draft per project at most (localStorage, this computer).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { STATUS_LABEL, TYPES, isNow, nowJoke, type Ticket, type TicketStatus, type TicketType } from '@shared/tickets'
+import { STATUS_LABEL, TYPES, isNow, nowJoke, remindAfterDeadline, type Ticket, type TicketStatus, type TicketType } from '@shared/tickets'
 import { whenLabel } from '@shared/when'
 import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
@@ -182,8 +182,23 @@ export function NewTicket(): ReactNode {
           <Check on={star} onChange={setStar}>★ Working on it</Check>
         </div>
         <div className="row-flex" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }} data-spec-id="P11.6">
-          <WhenPicker kind="remind" value={remind} onChange={setRemind} />
-          <WhenPicker kind="deadline" value={deadline} onChange={setDeadline} />
+          <WhenPicker
+            kind="remind"
+            value={remind}
+            max={deadline}
+            onChange={(iso) => (remindAfterDeadline(iso, deadline) ? s.toast(`A reminder can't be after the deadline (${whenLabel(deadline!)})`, 'warn') : setRemind(iso))}
+          />
+          <WhenPicker
+            kind="deadline"
+            value={deadline}
+            onChange={(iso) => {
+              if (remindAfterDeadline(remind, iso)) {
+                s.toast(`Reminder (${whenLabel(remind!)}) deleted: it was after the new deadline`, 'warn')
+                setRemind(null)
+              }
+              setDeadline(iso)
+            }}
+          />
         </div>
         <input className="fld" style={{ padding: '5px 10px', fontSize: 12 }} value={labels} onChange={(e) => setLabels(e.target.value)} placeholder="Labels, comma separated (optional)" />
         <div className="row-flex" style={{ justifyContent: 'flex-end' }}>

@@ -1,6 +1,6 @@
 // P11 helpers shared by the Board pane, the T.7 chip, O9 New ticket, the palette and the shelf: context capture from
 // whatever you're looking at, reopening a reference at its source, promoting, copying and sending to Claude Code.
-import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, DONE_FOLD_DAYS, nextWorkDay, STATUSES, STATUS_LABEL, branchName, isNow, type DeadlineTier, type WorkHours, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, DONE_FOLD_DAYS, nextWorkDay, remindAfterDeadline, STATUSES, STATUS_LABEL, branchName, isNow, type DeadlineTier, type WorkHours, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { META, typeOf } from '@/panes/registry'
 import { useStore, activePane, claudeTerminal, copyState, type PaneStates } from './store'
@@ -286,15 +286,19 @@ export function quickTimes(kind: 'remind' | 'deadline', now = new Date()): { lab
 }
 
 export async function setRemind(t: Ticket, iso: string | null): Promise<void> {
+  if (remindAfterDeadline(iso, t.deadline)) return S().toast(`A reminder can't be after the deadline (${whenLabel(t.deadline!)})`, 'warn')
   await api('board:update', t.key, { remind: iso })
   if (iso) S().toast(`${t.key}: reminder ${whenLabel(iso)}`, 'ok')
 }
 
 export async function setDeadline(t: Ticket, iso: string | null): Promise<void> {
+  const drops = remindAfterDeadline(t.remind, iso)
   await api('board:update', t.key, { deadline: iso })
   if (!iso) return
   if (isNow(iso)) S().toast(nowJoke(), 'warn')
   else S().toast(`${t.key}: due ${whenLabel(iso)}`, 'ok')
+  // The main process drops a reminder that's now after the deadline; say so.
+  if (drops) S().toast(`Reminder (${whenLabel(t.remind!)}) deleted: it was after the new deadline`, 'warn')
 }
 
 /** The reminder has been noticed (card opened, notification clicked): the card stops being yellow. */
