@@ -54,6 +54,10 @@ function seen(req: IncomingMessage): string {
   const kind = (String(req.headers['x-device-kind'] ?? 'other') as DeviceInfo['kind'])
   const queued = Number(req.headers['x-device-queued'] ?? 0)
   const prev = devices.get(id)
+  if (!prev || Date.now() - Date.parse(prev.lastSeen) > 10 * 60000) {
+    log('info', 'DS', `device connected: ${name} (${kind}) from ${req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '?'}`)
+    note(`${name} connected and synced`)
+  }
   devices.set(id, { id, name, kind, lastSeen: new Date().toISOString(), queued })
   if (!prev || prev.queued !== queued || Date.now() - Date.parse(prev.lastSeen) > 30000) notifyDevices()
   return id
@@ -79,6 +83,59 @@ function serveStatic(res: ServerResponse, rel: string): void {
   }
   res.writeHead(200, { 'Content-Type': MIME[extname(p)] ?? 'application/octet-stream', 'Cache-Control': extname(p) === '.html' ? 'no-cache' : 'max-age=3600' })
   createReadStream(p).pipe(res)
+}
+
+/** DS.4 · The web app manifest, with the pairing token in start_url for a page that already has it. On iOS an app
+ *  added to the Home Screen gets its own storage, apart from Safari's: without the token in its start address it
+ *  would open unpaired every time (and scanning the QR again only pairs Safari). The token is only echoed back to a
+ *  request that already carries it, so the manifest never gives it away. */
+function serveManifest(res: ServerResponse, t: string | null): void {
+  const p = join(app.getAppPath(), 'out', 'renderer', 'manifest.webmanifest')
+  let m: Record<string, unknown> = { name: 'mille-X', short_name: 'mille-X', display: 'standalone' }
+  try {
+    m = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>
+  } catch {
+    /* not built: the defaults above */
+  }
+  if (t && t === token()) m = { ...m, start_url: `./companion.html?t=${encodeURIComponent(t)}`, id: './companion.html' }
+  res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(m))
+}
+
+/** DS.6 · What reaches the server, in the log: the first visit from each address, and rejected (unpaired) calls,
+ *  so "the iPad can't connect" can be told apart from "the iPad connects but isn't paired". */
+const visited = new Set<string>()
+/** The same events, for Devices › Recent (this session). */
+const recent: { t: string; text: string; bad?: boolean }[] = []
+function note(text: string, bad = false): void {
+  recent.push({ t: new Date().toISOString(), text, bad })
+  if (recent.length > 30) recent.shift()
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('devices:recent', recent.slice(-6))
+}
+const rejected = new Map<string, number>()
+const who = (req: IncomingMessage): string => `${req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '?'} (${describeAgent(String(req.headers['user-agent'] ?? ''))})`
+export function describeAgent(ua: string): string {
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile\//.test(ua))) return 'iPad'
+  if (/iPhone/.test(ua)) return 'iPhone'
+  if (/Android/.test(ua)) return 'Android'
+  if (/Macintosh/.test(ua)) return 'Mac or iPad'
+  if (/Windows/.test(ua)) return 'Windows'
+  return 'browser'
+}
+function noteVisit(req: IncomingMessage, t: string | null): void {
+  const w = who(req)
+  if (visited.has(w)) return
+  visited.add(w)
+  const how = t ? (t === token() ? 'with the pairing code' : 'with an old pairing code') : 'without a pairing code'
+  log('info', 'DS', `companion page opened from ${w} ${how}`)
+  note(`Page opened from ${w} ${how}`, !!t && t !== token())
+}
+function noteRejected(req: IncomingMessage): void {
+  const w = who(req)
+  const n = (rejected.get(w) ?? 0) + 1
+  rejected.set(w, n)
+  if (n === 1 || n % 50 === 0) log('warn', 'DS', `unpaired request from ${w} (${n}): it needs the QR code from Devices › Pair new device`)
+  if (n === 1) note(`${w} reached the laptop but isn't paired: scan the QR code again`, true)
 }
 
 /** What a companion needs: reading list, shelf, current item, project. */
@@ -235,8 +292,15 @@ export async function installVSCodeExtension(): Promise<string> {
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   if (url.pathname.startsWith('/api/vscode/')) return handleVSCode(url.pathname.slice(12), req, res)
-  if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname)
-  if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
+  if (url.pathname === '/manifest.webmanifest') return serveManifest(res, url.searchParams.get('t'))
+  if (!url.pathname.startsWith('/api/')) {
+    if (url.pathname === '/' || url.pathname === '/companion.html') noteVisit(req, url.searchParams.get('t'))
+    return serveStatic(res, url.pathname)
+  }
+  if ((req.headers['x-token'] ?? url.searchParams.get('t')) !== token()) {
+    noteRejected(req)
+    return json(res, 401, { error: 'Not paired: scan the QR code in mille-X › Devices' })
+  }
   const device = seen(req)
   try {
     if (url.pathname === '/api/state') return json(res, 200, state())
@@ -320,12 +384,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 }
 
-export function serverInfo(): { url: string; port: number; pairUrl: string; secure: boolean; localPairUrl: string } | null {
+export function serverInfo(): { url: string; port: number; pairUrl: string; secure: boolean; localPairUrl: string; recent: { t: string; text: string; bad?: boolean }[] } | null {
   if (!started) return null
   const local = `http://${lanAddress()}:${PORT}`
   const base = secureUrl() ?? local
   // Prefer the Tailscale HTTPS address when it's on: offline mode and the iOS clipboard need HTTPS.
-  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}` }
+  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}`, recent: recent.slice(-6) }
 }
 
 export function startServer(listen = true, host = '0.0.0.0'): void {

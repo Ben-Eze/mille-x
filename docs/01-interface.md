@@ -720,6 +720,13 @@ DS
 │                   fallback: same Wi-Fi + local certificate installed once per device
 │                   (an HTTPS-hosted app, e.g. GitHub Pages, still can't sync with an HTTP laptop)
 ├─ DS.4 Pairing   T.5 › [Pair new device] → QR → open on device → Add to Home Screen
+│                   The Home Screen app has its own storage on iOS (not Safari's), so the manifest's start_url
+│                   carries the pairing code (served only to a page that already has it); an unpaired Home Screen
+│                   app says to delete the icon and add it again from the QR code
+├─ DS.6 Diagnostics  Devices › Recent: page opened (with / without / with an old code), unpaired calls,
+│                   device connected (also in the log, [DS]) · ▸ Can't connect? checklist: same Wi-Fi (uni
+│                   Wi-Fi blocks device-to-device), test in Safari, old Home Screen icon, changed address,
+│                   university-managed iPad, laptop awake
 └─ DS.5 Shared shelf (instead of a shared clipboard)
     laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
     phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")

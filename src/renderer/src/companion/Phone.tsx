@@ -1,7 +1,7 @@
 // D2 · phone companion: Capture (D2.1–D2.5), Shelf (DS.5 shared shelf), Read.
 import { useState, type ReactNode } from 'react'
 import { TAG_COLOURS } from '@/components/colours'
-import { copyText, pdfUrl, sync, useCmp } from './state'
+import { copyText, pdfUrl, standalone, sync, useCmp } from './state'
 import { canRecord, preparePhoto, queueUpload, VoiceRecorder } from './media'
 
 type Tab = 'Capture' | 'Shelf' | 'Read'
@@ -28,9 +28,16 @@ export function Phone(): ReactNode {
 
 export function Unpaired(): ReactNode {
   return (
-    <div className="ph-body safe-top" style={{ justifyContent: 'center', textAlign: 'center', gap: 14 }}>
+    <div className="ph-body safe-top" style={{ justifyContent: 'center', textAlign: 'center', gap: 14, maxWidth: 560, margin: '0 auto' }}>
       <strong style={{ fontSize: 22 }}>Pair with your laptop</strong>
-      <span className="muted" style={{ lineHeight: 1.5 }}>In mille-X on the laptop open Devices (top bar) › Pair new device, then scan the QR code with this device's camera. Both must be on the same Wi-Fi.</span>
+      {standalone() ? (
+        // DS.4: a Home Screen app has its own storage, so Safari's pairing doesn't reach it
+        <span className="muted" style={{ lineHeight: 1.5 }}>
+          This Home Screen app isn't paired: it keeps its own storage, separate from Safari. Delete this icon, then in mille-X open Devices › Pair new device, scan the QR code, and in Safari use Share › Add to Home Screen. The new icon opens paired.
+        </span>
+      ) : (
+        <span className="muted" style={{ lineHeight: 1.5 }}>In mille-X on the laptop open Devices (top bar) › Pair new device, then scan the QR code with this device's camera. Both must be on the same Wi-Fi.</span>
+      )}
     </div>
   )
 }
