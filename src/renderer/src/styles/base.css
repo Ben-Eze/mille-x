@@ -310,3 +310,7 @@ table.grid tr.new td { background: #1e2a22; }
 /* P5.7 · something is working ("Reading the maths…") */
 .breathe { animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.45; } }
+
+/* P5.7 · a picture in a note that reads as maths: a sheen sweeps across it now and then (see notesLive.ts) */
+@keyframes millex-shine { 0%, 82% { background-position: 150% 0; } 96%, 100% { background-position: -50% 0; } }
+@keyframes millex-lift { 0%, 80%, 100% { box-shadow: 0 0 0 0 rgba(242,165,65,0); } 89% { box-shadow: 0 0 0 1px rgba(242,165,65,.55), 0 0 14px rgba(242,165,65,.25); } }

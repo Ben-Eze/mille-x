@@ -461,6 +461,13 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   Claude** reads the same image with your Claude plan through Claude Code (a few seconds; it says plainly when it
   can't). **Insert $…$** or **Insert $$ block $$** (`Ctrl+Enter` block, `Ctrl+Shift+Enter` inline) puts it at the
   cursor: a block fills an empty line, or goes below the current one. Printed maths only for now.
+  - **Clipboard:** if there's already an image on the clipboard when the panel opens, it's offered (**✓ Use
+    clipboard**, `Enter`, or just paste) and read straight away in the background, so the answer is usually there
+    the moment you confirm. A pasted image goes only to the panel, never into the note underneath.
+  - **Pictures already in a note:** once the model is downloaded, pictures in a note (Edit mode) are quietly checked,
+    one at a time; any it reads confidently as maths shine now and then, like a sticker catching the light. Hover
+    one for **LaTeX above**, **Convert to LaTeX** (replaces the picture: a `$$` block, or `$…$` inside a line) and
+    **LaTeX below**. Undo with `Ctrl+Z`; the image file is kept. The answer is remembered per picture on this computer.
 - **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in

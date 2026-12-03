@@ -108,13 +108,30 @@ export function judge(tokens: { text: string; p: number }[], latex: string): { v
   return { verdict: min < 0.5 ? 'unsure' : 'ok', unsure: min < 0.5 ? unsure : [], mean, min }
 }
 
+type Raw = { ok: boolean; tokens?: { text: string; p: number }[]; ms?: number; error?: string }
 let worker: Worker | null = null
 let seq = 0
-const waiting = new Map<number, (r: { ok: boolean; tokens?: { text: string; p: number }[]; ms?: number; error?: string }) => void>()
+const waiting = new Map<number, (r: Raw) => void>()
 
-/** Read the maths in an image with the downloaded model (in `dir`). */
-export async function readLocally(blob: Blob, dir: string): Promise<LocalRead> {
-  const pixels = await prepare(blob)
+// One read at a time (the model can't run two at once). What you asked for goes ahead of background scans.
+type Job = { run: () => Promise<void> }
+const urgent: Job[] = []
+const later: Job[] = []
+let running = false
+function enqueue<T>(fn: () => Promise<T>, background: boolean): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    ;(background ? later : urgent).push({ run: () => fn().then(resolve, reject) })
+    void pump()
+  })
+}
+async function pump(): Promise<void> {
+  if (running) return
+  running = true
+  for (let job = urgent.shift() ?? later.shift(); job; job = urgent.shift() ?? later.shift()) await job.run().catch(() => {})
+  running = false
+}
+
+function run(pixels: Float32Array, dir: string, quick: boolean): Promise<Raw> {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (e) => {
@@ -124,12 +141,62 @@ export async function readLocally(blob: Blob, dir: string): Promise<LocalRead> {
   }
   const id = ++seq
   const base = `millex-file://local/${encodeURIComponent(dir.replace(/[\\/]+$/, '') + (dir.includes('\\') ? '\\' : '/'))}`
-  const r = await new Promise<{ ok: boolean; tokens?: { text: string; p: number }[]; ms?: number; error?: string }>((resolve) => {
+  return new Promise<Raw>((resolve) => {
     waiting.set(id, resolve)
-    worker!.postMessage({ id, base, pixels }, [pixels.buffer])
+    worker!.postMessage({ id, base, pixels, quick }, [pixels.buffer])
   })
+}
+
+/** Read the maths in an image with the downloaded model (in `dir`). */
+export async function readLocally(blob: Blob, dir: string, background = false): Promise<LocalRead> {
+  const pixels = await prepare(blob)
+  const r = await enqueue(() => run(pixels, dir, background), background)
   if (!r.ok) throw new Error(r.error)
   const tokens = r.tokens ?? []
   const latex = tidy(tokens.map((t) => t.text).join(''))
   return { latex, ...judge(tokens, latex), ms: r.ms ?? 0 }
+}
+
+// ------------------------------------------------------------------ is this picture in a note maths? (P5.7)
+
+/** Where the model is, or null while it isn't downloaded (asked once; `modelReady` updates it after a download). */
+let modelDirP: Promise<string | null> | null = null
+export const modelDir = (): Promise<string | null> =>
+  (modelDirP ??= (window.millex?.invoke<{ ready: boolean; dir: string }>('mathocr:status') ?? Promise.resolve(null)).then((s) => (s?.ready ? s.dir : null)).catch(() => null))
+export const modelReady = (dir: string): void => {
+  modelDirP = Promise.resolve(dir)
+  found.clear() // pictures skipped while there was no model get scanned now
+}
+
+export interface Detected {
+  latex: string
+}
+const KEY = 'millex.imgtex.v1:'
+const found = new Map<string, Promise<Detected | null>>()
+
+/** Quietly read a picture in a note: its LaTeX if the model is confident it's maths, else null. Remembered per image. */
+export function detect(src: string): Promise<Detected | null> {
+  let p = found.get(src)
+  if (p) return p
+  p = (async () => {
+    const saved = localStorage.getItem(KEY + src)
+    if (saved) return JSON.parse(saved) as Detected | null
+    const dir = await modelDir()
+    if (!dir) return null // not downloaded: no scanning (and nothing remembered, so it scans once it is)
+    const res = await fetch(src)
+    if (!res.ok) return null
+    const blob = await res.blob()
+    const bmp = await createImageBitmap(blob)
+    const tall = bmp.height > bmp.width * 1.6 // a page or a photo, not a line of maths
+    bmp.close()
+    let out: Detected | null = null
+    if (!tall) {
+      const r = await readLocally(blob, dir, true)
+      if (r.verdict === 'ok') out = { latex: r.latex }
+    }
+    localStorage.setItem(KEY + src, JSON.stringify(out))
+    return out
+  })().catch(() => null)
+  found.set(src, p)
+  return p
 }

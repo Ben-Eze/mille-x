@@ -145,26 +145,74 @@ export const setNoteImages = (h: NoteImages | null): void => {
 }
 
 class ImageWidget extends WidgetType {
-  constructor(readonly src: string, readonly alt: string) {
+  constructor(readonly src: string, readonly alt: string, readonly raw: string) {
     super()
   }
   eq(o: ImageWidget): boolean {
-    return o.src === this.src && o.alt === this.alt
+    return o.src === this.src && o.alt === this.alt && o.raw === this.raw
   }
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'cm-md-img'
+    const box = document.createElement('span')
+    box.className = 'cm-md-img-box'
     const img = document.createElement('img')
     img.src = this.src
     img.alt = this.alt
     img.title = 'Click to edit the link'
     img.onload = img.onerror = () => view.requestMeasure()
-    wrap.appendChild(img)
+    box.appendChild(img)
+    wrap.appendChild(box)
+    // P5.7: if the model reads this picture as maths, it shines now and then, and offers its LaTeX on hover.
+    void import('./mathocr/ocr').then(({ detect }) =>
+      detect(this.src).then((d) => {
+        if (!d || !wrap.isConnected) return
+        box.classList.add('has-tex')
+        box.style.setProperty('--shine-delay', `${(Math.random() * 6).toFixed(1)}s`)
+        const bar = document.createElement('span')
+        bar.className = 'cm-md-img-tex'
+        const btn = (label: string, title: string, how: 'above' | 'replace' | 'below'): void => {
+          const b = document.createElement('button')
+          b.textContent = label
+          b.title = title
+          b.onmousedown = (e) => {
+            // Keep the cursor where it is (moving it onto the line would show the link instead of the picture).
+            e.preventDefault()
+            e.stopPropagation()
+            placeTex(view, wrap, this.raw, d.latex, how)
+          }
+          bar.appendChild(b)
+        }
+        btn('LaTeX above', `Add the maths above the picture:\n${d.latex}`, 'above')
+        btn('Convert to LaTeX', `Replace the picture with:\n${d.latex}`, 'replace')
+        btn('LaTeX below', `Add the maths below the picture:\n${d.latex}`, 'below')
+        box.appendChild(bar)
+      })
+    )
     return wrap
   }
   ignoreEvent(): boolean {
     return false
   }
+}
+
+/** Put the LaTeX read from a picture above it, below it, or in its place ($$ block, or $…$ if the picture sits in a line). */
+function placeTex(view: EditorView, dom: HTMLElement, raw: string, tex: string, how: 'above' | 'replace' | 'below'): void {
+  const { doc } = view.state
+  const line = doc.lineAt(view.posAtDOM(dom))
+  const at = line.text.indexOf(raw)
+  if (at < 0) return
+  const block = `$$\n${tex}\n$$`
+  const alone = line.text.trim() === raw
+  const change =
+    how === 'above'
+      ? { from: line.from, insert: `${block}\n` }
+      : how === 'below'
+        ? { from: line.to, insert: `\n${block}` }
+        : alone
+          ? { from: line.from, to: line.to, insert: block }
+          : { from: line.from + at, to: line.from + at + raw.length, insert: `$${tex}$` }
+  view.dispatch({ changes: change, userEvent: 'input' })
 }
 
 const IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)/g
@@ -319,7 +367,7 @@ function build(state: EditorState): DecorationSet {
       const to = from + m[0].length
       if (inSkip(from, to)) continue
       const line = doc.lineAt(from)
-      const w = new ImageWidget(images.resolve(m[2]), m[1])
+      const w = new ImageWidget(images.resolve(m[2]), m[1], m[0])
       // An image on its own line replaces the line until the cursor goes there; otherwise it shows under the line.
       if (line.text.trim() === m[0] && !touches(state, line.from, line.to)) out.push(Decoration.replace({ widget: w, block: true }).range(line.from, line.to))
       else out.push(Decoration.widget({ widget: w, block: true, side: 1 }).range(line.to))
@@ -362,6 +410,30 @@ const liveTheme = EditorView.theme({
   '.cm-md-bold span': { fontStyle: 'normal' },
   '.cm-md-img': { padding: '6px 0' },
   '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid #2A3038', display: 'block', cursor: 'text' },
+  // P5.7: a picture the model reads as maths. Now and then a glossy, faintly holographic sheen sweeps across it (like
+  // a sticker catching the light); on hover, three buttons put its LaTeX above, in place of, or below it.
+  '.cm-md-img-box': { position: 'relative', display: 'inline-block', maxWidth: '100%', verticalAlign: 'top', borderRadius: '8px' },
+  '.cm-md-img-box.has-tex::after': {
+    content: '""', position: 'absolute', top: '0', left: '0', right: '0', bottom: '0', pointerEvents: 'none', borderRadius: '8px',
+    background: 'linear-gradient(115deg, transparent 30%, rgba(140,190,255,.28) 42%, rgba(255,255,255,.85) 50%, rgba(255,170,225,.28) 58%, transparent 70%)',
+    backgroundSize: '300% 100%', backgroundRepeat: 'no-repeat', backgroundPosition: '150% 0',
+    animation: 'millex-shine 9s ease-in-out infinite', animationDelay: 'var(--shine-delay, 0s)'
+  },
+  '.cm-md-img-box.has-tex img': { animation: 'millex-lift 9s ease-in-out infinite', animationDelay: 'var(--shine-delay, 0s)' },
+  '.cm-md-img-tex': {
+    // Just under the picture, so it never hides the maths you're checking it against.
+    position: 'absolute', top: 'calc(100% + 4px)', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '4px', padding: '4px',
+    background: 'rgba(14,17,20,.88)', border: '1px solid #3A424D', borderRadius: '8px', opacity: '0', pointerEvents: 'none',
+    transition: 'opacity .15s', whiteSpace: 'nowrap', zIndex: '2'
+  },
+  '.cm-md-img-box:hover .cm-md-img-tex': { opacity: '1', pointerEvents: 'auto' },
+  // a bridge over the gap, so moving the mouse down to the buttons doesn't lose the hover
+  '.cm-md-img-tex::before': { content: '""', position: 'absolute', left: '0', right: '0', top: '-8px', height: '8px' },
+  '.cm-md-img-tex button': {
+    font: "500 12px Inter, 'Segoe UI', sans-serif", color: '#E6E8EB', background: 'transparent', border: '0', borderRadius: '5px',
+    padding: '4px 9px', cursor: 'pointer'
+  },
+  '.cm-md-img-tex button:hover': { background: 'rgba(242,165,65,.18)', color: '#F2A541' },
   '.cm-md-math': { cursor: 'text', padding: '0 1px' },
   '.cm-md-math .katex': { fontSize: '1.08em' },
   '.cm-md-math-block': { cursor: 'text', padding: '6px 0', overflowX: 'auto', overflowY: 'hidden' },

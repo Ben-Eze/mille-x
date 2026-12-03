@@ -50,7 +50,7 @@ export interface Token {
   p: number
 }
 
-async function read(pixels: Float32Array): Promise<{ tokens: Token[]; ms: number }> {
+async function read(pixels: Float32Array, quick: boolean): Promise<{ tokens: Token[]; ms: number }> {
   const t0 = performance.now()
   const enc = await encoder!.run({ [encoder!.inputNames[0]]: new ort.Tensor('float32', pixels, [1, 3, 384, 384]) })
   const hidden = enc[encoder!.outputNames[0]]
@@ -77,16 +77,18 @@ async function read(pixels: Float32Array): Promise<{ tokens: Token[]; ms: number
     if (best === END) break
     ids.push(best)
     tokens.push({ text: vocab[best] ?? '', p })
+    // Background scans (is this picture maths?): give up early on what clearly isn't, so photos and figures cost little.
+    if (quick && tokens.length === 16 && tokens.reduce((a, t) => a + t.p, 0) / 16 < 0.85) break
   }
   // Byte-level tokens → text, token by token (so each keeps its probability).
   return { tokens: tokens.map((t) => ({ text: decodeBytes(t.text), p: t.p })), ms: Math.round(performance.now() - t0) }
 }
 
-self.onmessage = async (e: MessageEvent<{ id: number; base: string; pixels: Float32Array }>) => {
-  const { id, base, pixels } = e.data
+self.onmessage = async (e: MessageEvent<{ id: number; base: string; pixels: Float32Array; quick?: boolean }>) => {
+  const { id, base, pixels, quick } = e.data
   try {
     await load(base)
-    const r = await read(pixels)
+    const r = await read(pixels, !!quick)
     ;(self as unknown as Worker).postMessage({ id, ok: true, ...r })
   } catch (err) {
     ;(self as unknown as Worker).postMessage({ id, ok: false, error: String((err as Error).message ?? err) })
