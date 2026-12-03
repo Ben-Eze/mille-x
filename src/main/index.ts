@@ -1,3 +1,4 @@
+import './quiet' // first: --hidden (tests) must patch windows, shell and clipboard before anything uses them
 import { rememberDevRepo } from './claudeGuard'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
