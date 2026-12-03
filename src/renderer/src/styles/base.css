@@ -314,3 +314,8 @@ table.grid tr.new td { background: #1e2a22; }
 /* P5.7 · a picture in a note that reads as maths: a sheen sweeps across it now and then (see notesLive.ts) */
 @keyframes millex-shine { 0%, 82% { background-position: 150% 0; } 96%, 100% { background-position: -50% 0; } }
 @keyframes millex-lift { 0%, 80%, 100% { box-shadow: 0 0 0 0 rgba(242,165,65,0); } 89% { box-shadow: 0 0 0 1px rgba(242,165,65,.55), 0 0 14px rgba(242,165,65,.25); } }
+
+/* P5.8 · dragging a picture in a note: a small copy follows the mouse; an amber bar shows where it will go */
+.millex-img-ghost { position: fixed; width: 120px; max-height: 90px; object-fit: contain; opacity: .7; pointer-events: none; z-index: 10000; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.5); background: #fff; }
+.millex-img-drop { position: fixed; display: none; background: #F2A541; border-radius: 2px; pointer-events: none; z-index: 9999; box-shadow: 0 0 8px rgba(242,165,65,.6); }
+.md-img-row { display: flex; column-gap: 1%; align-items: flex-start; }

@@ -23,6 +23,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
+import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
 
 // ------------------------------------------------------------------ language
 
@@ -144,56 +145,214 @@ export const setNoteImages = (h: NoteImages | null): void => {
   images = h
 }
 
-class ImageWidget extends WidgetType {
-  constructor(readonly src: string, readonly alt: string, readonly raw: string) {
+interface RowImg {
+  src: string
+  alt: string
+  raw: string
+  width: number | null
+}
+
+/** P5.8: the pictures of one line. A line of only pictures is a row (side by side); pictures inside a line of text
+ *  show under it. Each picture has a grip (drag it beside another picture, or onto a line of its own) and a corner
+ *  handle (drag to resize; double-click for its own size). */
+class ImageRowWidget extends WidgetType {
+  constructor(readonly imgs: RowImg[], readonly row: boolean) {
     super()
   }
-  eq(o: ImageWidget): boolean {
-    return o.src === this.src && o.alt === this.alt && o.raw === this.raw
+  eq(o: ImageRowWidget): boolean {
+    return o.row === this.row && o.imgs.length === this.imgs.length && o.imgs.every((x, i) => x.raw === this.imgs[i].raw && x.src === this.imgs[i].src)
   }
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'cm-md-img'
-    const box = document.createElement('span')
-    box.className = 'cm-md-img-box'
-    const img = document.createElement('img')
-    img.src = this.src
-    img.alt = this.alt
-    img.title = 'Click to edit the link'
-    img.onload = img.onerror = () => view.requestMeasure()
-    box.appendChild(img)
-    wrap.appendChild(box)
-    // P5.7: if the model reads this picture as maths, it shines now and then, and offers its LaTeX on hover.
-    void import('./mathocr/ocr').then(({ detect }) =>
-      detect(this.src).then((d) => {
-        if (!d || !wrap.isConnected) return
-        box.classList.add('has-tex')
-        box.style.setProperty('--shine-delay', `${(Math.random() * 6).toFixed(1)}s`)
-        const bar = document.createElement('span')
-        bar.className = 'cm-md-img-tex'
-        const btn = (label: string, title: string, how: 'above' | 'replace' | 'below'): void => {
-          const b = document.createElement('button')
-          b.textContent = label
-          b.title = title
-          b.onmousedown = (e) => {
-            // Keep the cursor where it is (moving it onto the line would show the link instead of the picture).
-            e.preventDefault()
-            e.stopPropagation()
-            placeTex(view, wrap, this.raw, d.latex, how)
-          }
-          bar.appendChild(b)
-        }
-        btn('LaTeX above', `Add the maths above the picture:\n${d.latex}`, 'above')
-        btn('Convert to LaTeX', `Replace the picture with:\n${d.latex}`, 'replace')
-        btn('LaTeX below', `Add the maths below the picture:\n${d.latex}`, 'below')
-        box.appendChild(bar)
-      })
-    )
+    wrap.dataset.row = this.row ? '1' : ''
+    this.imgs.forEach((im, idx) => wrap.appendChild(imageBox(view, wrap, im, idx)))
     return wrap
   }
   ignoreEvent(): boolean {
     return false
   }
+}
+
+/** The line a row widget belongs to, and its pictures as they are in the note now. */
+function rowLine(view: EditorView, wrap: HTMLElement): { line: { from: number; number: number; text: string }; imgs: Img[] } {
+  const line = view.state.doc.lineAt(view.posAtDOM(wrap))
+  return { line, imgs: findImages(line.text) }
+}
+
+function setImageWidth(view: EditorView, wrap: HTMLElement, idx: number, width: number | null): void {
+  const { line, imgs } = rowLine(view, wrap)
+  const im = imgs[idx]
+  if (!im) return
+  const insert = withWidth(im, width)
+  if (insert !== im.raw) view.dispatch({ changes: { from: line.from + im.from, to: line.from + im.to, insert }, userEvent: 'input' })
+}
+
+/** Replace the whole note with `next`, changing only the part that differs (so undo and the cursor behave). */
+function replaceDoc(view: EditorView, next: string): void {
+  const cur = view.state.doc.toString()
+  let a = 0
+  while (a < cur.length && a < next.length && cur[a] === next[a]) a++
+  let b = 0
+  while (b < cur.length - a && b < next.length - a && cur[cur.length - 1 - b] === next[next.length - 1 - b]) b++
+  view.dispatch({ changes: { from: a, to: cur.length - b, insert: next.slice(a, next.length - b) }, userEvent: 'move' })
+}
+
+const SNAPS = [25, 33, 50, 66, 75, 100]
+
+function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number): HTMLElement {
+  const box = document.createElement('span')
+  box.className = 'cm-md-img-box'
+  if (im.width !== null) (box.style.width = `${im.width}%`), box.classList.add('sized')
+  const img = document.createElement('img')
+  img.src = im.src
+  img.alt = im.alt
+  img.title = 'Click to edit the link'
+  img.draggable = false
+  img.onload = img.onerror = () => view.requestMeasure()
+  box.appendChild(img)
+
+  // Resize: drag the corner. Width is a % of the text width; it snaps to ¼ ⅓ ½ ⅔ ¾ and full.
+  const size = document.createElement('span')
+  size.className = 'cm-md-img-size'
+  size.title = 'Drag to resize · double-click: its own size'
+  size.onmousedown = (e) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const full = wrap.clientWidth || 1
+    const left = box.getBoundingClientRect().left
+    const badge = document.createElement('span')
+    badge.className = 'cm-md-img-badge'
+    box.appendChild(badge)
+    box.classList.add('resizing')
+    let pct: number | null = null
+    const move = (ev: MouseEvent): void => {
+      let p = Math.round(((ev.clientX - left) / full) * 100)
+      const snap = SNAPS.find((s) => Math.abs(s - p) <= 2)
+      p = Math.max(10, Math.min(100, snap ?? p))
+      pct = p
+      box.style.width = `${p}%`
+      box.classList.add('sized')
+      badge.textContent = `${p}%`
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      badge.remove()
+      box.classList.remove('resizing')
+      if (pct !== null) setImageWidth(view, wrap, idx, pct)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+  size.ondblclick = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setImageWidth(view, wrap, idx, null)
+  }
+  box.appendChild(size)
+
+  // Move: drag the grip beside another picture (side by side) or between lines (a line of its own).
+  const grip = document.createElement('span')
+  grip.className = 'cm-md-img-grip'
+  grip.textContent = '⠿'
+  grip.title = 'Drag beside another picture to put them side by side, or between lines to move it'
+  grip.onmousedown = (e) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    dragImage(view, wrap, box, img, idx, e)
+  }
+  box.appendChild(grip)
+
+  // P5.7: if the model reads this picture as maths, it shines now and then, and offers its LaTeX on hover.
+  void import('./mathocr/ocr').then(({ detect }) =>
+    detect(im.src).then((d) => {
+      if (!d || !wrap.isConnected) return
+      box.classList.add('has-tex')
+      box.style.setProperty('--shine-delay', `${(Math.random() * 6).toFixed(1)}s`)
+      const bar = document.createElement('span')
+      bar.className = 'cm-md-img-tex'
+      const btn = (label: string, title: string, how: 'above' | 'replace' | 'below'): void => {
+        const b = document.createElement('button')
+        b.textContent = label
+        b.title = title
+        b.onmousedown = (e) => {
+          // Keep the cursor where it is (moving it onto the line would show the link instead of the picture).
+          e.preventDefault()
+          e.stopPropagation()
+          placeTex(view, wrap, im.raw, d.latex, how)
+        }
+        bar.appendChild(b)
+      }
+      btn('LaTeX above', `Add the maths above the picture:\n${d.latex}`, 'above')
+      btn('Convert to LaTeX', `Replace the picture with:\n${d.latex}`, 'replace')
+      btn('LaTeX below', `Add the maths below the picture:\n${d.latex}`, 'below')
+      box.appendChild(bar)
+    })
+  )
+  return box
+}
+
+function dragImage(view: EditorView, wrap: HTMLElement, box: HTMLElement, img: HTMLImageElement, idx: number, start: MouseEvent): void {
+  const from = { line: rowLine(view, wrap).line.number - 1, idx }
+  const ghost = document.createElement('img')
+  ghost.src = img.src
+  ghost.className = 'millex-img-ghost'
+  const mark = document.createElement('div')
+  mark.className = 'millex-img-drop'
+  document.body.append(ghost, mark)
+  box.classList.add('dragging')
+  let drop: Drop | null = null
+  const place = (x: number, y: number): void => {
+    ghost.style.left = `${x + 12}px`
+    ghost.style.top = `${y + 12}px`
+    drop = null
+    mark.style.display = 'none'
+    const el = document.elementFromPoint(x, y) as HTMLElement | null
+    const tb = el?.closest<HTMLElement>('.cm-md-img-box')
+    const tw = tb?.parentElement
+    if (tb && tw && view.dom.contains(tb) && tw.dataset.row === '1') {
+      const r = tb.getBoundingClientRect()
+      const side = x < r.left + r.width / 2 ? 'left' : 'right'
+      drop = { kind: 'beside', line: rowLine(view, tw).line.number - 1, idx: [...tw.children].indexOf(tb), side }
+      Object.assign(mark.style, { display: 'block', left: `${(side === 'left' ? r.left : r.right) - 2}px`, top: `${r.top}px`, width: '4px', height: `${r.height}px` })
+      return
+    }
+    const sr = view.scrollDOM.getBoundingClientRect()
+    if (x < sr.left || x > sr.right || y < sr.top || y > sr.bottom) return
+    const h = y - view.documentTop
+    const blk = view.lineBlockAtHeight(h)
+    const before = h < blk.top + blk.height / 2
+    const line = view.state.doc.lineAt(before ? blk.from : blk.to).number - 1
+    drop = { kind: 'line', line, where: before ? 'before' : 'after' }
+    const cr = view.contentDOM.getBoundingClientRect()
+    Object.assign(mark.style, { display: 'block', left: `${cr.left + 8}px`, top: `${view.documentTop + (before ? blk.top : blk.bottom) - 2}px`, width: `${Math.min(cr.width, 820) - 16}px`, height: '4px' })
+  }
+  place(start.clientX, start.clientY)
+  const move = (e: MouseEvent): void => place(e.clientX, e.clientY)
+  const end = (commit: boolean): void => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+    window.removeEventListener('keydown', key, true)
+    ghost.remove()
+    mark.remove()
+    box.classList.remove('dragging')
+    if (!commit || !drop) return
+    const next = moveImage(view.state.doc.toString(), from, drop)
+    if (next !== null) replaceDoc(view, next)
+  }
+  const up = (): void => end(true)
+  const key = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    end(false)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+  window.addEventListener('keydown', key, true)
 }
 
 /** Put the LaTeX read from a picture above it, below it, or in its place ($$ block, or $…$ if the picture sits in a line). */
@@ -214,8 +373,6 @@ function placeTex(view: EditorView, dom: HTMLElement, raw: string, tex: string, 
           : { from: line.from + at, to: line.from + at + raw.length, insert: `$${tex}$` }
   view.dispatch({ changes: change, userEvent: 'input' })
 }
-
-const IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)/g
 
 const imageFiles = (dt: DataTransfer | null): File[] => (dt ? [...dt.files].filter((f) => f.type.startsWith('image/')) : [])
 
@@ -362,14 +519,17 @@ function build(state: EditorState): DecorationSet {
   }
 
   if (images) {
+    const seen = new Set<number>()
     for (const m of text.matchAll(IMAGE)) {
-      const from = m.index!
-      const to = from + m[0].length
-      if (inSkip(from, to)) continue
-      const line = doc.lineAt(from)
-      const w = new ImageWidget(images.resolve(m[2]), m[1], m[0])
-      // An image on its own line replaces the line until the cursor goes there; otherwise it shows under the line.
-      if (line.text.trim() === m[0] && !touches(state, line.from, line.to)) out.push(Decoration.replace({ widget: w, block: true }).range(line.from, line.to))
+      const line = doc.lineAt(m.index!)
+      if (seen.has(line.number)) continue
+      seen.add(line.number)
+      const imgs = findImages(line.text).filter((i) => !inSkip(line.from + i.from, line.from + i.to))
+      if (!imgs.length) continue
+      const row = !!imageRow(line.text) && imgs.length === findImages(line.text).length
+      const w = new ImageRowWidget(imgs.map((i) => ({ src: images!.resolve(i.path), alt: i.alt, raw: i.raw, width: i.width })), row)
+      // A line of only pictures shows as the pictures until the cursor goes there; otherwise they show under the line.
+      if (row && !touches(state, line.from, line.to)) out.push(Decoration.replace({ widget: w, block: true }).range(line.from, line.to))
       else out.push(Decoration.widget({ widget: w, block: true, side: 1 }).range(line.to))
     }
   }
@@ -408,8 +568,26 @@ const liveTheme = EditorView.theme({
   '.cm-md-done': { color: '#7D8794', textDecoration: 'line-through' },
   '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: '#E6E8EB' },
   '.cm-md-bold span': { fontStyle: 'normal' },
-  '.cm-md-img': { padding: '6px 0' },
+  // P5.8: a line's pictures in a row (1% between them, as noteImages.fitRow counts); sized ones take their %.
+  '.cm-md-img': { padding: '6px 0', display: 'flex', columnGap: '1%', alignItems: 'flex-start' },
   '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid #2A3038', display: 'block', cursor: 'text' },
+  '.cm-md-img-box:not(.sized)': { flex: '0 1 auto', minWidth: '0' },
+  '.cm-md-img-box.sized': { flex: '0 0 auto' },
+  '.cm-md-img-box.sized img': { width: '100%', maxHeight: 'none' },
+  '.cm-md-img-box.dragging': { opacity: '0.35' },
+  '.cm-md-img-grip, .cm-md-img-size': { position: 'absolute', opacity: '0', transition: 'opacity .12s', zIndex: '3', userSelect: 'none' },
+  '.cm-md-img-box:hover .cm-md-img-grip, .cm-md-img-box:hover .cm-md-img-size, .cm-md-img-box.resizing .cm-md-img-size': { opacity: '1' },
+  '.cm-md-img-grip': {
+    top: '6px', left: '6px', padding: '1px 5px', borderRadius: '5px', background: 'rgba(14,17,20,.8)', color: '#C9CED6',
+    border: '1px solid #3A424D', fontSize: '13px', lineHeight: '18px', cursor: 'grab'
+  },
+  '.cm-md-img-size': {
+    right: '-5px', bottom: '-5px', width: '14px', height: '14px', borderRadius: '4px', background: '#F2A541', border: '2px solid #0E1114', cursor: 'nwse-resize'
+  },
+  '.cm-md-img-badge': {
+    position: 'absolute', right: '6px', top: '6px', padding: '1px 7px', borderRadius: '5px', background: 'rgba(14,17,20,.85)', color: '#F2A541',
+    font: "600 12px 'JetBrains Mono', Consolas, monospace", zIndex: '3'
+  },
   // P5.7: a picture the model reads as maths. Now and then a glossy, faintly holographic sheen sweeps across it (like
   // a sticker catching the light); on hover, three buttons put its LaTeX above, in place of, or below it.
   '.cm-md-img-box': { position: 'relative', display: 'inline-block', maxWidth: '100%', verticalAlign: 'top', borderRadius: '8px' },
@@ -639,3 +817,52 @@ export const setActiveNotesView = (v: EditorView | null): void => {
   activeNotes = v
 }
 export const activeNotesView = (): EditorView | null => (activeNotes && activeNotes.dom.isConnected ? activeNotes : null)
+
+// ------------------------------------------------------------------ P5.8: pictures from the keyboard
+
+/** The picture the cursor is on (or the line's first). */
+function imageAtCursor(v: EditorView): { line: number; idx: number; img: Img; from: number } | null {
+  const head = v.state.selection.main.head
+  const line = v.state.doc.lineAt(head)
+  const imgs = findImages(line.text)
+  if (!imgs.length) return null
+  const col = head - line.from
+  let idx = imgs.findIndex((i) => col >= i.from && col <= i.to)
+  if (idx < 0) idx = Math.max(0, imgs.filter((i) => i.to <= col).length - 1)
+  return { line: line.number - 1, idx, img: imgs[idx], from: line.from }
+}
+
+/** Wider / narrower by 10% of the text width (a picture at its own size starts from 100%). */
+export function resizeImage(v: EditorView, delta: number): boolean {
+  const at = imageAtCursor(v)
+  if (!at) return false
+  const cur = at.img.width ?? 100
+  const next = Math.max(10, Math.min(100, Math.round((cur + delta) / 10) * 10))
+  const insert = withWidth(at.img, next === 100 && at.img.width === null ? null : next)
+  if (insert === at.img.raw) return true
+  v.dispatch({ changes: { from: at.from + at.img.from, to: at.from + at.img.to, insert }, selection: { anchor: at.from + at.img.from }, userEvent: 'input' })
+  return true
+}
+
+/** Put the picture at the cursor beside the pictures in the nearest row above (blank lines skipped). */
+export function imageBeside(v: EditorView): boolean {
+  const at = imageAtCursor(v)
+  if (!at) return false
+  const lines = v.state.doc.toString().split('\n')
+  let t = at.line - 1
+  while (t >= 0 && !lines[t].trim()) t--
+  const row = t >= 0 ? imageRow(lines[t]) : null
+  if (!row) return false
+  const next = moveImage(lines.join('\n'), { line: at.line, idx: at.idx }, { kind: 'beside', line: t, idx: row.length - 1, side: 'right' })
+  if (next !== null) replaceDoc(v, next)
+  return true
+}
+
+/** Take the picture at the cursor out of its row, onto a line of its own below. */
+export function imageApart(v: EditorView): boolean {
+  const at = imageAtCursor(v)
+  if (!at) return false
+  const next = moveImage(v.state.doc.toString(), { line: at.line, idx: at.idx }, { kind: 'line', line: at.line, where: 'after' })
+  if (next !== null) replaceDoc(v, next)
+  return true
+}
