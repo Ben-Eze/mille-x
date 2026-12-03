@@ -733,6 +733,9 @@ DS
 │                   without it: plain HTTP by name, http://mille-x-<computer>.local:4321 (multicast DNS answered
 │                   by mille-X): the same address, so the same Home Screen app and pairing, on every shared Wi-Fi;
 │                   Devices › [By name | By number] (number = this Wi-Fi only, for networks that block names)
+│                   one responder per network interface (Windows otherwise answers out of a virtual adapter);
+│                   the QR code opens the number with ?name=…: the page moves to the name if the device reaches
+│                   it (GET /ping), else stays on the number (⋯ says which); lookups show in Devices › Recent
 │                   fallback: same Wi-Fi + local certificate installed once per device
 │                   (an HTTPS-hosted app, e.g. GitHub Pages, still can't sync with an HTTP laptop)
 ├─ DS.4 Pairing   T.5 › [Pair new device] → QR → open on device → Add to Home Screen

@@ -16,7 +16,7 @@ import { createTicket, updateTicket } from './board'
 import { STATUSES } from '@shared/tickets'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
-import { startMdns } from './mdns'
+import { setLookupListener, startMdns } from './mdns'
 import * as C from './companionApi'
 import { buildVsix } from './vsix'
 import { execFile } from 'node:child_process'
@@ -322,6 +322,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   if (url.pathname.startsWith('/api/vscode/')) return handleVSCode(url.pathname.slice(12), req, res)
   if (url.pathname === '/manifest.webmanifest') return serveManifest(res, url.searchParams.get('t'))
+  // DS.3: "can this device reach the laptop by name?" (the page fetches http://<name>:<port>/ping); nothing private
+  if (url.pathname === '/ping') {
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' })
+    return void res.end()
+  }
   if (!url.pathname.startsWith('/api/')) {
     if (url.pathname === '/' || url.pathname === '/companion.html') noteVisit(req, url.searchParams.get('t'))
     return serveStatic(res, url.pathname)
@@ -504,8 +509,12 @@ export function serverInfo(): ServerInfo | null {
   const mode = addressMode()
   // Prefer the Tailscale HTTPS address when it's on: offline mode and the iOS clipboard need HTTPS. Otherwise the
   // name, so the iPad's Home Screen app stays the same app (and stays paired) on every Wi-Fi.
-  const base = secureUrl() ?? (mode === 'name' && byName ? byName : byNumber)
-  return { url: base, port: PORT, pairUrl: `${base}/companion.html?t=${token()}`, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}`, recent: recent.slice(-6), byName, byNumber, mode, build: build() }
+  const secure = secureUrl()
+  const base = secure ?? (mode === 'name' && byName ? byName : byNumber)
+  // The QR code opens the number (it always works on this Wi-Fi) with the name as a hint: the page moves to the name
+  // when the device can reach it there, and stays on the number on networks that block names (DS.3).
+  const pairUrl = secure ? `${secure}/companion.html?t=${token()}` : mode === 'name' && byName ? `${byNumber}/companion.html?t=${token()}&name=${encodeURIComponent(localName!)}` : `${byNumber}/companion.html?t=${token()}`
+  return { url: base, port: PORT, pairUrl, secure: base.startsWith('https'), localPairUrl: `http://127.0.0.1:${PORT}/companion.html?t=${token()}`, recent: recent.slice(-6), byName, byNumber, mode, build: build() }
 }
 
 export function startServer(listen = true, host = '0.0.0.0'): void {
@@ -532,6 +541,9 @@ export function startServer(listen = true, host = '0.0.0.0'): void {
     started = true
     log('info', 'DS', `companion server on port ${PORT}`)
     // DS.3: a name that's the same on every Wi-Fi (not for local-only test servers)
-    if (host === '0.0.0.0') localName = startMdns()
+    if (host === '0.0.0.0') {
+      localName = startMdns()
+      setLookupListener((from) => note(`${from} looked up ${localName}`))
+    }
   })
 }
