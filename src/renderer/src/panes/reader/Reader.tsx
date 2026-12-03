@@ -363,6 +363,26 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
   const [selBar, setSelBar] = useState<{ x: number; y: number } | null>(null)
+  const pressAt = useRef<{ x: number; y: number } | null>(null)
+  // The highlight menu stays where it opened until you click away from it, press Esc, or the Reader changes size.
+  useEffect(() => {
+    if (!selBar) return
+    const close = (): void => setSelBar(null)
+    const onDown = (e: MouseEvent): void => void (!(e.target as HTMLElement | null)?.closest?.('.sel-bar') && close())
+    const onKey = (e: KeyboardEvent): void => void (e.key === 'Escape' && close())
+    let first = true
+    const ro = new ResizeObserver(() => (first ? (first = false) : close()))
+    if (wrap.current) ro.observe(wrap.current)
+    window.addEventListener('mousedown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('resize', close)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [selBar])
   const [cite, setCite] = useState<CiteAt | null>(null)
   const citeHover = useCiteHover(setCite)
   const [hlMenu, setHlMenu] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -454,10 +474,16 @@ function Pages({ doc, zoom, onZoom, ann, find, refs, pulse, onDeleteHl, onUpdate
   return (
     <div
       ref={wrap}
+      onMouseDown={(e) => void (pressAt.current = { x: e.clientX, y: e.clientY })}
       onMouseUp={(e) => {
+        // P4.3: the highlight menu opens where a selection ends (a drag, or a double/triple click). A plain click never
+        // moves it; clicking away, Esc or a resize closes it (see the effect above).
+        const d = pressAt.current
+        pressAt.current = null
+        const made = e.detail >= 2 || (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4)
+        if (!made) return
         const sel = window.getSelection()
         if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) setSelBar({ x: e.clientX, y: e.clientY })
-        else setSelBar(null)
       }}
       onMouseMove={(e) => refs.length && citeHover.move(e.clientX, e.clientY)}
       onMouseLeave={() => citeHover.away()}
