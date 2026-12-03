@@ -1,52 +1,81 @@
-// D1.3 · The iPad reader: read a paper and annotate it with the Pencil. One finger scrolls; two fingers pinch and pan
-// together (as in Photos or GoodNotes); the Pencil draws. Pages render as you reach them. Ink is a list of strokes
-// saved to the laptop as operations (DS.2), drawn the same on both (shared/ink.ts); the laptop's highlights show
-// here. Original | GoodNotes when an annotated copy is attached (D1, P5.4); "Open in GoodNotes" sends the PDF there
-// under its citation key.
+// D1.3 · The iPad reader, laid out like GoodNotes (fewer buttons): a tool row with the current tool's colours and
+// sizes beside it (tap the tool again for all its settings). Pen (four colours you set, solid or dashed, thickness;
+// straight lines and arrows), highlighter (colour, size), eraser, lasso (rectangle or freeform: copy, duplicate,
+// delete, move), text boxes, search, and Maths › Graph mode: points, edges (tap two nodes, or drag between them;
+// empty space makes a node, as Fusion's lines do), move (edges follow), labels ($maths$), colour, Tidy. Hold the pen
+// still for a moment at the end of a stroke and it becomes a straight line. Insert blank, lined or squared pages
+// between the PDF's (page menu).
 //
-// Zoom: during a pinch the pages are only transformed (GPU, no redraw, so it keeps up with the fingers); when the
-// fingers lift, the zoom is committed, the pages redraw sharp at the new size, and the scroll position is set so the
-// spot under the fingers stays put. Each page renders into a fresh canvas that replaces the old one when it's ready
-// (no white flash). The pages are centred with margin:auto, not flex centring, so a zoomed page can be panned all
-// the way to its left edge.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+// One finger scrolls; two fingers pinch and pan together (the pages are transformed during the gesture and redrawn
+// sharp when it ends); the Pencil draws. Ink and page objects sync as operations merged by id (DS.2) and are drawn
+// the same on the laptop (components/AnnLayer.tsx).
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 // The compatibility build: iPad Safari lacks some of what the modern build expects, and fails without a word.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { InkPoint, InkStroke } from '@shared/types'
-import { strokePath, strokeStyle } from '@shared/ink'
+import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
+import { bounds, dist, duplicated, edgeAt, insertKey, lassoSelect, moved, newId, nodeAt, pageOrder, rectPoly, tidy, type Inserted, type Node, type Selection } from '@shared/graph'
+import { AnnShapes, Paper, StrokeShape } from '@/components/AnnLayer'
+import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
 import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
 import { I, Seg, Sheet, SyncDot } from './ui'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
-type Tool = 'pen' | 'highlighter' | 'eraser'
-const PEN = ['#1F1F1F', '#C0392B', '#2B5DA8', '#1E8449']
-const HIGHLIGHT = ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']
+type Tool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'text'
+type GraphTool = 'point' | 'edge' | 'move' | 'label' | 'colour'
+type XY = [number, number]
 const ZOOM_MIN = 0.6
 const ZOOM_MAX = 4
-const GAP = 18 // between pages, at zoom 1 (scales with the zoom, so a pinch lands exactly)
+const GAP = 18
 const PAD = 20
+const NODE_R = { s: 0.011, m: 0.017, l: 0.025 }
+const HOLD_MS = 700
 interface Hl {
   id: string
   page: number
   rects: [number, number, number, number][]
   colour: string
 }
-type Change = { add: InkStroke[]; erase: InkStroke[] }
-/** A pinch in progress: where it started, in the pages' own coordinates. */
+/** One undoable change: each stroke/object before and after (null = didn't exist / removed). */
+interface Change {
+  s: [InkStroke | null, InkStroke | null][]
+  o: [AnnObject | null, AnnObject | null][]
+}
 interface Pinch {
   d0: number
-  m0: [number, number]
-  q: [number, number]
+  m0: XY
+  q: XY
   z0: number
   k: number
-  m: [number, number]
+  m: XY
 }
+/** What's being drawn or dragged right now, on one page. */
+type Live =
+  | { page: number; kind: 'ink'; points: InkPoint[]; straight?: boolean }
+  | { page: number; kind: 'shape'; from: XY; to: XY }
+  | { page: number; kind: 'lasso'; poly: XY[]; rect?: XY }
+  | { page: number; kind: 'move'; from: XY; d: XY }
+  | { page: number; kind: 'node'; id: string; d: XY; from: XY }
+  | { page: number; kind: 'edge'; from: XY; to: XY; a: string | null }
 
-const sid = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const load = <T,>(k: string, d: T): T => {
+  try {
+    return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d
+  } catch {
+    return d
+  }
+}
+const save = (k: string, v: unknown): void => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v))
+  } catch {
+    /* private window */
+  }
+}
 const clampZoom = (z: number): number => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))
+const pathLen = (pts: InkPoint[]): number => pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0)
 
 export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: string; annotated?: boolean; onSide?: () => void }): ReactNode {
   const item = useCmp((s) => s.remote?.library.find((i) => i.id === id) ?? s.remote?.reading.find((r) => r.id === id))
@@ -56,31 +85,66 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const [aspect, setAspect] = useState<number[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [strokes, setStrokes] = useState<InkStroke[]>([])
+  const [objects, setObjects] = useState<AnnObject[]>([])
   const [hls, setHls] = useState<Hl[]>([])
+  // Tools and their settings (remembered on this iPad)
   const [tool, setTool] = useState<Tool>('pen')
-  const [pen, setPen] = useState(PEN[0])
-  const [marker, setMarker] = useState(HIGHLIGHT[0])
+  const [penColours, setPenColours] = useState<string[]>(() => load('millex.penColours', ['#1F1F1F', '#2B5DA8', '#C0392B', '#1E8449']))
+  const [penIdx, setPenIdx] = useState(0)
+  const [penWidth, setPenWidth] = useState(() => load('millex.penWidth', 1))
+  const [penDash, setPenDash] = useState(false)
+  const [penShape, setPenShape] = useState<'free' | 'line' | 'arrow'>('free')
+  const [markColours, setMarkColours] = useState<string[]>(() => load('millex.markColours', ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']))
+  const [markIdx, setMarkIdx] = useState(0)
+  const [markSize, setMarkSize] = useState(() => load('millex.markSize', 1))
+  const [lassoKind, setLassoKind] = useState<'rect' | 'free'>('free')
+  const [textSize, setTextSize] = useState(0.022)
+  const [graph, setGraph] = useState(false)
+  const [gtool, setGtool] = useState<GraphTool>('point')
+  const [nodeSize, setNodeSize] = useState<'s' | 'm' | 'l'>('m')
+  const [arrows, setArrows] = useState(false)
   const [finger, setFinger] = useState(() => localStorage.getItem('millex.fingerDraw') === '1')
+  const [menu, setMenu] = useState<'pen' | 'highlighter' | 'lasso' | 'maths' | null>(null)
+  // Selection, clipboard, a pending edge, what's live
+  const [sel, setSel] = useState<{ page: number; s: Selection } | null>(null)
+  const [clip, setClip] = useState<{ strokes: InkStroke[]; objects: AnnObject[]; page: number } | null>(null)
+  const [pending, setPending] = useState<string | null>(null)
+  const [live, setLive] = useState<Live | null>(null)
+  // The stroke or drag in progress: the ref is always current (the Pencil's events come faster than renders); the
+  // state only redraws it.
+  const liveRef = useRef<Live | null>(null)
+  const setL = (v: Live | null): void => {
+    liveRef.current = v
+    setLive(v)
+  }
+  const [labelFor, setLabelFor] = useState<AnnObject | null>(null)
+  const [textAt, setTextAt] = useState<{ page: number; x: number; y: number; edit?: AnnObject } | null>(null)
+  // View
   const [zoom, setZoom] = useState(1)
   const [fit, setFit] = useState(800)
-  const [page, setPage] = useState(1)
+  const [current, setCurrent] = useState(1)
   const [jump, setJump] = useState(false)
   const [gn, setGn] = useState(false)
-  const [toolsOpen, setToolsOpen] = useState(true)
+  const [find, setFind] = useState<{ q: string; matches: Match[]; at: number; pages: PageText[] | null } | null>(null)
   const undo = useRef<Change[]>([])
   const redo = useRef<Change[]>([])
   const [, bump] = useState(0)
   const stage = useRef<HTMLDivElement>(null)
-  const pages = useRef<HTMLDivElement>(null)
+  const pagesEl = useRef<HTMLDivElement>(null)
   const pinch = useRef<Pinch | null>(null)
-  /** After a pinch: the spot (in the old pages' coordinates) to keep under the fingers once the new zoom renders */
-  const anchor = useRef<{ q: [number, number]; k: number; m: [number, number] } | null>(null)
+  const anchor = useRef<{ q: XY; k: number; m: XY } | null>(null)
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   const queueInk = useCmp((s) => s.queueInk)
+  const say = useCmp((s) => s.say)
   const placeKey = `millex.page:${id}:${annotated ? 'gn' : 'pdf'}`
 
-  // Load the PDF, its ink and the laptop's highlights (ink and highlights belong to the original).
+  useEffect(() => save('millex.penColours', penColours), [penColours])
+  useEffect(() => save('millex.markColours', markColours), [markColours])
+  useEffect(() => save('millex.penWidth', penWidth), [penWidth])
+  useEffect(() => save('millex.markSize', markSize), [markSize])
+
+  // Load the PDF, its ink and page objects, and the laptop's highlights (they belong to the original).
   useEffect(() => {
     let cancelled = false
     setDoc(null)
@@ -93,7 +157,6 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         const v = first.getViewport({ scale: 1 })
         setAspect(Array(d.numPages).fill(v.height / v.width))
         setDoc(d)
-        // Real page shapes, a few at a time (papers are usually all the same size; books and slides aren't)
         for (let n = 2; n <= d.numPages && !cancelled; n++) {
           const p = await d.getPage(n)
           const vp = p.getViewport({ scale: 1 })
@@ -105,48 +168,74 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         reportError('reader: open PDF', e)
         if (!cancelled) setErr((e as Error).message)
       })
-    fetch(`/api/ink/${id}`, { headers: headers() }).then((r) => r.json()).then((s: InkStroke[]) => !cancelled && setStrokes(s)).catch(() => undefined)
+    fetch(`/api/annot/${id}`, { headers: headers() })
+      .then((r) => r.json())
+      .then((a: { ink: InkStroke[]; objects: AnnObject[] }) => {
+        if (cancelled) return
+        setStrokes(a.ink ?? [])
+        setObjects(a.objects ?? [])
+      })
+      .catch(() => undefined)
     void fetchCached<Hl[]>(`/api/ann/${id}`).then((h) => !cancelled && setHls(h ?? []))
     return () => {
       cancelled = true
     }
   }, [id, annotated])
 
-  // Fit the page width to the screen, beside the tool palette (it floats on the right)
   useEffect(() => {
     if (!stage.current) return
     const ro = new ResizeObserver(([e]) => setFit(Math.max(300, Math.min(1100, e.contentRect.width - 48))))
     ro.observe(stage.current)
     return () => ro.disconnect()
   }, [])
-  const width = Math.round((fit - (toolsOpen && !annotated ? 76 : 0)) * zoom)
+  const width = Math.round(fit * zoom)
+
+  // Pages in reading order (the PDF's and inserted ones), and what's on each
+  const inserted = useMemo(() => objects.filter((o): o is Inserted => o.kind === 'page'), [objects])
+  const order = useMemo(() => (doc ? pageOrder(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
+  const aspectOf = useCallback((key: number): number => inserted.find((p) => p.page === key)?.aspect ?? aspect[Math.round(key) - 1] ?? aspect[0] ?? 1.3, [inserted, aspect])
+  const strokesBy = useMemo(() => {
+    const m = new Map<number, InkStroke[]>()
+    for (const s of strokes) m.set(s.page, [...(m.get(s.page) ?? []), s])
+    return m
+  }, [strokes])
+  const objectsBy = useMemo(() => {
+    const m = new Map<number, AnnObject[]>()
+    for (const o of objects) if (o.kind !== 'page') m.set(o.page, [...(m.get(o.page) ?? []), o])
+    return m
+  }, [objects])
+  const hlBy = useMemo(() => {
+    const m = new Map<number, Hl[]>()
+    for (const h of hls) m.set(h.page, [...(m.get(h.page) ?? []), h])
+    return m
+  }, [hls])
 
   // Back to where you were in this paper
   useEffect(() => {
     if (!doc || !stage.current) return
     const p = Number(localStorage.getItem(placeKey) ?? 1)
-    if (p > 1) setTimeout(() => stage.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView(), 50)
+    if (p !== 1) setTimeout(() => stage.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView(), 50)
   }, [doc])
   const onScroll = (): void => {
     const el = stage.current
     if (!el) return
-    let cur = 1
+    let cur = order[0]?.key ?? 1
     for (const p of el.querySelectorAll<HTMLElement>('[data-page]')) if (p.offsetTop - el.scrollTop < el.clientHeight / 2) cur = Number(p.dataset.page)
-    if (cur !== page) {
-      setPage(cur)
+    if (cur !== current) {
+      setCurrent(cur)
       localStorage.setItem(placeKey, String(cur))
     }
   }
 
-  // Touch: the Pencil never scrolls; two fingers pinch and pan at once; one finger scrolls natively.
+  // ---------------------------------------------------------------------------------------------- pinch and pan
   useEffect(() => {
     const el = stage.current
     if (!el) return
     const stylus = (e: TouchEvent): boolean => [...e.touches].some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus')
-    const mid = (e: TouchEvent): [number, number] => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2]
-    const dist = (e: TouchEvent): number => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
+    const mid = (e: TouchEvent): XY => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2]
+    const span = (e: TouchEvent): number => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
     const show = (p: Pinch): void => {
-      const inner = pages.current
+      const inner = pagesEl.current
       if (!inner) return
       inner.style.willChange = 'transform'
       inner.style.transformOrigin = `${p.q[0]}px ${p.q[1]}px`
@@ -155,18 +244,18 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     const start = (e: TouchEvent): void => {
       if (stylus(e)) return void e.preventDefault()
       if (finger && e.touches.length === 1) return void e.preventDefault()
-      if (e.touches.length !== 2 || !pages.current) return
+      if (e.touches.length !== 2 || !pagesEl.current) return
       e.preventDefault()
       const m0 = mid(e)
-      const r = pages.current.getBoundingClientRect()
-      pinch.current = { d0: dist(e), m0, q: [m0[0] - r.left, m0[1] - r.top], z0: zoomRef.current, k: 1, m: m0 }
+      const r = pagesEl.current.getBoundingClientRect()
+      pinch.current = { d0: span(e), m0, q: [m0[0] - r.left, m0[1] - r.top], z0: zoomRef.current, k: 1, m: m0 }
     }
     const move = (e: TouchEvent): void => {
       if (stylus(e) || (finger && e.touches.length === 1)) return void e.preventDefault()
       const p = pinch.current
       if (!p || e.touches.length !== 2) return
       e.preventDefault()
-      p.k = clampZoom(p.z0 * (dist(e) / p.d0)) / p.z0
+      p.k = clampZoom(p.z0 * (span(e) / p.d0)) / p.z0
       p.m = mid(e)
       show(p)
     }
@@ -174,15 +263,15 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       const p = pinch.current
       if (!p || e.touches.length >= 2) return
       pinch.current = null
-      anchor.current = { q: p.q, k: p.k, m: p.m }
       const z = clampZoom(p.z0 * p.k)
-      // Only a pan: no redraw needed, just move the scroll position and drop the transform
       if (Math.abs(z - zoomRef.current) < 0.005) {
         anchor.current = { q: p.q, k: 1, m: p.m }
         settle()
-      } else setZoom(z)
+      } else {
+        anchor.current = { q: p.q, k: p.k, m: p.m }
+        setZoom(z)
+      }
     }
-    // Safari's own pinch gesture would zoom the whole app: it's ours
     const gesture = (e: Event): void => e.preventDefault()
     el.addEventListener('touchstart', start, { passive: false })
     el.addEventListener('touchmove', move, { passive: false })
@@ -199,12 +288,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       el.removeEventListener('gesturechange', gesture)
     }
   }, [finger])
-
-  /** Put the pinched spot back under the fingers at the new size, and drop the transform, in one frame. */
   const settle = (): void => {
     const a = anchor.current
     const el = stage.current
-    const inner = pages.current
+    const inner = pagesEl.current
     if (!a || !el || !inner) return
     anchor.current = null
     inner.style.transform = ''
@@ -215,11 +302,31 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
   useLayoutEffect(settle, [zoom])
 
+  // ---------------------------------------------------------------------------------------------- changes and undo
   const apply = useCallback(
     (c: Change, record = true): void => {
-      const gone = new Set(c.erase.map((s) => s.id))
-      setStrokes((cur) => [...cur.filter((s) => !gone.has(s.id)), ...c.add])
-      queueInk({ item: id, add: c.add, erase: [...gone] })
+      if (!c.s.length && !c.o.length) return
+      const sAfter = new Map(c.s.map(([b, a]) => [(a ?? b)!.id, a]))
+      const oAfter = new Map(c.o.map(([b, a]) => [(a ?? b)!.id, a]))
+      setStrokes((cur) => {
+        const out = cur.filter((x) => !sAfter.has(x.id) || sAfter.get(x.id)).map((x) => sAfter.get(x.id) ?? x)
+        for (const [i, a] of sAfter) if (a && !cur.some((x) => x.id === i)) out.push(a)
+        return out
+      })
+      setObjects((cur) => {
+        let out = cur.filter((x) => !oAfter.has(x.id) || oAfter.get(x.id)).map((x) => oAfter.get(x.id) ?? x)
+        for (const [i, a] of oAfter) if (a && !cur.some((x) => x.id === i)) out.push(a)
+        const nodes = new Set(out.filter((o) => o.kind === 'node').map((o) => o.id))
+        out = out.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to)))
+        return out
+      })
+      queueInk({
+        item: id,
+        add: [...sAfter.values()].filter((x): x is InkStroke => !!x),
+        erase: [...sAfter].filter(([, a]) => !a).map(([i]) => i),
+        upsert: [...oAfter.values()].filter((x): x is AnnObject => !!x),
+        remove: [...oAfter].filter(([, a]) => !a).map(([i]) => i)
+      })
       if (record) {
         undo.current.push(c)
         redo.current = []
@@ -228,13 +335,12 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     },
     [id, queueInk]
   )
+  const invert = (c: Change): Change => ({ s: c.s.map(([b, a]) => [a, b]), o: c.o.map(([b, a]) => [a, b]) })
   const undoOne = (): void => {
     const c = undo.current.pop()
     if (!c) return
-    // Undoing an erase brings the stroke back under a new id (ids are never reused: other devices may have seen it)
-    const back = c.erase.map((s) => ({ ...s, id: sid() }))
-    apply({ add: back, erase: c.add }, false)
-    redo.current.push({ add: c.add.map((s) => ({ ...s, id: sid() })), erase: back })
+    apply(invert(c), false)
+    redo.current.push(c)
     bump((x) => x + 1)
   }
   const redoOne = (): void => {
@@ -244,20 +350,286 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     undo.current.push(c)
     bump((x) => x + 1)
   }
+  const addStroke = (s: InkStroke): void => apply({ s: [[null, s]], o: [] })
+  const putObjects = (before: AnnObject[], after: AnnObject[]): void => {
+    const b = new Map(before.map((o) => [o.id, o]))
+    const ids = new Set([...before.map((o) => o.id), ...after.map((o) => o.id)])
+    const a = new Map(after.map((o) => [o.id, o]))
+    apply({ s: [], o: [...ids].map((i) => [b.get(i) ?? null, a.get(i) ?? null]) })
+  }
+  /** Removing a node takes its edges along (so undo brings them back too). */
+  const withEdges = (gone: AnnObject[]): AnnObject[] => {
+    const nodes = new Set(gone.filter((o) => o.kind === 'node').map((o) => o.id))
+    return [...gone, ...objects.filter((o) => o.kind === 'edge' && !gone.includes(o) && (nodes.has(o.from) || nodes.has(o.to)))]
+  }
 
-  const byPage = useMemo(() => {
-    const m = new Map<number, InkStroke[]>()
-    for (const s of strokes) m.set(s.page, [...(m.get(s.page) ?? []), s])
-    return m
-  }, [strokes])
-  const hlByPage = useMemo(() => {
-    const m = new Map<number, Hl[]>()
-    for (const h of hls) m.set(h.page, [...(m.get(h.page) ?? []), h])
-    return m
-  }, [hls])
+  // ---------------------------------------------------------------------------------------------- pointer handling
+  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penShape, markColours, markIdx, markSize, lassoKind, nodeSize, arrows, aspectOf, textSize })
+  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penShape, markColours, markIdx, markSize, lassoKind, nodeSize, arrows, aspectOf, textSize }
+  const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
 
-  const colour = tool === 'highlighter' ? marker : pen
-  const n = doc?.numPages ?? 0
+  const impl = useRef<Ctl & { erase(page: number, xy: XY): void }>(null!)
+  impl.current = {
+      down(page: number, p: InkPoint): void {
+        const c = st.current
+        const xy: XY = [p[0], p[1]]
+        const a = c.aspectOf(page)
+        const objs = c.objectsBy.get(page) ?? []
+        const nodes = objs.filter((o): o is Node => o.kind === 'node')
+        if (c.graph) {
+          if (c.gtool === 'point') {
+            const n: AnnObject = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: NODE_R[c.nodeSize], colour: c.penColours[c.penIdx] }
+            putObjects([], [n])
+            return
+          }
+          if (c.gtool === 'edge') return setL({ page, kind: 'edge', from: xy, to: xy, a: nodeAt(nodes, xy, a)?.id ?? null })
+          if (c.gtool === 'move') {
+            const n = nodeAt(nodes, xy, a)
+            if (n) setL({ page, kind: 'node', id: n.id, d: [0, 0], from: xy })
+            return
+          }
+          if (c.gtool === 'label') {
+            const hit = nodeAt(nodes, xy, a) ?? edgeAt(objs.filter((o) => o.kind === 'edge') as never, nodes, xy, a)
+            if (hit) setLabelFor(hit)
+            return
+          }
+          if (c.gtool === 'colour') {
+            const hit = nodeAt(nodes, xy, a) ?? edgeAt(objs.filter((o) => o.kind === 'edge') as never, nodes, xy, a)
+            if (hit) putObjects([hit], [{ ...hit, colour: c.penColours[c.penIdx] } as AnnObject])
+            return
+          }
+        }
+        if (c.tool === 'pen' || c.tool === 'highlighter') {
+          if (c.tool === 'pen' && c.penShape !== 'free') return setL({ page, kind: 'shape', from: xy, to: xy })
+          hold.current.at = xy
+          setL({ page, kind: 'ink', points: [p] })
+          return
+        }
+        if (c.tool === 'eraser') return void impl.current.erase(page, xy)
+        if (c.tool === 'lasso') {
+          const b = c.sel && c.sel.page === page ? bounds(c.sel.s, c.strokesBy.get(page) ?? [], objs) : null
+          if (b && xy[0] >= b[0] - 0.01 && xy[0] <= b[2] + 0.01 && xy[1] >= b[1] - 0.01 && xy[1] <= b[3] + 0.01) return setL({ page, kind: 'move', from: xy, d: [0, 0] })
+          setSel(null)
+          setL({ page, kind: 'lasso', poly: [xy], rect: c.lassoKind === 'rect' ? xy : undefined })
+          return
+        }
+        if (c.tool === 'text') {
+          const t = objs.find((o) => o.kind === 'text' && xy[0] >= o.x && xy[0] <= o.x + o.size * Math.max(2, o.text.length * 0.55) && xy[1] >= o.y && xy[1] <= o.y + o.size * 1.6)
+          setTextAt({ page, x: xy[0], y: xy[1], edit: t })
+        }
+      },
+      move(page: number, pts: InkPoint[]): void {
+        const c = st.current
+        const l = liveRef.current
+        if (!l || l.page !== page) {
+          if (c.tool === 'eraser' && !c.graph) for (const p of pts) impl.current.erase(page, [p[0], p[1]])
+          return
+        }
+        const last = pts[pts.length - 1]
+        const xy: XY = [last[0], last[1]]
+        if (l.kind === 'ink') {
+          if (l.straight) return setL({ ...l, points: [l.points[0], last] })
+          // Hold still ~0.7 s → a straight line (GoodNotes); moving restarts the wait
+          if (dist(hold.current.at, xy, 1) > 0.004) {
+            hold.current.at = xy
+            if (hold.current.t) clearTimeout(hold.current.t)
+            hold.current.t = setTimeout(() => {
+              const cur = liveRef.current
+              if (cur && cur.kind === 'ink' && !cur.straight && pathLen(cur.points) > 0.03) setL({ ...cur, straight: true, points: [cur.points[0], cur.points[cur.points.length - 1]] })
+            }, HOLD_MS)
+          }
+          return setL({ ...l, points: [...l.points, ...pts] })
+        }
+        if (l.kind === 'shape' || l.kind === 'edge') return setL({ ...l, to: xy })
+        if (l.kind === 'lasso') return setL(l.rect ? { ...l, poly: rectPoly(l.rect, xy) } : { ...l, poly: [...l.poly, xy] })
+        if (l.kind === 'move' || l.kind === 'node') return setL({ ...l, d: [xy[0] - l.from[0], xy[1] - l.from[1]] })
+      },
+      up(page: number): void {
+        if (hold.current.t) clearTimeout(hold.current.t)
+        hold.current.t = null
+        const c = st.current
+        const l = liveRef.current
+        setL(null)
+        if (!l || l.page !== page) return
+        const objs = c.objectsBy.get(page) ?? []
+        const a = c.aspectOf(page)
+        const nodes = objs.filter((o): o is Node => o.kind === 'node')
+        const base = { id: newId(), page, created: new Date().toISOString(), device: 'ipad' }
+        if (l.kind === 'ink') {
+          if (l.points.length < 2 && !l.straight) return
+          const hl = c.tool === 'highlighter'
+          addStroke({
+            ...base,
+            tool: hl ? 'highlighter' : 'pen',
+            colour: hl ? c.markColours[c.markIdx] : c.penColours[c.penIdx],
+            width: hl ? c.markSize : c.penWidth,
+            dash: !hl && c.penDash ? true : undefined,
+            shape: l.straight ? 'line' : undefined,
+            points: l.straight ? [l.points[0], l.points[l.points.length - 1]] : l.points
+          })
+          return
+        }
+        if (l.kind === 'shape') {
+          if (dist(l.from, l.to, a) < 0.005) return
+          addStroke({ ...base, tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash || undefined, shape: c.penShape === 'arrow' ? 'arrow' : 'line', points: [l.from, l.to] })
+          return
+        }
+        if (l.kind === 'edge') {
+          // Fusion-style: ends on nodes where there are nodes, new nodes where there aren't
+          const made: AnnObject[] = []
+          const nodeFor = (xy: XY): string => {
+            const hit = nodeAt([...nodes, ...(made as Node[])], xy, a)
+            if (hit) return hit.id
+            const n: Node = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: NODE_R[c.nodeSize], colour: c.penColours[c.penIdx] }
+            made.push(n)
+            return n.id
+          }
+          const dragged = dist(l.from, l.to, a) > 0.02
+          if (dragged) {
+            const from = l.a ?? nodeFor(l.from)
+            const to = nodeFor(l.to)
+            if (from !== to) made.push({ id: newId(), kind: 'edge', page, from, to, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined })
+            putObjects([], made)
+            setPending(null)
+            return
+          }
+          // A tap: the first picks the start (making a node if needed), the second draws the edge
+          const target = l.a ?? nodeFor(l.from)
+          if (c.pending && c.pending !== target && nodes.some((n) => n.id === c.pending)) {
+            made.push({ id: newId(), kind: 'edge', page, from: c.pending, to: target, colour: c.penColours[c.penIdx], arrow: c.arrows || undefined })
+            setPending(null)
+          } else setPending(target)
+          putObjects([], made)
+          return
+        }
+        if (l.kind === 'node') {
+          const n = nodes.find((x) => x.id === l.id)
+          if (n && (l.d[0] || l.d[1])) putObjects([n], [{ ...n, x: n.x + l.d[0], y: n.y + l.d[1] }])
+          return
+        }
+        if (l.kind === 'lasso') {
+          if (l.poly.length < 3) return
+          const s = lassoSelect(l.poly, c.strokesBy.get(page) ?? [], objs)
+          if (s.strokes.length || s.objects.length) setSel({ page, s })
+          return
+        }
+        if (l.kind === 'move' && c.sel) {
+          if (!l.d[0] && !l.d[1]) return
+          const ss = c.strokesBy.get(page) ?? []
+          const m = moved(c.sel.s, ss, objs, l.d[0], l.d[1])
+          apply({ s: m.strokes.map((x) => [ss.find((y) => y.id === x.id)!, x]), o: m.objects.map((x) => [objs.find((y) => y.id === x.id)!, x]) })
+        }
+      },
+      erase(page: number, xy: XY): void {
+        const c = st.current
+        const a = c.aspectOf(page)
+        const hit = (c.strokesBy.get(page) ?? []).find((s) => s.points.some(([x, y]) => dist([x, y], xy, a) < 0.014) || (s.shape && s.points.length === 2 && segNear(s.points, xy, a)))
+        if (hit) return apply({ s: [[hit, null]], o: [] })
+        const objs = c.objectsBy.get(page) ?? []
+        const nodes = objs.filter((o): o is Node => o.kind === 'node')
+        const o = nodeAt(nodes, xy, a, 0.004) ?? edgeAt(objs.filter((x) => x.kind === 'edge') as never, nodes, xy, a, 0.008) ?? objs.find((t) => t.kind === 'text' && xy[0] >= t.x && xy[0] <= t.x + t.size * Math.max(2, t.text.length * 0.55) && xy[1] >= t.y && xy[1] <= t.y + t.size * 1.6)
+        if (o) putObjects(withEdges([o]), [])
+      }
+    }
+  /** Stable handlers for the pages (so a page that isn't being drawn on doesn't redraw), calling the current logic */
+  const ctl = useMemo<Ctl>(() => ({ down: (pg, p) => impl.current.down(pg, p), move: (pg, pts) => impl.current.move(pg, pts), up: (pg) => impl.current.up(pg) }), [])
+
+  // ---------------------------------------------------------------------------------------------- selection actions
+  const selPage = sel?.page
+  const selStrokes = sel ? (strokesBy.get(sel.page) ?? []).filter((s) => sel.s.strokes.includes(s.id)) : []
+  const selObjects = sel ? (objectsBy.get(sel.page) ?? []).filter((o) => sel.s.objects.includes(o.id)) : []
+  const copySel = (): void => {
+    if (!sel) return
+    setClip({ strokes: selStrokes, objects: selObjects, page: sel.page })
+    say('Copied · Paste is in the lasso tool')
+  }
+  const duplicateSel = (): void => {
+    if (!sel) return
+    const d = duplicated(sel.s, strokesBy.get(sel.page) ?? [], objectsBy.get(sel.page) ?? [], 0.02, 0.02)
+    apply({ s: d.strokes.map((x) => [null, x]), o: d.objects.map((x) => [null, x]) })
+    setSel({ page: sel.page, s: { strokes: d.strokes.map((x) => x.id), objects: d.objects.map((x) => x.id) } })
+  }
+  const deleteSel = (): void => {
+    if (!sel) return
+    apply({ s: selStrokes.map((x) => [x, null]), o: withEdges(selObjects).map((x) => [x, null]) })
+    setSel(null)
+  }
+  const colourSel = (colour: string): void => {
+    if (!sel) return
+    apply({ s: selStrokes.map((x) => [x, { ...x, colour }]), o: selObjects.filter((o) => o.kind !== 'page').map((x) => [x, { ...x, colour } as AnnObject]) })
+  }
+  const paste = (): void => {
+    if (!clip) return
+    const page = current
+    const all = { strokes: clip.strokes.map((s) => s.id), objects: clip.objects.map((o) => o.id) }
+    const off = page === clip.page ? 0.03 : 0
+    const d = duplicated(all, clip.strokes, clip.objects, off, off, page)
+    apply({ s: d.strokes.map((x) => [null, x]), o: d.objects.map((x) => [null, x]) })
+    setTool('lasso')
+    setSel({ page, s: { strokes: d.strokes.map((x) => x.id), objects: d.objects.map((x) => x.id) } })
+  }
+  const tidyPage = (): void => {
+    const page = sel?.page ?? current
+    const objs = objectsBy.get(page) ?? []
+    const nodes = objs.filter((o): o is Node => o.kind === 'node' && (!sel || sel.s.objects.includes(o.id)))
+    if (nodes.length < 2) return say('Tidy needs a few nodes on this page')
+    const t = tidy(nodes, objs.filter((o) => o.kind === 'edge') as never, aspectOf(page))
+    putObjects(nodes, t)
+    say('Tidied')
+  }
+
+  // ---------------------------------------------------------------------------------------------- search
+  useEffect(() => {
+    if (!find || find.pages || !doc) return
+    void textIndex(doc).then((pages) => setFind((f) => (f ? { ...f, pages, matches: f.q ? search(pages, f.q) : [] } : f)))
+  }, [find?.pages, doc])
+  const goMatch = (m: Match | undefined): void => {
+    if (!m || !stage.current) return
+    const el = stage.current.querySelector<HTMLElement>(`[data-page="${m.page}"]`)
+    if (!el) return
+    stage.current.scrollTop = el.offsetTop + m.fy * el.clientHeight - stage.current.clientHeight / 3
+  }
+  const marks = useMemo(() => {
+    const m = new Map<number, { r: [number, number, number, number]; cur: boolean }[]>()
+    if (!find?.pages) return m
+    find.matches.forEach((x, i) => {
+      const pt = find.pages![x.page - 1]
+      if (!pt) return
+      for (const r of matchRects(pt, x)) m.set(x.page, [...(m.get(x.page) ?? []), { r, cur: i === find.at }])
+    })
+    return m
+  }, [find])
+
+  // ---------------------------------------------------------------------------------------------- pages
+  const insertPage = (after: number, paper: Inserted['paper']): void => {
+    const key = insertKey(after, order.map((p) => p.key))
+    putObjects([], [{ id: newId(), kind: 'page', page: key, paper, aspect: aspectOf(after) }])
+    setTimeout(() => stage.current?.querySelector(`[data-page="${key}"]`)?.scrollIntoView({ behavior: 'smooth' }), 120)
+  }
+  const removePage = (key: number): void => {
+    const p = inserted.find((x) => x.page === key)
+    if (!p) return
+    apply({ s: (strokesBy.get(key) ?? []).map((x) => [x, null]), o: [p, ...(objectsBy.get(key) ?? [])].map((x) => [x, null]) })
+  }
+
+  const penColour = penColours[penIdx]
+  const selAct = useRef<(a: 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy') => void>(() => undefined)
+  selAct.current = (a) => (a === 'copy' ? copySel() : a === 'duplicate' ? duplicateSel() : a === 'delete' ? deleteSel() : a === 'colour' ? colourSel(penColour) : tidyPage())
+  const onSelAction = useCallback((a: 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy') => selAct.current(a), [])
+  const n = order.length
+  const curIndex = Math.max(1, order.findIndex((p) => p.key === current) + 1)
+  const selected = useMemo(() => new Set([...(sel?.s.strokes ?? []), ...(sel?.s.objects ?? [])]), [sel])
+  const drawable = !annotated
+  const pickTool = (t: Tool): void => {
+    if (tool === t && (t === 'pen' || t === 'highlighter' || t === 'lasso')) return setMenu(menu === t ? null : t)
+    setTool(t)
+    setMenu(null)
+    setGraph(false)
+    if (t !== 'lasso') setSel(null)
+  }
+  const swatches = (cols: string[], idx: number, pick: (i: number) => void): ReactNode =>
+    cols.map((c, i) => <button key={i} className={`r-sw${i === idx ? ' on' : ''}`} style={{ background: c }} onClick={() => pick(i)} aria-label={c} />)
+
   return (
     <div className="r-root" data-spec-id="D1.3">
       <div className="r-top safe-top">
@@ -266,74 +638,234 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           <strong className="ellipsis">{item?.title ?? 'Paper'}</strong>
         </div>
         {hasAnnotated && <Seg options={['pdf', 'gn'] as const} value={annotated ? 'gn' : 'pdf'} onChange={(v) => setAnnotated(v === 'gn')} labels={{ pdf: 'Original', gn: 'GoodNotes' }} />}
+        <button className="c-icon" onClick={() => setFind(find ? null : { q: '', matches: [], at: 0, pages: null })} aria-label="Search"><I n="search" /></button>
+        <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
+        <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
+        {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
         <button className="btn" onClick={() => setGn(true)}>GoodNotes</button>
-        {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{page} / {n}</button>}
         <SyncDot text={false} />
       </div>
+      {drawable && (
+        <div className="r-toolbar">
+          <button className={`r-tool${!graph && tool === 'pen' ? ' on' : ''}`} onClick={() => pickTool('pen')} aria-label="Pen"><I n="pen" /></button>
+          <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter"><I n="marker" /></button>
+          <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" /></button>
+          <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><LassoIcon rect={lassoKind === 'rect'} /></button>
+          <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 18px var(--serif, Georgia)' }}>T</span></button>
+          <button className={`r-tool wide${graph ? ' on' : ''}`} onClick={() => setMenu(menu === 'maths' ? null : 'maths')} aria-label="Maths">∑ ▾</button>
+          <span className="r-sep-v" />
+          {/* the current tool's colours and sizes, beside it (GoodNotes) */}
+          {(graph || tool === 'pen' || tool === 'text') && swatches(penColours, penIdx, (i) => (i === penIdx && !graph ? setMenu('pen') : setPenIdx(i)))}
+          {!graph && tool === 'pen' && (
+            <>
+              <span className="r-sep-v" />
+              {[0.6, 1, 1.8].map((w) => <button key={w} className={`r-size${Math.abs(penWidth - w) < 0.05 ? ' on' : ''}`} onClick={() => setPenWidth(w)} aria-label={`width ${w}`}><span style={{ width: 16, height: 2 + w * 2.4, background: 'var(--text)', borderRadius: 3 }} /></button>)}
+              {penShape !== 'free' && <span className="c-chip">{penShape}</span>}
+              {penDash && <span className="c-chip">dashed</span>}
+            </>
+          )}
+          {!graph && tool === 'highlighter' && (
+            <>
+              {swatches(markColours, markIdx, (i) => (i === markIdx ? setMenu('highlighter') : setMarkIdx(i)))}
+              <span className="r-sep-v" />
+              {[0.6, 1, 1.6].map((w) => <button key={w} className={`r-size${Math.abs(markSize - w) < 0.05 ? ' on' : ''}`} onClick={() => setMarkSize(w)} aria-label={`size ${w}`}><span style={{ width: 16, height: 4 + w * 6, background: markColours[markIdx], opacity: 0.6, borderRadius: 2 }} /></button>)}
+            </>
+          )}
+          {!graph && tool === 'lasso' && (
+            <>
+              <Seg options={['free', 'rect'] as const} value={lassoKind} onChange={setLassoKind} labels={{ free: 'Freeform', rect: 'Rectangle' }} />
+              {clip && <button className="btn" onClick={paste}>Paste</button>}
+            </>
+          )}
+          {!graph && tool === 'text' && [0.016, 0.022, 0.032].map((s) => <button key={s} className={`r-size${textSize === s ? ' on' : ''}`} onClick={() => setTextSize(s)}><span style={{ font: `600 ${10 + s * 300}px var(--font)` }}>A</span></button>)}
+          <span className="grow" />
+          <button className={`r-tool${finger ? ' on' : ''}`} title="Draw with a finger (no Pencil)" onClick={() => { setFinger(!finger); localStorage.setItem('millex.fingerDraw', finger ? '0' : '1') }} style={{ fontSize: 18 }}>☝</button>
+        </div>
+      )}
+      {drawable && graph && (
+        <div className="r-toolbar r-graphbar" data-spec-id="D1.6">
+          <span className="label" style={{ padding: '0 6px' }}>Graph</span>
+          {(['point', 'edge', 'move', 'label', 'colour'] as const).map((g) => (
+            <button key={g} className={`btn sm${gtool === g ? ' pri' : ''}`} onClick={() => { setGtool(g); setPending(null) }}>{{ point: '• Point', edge: '— Edge', move: '✥ Move', label: 'Aa Label', colour: '◐ Colour' }[g]}</button>
+          ))}
+          <span className="r-sep-v" />
+          <button className={`btn sm${arrows ? ' pri' : ''}`} onClick={() => setArrows(!arrows)} title="Edges with arrowheads (a directed graph)">→ Arrows</button>
+          <Seg options={['s', 'm', 'l'] as const} value={nodeSize} onChange={setNodeSize} labels={{ s: 'S', m: 'M', l: 'L' }} />
+          <button className="btn sm" onClick={tidyPage} title="Even node sizes and spacing, same connections (the selection, or this page)">Tidy</button>
+          <span className="grow" />
+          {pending && <span className="muted" style={{ fontSize: 12 }}>Tap the other end</span>}
+          <button className="btn sm" onClick={() => { setGraph(false); setPending(null) }}>Done</button>
+        </div>
+      )}
+      {find && (
+        <div className="r-toolbar">
+          <div className="c-search grow" style={{ maxWidth: 420 }}>
+            <I n="search" s={16} />
+            <input
+              autoFocus
+              placeholder="Search this paper"
+              value={find.q}
+              onChange={(e) => {
+                const q = e.target.value
+                setFind((f) => f && { ...f, q, at: 0, matches: f.pages && q ? search(f.pages, q) : [] })
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !find.matches.length) return
+                const at = (find.at + (e.shiftKey ? find.matches.length - 1 : 1)) % find.matches.length
+                setFind({ ...find, at })
+                goMatch(find.matches[at])
+              }}
+            />
+          </div>
+          <span className="muted mono" style={{ fontSize: 13, minWidth: 60, textAlign: 'center' }}>{!find.pages ? 'reading…' : find.matches.length ? `${find.at + 1} / ${find.matches.length}` : find.q ? 'none' : ''}</span>
+          <button className="c-icon" disabled={!find.matches.length} onClick={() => { const at = (find.at + find.matches.length - 1) % find.matches.length; setFind({ ...find, at }); goMatch(find.matches[at]) }} aria-label="Previous">‹</button>
+          <button className="c-icon" disabled={!find.matches.length} onClick={() => { const at = (find.at + 1) % find.matches.length; setFind({ ...find, at }); goMatch(find.matches[at]) }} aria-label="Next">›</button>
+          <button className="c-icon" onClick={() => setFind(null)} aria-label="Close search"><I n="close" /></button>
+        </div>
+      )}
       <div className="r-body">
-        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0">
+        {menu && (
+          <div className="r-menu" onClick={(e) => e.stopPropagation()}>
+            {menu === 'pen' && (
+              <PenMenu colours={penColours} idx={penIdx} setColours={setPenColours} width={penWidth} setWidth={setPenWidth} dash={penDash} setDash={setPenDash} shape={penShape} setShape={setPenShape} />
+            )}
+            {menu === 'highlighter' && (
+              <div className="col-flex" style={{ gap: 10 }}>
+                <span className="label">Highlighter colours (tap one to change it)</span>
+                <ColourSlots colours={markColours} idx={markIdx} set={setMarkColours} pick={setMarkIdx} />
+                <span className="label">Size</span>
+                <input type="range" min={0.4} max={2.5} step={0.1} value={markSize} onChange={(e) => setMarkSize(Number(e.target.value))} />
+              </div>
+            )}
+            {menu === 'lasso' && <Seg options={['free', 'rect'] as const} value={lassoKind} onChange={(v) => { setLassoKind(v); setMenu(null) }} labels={{ free: 'Freeform', rect: 'Rectangle' }} />}
+            {menu === 'maths' && (
+              <div className="col-flex" style={{ gap: 6, minWidth: 220 }}>
+                <span className="label">Maths modes</span>
+                <button className={`btn${graph ? ' pri' : ''}`} onClick={() => { setGraph(!graph); setGtool('point'); setSel(null); setMenu(null) }}>Graph mode {graph ? '(on)' : ''}</button>
+                <span className="muted" style={{ fontSize: 12 }}>Points, edges, labels and Tidy. More modes later.</span>
+              </div>
+            )}
+            <button className="btn sm ghost" style={{ alignSelf: 'flex-end' }} onClick={() => setMenu(null)}>Done</button>
+          </div>
+        )}
+        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => menu && setMenu(null)}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
-            <div ref={pages} className="r-pages" style={{ gap: GAP * zoom, padding: `${PAD * zoom}px ${24 * zoom}px ${60 * zoom}px` }}>
-              {Array.from({ length: n }, (_, i) => (
+            <div ref={pagesEl} className="r-pages" style={{ gap: GAP * zoom, padding: `${PAD * zoom}px ${24 * zoom}px ${60 * zoom}px` }}>
+              {order.map((p) => (
                 <Page
-                  key={`${annotated}-${i}`}
+                  key={`${annotated}-${p.key}`}
                   doc={doc}
-                  n={i + 1}
+                  pageKey={p.key}
+                  paper={p.inserted?.paper ?? null}
                   width={width}
                   zoomed={zoom > 1.2}
-                  aspect={aspect[i] ?? 1.3}
-                  strokes={annotated ? [] : byPage.get(i + 1) ?? []}
-                  hls={annotated ? [] : hlByPage.get(i + 1) ?? []}
-                  tool={tool}
-                  colour={colour}
+                  aspect={aspectOf(p.key)}
+                  strokes={annotated ? NONE_S : strokesBy.get(p.key) ?? NONE_S}
+                  objects={annotated ? NONE_O : objectsBy.get(p.key) ?? NONE_O}
+                  hls={annotated ? NONE_H : hlBy.get(p.key) ?? NONE_H}
+                  marks={marks.get(p.key)}
+                  live={live && live.page === p.key ? live : null}
+                  liveStyle={live && live.page === p.key ? { tool: graph ? 'pen' : tool, colour: tool === 'highlighter' ? markColours[markIdx] : penColour, width: tool === 'highlighter' ? markSize : penWidth, dash: penDash, shape: penShape } : null}
+                  selected={selPage === p.key ? selected : null}
+                  selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
+                  pending={pending}
+                  ctl={drawable ? ctl : null}
                   finger={finger}
-                  drawable={!annotated}
-                  onChange={apply}
+                  tapTools={graph || tool === 'text' || tool === 'lasso'}
                   stage={stage}
+                  onSelAction={onSelAction}
+                  hasNodes={!!sel && selObjects.some((o) => o.kind === 'node')}
                 />
               ))}
             </div>
           )}
         </div>
-        {!annotated && (
-          <div className={`r-tools${toolsOpen ? '' : ' folded'}`}>
-            <button className="r-tool" onClick={() => setToolsOpen(!toolsOpen)} aria-label="Tools">{toolsOpen ? '›' : '‹'}</button>
-            {toolsOpen && (
-              <>
-                {(['pen', 'highlighter', 'eraser'] as const).map((t) => (
-                  <button key={t} className={`r-tool${tool === t ? ' on' : ''}`} onClick={() => setTool(t)} aria-label={t}><I n={t === 'pen' ? 'pen' : t === 'highlighter' ? 'marker' : 'eraser'} /></button>
-                ))}
-                <div className="r-sep" />
-                {(tool === 'highlighter' ? HIGHLIGHT : PEN).map((c) => (
-                  <button key={c} className={`r-sw${colour === c ? ' on' : ''}`} style={{ background: c }} onClick={() => (tool === 'highlighter' ? setMarker(c) : (setPen(c), tool === 'eraser' && setTool('pen')))} aria-label={c} />
-                ))}
-                <div className="r-sep" />
-                <button className="r-tool" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
-                <button className="r-tool" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
-                <div className="r-sep" />
-                <button className={`r-tool${finger ? ' on' : ''}`} title="Draw with a finger (no Pencil)" onClick={() => { setFinger(!finger); localStorage.setItem('millex.fingerDraw', finger ? '0' : '1') }} style={{ fontSize: 18 }}>☝</button>
-              </>
-            )}
-          </div>
-        )}
       </div>
-      {jump && n > 0 && <JumpSheet n={n} page={page} onClose={() => setJump(false)} onGo={(p) => stage.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView()} />}
+      {jump && n > 0 && <JumpSheet order={order} current={current} onClose={() => setJump(false)} onGo={(k) => stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView()} onInsert={insertPage} onRemove={removePage} />}
       {gn && <GoodNotesSheet id={id} onClose={() => setGn(false)} />}
+      {labelFor && (
+        <TextSheet
+          title={labelFor.kind === 'edge' ? 'Edge label' : 'Node label'}
+          value={'label' in labelFor ? labelFor.label ?? '' : ''}
+          hint="Text, or $maths$ (e.g. $v_1$, $w=3$)"
+          onClose={() => setLabelFor(null)}
+          onSave={(v) => { putObjects([labelFor], [{ ...labelFor, label: v || undefined } as AnnObject]); setLabelFor(null) }}
+        />
+      )}
+      {textAt && (
+        <TextSheet
+          title={textAt.edit ? 'Edit text' : 'Text'}
+          value={textAt.edit && textAt.edit.kind === 'text' ? textAt.edit.text : ''}
+          hint="Text, with $maths$ if you like"
+          multiline
+          onClose={() => setTextAt(null)}
+          onSave={(v) => {
+            const e = textAt.edit
+            if (e && e.kind === 'text') putObjects([e], v ? [{ ...e, text: v }] : [])
+            else if (v) putObjects([], [{ id: newId(), kind: 'text', page: textAt.page, x: textAt.x, y: textAt.y, text: v, size: textSize, colour: penColour }])
+            setTextAt(null)
+          }}
+        />
+      )}
     </div>
   )
 }
 
-function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finger, drawable, onChange, stage }: { doc: PDFDocumentProxy; n: number; width: number; zoomed: boolean; aspect: number; strokes: InkStroke[]; hls: Hl[]; tool: Tool; colour: string; finger: boolean; drawable: boolean; onChange: (c: Change) => void; stage: React.RefObject<HTMLDivElement | null> }): ReactNode {
+const NONE_S: InkStroke[] = []
+const NONE_O: AnnObject[] = []
+const NONE_H: Hl[] = []
+
+/** Is xy near the straight stroke's segment? */
+function segNear(pts: InkPoint[], xy: XY, aspect: number): boolean {
+  const [a, b] = pts
+  const [px, py, ax, ay, bx, by] = [xy[0], xy[1] * aspect, a[0], a[1] * aspect, b[0], b[1] * aspect]
+  const dx = bx - ax
+  const dy = by - ay
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) < 0.012
+}
+
+interface Ctl {
+  down(page: number, p: InkPoint): void
+  move(page: number, pts: InkPoint[]): void
+  up(page: number): void
+}
+
+const Page = memo(function Page({
+  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveStyle, selected, selBox, pending, ctl, finger, tapTools, stage, onSelAction, hasNodes
+}: {
+  doc: PDFDocumentProxy
+  pageKey: number
+  paper: Inserted['paper'] | null
+  width: number
+  zoomed: boolean
+  aspect: number
+  strokes: InkStroke[]
+  objects: AnnObject[]
+  hls: Hl[]
+  marks?: { r: [number, number, number, number]; cur: boolean }[]
+  live: Live | null
+  liveStyle: { tool: string; colour: string; width: number; dash: boolean; shape: string } | null
+  selected: Set<string> | null
+  selBox: [number, number, number, number] | null
+  pending: string | null
+  ctl: Ctl | null
+  finger: boolean
+  tapTools: boolean
+  stage: React.RefObject<HTMLDivElement | null>
+  onSelAction: (a: 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy') => void
+  hasNodes: boolean
+}): ReactNode {
   const box = useRef<HTMLDivElement>(null)
   const holder = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const [live, setLive] = useState<InkPoint[] | null>(null)
   const height = Math.round(width * aspect)
+  const isPdf = paper === null
+  const touch = useRef<{ id: number; x: number; y: number; t: number } | null>(null)
 
-  // Render only pages near the screen (and drop far ones), so long PDFs stay light; zoomed in, only what's in view.
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -343,17 +875,15 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
   }, [stage, zoomed])
   useEffect(() => {
     const h = holder.current
-    if (!near || !h) return
+    if (!near || !h || !isPdf) return
     let cancelled = false
     let task: { cancel(): void; promise: Promise<void> } | null = null
     const fresh = document.createElement('canvas')
     doc
-      .getPage(n)
+      .getPage(Math.round(pageKey))
       .then((page) => {
         if (cancelled) return
         const base = page.getViewport({ scale: 1 })
-        // Sharp on Retina, within Safari's canvas limits (16.7 M pixels each, a few hundred MB in all): zoomed in,
-        // fewer pages are kept, so each may be larger.
         const css = width * width * aspect
         const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((zoomed ? 15_000_000 : 5_000_000) / css))
         const vp = page.getViewport({ scale: (width / base.width) * dpr })
@@ -362,7 +892,6 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
         task = page.render({ canvas: fresh, viewport: vp } as never) as unknown as { cancel(): void; promise: Promise<void> }
         return task.promise.then(() => {
           if (cancelled) return
-          // Swap in the new drawing only when it's done; the old one (stretched) shows until then
           const old = h.firstElementChild as HTMLCanvasElement | null
           h.replaceChildren(fresh)
           if (old) {
@@ -375,7 +904,7 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
       .catch((e: Error) => {
         if (cancelled || e?.name === 'RenderingCancelledException') return
         setFailed(e?.message ?? String(e))
-        reportError(`reader: draw page ${n}`, e)
+        reportError(`reader: draw page ${pageKey}`, e)
       })
     return () => {
       cancelled = true
@@ -385,8 +914,7 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
         fresh.height = 0
       }
     }
-  }, [near, doc, n, width, zoomed])
-  // Off screen: free the drawing (Safari keeps a canvas's memory until it's resized to nothing)
+  }, [near, doc, pageKey, width, zoomed, isPdf])
   useEffect(() => {
     if (near) return
     const old = holder.current?.firstElementChild as HTMLCanvasElement | null
@@ -397,22 +925,46 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
     }
   }, [near])
 
-  const pt = (e: React.PointerEvent | PointerEvent): InkPoint => {
+  const pt = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): InkPoint => {
     const r = box.current!.getBoundingClientRect()
     const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
     const y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
-    // The Pencil's pressure makes the line thicker and thinner, as on paper
     return e.pointerType === 'pen' && e.pressure > 0 ? [x, y, Math.round(e.pressure * 1000) / 1000] : [x, y]
   }
-  const draws = (e: React.PointerEvent): boolean => drawable && (e.pointerType === 'pen' || e.pointerType === 'mouse' || (finger && e.pointerType === 'touch'))
-  const eraseAt = (p: InkPoint): void => {
-    const hit = strokes.find((s) => s.points.some(([x, y]) => Math.hypot(x - p[0], (y - p[1]) * aspect) < 0.015))
-    if (hit) onChange({ add: [], erase: [hit] })
-  }
+  const draws = (e: React.PointerEvent): boolean => !!ctl && (e.pointerType === 'pen' || e.pointerType === 'mouse' || (finger && e.pointerType === 'touch'))
   const flag = (on: boolean): void => void stage.current?.setAttribute('data-drawing', on ? '1' : '0')
-  const liveStroke = live ? { tool: tool === 'highlighter' ? ('highlighter' as const) : ('pen' as const), colour, points: live } : null
+  // Drop points under half a pixel apart as they come (the Pencil sends 240 a second)
+  const lastPt = useRef<InkPoint | null>(null)
+  const fresh = (p: InkPoint): boolean => {
+    const l = lastPt.current
+    if (l && Math.hypot((p[0] - l[0]) * width, (p[1] - l[1]) * height) < 0.5) return false
+    lastPt.current = p
+    return true
+  }
+
+  const liveShape = ((): ReactNode => {
+    if (!live || !liveStyle) return null
+    if (live.kind === 'ink') return <StrokeShape s={{ points: live.points, tool: liveStyle.tool === 'highlighter' ? 'highlighter' : 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.tool !== 'highlighter' && liveStyle.dash, shape: live.straight ? 'line' : undefined }} w={width} h={height} live />
+    if (live.kind === 'shape') return <StrokeShape s={{ points: [live.from, live.to], tool: 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.dash, shape: liveStyle.shape === 'arrow' ? 'arrow' : 'line' }} w={width} h={height} />
+    if (live.kind === 'edge') return <line x1={live.from[0] * width} y1={live.from[1] * height} x2={live.to[0] * width} y2={live.to[1] * height} stroke={liveStyle.colour} strokeWidth={2} strokeDasharray="4 4" />
+    if (live.kind === 'lasso') return <polygon points={live.poly.map(([x, y]) => `${x * width},${y * height}`).join(' ')} fill="rgba(127,184,255,.08)" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" />
+    return null
+  })()
+  const shift = live && (live.kind === 'move' || live.kind === 'node') ? live.d : null
+  const movingNode = live?.kind === 'node' ? live.id : null
+  // While moving: the selection (or the node and its edges) drawn shifted, the rest as is
+  const shownObjects = useMemo(() => {
+    if (!shift) return objects
+    return objects.map((o) => ((o.kind === 'node' || o.kind === 'text') && (movingNode ? o.id === movingNode : selected?.has(o.id)) ? ({ ...o, x: o.x + shift[0], y: o.y + shift[1] } as AnnObject) : o))
+  }, [objects, shift, movingNode, selected])
+  const shownStrokes = useMemo(() => {
+    if (!shift || movingNode || !selected) return strokes
+    return strokes.map((s) => (selected.has(s.id) ? { ...s, points: s.points.map((p) => [p[0] + shift[0], p[1] + shift[1]] as InkPoint) } : s))
+  }, [strokes, shift, movingNode, selected])
+  const sb = selBox && shift && !movingNode ? [selBox[0] + shift[0], selBox[1] + shift[1], selBox[2] + shift[0], selBox[3] + shift[1]] : selBox
+
   return (
-    <div ref={box} className="r-page" data-page={n} style={{ width, height }}>
+    <div ref={box} className="r-page" data-page={pageKey} style={{ width, height }}>
       <div ref={holder} className="r-canvas" />
       {failed && <span className="r-failed">Couldn't draw this page: {failed}</span>}
       <svg
@@ -422,49 +974,136 @@ function Page({ doc, n, width, zoomed, aspect, strokes, hls, tool, colour, finge
         viewBox={`0 0 ${width} ${height}`}
         style={{ touchAction: finger ? 'none' : 'pan-x pan-y' }}
         onPointerDown={(e) => {
+          if (!ctl) return
+          if (e.pointerType === 'touch' && !finger) {
+            // A finger scrolls; a quick tap still works for taps (graph, text, lasso actions)
+            if (tapTools) touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }
+            return
+          }
           if (!draws(e)) return
           ;(e.target as Element).setPointerCapture(e.pointerId)
           flag(true)
-          if (tool === 'eraser') eraseAt(pt(e))
-          else setLive([pt(e)])
+          lastPt.current = null
+          const p = pt(e)
+          fresh(p)
+          ctl.down(pageKey, p)
         }}
         onPointerMove={(e) => {
-          if (!draws(e)) return
-          if (tool === 'eraser') return void (e.buttons && eraseAt(pt(e)))
-          if (!live) return
-          // The Pencil reports more points than frames (240 a second): use them all
+          if (!ctl || !draws(e)) return
           const evs = (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent]) as PointerEvent[]
-          setLive((cur) => (cur ? [...cur, ...evs.map(pt)] : cur))
+          const pts = evs.map(pt).filter(fresh)
+          if (pts.length) ctl.move(pageKey, pts)
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          if (!ctl) return
+          const t = touch.current
+          if (e.pointerType === 'touch' && !finger) {
+            touch.current = null
+            if (t && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && Date.now() - t.t < 450) {
+              ctl.down(pageKey, pt(e))
+              ctl.up(pageKey)
+            }
+            return
+          }
           flag(false)
-          if (live && live.length > 1 && tool !== 'eraser') onChange({ add: [{ id: sid(), page: n, tool, colour, points: live, created: new Date().toISOString(), device: 'ipad' }], erase: [] })
-          setLive(null)
+          ctl.up(pageKey)
         }}
         onPointerCancel={() => {
+          touch.current = null
           flag(false)
-          setLive(null)
+          ctl?.up(pageKey)
         }}
       >
+        {paper && <Paper paper={paper} w={width} h={height} />}
         {hls.flatMap((h) => h.rects.map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
-        {strokes.map((s) => <path key={s.id} d={strokePath(s, width, height)} {...strokeStyle(s)} style={s.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined} />)}
-        {liveStroke && <path d={strokePath(liveStroke, width, height, true)} {...strokeStyle(liveStroke)} style={liveStroke.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined} />}
+        {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
+        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} selected={selected ?? undefined} pending={pending} />
+        {liveShape}
+        {sb && <rect x={sb[0] * width - 6} y={sb[1] * height - 6} width={(sb[2] - sb[0]) * width + 12} height={(sb[3] - sb[1]) * height + 12} fill="none" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" rx={4} />}
       </svg>
-      <span className="r-num">{n}</span>
+      {selBox && !shift && (
+        <div className="r-selbar" style={{ left: Math.max(0, selBox[0] * width), top: Math.max(0, selBox[1] * height - 52) }}>
+          <button className="btn sm" onClick={() => onSelAction('copy')}>Copy</button>
+          <button className="btn sm" onClick={() => onSelAction('duplicate')}>Duplicate</button>
+          <button className="btn sm" onClick={() => onSelAction('colour')}>Colour</button>
+          {hasNodes && <button className="btn sm" onClick={() => onSelAction('tidy')}>Tidy</button>}
+          <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={() => onSelAction('delete')}>Delete</button>
+        </div>
+      )}
+      <span className="r-num">{isPdf ? pageKey : '+'}</span>
+    </div>
+  )
+})
+
+function LassoIcon({ rect }: { rect: boolean }): ReactNode {
+  return (
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeDasharray="3 2.5" strokeLinecap="round">
+      {rect ? <rect x="4" y="5" width="16" height="13" rx="1.5" /> : <path d="M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4zM8 14.5c-1 2-1 4 1 5.5" />}
+    </svg>
+  )
+}
+
+/** Four colour slots: tap to use, tap the one in use to change it (the system colour picker). */
+function ColourSlots({ colours, idx, set, pick }: { colours: string[]; idx: number; set: (c: string[]) => void; pick: (i: number) => void }): ReactNode {
+  return (
+    <div className="row-flex" style={{ gap: 10 }}>
+      {colours.map((c, i) => (
+        <label key={i} className={`r-sw big${i === idx ? ' on' : ''}`} style={{ background: c }} onClick={() => pick(i)}>
+          <input type="color" value={c} onChange={(e) => set(colours.map((x, j) => (j === i ? e.target.value : x)))} style={{ opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} />
+        </label>
+      ))}
     </div>
   )
 }
 
-function JumpSheet({ n, page, onClose, onGo }: { n: number; page: number; onClose: () => void; onGo: (p: number) => void }): ReactNode {
-  const [p, setP] = useState(page)
+function PenMenu({ colours, idx, setColours, width, setWidth, dash, setDash, shape, setShape }: { colours: string[]; idx: number; setColours: (c: string[]) => void; width: number; setWidth: (w: number) => void; dash: boolean; setDash: (d: boolean) => void; shape: 'free' | 'line' | 'arrow'; setShape: (s: 'free' | 'line' | 'arrow') => void }): ReactNode {
   return (
-    <Sheet title="Go to page" onClose={onClose}>
-      <input type="range" min={1} max={n} value={p} onChange={(e) => setP(Number(e.target.value))} />
-      <div className="row-flex" style={{ gap: 8 }}>
-        <input className="c-fld" type="number" min={1} max={n} value={p} onChange={(e) => setP(Math.max(1, Math.min(n, Number(e.target.value) || 1)))} style={{ width: 100 }} />
-        <span className="muted grow">of {n}</span>
-        <button className="btn pri big" onClick={() => { onGo(p); onClose() }}>Go</button>
+    <div className="col-flex" style={{ gap: 10, minWidth: 280 }}>
+      <span className="label">Pen colours (tap one to change it)</span>
+      <ColourSlots colours={colours} idx={idx} set={setColours} pick={() => undefined} />
+      <span className="label">Thickness</span>
+      <input type="range" min={0.3} max={4} step={0.1} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
+      <span className="label">Line</span>
+      <Seg options={['solid', 'dashed'] as const} value={dash ? 'dashed' : 'solid'} onChange={(v) => setDash(v === 'dashed')} labels={{ solid: 'Solid', dashed: 'Dashed' }} />
+      <span className="label">Draw</span>
+      <Seg options={['free', 'line', 'arrow'] as const} value={shape} onChange={setShape} labels={{ free: 'Freehand', line: '— Line', arrow: '→ Arrow' }} />
+      <span className="muted" style={{ fontSize: 12 }}>Freehand: hold still at the end of a stroke for a straight line.</span>
+    </div>
+  )
+}
+
+function TextSheet({ title, value, hint, multiline, onSave, onClose }: { title: string; value: string; hint: string; multiline?: boolean; onSave: (v: string) => void; onClose: () => void }): ReactNode {
+  const [v, setV] = useState(value)
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {multiline ? (
+        <textarea className="c-fld" autoFocus style={{ minHeight: 100 }} value={v} onChange={(e) => setV(e.target.value)} placeholder={hint} />
+      ) : (
+        <input className="c-fld" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={hint} onKeyDown={(e) => e.key === 'Enter' && onSave(v.trim())} />
+      )}
+      <div className="row-flex">
+        {value && <button className="btn big grow" style={{ color: '#FF8A8A' }} onClick={() => onSave('')}>Remove</button>}
+        <button className="btn big pri grow" onClick={() => onSave(v.trim())}>Save</button>
       </div>
+    </Sheet>
+  )
+}
+
+function JumpSheet({ order, current, onClose, onGo, onInsert, onRemove }: { order: { key: number; inserted?: Inserted }[]; current: number; onClose: () => void; onGo: (k: number) => void; onInsert: (after: number, paper: Inserted['paper']) => void; onRemove: (k: number) => void }): ReactNode {
+  const [i, setI] = useState(Math.max(0, order.findIndex((p) => p.key === current)))
+  const p = order[i]
+  return (
+    <Sheet title="Pages" onClose={onClose}>
+      <input type="range" min={0} max={order.length - 1} value={i} onChange={(e) => setI(Number(e.target.value))} />
+      <div className="row-flex" style={{ gap: 8 }}>
+        <span className="grow">Page {i + 1} of {order.length}{p?.inserted ? ` · inserted (${p.inserted.paper})` : ''}</span>
+        <button className="btn pri big" onClick={() => { onGo(p.key); onClose() }}>Go</button>
+      </div>
+      <span className="label">Insert a page after this one</span>
+      <div className="row-flex" style={{ gap: 8 }}>
+        {(['blank', 'lined', 'grid'] as const).map((paper) => <button key={paper} className="btn grow" onClick={() => { onInsert(p.key, paper); onClose() }}>{{ blank: 'Blank', lined: 'Lined', grid: 'Squared' }[paper]}</button>)}
+      </div>
+      {p?.inserted && <button className="btn" style={{ color: '#FF8A8A' }} onClick={() => { onRemove(p.key); onClose() }}>Remove this inserted page (and what's on it)</button>}
     </Sheet>
   )
 }

@@ -12,6 +12,9 @@ export interface PageText {
   at: number[]
   /** per text item: its top left as fractions of the page */
   pos: [number, number][]
+  /** per text item: its box [x, y, w, h] as fractions of the page, and its length (D1.3: marks without a text layer) */
+  box?: [number, number, number, number][]
+  len?: number[]
 }
 
 export interface Match {
@@ -36,14 +39,16 @@ export function textIndex(doc: PDFDocumentProxy): Promise<PageText[]> {
         const page = await doc.getPage(n)
         const vp = page.getViewport({ scale: 1 })
         const tc = await page.getTextContent()
-        const pt: PageText = { text: '', item: [], at: [], pos: [] }
+        const pt: PageText = { text: '', item: [], at: [], pos: [], box: [], len: [] }
         let text = ''
         // The same items, in the same order, as the text layer's elements (those with a string).
-        const items = tc.items.filter((i) => 'str' in i) as { str: string; hasEOL: boolean; transform: number[] }[]
+        const items = tc.items.filter((i) => 'str' in i) as { str: string; hasEOL: boolean; transform: number[]; width: number }[]
         items.forEach((it, i) => {
           const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5])
           const h = Math.hypot(it.transform[2], it.transform[3])
           pt.pos.push([x / vp.width, Math.max(0, y - h) / vp.height])
+          pt.box!.push([x / vp.width, Math.max(0, y - h) / vp.height, (it.width * vp.scale) / vp.width, (h * 1.15) / vp.height])
+          pt.len!.push(it.str.length)
           for (let j = 0; j < it.str.length; j++) {
             const c = it.str[j]
             if (/\s/.test(c)) {
@@ -67,6 +72,27 @@ export function textIndex(doc: PDFDocumentProxy): Promise<PageText[]> {
     cache.set(doc, p)
   }
   return p
+}
+
+/** D1.3 · A match's rectangles on its page (fractions), one per text item it spans, estimated from character
+ *  positions within each item (for a page drawn without a text layer, as on the iPad). */
+export function matchRects(pt: PageText, m: Match): [number, number, number, number][] {
+  const spans = new Map<number, [number, number]>()
+  for (let k = m.s; k < m.e; k++) {
+    const i = pt.item[k]
+    const at = pt.at[k]
+    if (i === undefined || at < 0) continue
+    const cur = spans.get(i)
+    spans.set(i, cur ? [Math.min(cur[0], at), Math.max(cur[1], at)] : [at, at])
+  }
+  const out: [number, number, number, number][] = []
+  for (const [i, [a, b]] of spans) {
+    const box = pt.box?.[i]
+    const len = pt.len?.[i]
+    if (!box || !len) continue
+    out.push([box[0] + (a / len) * box[2], box[1], ((b + 1 - a) / len) * box[2], box[3]])
+  }
+  return out
 }
 
 /** All matches of `q`, page by page, in reading order. */

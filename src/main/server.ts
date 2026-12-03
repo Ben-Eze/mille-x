@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
-import type { DeviceInfo, InkStroke } from '@shared/types'
+import type { AnnObject, DeviceInfo, InkStroke } from '@shared/types'
 import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
@@ -446,6 +446,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return void createReadStream(p).pipe(res)
     }
     if (url.pathname.startsWith('/api/ann/')) return json(res, 200, C.highlights(url.pathname.slice(9)))
+    // D1.3: a paper's ink and page objects (graph, text boxes, inserted pages) in one go
+    if (url.pathname.startsWith('/api/annot/')) {
+      const a = D.annotations(url.pathname.slice(11))
+      return json(res, 200, { ink: a.ink, objects: a.objects ?? [] })
+    }
     if (url.pathname === '/api/claude/tail') return json(res, 200, C.claudeTail())
     if (url.pathname === '/api/capture' && req.method === 'POST') {
       const b = await body<{ id: string; text: string; attach: string; item?: string }>(req)
@@ -511,12 +516,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname.startsWith('/api/ink/')) {
       const id = url.pathname.slice(9)
       if (req.method === 'GET') return json(res, 200, D.annotations(id).ink)
-      // DS.2: ink is a list of operations merged by id; erase removes, devices never overwrite each other.
-      const b = await body<{ add?: InkStroke[]; erase?: string[] }>(req)
+      // DS.2: ink and page objects are lists merged by id: add/upsert puts a stroke/object in (replacing the one with
+      // that id: a move or an edit), erase/remove takes it out. Removing a node removes its edges.
+      const b = await body<{ add?: InkStroke[]; erase?: string[]; upsert?: AnnObject[]; remove?: string[] }>(req)
       const a = D.annotations(id)
-      const have = new Set(a.ink.map((s) => s.id))
-      const ink = [...a.ink.filter((s) => !b.erase?.includes(s.id)), ...(b.add ?? []).filter((s) => !have.has(s.id) && !b.erase?.includes(s.id))]
-      D.saveAnnotations(id, { ...a, ink })
+      const merge = <T extends { id: string }>(cur: T[], put: T[] = [], drop: string[] = []): T[] => {
+        const gone = new Set(drop)
+        const next = new Map(put.filter((x) => !gone.has(x.id)).map((x) => [x.id, x]))
+        const out = cur.filter((x) => !gone.has(x.id)).map((x) => next.get(x.id) ?? x)
+        const had = new Set(cur.map((x) => x.id))
+        return [...out, ...[...next.values()].filter((x) => !had.has(x.id))]
+      }
+      const ink = merge(a.ink, b.add, b.erase)
+      let objects = merge(a.objects ?? [], b.upsert, b.remove)
+      const nodes = new Set(objects.filter((o) => o.kind === 'node').map((o) => o.id))
+      objects = objects.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to)))
+      D.saveAnnotations(id, { ...a, ink, objects })
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ink:changed', id)
       return json(res, 200, { ok: true, count: ink.length })
     }

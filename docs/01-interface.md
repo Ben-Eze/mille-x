@@ -693,9 +693,18 @@ What each app is for, and so what it shows first, is in `docs/05-companion.md`.
 D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [Capture] · ⋯ (folds away while reading)
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
-├─ D1.3 Reader        Pencil draws, a finger scrolls (☝ toggle: draw with a finger) · pen, highlighter, eraser,
-│                     colours · undo/redo · pinch or ± zoom · pages render as you reach them · page jump (n / N)
-│                     · back to your page · the laptop's highlights shown · Original | GoodNotes
+├─ D1.3 Reader        laid out like GoodNotes, fewer buttons. Top: sidebar · title · search · undo · redo · page n/N
+│                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
+│                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's colours and
+│                     sizes; tap the tool again for all its settings. Pen: four colours you set (black, blue, red,
+│                     green), thickness, solid/dashed, freehand/line/arrow; hold still at the end of a stroke →
+│                     straight line. Highlighter: colours, size. Lasso: freeform or rectangle → Copy, Duplicate,
+│                     Colour, Delete, drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
+│                     Pencil draws (pressure rescaled, 240 Hz points thinned, perfect-freehand); one finger scrolls,
+│                     two pinch and pan together; ☝ draws with a finger. The laptop draws all of it the same.
+├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point (tap → node, size S/M/L) · Edge (tap two nodes, or drag between
+│                     them; empty space makes a node, as Fusion's lines) · Move (edges follow) · Label ($maths$) ·
+│                     Colour · → Arrows (directed) · Tidy (one node size, even spacing, same connections)
 ├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
 │                     watched folder; the laptop attaches it as the annotated copy (status shown)
 ├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here
