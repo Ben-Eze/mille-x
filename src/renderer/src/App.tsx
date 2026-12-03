@@ -17,6 +17,7 @@ import { QuickCapture } from './overlays/Capture'
 import { NewTicket } from './overlays/NewTicket'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
 import { ImgLatex } from './overlays/ImgLatex'
+import { Tips } from './components/Tip'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
@@ -62,6 +63,7 @@ function WorkspaceShell(): ReactNode {
       {Overlay && <Overlay />}
       <Toasts />
       <HintBubble />
+      <Tips />
     </div>
   )
 }
@@ -143,6 +145,7 @@ function MainShell(): ReactNode {
       {Overlay && <Overlay />}
       <Toasts />
       <HintBubble />
+      <Tips />
       <FocusPill />
       <Presenter />
       <SpecTags />

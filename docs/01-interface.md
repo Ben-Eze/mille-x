@@ -174,7 +174,8 @@ SHELL
 ### IC · Icons and words
 
 The default interface uses icons, with few words (`src/renderer/src/components/icons.tsx`; review sheet
-`design/icons/review.html`). Every icon button has a tooltip with its name and key. **Settings › Look › Button
+`design/icons/review.html`). Every icon button has a tooltip with its name and key, shown
+quickly on hover (a styled tip after ~0.3 s, at once when moving along a toolbar; the rail's to its right). **Settings › Look › Button
 labels** switches between *Icons* (default) and *Icons and words*, which puts the words back beside the icons (rail
 names, top-bar search placeholder, Capture keys, device names, pane and toolbar buttons, shelf filter).
 
