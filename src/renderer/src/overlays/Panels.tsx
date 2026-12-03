@@ -222,9 +222,15 @@ export function DevicesPanel(): ReactNode {
   useEffect(() => setRecent(info?.recent ?? []), [info])
   useEffect(() => window.millex?.on<ServerInfo['recent']>('devices:recent', setRecent), [])
   const [help, setHelp] = useState(false)
+  // DS.4: a 6-digit code goes with the QR code (for when the camera can't read the screen), valid 10 minutes
+  const [code, setCode] = useState<{ code: string; until: number } | null>(null)
   useEffect(() => {
-    if (pair && info) QRCode.toDataURL(info.pairUrl, { margin: 1, width: 220, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
+    if (pair && info) QRCode.toDataURL(info.pairUrl, { margin: 2, width: 360, color: { dark: '#111111', light: '#ffffff' } }).then(setQr)
   }, [pair, info])
+  useEffect(() => {
+    if (pair && window.millex) void api<{ code: string; until: number }>('server:pairCode').then(setCode)
+    else setCode(null)
+  }, [pair])
   return (
     <Anchored anchor="T.5" width={460} align="right" spec="T.5">
       <div className="col-flex" style={{ gap: 10 }}>
@@ -285,8 +291,20 @@ export function DevicesPanel(): ReactNode {
         </div>
         {pair && info && (
           <div data-spec-id="DS.4" className="row-flex fadein" style={{ alignItems: 'flex-start', gap: 12 }}>
-            {qr && <img src={qr} width={120} height={120} style={{ borderRadius: 6, flexShrink: 0 }} />}
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Scan with the iPad or phone camera{info.secure ? '' : ' (same Wi-Fi)'}, then Share › Add to Home Screen.<br /><span className="mono" style={{ fontSize: 11 }}>{info.url}/companion.html</span></span>
+            {qr && <img src={qr} width={180} height={180} style={{ borderRadius: 6, flexShrink: 0 }} />}
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              Scan with the iPad or phone camera{info.secure ? '' : ' (same Wi-Fi)'}, then Share › Add to Home Screen.
+              {code && (
+                <>
+                  <br />
+                  Already in the app? Scan QR code there, or type
+                  <span className="mono" style={{ display: 'block', fontSize: 26, letterSpacing: '.18em', color: 'var(--text)', margin: '6px 0' }}>{code.code.slice(0, 3)} {code.code.slice(3)}</span>
+                  valid for 10 minutes.
+                </>
+              )}
+              <br />
+              <span className="mono" style={{ fontSize: 11 }}>{info.url}/companion.html</span>
+            </span>
           </div>
         )}
         <div className="row-flex">

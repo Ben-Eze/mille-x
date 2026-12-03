@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { nameHint, nameWorks, pageBuild, standalone, sync, useCmp } from './state'
 import { ShelfSheet } from './capture'
-import { ScanQr } from './scan'
+import { PairCode, ScanQr } from './scan'
 import { Sheet } from './ui'
 
 export function DeviceMenu({ onClose }: { onClose: () => void }): ReactNode {
@@ -26,6 +26,7 @@ export function DeviceMenu({ onClose }: { onClose: () => void }): ReactNode {
         <span className="label">Pairing</span>
         <span className="muted" style={{ fontSize: 13, lineHeight: 1.5 }}>Laptop › Devices › Pair new device shows a QR code. Scan it here to pair again (another laptop, or after the pairing changed).</span>
         <ScanQr label="Scan QR code" />
+        <PairCode />
       </div>
       {/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && nameHint() && (
         // DS.3: tied to this Wi-Fi's address

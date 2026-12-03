@@ -17,6 +17,7 @@ import { STATUSES } from '@shared/tickets'
 import { log } from './logger'
 import { registerTailscale, secureUrl } from './tailscale'
 import { setLookupListener, startMdns } from './mdns'
+import { checkCode, openCode, type PairCode } from './pairCode'
 import * as C from './companionApi'
 import { buildVsix } from './vsix'
 import { execFile } from 'node:child_process'
@@ -164,6 +165,31 @@ function noteRejected(req: IncomingMessage): void {
   rejected.set(w, n)
   if (n === 1 || n % 50 === 0) log('warn', 'DS', `unpaired request from ${w} (${n}): it needs the QR code from Devices › Pair new device`)
   if (n === 1) note(`${w} reached the laptop but isn't paired: scan the QR code again`, true)
+}
+
+// ------------------------------------------------------------------------------------------------ pairing code (DS.4)
+
+/** The open 6-digit code (pairCode.ts), if any. */
+let pairing: PairCode | null = null
+export function newPairCode(): { code: string; until: number } {
+  pairing = openCode()
+  return { code: pairing.code, until: pairing.until }
+}
+function tryPairCode(code: string, from: string): { token?: string; error?: string } {
+  const r = checkCode(pairing, code)
+  pairing = r.next
+  if (!r.ok) {
+    log('warn', 'DS', `pairing code refused for ${from}: ${r.error}`)
+    return { error: r.error }
+  }
+  log('info', 'DS', `paired with the code: ${from}`)
+  note(`${from} paired with the code`)
+  return { token: token() }
+}
+let logWindow = { start: 0, n: 0 }
+function clientLogBudget(): boolean {
+  if (Date.now() - logWindow.start > 60000) logWindow = { start: Date.now(), n: 0 }
+  return ++logWindow.n <= 20
 }
 
 /** What a companion needs: reading list, shelf, current item, project. */
@@ -327,6 +353,21 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' })
     return void res.end()
   }
+  // DS.4: pair by typing the 6-digit code from Devices › Pair new device (no camera needed)
+  if (url.pathname === '/api/pair' && req.method === 'POST') {
+    const b = await body<{ code?: string }>(req).catch(() => ({}) as { code?: string })
+    return json(res, 200, tryPairCode(String(b.code ?? ''), who(req)))
+  }
+  // D1/D2: errors on a device, into this log (an iPad has no console to read). Unpaired devices may report too
+  // (pairing problems are what most needs seeing), a few a minute.
+  if (url.pathname === '/api/clientlog' && req.method === 'POST') {
+    if (!clientLogBudget()) return json(res, 429, { error: 'Later' })
+    const b = await body<{ where?: string; msg?: string; stack?: string; ua?: string; secure?: boolean }>(req).catch(() => ({ where: 'clientlog', msg: 'unreadable report' }) as { where?: string; msg?: string; stack?: string; ua?: string; secure?: boolean })
+    const paired = (req.headers['x-token'] ?? '') === token()
+    const name = paired ? devices.get(String(req.headers['x-device-id'] ?? ''))?.name ?? 'device' : `unpaired ${who(req)}`
+    log('warn', 'D1', `${name}: ${String(b.where ?? '?').slice(0, 80)}: ${String(b.msg ?? '').slice(0, 500)}`, { stack: b.stack?.slice(0, 800), data: { ua: b.ua?.slice(0, 300), secure: b.secure } })
+    return json(res, 200, { ok: true })
+  }
   if (!url.pathname.startsWith('/api/')) {
     if (url.pathname === '/' || url.pathname === '/companion.html') noteVisit(req, url.searchParams.get('t'))
     return serveStatic(res, url.pathname)
@@ -386,12 +427,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname.startsWith('/api/note/')) {
       const n = C.note(decodeURIComponent(url.pathname.slice(10)))
       return n ? json(res, 200, n) : json(res, 404, { error: 'No such note' })
-    }
-    // D1/D2: errors on a device, into this log (an iPad has no console to read)
-    if (url.pathname === '/api/clientlog' && req.method === 'POST') {
-      const b = await body<{ where?: string; msg?: string; stack?: string; ua?: string; secure?: boolean }>(req)
-      log('warn', 'D1', `${devices.get(device)?.name ?? 'device'}: ${b.where ?? '?'}: ${b.msg ?? ''}`, { stack: b.stack, data: { ua: b.ua, secure: b.secure } })
-      return json(res, 200, { ok: true })
     }
     if (url.pathname.startsWith('/api/bib/')) return json(res, 200, { bibtex: C.bibtex(url.pathname.slice(9)) })
     // Pictures in notes (notes/images/… or a path relative to the research root), only from inside the project's notes
@@ -527,6 +562,7 @@ export function startServer(listen = true, host = '0.0.0.0'): void {
   ipcMain.on('state:current', (_e, id: string | null) => (current = id))
   ipcMain.handle('devices:list', () => [...devices.values()])
   ipcMain.handle('server:info', () => serverInfo())
+  ipcMain.handle('server:pairCode', () => newPairCode())
   ipcMain.handle('server:addressMode', (_e, m: AddressMode) => {
     writeConfig({ ...readConfig(), companionAddress: m } as never)
     return serverInfo()
