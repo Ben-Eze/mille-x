@@ -172,15 +172,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const [hls, setHls] = useState<Hl[]>([])
   // Tools and their settings (remembered on this iPad)
   /** null: no tool in hand (the Pencil scrolls) */
-  const [tool, setTool] = useState<Tool | null>('pen')
+  const [tool, setTool] = useState<Tool | null>(() => load<Tool>('millex.tool', 'pen'))
   const [penColours, setPenColours] = useState<string[]>(() => load('millex.penColours', ['#1F1F1F', '#2B5DA8', '#C0392B', '#1E8449']))
-  const [penIdx, setPenIdx] = useState(0)
+  const [penIdx, setPenIdx] = useState(() => load('millex.penIdx', 0))
   // Three size presets per tool: tap one to use it, tap it again to change it
   const [penSizes, setPenSizes] = useState<number[]>(() => load('millex.penSizes', [0.6, 1, 1.8]))
-  const [penSizeIdx, setPenSizeIdx] = useState(1)
+  const [penSizeIdx, setPenSizeIdx] = useState(() => load('millex.penSizeIdx', 1))
   const penWidth = penSizes[penSizeIdx] ?? 1
-  const [penDash, setPenDash] = useState(false)
-  const [penArrow, setPenArrow] = useState<'none' | 'end' | 'both'>('none')
+  const [penDash, setPenDash] = useState(() => load('millex.penDash', false))
+  const [penArrow, setPenArrow] = useState<'none' | 'end' | 'both'>(() => load('millex.penArrow', 'none'))
   /** arrowheads' length (share of the first heads'); hold the arrow button to change it */
   const [penHead, setPenHead] = useState<number>(() => load('millex.penHead', ARROW_HEAD))
   const [headEdit, setHeadEdit] = useState(false)
@@ -188,19 +188,19 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   /** the first page's width in mm (sizes are shown in mm on it); A4 until it's known */
   const [pageMm, setPageMm] = useState(210)
   const [markColours, setMarkColours] = useState<string[]>(() => load('millex.markColours', ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']))
-  const [markIdx, setMarkIdx] = useState(0)
+  const [markIdx, setMarkIdx] = useState(() => load('millex.markIdx', 0))
   const [markSizes, setMarkSizes] = useState<number[]>(() => load('millex.markSizes', [0.6, 1, 1.6]))
-  const [markSizeIdx, setMarkSizeIdx] = useState(1)
+  const [markSizeIdx, setMarkSizeIdx] = useState(() => load('millex.markSizeIdx', 1))
   const markSize = markSizes[markSizeIdx] ?? 1
   const [eraserSizes, setEraserSizes] = useState<number[]>(() => load('millex.eraserSizes', [0.008, 0.016, 0.032]))
-  const [eraserIdx, setEraserIdx] = useState(1)
+  const [eraserIdx, setEraserIdx] = useState(() => load('millex.eraserIdx', 1))
   const eraserR = eraserSizes[eraserIdx] ?? 0.016
   const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter' | 'eraser'; i: number } | null>(null)
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>(() => load('millex.lassoKind', 'free'))
   /** the lasso's Transform: handles on the selection; `thick`: line widths scale with it */
   const [xmode, setXmode] = useState(false)
   const [thick, setThick] = useState<boolean>(() => load('millex.xformThick', true))
-  const [textSize, setTextSize] = useState(0.022)
+  const [textSize, setTextSize] = useState(() => load('millex.textSize', 0.022))
   const [graph, setGraph] = useState(false)
   const [gtool, setGtool] = useState<GraphTool>('point')
   /** D1.6: node and edge size together, one of five stops; the slider also resizes the cluster in hand */
@@ -266,6 +266,17 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   useEffect(() => save('millex.penHead', penHead), [penHead])
   useEffect(() => save('millex.lassoKind', lassoKind), [lassoKind])
   useEffect(() => save('millex.xformThick', thick), [thick])
+  // What's in hand is kept too (the tool, which colour and size of each, dashed, arrows, text size), so the next paper
+  // or the next visit starts as you left it rather than with the middle size. Putting the tool down isn't kept.
+  useEffect(() => void (tool && save('millex.tool', tool)), [tool])
+  useEffect(() => save('millex.penIdx', penIdx), [penIdx])
+  useEffect(() => save('millex.penSizeIdx', penSizeIdx), [penSizeIdx])
+  useEffect(() => save('millex.penDash', penDash), [penDash])
+  useEffect(() => save('millex.penArrow', penArrow), [penArrow])
+  useEffect(() => save('millex.markIdx', markIdx), [markIdx])
+  useEffect(() => save('millex.markSizeIdx', markSizeIdx), [markSizeIdx])
+  useEffect(() => save('millex.eraserIdx', eraserIdx), [eraserIdx])
+  useEffect(() => save('millex.textSize', textSize), [textSize])
   useEffect(() => {
     if (!sel) setXmode(false)
   }, [sel])
@@ -306,6 +317,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   // the laptop only. Changes not sent yet are laid over what comes back, and a reply that crossed a change made or
   // sent meanwhile is skipped (the next one has it). Only ever reads: nothing is deleted on either side by this.
   const localGen = useRef(0)
+  const keepPlace = useRef<{ page: number; fy: number } | null>(null)
   useEffect(() => {
     let stop = false
     let tag = ''
@@ -347,11 +359,23 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
 
   useEffect(() => {
     if (!stage.current) return
-    const ro = new ResizeObserver(([e]) => setFit(Math.max(300, Math.min(1100, e.contentRect.width - 48))))
+    // A new width (the iPad turned, split view): the same place stays in view, not the same scroll offset
+    const ro = new ResizeObserver(([e]) => {
+      const f = Math.max(300, Math.min(1100, e.contentRect.width - 48))
+      setFit((cur) => {
+        if (cur !== f && stage.current && !keepPlace.current) keepPlace.current = placeAt(stage.current)
+        return f
+      })
+    })
     ro.observe(stage.current)
     return () => ro.disconnect()
   }, [])
   const width = Math.round(fit * zoom)
+  useLayoutEffect(() => {
+    const p = keepPlace.current
+    keepPlace.current = null
+    if (p && stage.current) scrollToPlace(stage.current, p)
+  }, [fit])
 
   // Pages in reading order (the PDF's and inserted ones), and what's on each
   const inserted = useMemo(() => objects.filter((o): o is Inserted => o.kind === 'page'), [objects])
@@ -1613,12 +1637,14 @@ const Page = memo(function Page({
   const box = useRef<HTMLDivElement>(null)
   /** the piece's frame, when it's a piece or a strip (the page inside it is whole, shifted up) */
   const frame = useRef<HTMLDivElement>(null)
-  // the strip's ×: asks first; the question goes by itself after a few seconds
+  // the strip's ×: asks first; a tap anywhere else is "no"
   const [askRemove, setAskRemove] = useState(false)
+  const ask = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!askRemove) return
-    const t = setTimeout(() => setAskRemove(false), 5000)
-    return () => clearTimeout(t)
+    const away = (e: PointerEvent): void => void (!ask.current?.contains(e.target as globalThis.Node | null) && setAskRemove(false))
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
   }, [askRemove])
   const holder = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
@@ -1965,10 +1991,10 @@ const Page = memo(function Page({
           </span>
           {askRemove ? (
             // An "are you sure" first: the × is small and easy to hit by accident (Undo also brings it back)
-            <div className="r-strip-ask" onPointerDown={(e) => e.stopPropagation()}>
-              <span>Remove this strip and what's on it?</span>
-              <button className="r-strip-yes" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false); onStrip('remove', pageKey) }}>Remove</button>
-              <button className="r-strip-no" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false) }}>Keep</button>
+            <div ref={ask} className="r-strip-ask" onPointerDown={(e) => e.stopPropagation()}>
+              <span>Remove strip and contents?</span>
+              <button className="r-strip-yes" aria-label="Remove" title="Remove" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false); onStrip('remove', pageKey) }}><RI n="delete" s={20} /></button>
+              <button className="r-strip-no" aria-label="Cancel" title="Cancel" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false) }}><I n="close" s={18} /></button>
             </div>
           ) : (
             <button className="r-strip-x" aria-label="Remove this strip" title="Remove this strip (and what's on it)" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(true) }}>
