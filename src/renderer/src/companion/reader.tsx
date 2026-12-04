@@ -30,6 +30,8 @@ import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
 import { fetchCached, headers, pdfUrl, reportError, send, useCmp } from './state'
 import { I, Sheet, SyncDot } from './ui'
+import { HOLD_MS as TRACK_HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from './track'
+import type { TrackView } from '@shared/companion'
 import { READER_ICONS, type ReaderIcon, type ReaderIconName } from './readerIcons'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -123,8 +125,8 @@ function pageSpan(stage: HTMLElement, key: number): { top: number; h: number } |
   const top = Math.min(...rs.map((r) => r.t))
   return { top, h: Math.max(...rs.map((r) => r.t + r.h)) - top }
 }
-function placeAt(stage: HTMLElement): { page: number; fy: number } | null {
-  const y = stage.scrollTop + stage.clientHeight * PLACE_AT
+function placeAt(stage: HTMLElement, frac = PLACE_AT): { page: number; fy: number } | null {
+  const y = stage.scrollTop + stage.clientHeight * frac
   for (const el of stage.querySelectorAll<HTMLElement>('[data-page]')) {
     if (!el.offsetHeight || topIn(stage, el) + el.getBoundingClientRect().height + 16 <= y) continue
     const key = Number(el.dataset.page)
@@ -343,9 +345,118 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     send({ kind: 'place.show', item: id, ...p })
     say(`Showing p.${p.page} on the laptop`)
   }
+
+  // ---------------------------------------------------------------------------------------------- D1.8 live follow
+  // Hold the button: the laptop follows this reader live; hold the laptop's: this reader follows the laptop. The
+  // leader sends its view when its scrolling stops; the follower (zoomed out) moves only when that view is off its
+  // screen: a glide, or a jump when it's far. Scrolling or panning the follower (not zooming) ends it, and so does
+  // pressing either button again.
+  const track = useTrack((s) => s.track)
+  const leading = !!track && track.primary === 'ipad' && track.item === id
+  const following = !!track && track.primary === 'laptop' && track.item === id
+  const viewNow = (): TrackView | null => {
+    const el = stage.current
+    const mid = el && placeAt(el)
+    if (!el || !mid) return null
+    return { item: id, ...mid, top: placeAt(el, 0) ?? mid, bottom: placeAt(el, 1) ?? mid }
+  }
+  const toggleLive = (): void => {
+    if (useTrack.getState().track) {
+      stopTrack()
+      say('Stopped following')
+      return
+    }
+    const v = viewNow()
+    if (!v) return
+    startTrack(v)
+    say('Live: the laptop follows this page · press again to stop')
+  }
+  const liveHold = useRef<number | null>(null)
+  const holdDown = (): void => {
+    liveHold.current = window.setTimeout(() => {
+      liveHold.current = null
+      toggleLive()
+    }, TRACK_HOLD_MS)
+  }
+  const holdUp = (fire: boolean): void => {
+    if (liveHold.current === null) return
+    clearTimeout(liveHold.current)
+    liveHold.current = null
+    if (fire) (useTrack.getState().track ? toggleLive : showOnLaptop)()
+  }
+  const userMoved = (): void => {
+    if (useTrack.getState().track?.primary !== 'laptop') return
+    stopTrack()
+    say('Stopped following the laptop')
+  }
+  // Leading: the view when scrolling stops (and at once when the paper opens)
+  const leadTimer = useRef(0)
+  useEffect(() => {
+    if (!leading || !doc) return
+    const t = setTimeout(() => void ((v) => v && updateTrack(v))(viewNow()), 600)
+    return () => clearTimeout(t)
+  }, [leading, doc])
+  // Following: zoomed out when it starts; then to the leader's view when that's off this screen
+  const followed = useRef<string | null>(null)
+  useEffect(() => {
+    if (!following || !track || followed.current === track.id) return
+    followed.current = track.id
+    setZoom((z) => clampZoom(Math.min(z, 0.6)))
+  }, [following, track?.id])
+  useEffect(() => {
+    if (!following || !track || !doc) return
+    const t = setTimeout(() => {
+      const el = stage.current
+      if (!el) return
+      const yOf = (p: { page: number; fy: number }): number | null => {
+        const sp = pageSpan(el, p.page)
+        return sp ? sp.top + p.fy * sp.h : null
+      }
+      const a = yOf(track.top)
+      const b = yOf(track.bottom)
+      if (a === null || b === null) return
+      const top = el.scrollTop
+      const h = el.clientHeight
+      if (a >= top && b <= top + h) return // in view already: small moves change nothing here
+      const target = b - a <= h ? (a + b) / 2 - h / 2 : a - 16
+      if (Math.abs(target - top) > 3 * h) el.scrollTop = target
+      else el.scrollTo({ top: target, behavior: 'smooth' })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [following, track?.id, track?.top.page, track?.top.fy, track?.bottom.page, track?.bottom.fy, doc, zoom])
+  // Following: a finger moving the page (or the Pencil, when it scrolls) ends it; two fingers (zoom) don't
+  useEffect(() => {
+    const el = stage.current
+    if (!following || !el) return
+    let start: { id: number; x: number; y: number } | null = null
+    const counts = (t: Touch): boolean => !(drawingRef.current && (t as Touch & { touchType?: string }).touchType === 'stylus')
+    const down = (e: TouchEvent): void => {
+      const ts = [...e.touches].filter(counts)
+      start = ts.length === 1 ? { id: ts[0].identifier, x: ts[0].clientX, y: ts[0].clientY } : null
+    }
+    const move = (e: TouchEvent): void => {
+      const ts = [...e.touches].filter(counts)
+      if (!start || ts.length !== 1 || ts[0].identifier !== start.id) return void (ts.length > 1 && (start = null))
+      if (Math.hypot(ts[0].clientX - start.x, ts[0].clientY - start.y) > 12) {
+        start = null
+        userMoved()
+      }
+    }
+    el.addEventListener('touchstart', down, { passive: true })
+    el.addEventListener('touchmove', move, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', down)
+      el.removeEventListener('touchmove', move)
+    }
+  }, [following])
+
   const onScroll = (): void => {
     const el = stage.current
     if (!el) return
+    if (leading) {
+      clearTimeout(leadTimer.current)
+      leadTimer.current = window.setTimeout(() => void ((v) => v && updateTrack(v))(viewNow()), 300)
+    }
     let cur = order[0]?.key ?? 1
     for (const p of el.querySelectorAll<HTMLElement>('[data-page]')) if (p.offsetTop - el.scrollTop < el.clientHeight / 2) cur = Number(p.dataset.page)
     if (cur !== current) {
@@ -862,6 +973,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }, [find?.pages, doc])
   const goMatch = (m: Match | undefined): void => {
     if (!m || !stage.current) return
+    userMoved()
     const el = stage.current.querySelector<HTMLElement>(`[data-page="${m.page}"]`)
     if (!el) return
     stage.current.scrollTop = el.offsetTop + m.fy * el.clientHeight - stage.current.clientHeight / 3
@@ -1006,7 +1118,19 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
         {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
-        <button className="c-icon" data-spec-id="D1.7" onClick={showOnLaptop} aria-label="Show on the laptop" title="Show this place on the laptop"><I n="tolaptop" /></button>
+        <button
+          className={`c-icon${track ? ' on live-on' : ''}`}
+          data-spec-id="D1.7"
+          onPointerDown={() => holdDown()}
+          onPointerUp={() => holdUp(true)}
+          onPointerLeave={() => holdUp(false)}
+          onPointerCancel={() => holdUp(false)}
+          onContextMenu={(e) => e.preventDefault()}
+          aria-label="Show on the laptop"
+          title={track ? (leading ? 'The laptop follows this page · press to stop' : 'Following the laptop · press to stop') : 'Show this place on the laptop · hold: the laptop keeps following'}
+        >
+          <I n={following ? 'toipad' : 'tolaptop'} />
+        </button>
         <button className="c-icon" onClick={() => open(pdfUrl(id))} aria-label="Open the PDF" title="Open the PDF (to save or share it)"><I n="share" /></button>
         <SyncDot text={false} />
       </div>
@@ -1255,7 +1379,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           )}
         </div>
       </div>
-      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView()} onInsert={insertPage} onRemove={removePage} />}
+      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => { userMoved(); stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView() }} onInsert={insertPage} onRemove={removePage} />}
       {labelFor && (
         <TextSheet
           title={labelFor.kind === 'edge' ? 'Edge label' : 'Node label'}

@@ -420,7 +420,8 @@ P4
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 ├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
 ├─ P4.7 Spring      [spring] / B: a point to come back to; B again springs back (and back again) · Shift+B removes
-└─ D1.7 [On iPad]   [toipad] / I: the iPad opens this paper at the same page and height (see D1.7)
+└─ D1.7 [On iPad]   [toipad] / I: the iPad opens this paper at the same page and height (see D1.7); hold it
+                    (or Shift+I) for a live follow (D1.8)
 ```
 **P4.8 switcher:** Ctrl+O (or the title) opens a list of this project's PDFs, always ordered by last opened, each
 with authors, year, page and when you last opened it; the open one is marked. Type to filter (title, authors, key,
@@ -783,6 +784,12 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     there within a sync (≈4 s). The place = page + how far down it, at the reading line (35% down the
 │                     view, as the spring); an added page counts as the end of the page before it, a split page as one.
 │                     Icons: laptop and iPad on a diagonal, the arrow pointing at the one that will move.
+├─ D1.8 Live follow  Hold that button (or Shift+I on the laptop): the other device keeps following this one. It
+│                     zooms out when it starts; the leader sends its view when its scrolling stops; the follower
+│                     moves only when that view is off its screen: a glide, or a jump when it's more than three
+│                     screens away; a new paper on the leader opens on the follower. Ends when you scroll or pan
+│                     the follower yourself (zooming doesn't), or press either button again. The button pulses
+│                     green while it's on. Passed on at once (laptop: IPC; iPad: /api/track long poll).
 └─ (later) ink notebooks: blank/grid pages attached to an item or thread → P5 Ink
 ```
 

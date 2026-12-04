@@ -24,6 +24,7 @@ import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
 import { api, itemById, useData } from './state/data'
 import { openItem } from './state/open'
+import { useTrack, watchTrack } from './state/track'
 import { loadReminderSettings } from './state/tickets'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
@@ -81,6 +82,19 @@ function MainShell(): ReactNode {
   const overlay = useStore((s) => s.overlay)
   const focusMode = useStore((s) => s.focusMode)
   const devOpen = useStore((s) => s.devOpen)
+
+  // D1.8 · live follow: when the iPad leads and opens another paper, the Reader opens it too
+  useEffect(() => {
+    if (!window.millex || isWorkspace) return
+    watchTrack()
+    return useTrack.subscribe((s, prev) => {
+      const t = s.track
+      if (!t || t.primary !== 'ipad' || (prev.track?.id === t.id && prev.track.item === t.item)) return
+      const it = itemById(t.item)
+      if (it && useStore.getState().panes.reader.doc !== it.id) openItem(it)
+      if (prev.track?.id !== t.id) useStore.getState().toast('Live: following the iPad · scroll here or press its button again to stop', 'ok')
+    })
+  }, [])
 
   // D1.7 · the iPad's "show this on the laptop": open the paper in the Reader at the iPad's page and height
   useEffect(() => {

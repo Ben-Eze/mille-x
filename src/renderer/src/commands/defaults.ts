@@ -433,6 +433,7 @@ export function registerDefaults(): void {
     { id: 'reader.spring', title: 'Reader: set a spring / spring back', group: 'Pane keys', keys: ['B'], scope: 'reader', spec: 'P4.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-spring')) },
     { id: 'reader.springClear', title: 'Reader: remove the spring', group: 'Pane keys', keys: ['Shift+B'], scope: 'reader', spec: 'P4.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-spring', { detail: { clear: true } })) },
     { id: 'reader.toIpad', title: 'Reader: show this place on the iPad', group: 'Pane keys', keys: ['I'], scope: 'reader', spec: 'D1.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-toipad')) },
+    { id: 'reader.trackIpad', title: 'Reader: the iPad follows this Reader live (again: stop)', group: 'Pane keys', keys: ['Shift+I'], scope: 'reader', spec: 'D1.8', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-toipad', { detail: { live: true } })) },
     { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: 500, behavior: 'smooth' }) },
     { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: -500, behavior: 'smooth' }) }
   )
