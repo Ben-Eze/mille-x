@@ -749,8 +749,12 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     button for the arrowhead length, in mm, ↺ back to 40% of the first heads). Pen dashes run
 │                     from the start of the line with a fixed dash and gap, so the dashes already drawn never
 │                     change while drawing (the last may be cut short); graph edges fit theirs to the length.
-│                     Arrowheads are open (two strokes from the tip). Eraser: three sizes, a dotted ring shows its
-│                     area while erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or
+│                     Arrowheads are open (two strokes from the tip). Highlighter: freehand (ink) or on the text
+│                     (one button showing both, the one in use in orange): on the text, a Pencil drag marks whole words
+│                     from where it lands, as the laptop's selection does, and lifting saves a real highlight (the
+│                     laptop's kind: in Yours, groups, Claude's context; a tap alone doesn't highlight; pages without
+│                     text get ink). Eraser: three sizes, a dotted ring shows its
+│                     area while erasing; it also removes text highlights (the laptop's too). Hold still at the end of a stroke → straight line. Lasso: freeform or
 │                     rectangle (two icons beside it); a freeform lasso stays open (no line back to the start)
 │                     until the pen lifts. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
 │                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
