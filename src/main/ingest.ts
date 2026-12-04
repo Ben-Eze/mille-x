@@ -2,14 +2,13 @@
 // (named by citation key), and create the item. Sources: arXiv API, Crossref, YouTube oEmbed, GitHub API, the page
 // itself (citation_* / og: meta tags). No accounts or keys needed.
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
-import { basename, extname, isAbsolute, join, relative } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { DetectResult, Item, SaveOptions } from '@shared/types'
 import { addMember, addTrail, allItems, currentProject, findDuplicate, getItem, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
 import { sameWork } from '@shared/dupes'
 import { isAbs } from '@shared/paths'
-import { readConfig } from './config'
 import { log } from './logger'
 
 const UA = 'mille-X research tool (https://github.com/Ben-Eze/mille-x)'
@@ -296,13 +295,9 @@ function intoPapers(path: string, name: string, move: boolean): string {
   return dest
 }
 
-/** A file outside the research root exists on one computer only, so it is never referenced in place (P2, OneDrive)...
- *  except in the GoodNotes export folder, which stays referenced (D1: GoodNotes re-exports over the same file). */
+/** A file outside the research root exists on one computer only, so it is never referenced in place (P2, OneDrive). */
 function outsideRoot(abs: string): boolean {
-  if (!isAbs(toStoredPath(abs))) return false
-  const gn = readConfig().goodnotesFolder
-  const r = gn ? relative(gn, abs) : '..'
-  return !r || r.startsWith('..') || isAbsolute(r)
+  return isAbs(toStoredPath(abs))
 }
 
 /** Add a local file (PDF, .md, .txt). Files outside the research root are copied into papers\ (moved with `move`, the
@@ -364,7 +359,7 @@ export async function fetchPdfFor(id: string): Promise<Item> {
  *  which only that computer has. On the computer that has it, copy it into papers\ so every computer sees it. */
 export function adoptFiles(it: Item): Item {
   const patch: Partial<Item> = {}
-  for (const k of ['file', 'annotated'] as const) {
+  for (const k of ['file'] as const) {
     const s = it[k]
     if (!s || !isAbs(s)) continue
     const rel = toStoredPath(s)
@@ -372,9 +367,9 @@ export function adoptFiles(it: Item): Item {
       patch[k] = rel // inside the root after all: store it relative
       continue
     }
-    if (!existsSync(s) || !outsideRoot(s)) continue // on another computer (adopted when mille-X runs there), or GoodNotes'
+    if (!existsSync(s) || !outsideRoot(s)) continue // on another computer (adopted when mille-X runs there)
     try {
-      patch[k] = toStoredPath(intoPapers(s, (it.key || 'file') + (k === 'annotated' ? '-annotated' : ''), false))
+      patch[k] = toStoredPath(intoPapers(s, it.key || 'file', false))
       log('info', 'O2', `copied ${basename(s)} into papers\\ so other computers can open it`)
     } catch (e) {
       log('warn', 'O2', `couldn't copy ${s} into papers\\: ${(e as Error).message}`)

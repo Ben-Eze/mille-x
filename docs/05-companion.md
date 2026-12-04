@@ -43,9 +43,7 @@ Tabs: **Board · Notes · ＋ · Claude · Library**. ⋯ (top right) holds the 
    undo; colours. A finger scrolls and the Pencil draws. Ink appears in the laptop's Reader live, and the laptop's
    highlights show on the iPad. Pages load as you reach them. Jump to a page. Keep your place. (Read, the first
    section.)
-2. **GoodNotes.** Open the paper in GoodNotes (the PDF is named with its citation key, so the export finds its way
-   back). Export from GoodNotes into the watched folder and the laptop attaches it as the annotated version. See
-   whether it's attached, and read the GoodNotes version here too (Original | GoodNotes).
+2. *(GoodNotes round trip: removed 4 Dec 2026, not needed. The PDF can still be opened, saved or shared.)*
 3. **Follow the laptop.** Whatever is open in the laptop's Reader opens here (Follow laptop).
 4. Then the phone's set, with more room: board, notes, library and bibliography, Claude chats.
 
@@ -55,7 +53,7 @@ folds away.
 ## Done in this round (3 Dec 2026, `feat/companion-apps`)
 
 Built: everything above. The phone has Board, Notes, ＋, Claude and Library tabs, with ⋯ for the shelf and pairing.
-The iPad has the reader (Pencil ink, laptop highlights, zoom, page jump, undo, GoodNotes) and the same views in a
+The iPad has the reader (Pencil ink, laptop highlights, zoom, page jump, undo, same place as the laptop) and the same views in a
 sidebar. Underneath: an outbox for every change, and one snapshot with "unchanged" replies.
 
 Left out, on purpose or for later:

@@ -39,7 +39,8 @@ listed, with the reason.
   too), local files (downloaded PDFs, e.g. via university access instead of building SSO into the tool), markdown
   and text documents.
 - **GoodNotes:** integrate if possible; more ambitious, a simplified GoodNotes-like experience where the iPad
-  connects and notes appear instantly in the tool.
+  connects and notes appear instantly in the tool. *(4 Dec 2026: the iPad reader is that experience; the GoodNotes
+  round trip (watched export folder, annotated copies) was removed as not needed: PDFs can be imported/exported.)*
 - **Overleaf/LaTeX:** papers are written in Overleaf, so it must connect.
 - **Code:** look at other people's code (and highlight parts), and keep own projects, from large repos to random
   snippets, easily.

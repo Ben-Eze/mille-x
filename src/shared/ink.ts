@@ -4,7 +4,7 @@
 // Strokes drawn since the Pencil's samples are cleaned as they come (v: 2, shared/penInput.ts) are drawn nearly as
 // they are: their points are already smooth, so perfect-freehand's streamline (which makes the line trail behind
 // the pen) is kept light, the end is exactly where the pen is, and pressure moves the width only a little (a ball
-// pen, as GoodNotes draws by default). Older strokes keep the heavier smoothing they were drawn with.
+// pen, as notes apps draw by default). Older strokes keep the heavier smoothing they were drawn with.
 //
 // Dashed strokes are a stroked centre line with a fixed dash and gap from its start: the last dash may be cut short,
 // but the dashes already drawn never shift while the line is being drawn (a graph's edges, drawn whole, fit theirs

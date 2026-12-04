@@ -128,8 +128,7 @@ export function isAllowedFile(abs: string): boolean {
   if ([r.research, r.code].some((root) => a.startsWith(norm(root) + sep))) return true
   return allItems().some((i) => {
     const f = itemFile(i)
-    const g = i.annotated ? fromStoredPath(i.annotated) : null
-    return (f !== null && norm(f) === a) || (g !== null && norm(g) === a)
+    return f !== null && norm(f) === a
   })
 }
 

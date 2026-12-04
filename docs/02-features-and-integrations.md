@@ -106,7 +106,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Local files from outside the research root (Downloads, Desktop…) are **copied into `papers/`**, never referenced
   in place: a path outside the root exists on one computer only. Items added before this are adopted on whichever
   computer has the file (at start and when opened); elsewhere the Reader says the file is on another computer and
-  offers *Find the file…*. Exception: the GoodNotes export folder stays referenced (D1). Stored paths inside the root
+  offers *Find the file…*. Stored paths inside the root
   are relative with `/` (P4.4, P5.1).
 - **One work, one item (P2.5).** `url` and `file` live on the same item. Same work = same arXiv id or DOI, same
   link, a PDF whose file name is the link's (downloaded from it), or the same title (≥ 12 characters); never two

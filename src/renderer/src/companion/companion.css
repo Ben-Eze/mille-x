@@ -144,7 +144,7 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .c-board-snap .board-col { scroll-snap-align: center; scroll-snap-stop: always; }
 .cmp .spacer { flex: 1; }
 
-/* Reader toolbar (D1.3), laid out like GoodNotes: tools, then the current tool's colours and sizes */
+/* Reader toolbar (D1.3), tools, then the current tool's colours and sizes */
 .r-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--line); background: var(--bg-pane); flex-shrink: 0; overflow-x: auto; }
 .r-toolbar .r-tool { width: 42px; height: 40px; }
 .r-toolbar .r-tool.wide { width: auto; padding: 0 10px; font: 600 15px var(--font); }
