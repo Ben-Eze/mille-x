@@ -249,6 +249,15 @@ Easy wins may be pulled earlier (quick capture, download catch).
   thickness scaling multiplies stroke `width`, node `r`, edge `width` and text `size` by √|det|; text is re-anchored
   on its box's middle (it isn't turned). Page drawings go through one queue (two at a time, nearest the middle of
   the screen first); a canvas already ≥ the needed resolution (and ≤ 2.6× it) is kept on zoom-out.
+- iPad strips (split a page): an inserted page with `cut` (0–1 down the PDF page `floor(page)`), keyed between that
+  page and the next so older builds and the laptop still show it as a thin page right after its page.
+  `pageLayout` turns the order into pieces (page k [0, cut₁], strip, page k [cut₁, cut₂] …); each piece is a window
+  (clip-path) onto the whole page, so ink keeps one coordinate space per page and a stroke drawn on any piece lands
+  on its page; the live layer paints every piece of the page. A strip's height is its `aspect`; resizing it rescales
+  the y of what's on it by old/new so nothing moves. "After this page" means after its strips (`newPageKey`).
+- **Accept (D1.3 pages):** Pages › before/after adds a whole page beside the one in view; Split + a tap at 30% shows
+  page [0, 0.3], the strip, page [0.3, 1] with no gap; dragging the arrows changes its height and leaves its ink in
+  place; × removes it; undo restores it; the page counter ignores strips.
 - **Accept (D1.3 tools):** a dashed pen stroke's `stroke-dasharray` is the same at every point while drawing; tapping
   the tool in hand leaves no tool on and the Pencil scrolls; a freeform lasso shows an open polyline until lift;
   Transform: corner drag scales evenly, side drag one axis, the turn handle snaps within 6° of each 45°, mirror

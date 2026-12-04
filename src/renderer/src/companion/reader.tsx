@@ -4,8 +4,10 @@
 // (rectangle or freeform: cut, copy, duplicate, colour, delete, move, and Transform: scale from the corners or one
 // side, turn with 45° snaps, mirror; line thickness along or kept), text boxes, search, and Maths › Graph mode: points, edges (tap two nodes, or drag between them;
 // empty space makes a node, as Fusion's lines do), move (edges follow), labels ($maths$), colour, Tidy. Hold the pen
-// still for a moment at the end of a stroke and it becomes a straight line. Insert blank, lined or squared pages
-// between the PDF's (page menu).
+// still for a moment at the end of a stroke and it becomes a straight line. Pages (the page icon): a blank or lined
+// page before or after the one in view, or split the page where you tap and set a strip of paper into it, its height
+// dragged with the arrows (notes where there's no room, without a whole page). Blank, lined or squared pages also
+// from the page slider.
 //
 // One finger scrolls; two fingers pinch and pan together (the pages are transformed during the gesture and redrawn
 // sharp when it ends); the Pencil draws. Ink and page objects sync as operations merged by id (DS.2) and are drawn
@@ -21,7 +23,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
-import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, insertKey, lassoSelect, mapXY, moved, newId, nodeAt, pageOrder, rectPoly, scaleAbout, snap45, tidy, transformed, turnAbout, type Affine, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
+import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, isStrip, lassoSelect, newPageKey, pageLayout, mapXY, moved, newId, nodeAt, pageOrder, rectPoly, scaleAbout, snap45, tidy, transformed, turnAbout, type Affine, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
@@ -156,7 +158,9 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const [graphStop, setGraphStop] = useState(2)
   const [activeNode, setActiveNode] = useState<string | null>(null)
   const [arrows, setArrows] = useState(false)
-  const [menu, setMenu] = useState<'maths' | null>(null)
+  const [menu, setMenu] = useState<'maths' | 'pages' | null>(null)
+  /** Pages › Split: the paper of the strip the next tap on a page sets in, there */
+  const [splitPaper, setSplitPaper] = useState<Inserted['paper'] | null>(null)
   // Selection, clipboard, a pending edge, what's live
   const [sel, setSel] = useState<{ page: number; s: Selection } | null>(null)
   const [clip, setClip] = useState<{ strokes: InkStroke[]; objects: AnnObject[]; page: number } | null>(null)
@@ -167,12 +171,13 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   // edge) go through React state, which redraws the page.
   const liveRef = useRef<Live | null>(null)
   const liveState = useRef<Live | null>(null)
-  const painters = useRef(new Map<number, Painter>())
+  const painters = useRef(new Map<number, Set<Painter>>())
+  const paintOn = (page: number, what: LivePaint | null | 'commit'): void => painters.current.get(page)?.forEach((p) => p(what))
   const setL = (v: Live | null, saving = false): void => {
     const prev = liveRef.current
     liveRef.current = v
-    if (prev && PAINTED.has(prev.kind) && !(v && PAINTED.has(v.kind) && v.page === prev.page)) painters.current.get(prev.page)?.(saving ? 'commit' : null)
-    if (v && PAINTED.has(v.kind)) painters.current.get(v.page)?.(livePaint(v))
+    if (prev && PAINTED.has(prev.kind) && !(v && PAINTED.has(v.kind) && v.page === prev.page)) paintOn(prev.page, saving ? 'commit' : null)
+    if (v && PAINTED.has(v.kind)) paintOn(v.page, livePaint(v))
     const state = v && !PAINTED.has(v.kind) ? v : null
     if (state !== liveState.current) {
       liveState.current = state
@@ -198,7 +203,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   /** a tool (or a maths mode) is in hand: the Pencil draws rather than scrolls */
-  const drawing = !annotated && (graph || tool !== null)
+  const drawing = !annotated && (graph || tool !== null || splitPaper !== null)
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
   const queueInk = useCmp((s) => s.queueInk)
@@ -267,6 +272,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   // Pages in reading order (the PDF's and inserted ones), and what's on each
   const inserted = useMemo(() => objects.filter((o): o is Inserted => o.kind === 'page'), [objects])
   const order = useMemo(() => (doc ? pageOrder(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
+  // What's on the scroll: pages, and the pieces of pages that strips split
+  const layout = useMemo(() => (doc ? pageLayout(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
+  /** whole pages (strips aren't counted: they're part of their page) */
+  const pages = useMemo(() => order.filter((p) => !p.inserted || !isStrip(p.inserted)), [order])
   const aspectOf = useCallback((key: number): number => inserted.find((p) => p.page === key)?.aspect ?? aspect[Math.round(key) - 1] ?? aspect[0] ?? 1.3, [inserted, aspect])
   // Per page, the same list as before unless that page changed: a new stroke redraws its page, not every page
   const strokesBy = useByPage(strokes)
@@ -428,8 +437,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
-  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
+  const st = useRef({ splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
+  st.current = { splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
   const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -441,6 +450,12 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         const a = c.aspectOf(page)
         const objs = c.objectsBy.get(page) ?? []
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
+        if (c.splitPaper) {
+          // Pages › Split: the strip goes in where the page was tapped (PDF pages only)
+          if (Number.isInteger(page)) addStrip(page, p[1], c.splitPaper)
+          setSplitPaper(null)
+          return
+        }
         if (c.graph) {
           if (c.gtool === 'point') {
             const n: AnnObject = { id: newId(), kind: 'node', page, x: xy[0], y: xy[1], r: GRAPH_SIZES[c.graphStop].r, colour: c.penColours[c.penIdx] }
@@ -626,8 +641,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       move: (pg, pts, ahead) => impl.current.move(pg, pts, ahead),
       up: (pg, final) => impl.current.up(pg, final),
       attach: (pg, paint) => {
-        painters.current.set(pg, paint)
-        return () => void (painters.current.get(pg) === paint && painters.current.delete(pg))
+        let set = painters.current.get(pg)
+        if (!set) painters.current.set(pg, (set = new Set()))
+        set.add(paint)
+        return () => void set.delete(paint)
       }
     }),
     []
@@ -756,11 +773,40 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }, [find])
 
   // ---------------------------------------------------------------------------------------------- pages
-  const insertPage = (after: number, paper: Inserted['paper']): void => {
-    const key = insertKey(after, order.map((p) => p.key))
-    putObjects([], [{ id: newId(), kind: 'page', page: key, paper, aspect: aspectOf(after) }])
-    setTimeout(() => stage.current?.querySelector(`[data-page="${key}"]`)?.scrollIntoView({ behavior: 'smooth' }), 120)
+  /** A whole page before or after `at` (after a page means after the strips set into it). */
+  const addPage = (where: 'before' | 'after', at: number, paper: Inserted['paper']): void => {
+    const key = newPageKey(where, at, inserted, order.map((p) => p.key))
+    putObjects([], [{ id: newId(), kind: 'page', page: key, paper, aspect: aspectOf(Number.isInteger(at) ? at : Math.floor(at) || 1) }])
+    setTimeout(() => stage.current?.querySelector(`[data-page="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120)
   }
+  const insertPage = (after: number, paper: Inserted['paper']): void => addPage('after', after, paper)
+  /** The page in view, as a whole page: a strip counts as the page it's set into. */
+  const pageInView = (): number => {
+    const p = inserted.find((x) => x.page === current)
+    return p && isStrip(p) ? Math.floor(current) : current
+  }
+  /** A strip of paper set into PDF page `page` at `y` (it splits the page there); its height starts at a fifth of the
+   *  width and is dragged with its arrows. */
+  const addStrip = (page: number, y: number, paper: Inserted['paper']): void => {
+    const cut = Math.round(Math.max(0.01, Math.min(0.99, y)) * 1e4) / 1e4
+    const key = newPageKey('split', page, inserted, order.map((p) => p.key), cut)
+    putObjects([], [{ id: newId(), kind: 'page', page: key, paper, aspect: 0.2, cut }])
+  }
+  /** A strip's new height: what's on it keeps its place (its points are fractions of the height). */
+  const resizeStrip = (key: number, a: number): void => {
+    const p = inserted.find((x) => x.page === key)
+    if (!p || Math.abs(p.aspect - a) < 0.002) return
+    const k = p.aspect / a
+    const ss = strokesBy.get(key) ?? []
+    const os = (objectsBy.get(key) ?? []).filter((o) => o.kind === 'node' || o.kind === 'text')
+    apply({
+      s: ss.map((s) => [s, { ...s, points: s.points.map((q) => (q.length > 2 ? [q[0], q[1] * k, q[2]!] : [q[0], q[1] * k]) as InkPoint) }]),
+      o: [[p, { ...p, aspect: Math.round(a * 1e4) / 1e4 }], ...os.map((o) => [o, { ...o, y: (o as Node).y * k } as AnnObject] as [AnnObject, AnnObject])]
+    })
+  }
+  const stripAct = useRef<(a: 'resize' | 'remove', key: number, aspect?: number) => void>(() => undefined)
+  stripAct.current = (a, key, aspect) => (a === 'remove' ? removePage(key) : aspect && resizeStrip(key, aspect))
+  const onStrip = useCallback((a: 'resize' | 'remove', key: number, aspect?: number) => stripAct.current(a, key, aspect), [])
   const removePage = (key: number): void => {
     const p = inserted.find((x) => x.page === key)
     if (!p) return
@@ -785,8 +831,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const xformRef = useRef(xformSel)
   xformRef.current = xformSel
   const onXform = useCallback((m: Affine | null, done: boolean, turn?: number) => xformRef.current(m, done, turn), [])
-  const n = order.length
-  const curIndex = Math.max(1, order.findIndex((p) => p.key === current) + 1)
+  const n = pages.length
+  const curIndex = Math.max(1, pages.findIndex((p) => p.key === current || (Number.isInteger(p.key) && p.key === Math.floor(current) && !pages.some((q) => q.key === current))) + 1)
   const selected = useMemo(() => new Set([...(sel?.s.strokes ?? []), ...(sel?.s.objects ?? [])]), [sel])
   const drawable = !annotated
   /** Pick a tool; tapping the one in hand puts it down (nothing in hand: the Pencil scrolls and zooms). */
@@ -854,6 +900,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         <button className="c-icon" onClick={() => setFind(find ? null : { q: '', matches: [], at: 0, pages: null })} aria-label="Search"><I n="search" /></button>
         <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
+        {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
         {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
         <button className="c-icon" onClick={() => setGn(true)} aria-label="GoodNotes" title="GoodNotes"><RI n="goodnotes" /></button>
         <SyncDot text={false} />
@@ -991,6 +1038,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       )}
       <div className="r-body">
         {/* D1.6: what the graph tool in hand does, floating over the page (the bar has no room for it) */}
+        {splitPaper && <div className="r-hint r-hint-split"><RI n="pageSplit" s={16} /> Tap where to split</div>}
         {drawable && graph && (hint || pending) && <div className="r-hint">{pending ? 'Tap the other end' : { point: 'Tap to place a point', edge: 'Tap two points, or drag between them', move: 'Drag a point; its edges follow', label: 'Tap a point or edge to label it', paint: 'Tap a point or edge to paint it the chosen colour', delete: 'Tap a point or edge to delete it' }[gtool]}</div>}
         {sizeEdit && (
           <div className="r-menu" style={{ minWidth: 280 }} title={`On this paper's page (${Math.round(pageMm)} mm wide)`}>
@@ -1023,7 +1071,35 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           </div>
         )}
         {menu && (
-          <div className="r-menu r-menu-maths" onClick={(e) => e.stopPropagation()}>
+          <div className={`r-menu ${menu === 'pages' ? 'r-menu-pages' : 'r-menu-maths'}`} onClick={(e) => e.stopPropagation()}>
+            {menu === 'pages' && (
+              <div className="r-pagemenu" data-spec-id="D1.3">
+                {(['before', 'after', 'split'] as const).map((w) => (
+                  <div key={w} className="r-pm-row">
+                    <span className="r-pm-ic" title={READER_ICONS[w === 'before' ? 'pageBefore' : w === 'after' ? 'pageAfter' : 'pageSplit'].label}>
+                      <RI n={w === 'before' ? 'pageBefore' : w === 'after' ? 'pageAfter' : 'pageSplit'} s={26} />
+                    </span>
+                    {(['blank', 'lined'] as const).map((pp) => (
+                      <button
+                        key={pp}
+                        className="r-size big"
+                        aria-label={`${READER_ICONS[w === 'before' ? 'pageBefore' : w === 'after' ? 'pageAfter' : 'pageSplit'].label}: ${pp}`}
+                        title={pp === 'blank' ? 'Blank' : 'Lined'}
+                        onClick={() => {
+                          setMenu(null)
+                          if (w === 'split') {
+                            setSplitPaper(pp)
+                            setSel(null)
+                          } else addPage(w, pageInView(), pp)
+                        }}
+                      >
+                        <RI n={pp === 'blank' ? 'paperBlank' : 'paperLined'} s={26} />
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
             {menu === 'maths' && (
               <div className="col-flex" style={{ gap: 4, minWidth: 170 }}>
                 <button className={`r-menu-row${graph ? ' on' : ''}`} onClick={() => { setGraph(!graph); setGtool('point'); setSel(null); setMenu(null) }}><RI n="graph" /> Graph</button>
@@ -1036,12 +1112,17 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
             <div ref={pagesEl} className="r-pages" style={{ gap: GAP * zoom, padding: `${PAD * zoom}px ${24 * zoom}px ${60 * zoom}px` }}>
-              {order.map((p) => (
+              {layout.map((p) => (
                 <Page
-                  key={`${annotated}-${p.key}`}
+                  key={`${annotated}-${p.key}${p.clip ? `-${p.piece}` : ''}`}
                   doc={doc}
                   pageKey={p.key}
                   paper={p.inserted?.paper ?? null}
+                  clip={p.clip}
+                  piece={p.piece}
+                  strip={!!p.inserted && isStrip(p.inserted)}
+                  joined={p.piece ? GAP * zoom : p.inserted && isStrip(p.inserted) ? GAP * zoom : 0}
+                  onStrip={onStrip}
                   width={width}
                   zoomed={zoom > 1.2}
                   aspect={aspectOf(p.key)}
@@ -1055,7 +1136,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
                   selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
                   pending={pending}
                   ctl={drawing ? ctl : null}
-                  tapTools={graph || tool === 'text' || tool === 'lasso'}
+                  tapTools={graph || tool === 'text' || tool === 'lasso' || splitPaper !== null}
                   stage={stage}
                   onSelAction={onSelAction}
                   hasNodes={!!sel && selObjects.some((o) => o.kind === 'node')}
@@ -1069,7 +1150,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           )}
         </div>
       </div>
-      {jump && n > 0 && <JumpSheet order={order} current={current} onClose={() => setJump(false)} onGo={(k) => stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView()} onInsert={insertPage} onRemove={removePage} />}
+      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView()} onInsert={insertPage} onRemove={removePage} />}
       {gn && <GoodNotesSheet id={id} onClose={() => setGn(false)} />}
       {labelFor && (
         <TextSheet
@@ -1207,11 +1288,19 @@ function pumpDraws(): void {
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
+  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
 }: {
   doc: PDFDocumentProxy
   pageKey: number
   paper: Inserted['paper'] | null
+  /** a piece of a page split by strips: the part shown (top, bottom as fractions of it) */
+  clip?: [number, number]
+  piece?: number
+  /** a strip set into a page (its height dragged with the arrows) */
+  strip: boolean
+  /** the gap above it closed (px): the pieces of a split page and its strips sit together */
+  joined: number
+  onStrip: (a: 'resize' | 'remove', key: number, aspect?: number) => void
   width: number
   zoomed: boolean
   aspect: number
@@ -1238,15 +1327,23 @@ const Page = memo(function Page({
   onXform: (m: Affine | null, done: boolean, turn?: number) => void
 }): ReactNode {
   const box = useRef<HTMLDivElement>(null)
+  /** the piece's frame, when it's a piece or a strip (the page inside it is whole, shifted up) */
+  const frame = useRef<HTMLDivElement>(null)
   const holder = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const height = Math.round(width * aspect)
+  /** a strip's height while its arrows are dragged */
+  const [dragH, setDragH] = useState<number | null>(null)
+  const stripDrag = useRef<{ id: number; y: number; h: number } | null>(null)
+  const framed = !!clip || strip
+  const shownH = clip ? Math.round((clip[1] - clip[0]) * height) : (dragH ?? height)
+  const off = clip ? Math.round(clip[0] * height) : 0
   const isPdf = paper === null
   const touch = useRef<{ id: number; x: number; y: number; t: number } | null>(null)
 
   useEffect(() => {
-    const el = box.current
+    const el = frame.current ?? box.current
     if (!el) return
     const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: stage.current, rootMargin: zoomed ? '30% 30%' : '100% 0px' })
     io.observe(el)
@@ -1400,8 +1497,8 @@ const Page = memo(function Page({
   }, [strokes, shift, movingNode, selected, xf])
   const sb = selBox && shift && !movingNode ? [selBox[0] + shift[0], selBox[1] + shift[1], selBox[2] + shift[0], selBox[3] + shift[1]] : selBox
 
-  return (
-    <div ref={box} className="r-page" data-page={pageKey} style={{ width, height }}>
+  const body = (
+    <div ref={box} className="r-page" data-page={framed ? undefined : pageKey} style={framed ? { width, height, position: 'absolute', left: 0, top: -off, boxShadow: 'none' } : { width, height }}>
       <div ref={holder} className="r-canvas" />
       {failed && <span className="r-failed">Couldn't draw this page: {failed}</span>}
       <svg
@@ -1491,7 +1588,7 @@ const Page = memo(function Page({
           ctl?.up(pageKey)
         }}
       >
-        {paper && <Paper paper={paper} w={width} h={height} />}
+        {paper && <Paper paper={paper} w={width} h={height} strip={strip} />}
         {hls.flatMap((h) => h.rects.map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
         {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
         <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} />
@@ -1528,7 +1625,58 @@ const Page = memo(function Page({
         </div>
       )}
       {xmode && selBox && !shift && <XformHandles box={selBox} width={width} height={height} aspect={aspect} m={xm} turn={live?.kind === 'xform' ? live.turn : undefined} page={box} onXform={onXform} />}
-      <span className="r-num">{isPdf ? pageKey : '+'}</span>
+      {!framed && <span className="r-num">{isPdf ? pageKey : '+'}</span>}
+    </div>
+  )
+  if (!framed) return body
+  return (
+    <div ref={frame} className={`r-piece${strip ? ' strip' : ''}`} data-page={pageKey} data-piece={piece} style={{ width, height: shownH, marginTop: joined ? -joined : undefined }}>
+      {body}
+      {/* while the strip is dragged taller, its paper carries on below (the page itself is redrawn on lift) */}
+      {strip && paper && dragH !== null && dragH > height && (
+        <svg className="r-strip-ext" width={width} height={dragH} aria-hidden>
+          <clipPath id={`ext-${pageKey}`}><rect x={0} y={height} width={width} height={dragH - height} /></clipPath>
+          <g clipPath={`url(#ext-${pageKey})`}><Paper paper={paper} w={width} h={dragH} strip /></g>
+        </svg>
+      )}
+      {piece === 0 && <span className="r-num">{pageKey}</span>}
+      {strip && (
+        <>
+          {/* the strip's height: drag the arrows (what's on it keeps its place) */}
+          <span
+            className="r-strip-h"
+            aria-label="Strip height"
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              ;(e.target as Element).setPointerCapture(e.pointerId)
+              stripDrag.current = { id: e.pointerId, y: e.clientY, h: height }
+              setDragH(height)
+            }}
+            onPointerMove={(e) => {
+              const d = stripDrag.current
+              if (!d || d.id !== e.pointerId) return
+              setDragH(Math.round(Math.max(width * 0.05, Math.min(width * 1.6, d.h + e.clientY - d.y))))
+            }}
+            onPointerUp={(e) => {
+              const d = stripDrag.current
+              stripDrag.current = null
+              if (!d || d.id !== e.pointerId) return
+              const h = Math.max(width * 0.05, Math.min(width * 1.6, d.h + e.clientY - d.y))
+              onStrip('resize', pageKey, h / width)
+              setDragH(null)
+            }}
+            onPointerCancel={() => {
+              stripDrag.current = null
+              setDragH(null)
+            }}
+          >
+            <RI n="resize" s={18} />
+          </span>
+          <button className="r-strip-x" aria-label="Remove this strip" title="Remove this strip (and what's on it)" onPointerUp={(e) => { e.stopPropagation(); onStrip('remove', pageKey) }}>
+            <I n="close" s={14} />
+          </button>
+        </>
+      )}
     </div>
   )
 })

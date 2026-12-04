@@ -41,6 +41,13 @@ export const READER_ICONS = {
   arrow: { label: 'Arrowheads on new edges', svg: '<path d="M4 12h15.5M14.5 7l5 5-5 5"/>' },
   goodnotes: { label: 'GoodNotes', svg: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7zM7 3v18M4 7.5h3M4 12h3M4 16.5h3M11 12h5M13.5 9.5L16 12l-2.5 2.5"/>' },
   reset: { label: 'Back to the default', svg: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4v4.5H9"/>' },
+  addPage: { label: 'Pages', svg: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>' },
+  pageBefore: { label: 'Page before this one', svg: '<rect x="5" y="2.5" width="14" height="8" rx="1.2" stroke-dasharray="2.4 2"/><path d="M12 4.6v3.8M10.1 6.5h3.8"/><rect x="5" y="13.5" width="14" height="8" rx="1.2"/>' },
+  pageAfter: { label: 'Page after this one', svg: '<rect x="5" y="2.5" width="14" height="8" rx="1.2"/><rect x="5" y="13.5" width="14" height="8" rx="1.2" stroke-dasharray="2.4 2"/><path d="M12 15.6v3.8M10.1 17.5h3.8"/>' },
+  pageSplit: { label: 'Split this page: a strip of paper where you tap', svg: '<path d="M4 7V3h16v4M4 17v4h16v-4"/><path d="M12 7.5v9M9 10.5l3-3 3 3M9 13.5l3 3 3-3"/>' },
+  paperBlank: { label: 'Blank', svg: '<rect x="5" y="3" width="14" height="18" rx="1.5"/>' },
+  paperLined: { label: 'Lined', svg: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8 8h8M8 11.5h8M8 15h8" stroke-width="1.3"/>' },
+  resize: { label: 'Height', svg: '<path d="M12 4v16M8.5 7.5L12 4l3.5 3.5M8.5 16.5L12 20l3.5-3.5"/>' },
   rotate: { label: 'Turn', svg: '<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4.5v4h-4"/>' }
 } satisfies Record<string, ReaderIcon>
 

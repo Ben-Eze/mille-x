@@ -109,3 +109,27 @@ console.log('graph: all passed')
   assert.ok(near(snap45((60 * Math.PI) / 180), (60 * Math.PI) / 180))
   console.log('graph transform: all passed')
 }
+
+// D1.3 inserted pages: before / after, strips that split a PDF page
+{
+  const { pageLayout, newPageKey } = await import('../src/shared/graph.ts')
+  type P = Extract<AnnObject, { kind: 'page' }>
+  const pg = (page: number, cut?: number): P => ({ id: `p${page}`, kind: 'page', page, paper: 'lined', aspect: cut === undefined ? 1.3 : 0.2, ...(cut === undefined ? {} : { cut }) })
+  const keys = (ins: P[]): number[] => [1, 2, 3, ...ins.map((p) => p.page)]
+  let ins: P[] = []
+  // a page after 2, then a strip into page 2 at 40%: the strip comes before that page in the keys
+  ins.push(pg(newPageKey('after', 2, ins, keys(ins))))
+  ins.push(pg(newPageKey('split', 2, ins, keys(ins), 0.4), 0.4))
+  // a second strip, higher up on page 2: keyed before the first
+  ins.push(pg(newPageKey('split', 2, ins, keys(ins), 0.15), 0.15))
+  const lay = pageLayout(3, ins).map((x) => (x.clip ? `2[${x.clip.join('-')}]` : x.inserted ? (x.inserted.cut !== undefined ? `strip${x.inserted.cut}` : 'ins') : String(x.key)))
+  assert.deepEqual(lay, ['1', '2[0-0.15]', 'strip0.15', '2[0.15-0.4]', 'strip0.4', '2[0.4-1]', 'ins', '3'], 'strips sit inside page 2, in order; the inserted page after it')
+  // after page 2 means after its strips (not between its pieces)
+  const after = newPageKey('after', 2, ins, keys(ins))
+  assert.ok(after > Math.max(...ins.filter((p) => p.cut !== undefined).map((p) => p.page)) && after < 3)
+  // before page 1, and before page 3 (after everything inserted after 2)
+  assert.ok(newPageKey('before', 1, ins, keys(ins)) < 1)
+  const b3 = newPageKey('before', 3, ins, keys(ins))
+  assert.ok(b3 > Math.max(...ins.map((p) => p.page)) && b3 < 3)
+  console.log('graph pages: all passed')
+}

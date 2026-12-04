@@ -202,3 +202,22 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-xh.turn { color: #2B5DA8; }
 .r-xh.turn svg { width: 26px; height: 26px; padding: 4px; background: #fff; border: 2px solid #2B5DA8; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.25); box-sizing: border-box; }
 .r-xh.hidden { visibility: hidden; }
+
+/* D1.3 · pages: before / after, and strips set into a page (it's split there) */
+.r-root .c-icon.on { color: var(--accent); background: rgba(242,165,65,.1); }
+.r-menu-pages { left: auto; right: 12px; transform: none; padding: 8px; }
+.r-pagemenu { display: grid; gap: 4px; }
+.r-pm-row { display: flex; align-items: center; gap: 6px; }
+.r-pm-ic { width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); border-right: 1px solid var(--line); margin-right: 4px; }
+.r-size.big { width: 48px; height: 48px; border-radius: 11px; border-color: var(--line); }
+.r-size.big:active { border-color: var(--accent); color: var(--accent); }
+/* a piece of a split page, or a strip: a window onto the whole page (kept to its height; sideways it may overflow) */
+.r-piece { position: relative; background: #fff; flex-shrink: 0; clip-path: inset(0 -60px 0 -60px); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.r-piece.strip { background: #fdfdfb; box-shadow: inset 0 1px 0 #c9d3df, inset 0 -1px 0 #c9d3df, 0 6px 24px rgba(0,0,0,.35); }
+.r-piece.strip::before, .r-piece.strip::after { content: ''; position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed #9fb3cc; z-index: 2; pointer-events: none; }
+.r-piece.strip::before { top: 0; }
+.r-piece.strip::after { bottom: 0; }
+.r-strip-h { position: absolute; z-index: 4; left: 50%; bottom: 3px; transform: translateX(-50%); width: 44px; height: 26px; border-radius: 13px; background: rgba(255,255,255,.92); border: 1px solid #9fb3cc; color: #2B5DA8; display: grid; place-items: center; touch-action: none; cursor: ns-resize; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.r-strip-x { position: absolute; z-index: 4; right: -34px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #c9ccd1; display: grid; place-items: center; cursor: pointer; }
+.r-hint-split { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: rgba(242,165,65,.5); }
+.r-strip-ext { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
