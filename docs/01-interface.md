@@ -935,7 +935,13 @@ DS
 │                   sizes: small = Now titles · medium = Now with labels · large = both · extra large (iPad) = two
 │                   columns · Lock Screen = top 1–3 / count of Now. Tap a row = that ticket (in Safari:
 │                   ?section=board&ticket=KEY; iOS can't open a Home Screen web app from a link)
-│                   items are generic (kind, title, label, colour): calendar events join the same lists later
+│                   Calendar   the same script with Parameter "calendar": the calendar's next 14 days (P12.3 agenda:
+│                              "Today", "Tomorrow", "This Sunday (6th Dec)"…, days with nothing left out, what's over
+│                              today left out): time · type mark (👥 📞 ⚑ 🔔…) · title, the project's colour as a bar;
+│                              overdue deadlines red, ringing reminders yellow · small = 4 rows · medium = 4 with marks ·
+│                              large = 11 · extra large = two columns · Lock Screen = the next 1–3 ("Tomorrow 10:00 …") /
+│                              how many today. Tap = the calendar (a deadline or reminder: its ticket)
+│                   run in Scriptable: a sheet asks which to preview (Board | Calendar)
 └─ DS.5 Shared shelf (instead of a shared clipboard)
     laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
     phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")

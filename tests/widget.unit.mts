@@ -39,3 +39,30 @@ assert.equal(w2.now.length, 1)
 assert.equal(w2.counts.now, 2)
 assert.equal(w2.now[0].project, 'A')
 console.log('widget ok')
+
+// DS.9 calendar agenda
+import { agenda } from '../src/shared/widget.ts'
+{
+  const now = new Date(2026, 11, 4, 12, 0) // Fri 4 Dec, noon (local)
+  const at = (d: number, h: number, m = 0): string => new Date(2026, 11, d, h, m).toISOString()
+  const ev = (id: string, o: Record<string, unknown>) => ({ id, title: id, type: 'meeting', created: at(1, 9), updated: at(1, 9), ...o })
+  const data = {
+    events: [
+      ev('morning', { start: at(4, 9), end: at(4, 10) }), // over
+      ev('afternoon', { start: at(4, 14), end: at(4, 15, 30), project: 'p' }),
+      ev('conf', { type: 'travel', start: new Date(2026, 11, 7).toISOString(), end: new Date(2026, 11, 8).toISOString(), allDay: true }),
+      ev('far', { start: at(30, 9) }) // past two weeks
+    ],
+    tickets: [{ slug: 'p', key: 'P-1', title: 'paper due', status: 'todo', deadline: at(5, 17) }],
+    projects: [{ slug: 'p', name: 'P' }]
+  } as never
+  const days = agenda(data, now)
+  assert.deepEqual(days.map((d) => d.label), ['Today', 'Tomorrow', 'Next Monday (7th Dec)', 'Next Tuesday (8th Dec)'])
+  assert.deepEqual(days[0].entries.map((e) => [e.title, e.time]), [['afternoon', '14:00–15:30']])
+  assert.equal(days[1].entries[0].kind, 'deadline')
+  assert.equal(days[1].entries[0].id, 'P-1')
+  assert.equal(days[1].entries[0].icon, '⚑')
+  assert.equal(days[2].entries[0].time, 'all day')
+  assert.notEqual(days[0].entries[0].colour, days[2].entries[0].colour, 'a project event takes its colour')
+  console.log('agenda ok')
+}
