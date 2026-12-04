@@ -766,7 +766,8 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     straight into its own layer in the same frame (no app redraw while drawing), drawn on a
 │                     little to where the nib is going (along the curve it's on; less on small, squiggly writing,
 │                     where a guess would stray), and smoothed both ways when the pen lifts (perfect-freehand
-│                     draws it); one finger scrolls, two pinch and pan together. After a zoom, pages are drawn
+│                     draws it); one finger scrolls, two pinch and pan together (the page holds still under the pinch and
+│                     stays where it lands, however quick: Safari's own scrolling is held while pinching). After a zoom, pages are drawn
 │                     again one or two at a time, the one in view first; zooming out keeps a drawing that's
 │                     already sharp enough. The laptop draws all of it the same. Only the Pencil draws; a finger
 │                     never does (buttons take either). With a tool in hand the reader scrolls the page for a
