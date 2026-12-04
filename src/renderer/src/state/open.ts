@@ -18,15 +18,20 @@ export function openItem(it: Item, o: OpenOptions = {}): void {
   useData.getState().setCurrent(it.id)
   if (o.newCopy && pane !== 'browser') {
     s.newCopy(pane, 'beside', pane === 'reader' ? { doc: it.id } : pane === 'notes' ? { note: '' } : {})
-    if (window.millex) void api('trail:add', { item: it.id, from: o.from, how: o.how ?? (o.from ? 'link' : 'open') })
+    recordOpen(it, o)
     return
   }
   if (pane === 'reader') s.setPane('reader', { doc: it.id })
   if (pane === 'browser' && it.url) openUrl(it.url, { from: o.from, itemId: it.id })
   if (pane === 'notes') s.setPane('notes', { note: '' })
   s.openPane(pane, o.beside ? 'beside' : 'focus')
-  if (window.millex) void api('trail:add', { item: it.id, from: o.from, how: o.how ?? (o.from ? 'link' : 'open') })
+  recordOpen(it, o)
   if (it.status === 'unread' && pane === 'reader') void api('item:update', it.id, { status: 'reading' })
+}
+
+/** Records an open: the trail event, which also stamps the item's Last opened (P2.3 / P4.8). */
+export function recordOpen(it: Item, o: Pick<OpenOptions, 'from' | 'how'> = {}): void {
+  if (window.millex) void api('trail:add', { item: it.id, from: o.from, how: o.how ?? (o.from ? 'link' : 'open') })
 }
 
 /** Open a URL in a browser tab (the Browser pane listens for this). */

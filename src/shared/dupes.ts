@@ -84,6 +84,7 @@ export function mergedFields(keep: Item, drop: Item): Item {
     tags: [...new Set([...keep.tags, ...drop.tags])],
     status: order[Math.max(order.indexOf(keep.status), order.indexOf(drop.status))],
     added: keep.added < drop.added ? keep.added : drop.added,
+    opened: (keep.opened ?? '') > (drop.opened ?? '') ? keep.opened : drop.opened,
     id: keep.id
   }
   // A link plus a PDF is a document: a web page that turns out to be a PDF reads as one.

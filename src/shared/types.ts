@@ -41,6 +41,9 @@ export interface Item {
   pages?: number
   /** P4.4 · where the Reader was: the page at the top of the view and how far down it (0–1), restored on reopen */
   resume?: { page: number; at: number }
+  /** P2.3 / P4.8 · when it was last opened (any pane, any project, any computer): the Library's Last opened column
+   *  and the Reader's paper switcher sort by it */
+  opened?: string
 }
 
 export interface Theme {

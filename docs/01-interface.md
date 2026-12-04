@@ -305,14 +305,14 @@ K.1 Direct shortcuts (full list in O5; Mac swaps Ctrl for ⌘)
 ├─ layout    Ctrl+Alt+arrows snap · Ctrl+Alt+L picker · Ctrl+Alt+C cutout · Ctrl+1…9 saved · Ctrl+Alt+S save · F11
 ├─ capture   Ctrl+⇧+Space quick capture (global, any app) · Ctrl+S save to library · Ctrl+⇧+C clip
 │            Ctrl+⇧+V paste from shelf (1–9 picks) · Ctrl+⇧+B shelf · Ctrl+I send to iPad
-├─ research  Ctrl+K palette · Ctrl+[ ] trail back/forward · Ctrl+M add to map · Ctrl+. copy \cite{key}
+├─ research  Ctrl+K palette · Ctrl+O switch paper (P4.8) · Ctrl+[ ] trail back/forward · Ctrl+M add to map · Ctrl+. copy \cite{key}
 │            Ctrl+N note · Ctrl+⇧+N note on current item · Ctrl+T new tab · Ctrl+⇧+G next tab group
 ├─ claude    Ctrl+⇧+H hand over context · Ctrl+⇧+R catch reply
 ├─ dev       Ctrl+⇧+D developer panel · Ctrl+Alt+R report this now
 └─ Map/Reader when not typing: 1–4 zoom · W T L view · F trail · A/X suggestion · H highlight · N note
              R references · S status · J/K page · video: J/K/L back/pause/forward
 K.2 Leader   Ctrl+Space then: f focus · l layout… (h halves, t thirds, q 2×2, c cutout, s save) · p pane… ·
-             c capture · s shelf… · t trail… (b back, n name, m show on map) · g groups… · k Claude… (h, r) · ? help
+             c capture · s shelf… · t trail… (b back, n name, m show on map) · g groups… · k Claude… (h, r) · r reader… (s switch paper) · ? help
 K.3 Discoverability  O5 cheat sheet (Ctrl+/, searchable, [Edit keymap]) · every tooltip and palette row shows its key
                      O7 learning hints: used the mouse for something with a key → "Next time: Ctrl+S" [Hide for this]
 K.4 Keymap   keymap.json, editable in-app or in VS Code; optional Vim keys in Map, Reader, Notes
@@ -371,7 +371,9 @@ P2
 ├─ P1.1 Views       {List | Tree | Map}: the table, the opened-from tree, the map (P1)
 ├─ P2.1 [+ Add ▾]   paste URL / DOI / arXiv · add local file · import .bib/RIS · watch folder
 ├─ P2.2 Filters     type, status, from phone, with PDF, link only, Duplicates (shown when there are any)
-├─ P2.3 Table       ● status · Title · Authors · Year · Type · Has (PDF · link domain) · Opened from · Key
+├─ P2.3 Table       ● status · Title · Authors · Year · Last opened · Type · Has (PDF · link domain) · Opened from · Key
+│                   sorted by Last opened (newest first) unless a header is clicked; drag a header's right border
+│                   to resize (double-click: default width)
 ├─ P2.4 Drawer      metadata (editable) · Read as: Link [Open online] / PDF [Read] [Get PDF] [Attach…]
 │                   · citation key · identifiers · [Open] [Show in folder] [\cite]
 ├─ P2.5 Duplicates  banner "N possible duplicates" [Review] → pairs: Keep · Merge in · why
@@ -380,6 +382,11 @@ P2
 └─ download catch   (P3.4) PDF of a page you saved: [Save as this item's PDF] [Add as a new item];
                     otherwise [Move to papers & add]
 ```
+**P2.3 columns:** *Last opened* reads like the board's dates, for the past: `Today 14:02`, `Yesterday`, `Mon` (this
+past week), `12 Nov`, `12 Nov 2025` (another year); the full time on hover; never-opened items show `—` and sort
+last. Opening an item anywhere (Library, palette, trail, references, the Reader's switcher P4.8) stamps it. Column
+widths are remembered per computer; Title fills the rest until you drag it.
+
 Scope per PR.3. **One work, one item (P2.5):** a paper (book, page…) is a link, a PDF, or both. Link for light
 reading in the Browser; PDF for offline reading and highlights. Both is one item: Open reads the PDF, *Open online*
 the link.
@@ -403,6 +410,8 @@ Persistent browser profile keeps sign-ins (university SSO, Overleaf, LinkedIn) s
 ### P4 · Reader
 ```
 P4
+├─ P4.8 Switcher  the title in the header is a button [Lam 2023 · GraphCast ▾] → searchable list of this
+│                 project's PDFs, most recently opened first (Ctrl+O from anywhere)
 ├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
 ├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
 │                 (only while the pointer rests on the [n] itself, ~0.25 s; closes ~0.3 s after leaving; ≤ 4 refs)
@@ -412,6 +421,12 @@ P4
 ├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
 └─ P4.7 Spring      [spring] / B: a point to come back to; B again springs back (and back again) · Shift+B removes
 ```
+**P4.8 switcher:** Ctrl+O (or the title) opens a list of this project's PDFs, always ordered by last opened, each
+with authors, year, page and when you last opened it; the open one is marked. Type to filter (title, authors, key,
+year, tags); ↑ ↓ move, Enter opens it in this Reader, Shift+Enter (or Shift+click, middle-click) in a new copy
+beside, Esc closes. With nothing typed the paper you had open before is preselected, so Ctrl+O Enter flips between
+the last two. Ctrl+O opens the Reader first if it isn't in focus.
+
 **P4.1 find:** Ctrl+F (or the magnifier) opens a find bar in the toolbar: it searches the whole PDF as you type
 (ignoring case, across line ends), marks every match and the current one more strongly, and shows `3 / 17`. Enter /
 Shift+Enter (or ˄ ˅, or F3 / Shift+F3) step through them, wrapping at the ends; the view scrolls only when the

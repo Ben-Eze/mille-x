@@ -45,7 +45,8 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
 - `macros.json` (research root, global) and `projects\<slug>\macros.json` (project): LaTeX macros for notes (P5.6), `{ "\\vec": "\\mathbf{#1}" }`
 - `projects\<slug>\tickets\<KEY>.md` (P11): one file per ticket, YAML frontmatter (values written as JSON) + markdown
   description; deleted tickets go to `tickets\_trash\`. The key prefix is fixed in `project.json` (`ticketPrefix`).
-- Item records: `items\<itemId>.json` at the research root (metadata, source URL/path, citekey, annotations path).
+- Item records: `items\<itemId>.json` at the research root (metadata, source URL/path, citekey, annotations path,
+  `opened`: when it was last opened, P2.3 / P4.8).
   Annotations: `annotations\<itemId>.json` (sidecar, Q4).
 
 Write JSON atomically (temp file + rename) to play well with OneDrive. Merge-friendly formats: one item per file,
@@ -136,6 +137,11 @@ Easy wins may be pulled earlier (quick capture, download catch).
   later. Inline citation hover maps `[n]` to the parsed list. Must handle papers without a "References" heading (the
   DV demo shows this exact bug).
 - Status and progress per item.
+- P4.8 paper switcher and P2.3 *Last opened*: every open goes through `openItem` → `trail:add`, which appends the
+  trail event and stamps `opened` (ISO time) on the item's JSON, so it follows the item across projects and
+  computers. Items opened before the stamp existed fall back to their latest trail event that was an open (`open`,
+  `link`, `cited`, `search`, `start`; not `capture` or `phone`). Merging keeps the later stamp. Pure helpers:
+  `src/shared/opened.ts`, `pastWhen` in `src/shared/when.ts`.
 - **Accept:** hover [n] shows the right reference for arXiv-style papers; Open sets opened-from.
 
 ### P1 · Map

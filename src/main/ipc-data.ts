@@ -164,7 +164,8 @@ export const dataHandlers: Record<string, Handler> = {
       return null
     }
   },
-  'trail:add': (e: Omit<TrailEvent, 't'>) => (D.addTrail(D.currentProject().slug, e), broadcast()),
+  // P2.3 / P4.8: only the renderer's openItem sends this (ingest logs saves directly), so it also stamps Last opened.
+  'trail:add': (e: Omit<TrailEvent, 't'>) => (D.addTrail(D.currentProject().slug, e), D.markOpened(e.item), broadcast()),
 
   'shelf:add': (c: Omit<Clip, 'id' | 'created'>) => {
     const clip = D.addClip(D.currentProject().slug, c)

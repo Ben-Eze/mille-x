@@ -88,6 +88,11 @@ export function updateItem(id: string, patch: Partial<Item>): Item {
   return putItem({ ...it, ...patch, id })
 }
 
+/** P2.3 / P4.8 · stamp when an item was last opened (on its own record: follows it across projects and computers). */
+export function markOpened(id: string): void {
+  if (getItem(id)) updateItem(id, { opened: now() })
+}
+
 /** Absolute path of an item's file, if it has one. */
 export function itemFile(it: Item): string | null {
   if (!it.file) return null

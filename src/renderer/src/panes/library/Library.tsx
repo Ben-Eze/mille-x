@@ -1,9 +1,12 @@
 // P2 · Library: everything you've saved, as a list (P2.3), a tree by "opened from", or the map (P1, Web view).
 // Add (P2.1), filters (P2.2), drawer (P2.4), duplicates (P2.5), bulk actions, scope (PR.3).
 // P2.5 one work, one item: a paper can be a link (light reading), a PDF (offline, highlights), or both.
+// P2.3 columns: Last opened (the default sort, most recent first) and widths you drag, remembered on this computer.
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Item, Status } from '@shared/types'
 import { duplicatePairs, keeper, type DupPair } from '@shared/dupes'
+import { byLastOpened, openedTimes } from '@shared/opened'
+import { pastWhen, whenLabel } from '@shared/when'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, authorsShort, itemById, shortLabel, useData } from '@/state/data'
@@ -33,7 +36,28 @@ const FILTERS: [string, (r: Item, dups: Set<string>) => boolean][] = [
   ['Duplicates', (r, d) => d.has(r.id)]
 ]
 
-type Sort = 'added' | 'title' | 'year' | 'status' | 'tree'
+type Sort = 'opened' | 'added' | 'title' | 'year' | 'status' | 'tree'
+
+/** P2.3 resizable columns: default widths (px); Title takes the rest until you drag it. */
+type Col = 'title' | 'authors' | 'year' | 'opened' | 'type' | 'has' | 'from' | 'key'
+const COL_W: Record<Col, number | undefined> = { title: undefined, authors: 120, year: 50, opened: 114, type: 84, has: 80, from: 140, key: 140 }
+const COL_MIN = 44
+const COLS_KEY = 'millex.libraryCols'
+const loadCols = (): Partial<Record<Col, number>> => {
+  try {
+    const v = JSON.parse(localStorage.getItem(COLS_KEY) ?? '{}') as Partial<Record<Col, number>>
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+const saveCols = (v: Partial<Record<Col, number>>): void => {
+  try {
+    localStorage.setItem(COLS_KEY, JSON.stringify(v))
+  } catch {
+    /* private window */
+  }
+}
 
 /** Pairs the user said aren't the same work (this computer). */
 const NOT_DUPES = 'millex.notDupes'
@@ -59,12 +83,14 @@ export function Library(): ReactNode {
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
   const [checked, setChecked] = useState<string[]>([])
-  const [sort, setSort] = useState<Sort>('added')
+  const [sort, setSort] = useState<Sort>('opened')
+  const [cols, setCols] = useState(loadCols)
   const [q, setQ] = useState('')
   const [dropOver, setDropOver] = useState(false)
   const [notDupes, setNotDupes] = useState<string[]>(loadNotDupes)
 
   const pool = st.scope === 'all' ? data?.allItems ?? [] : data?.items ?? []
+  const times = useMemo(() => openedTimes(data?.allItems ?? [], data?.trails), [data])
   const pairs = useMemo(() => duplicatePairs(pool).filter((p) => !notDupes.includes(pairKey(p))), [pool, notDupes])
   const dupIds = useMemo(() => new Set(pairs.flatMap((p) => [p.keep.id, p.drop.id])), [pairs])
   const f = FILTERS.find(([n]) => n === st.filter)?.[1] ?? (() => true)
@@ -72,7 +98,9 @@ export function Library(): ReactNode {
   const rows =
     sort === 'tree'
       ? treeOrder(matching)
-      : matching.sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
+      : sort === 'opened'
+        ? matching.sort(byLastOpened(times))
+        : matching.sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
   const sel = st.sel ? itemById(st.sel) : undefined
   const members = new Set(data?.project.members ?? [])
   const view = st.view ?? 'list'
@@ -104,8 +132,43 @@ export function Library(): ReactNode {
     if (text) useStore.getState().open({ id: 'capture', props: { value: text } })
   }
 
-  const H = ({ k, children }: { k: Sort; children: ReactNode }): ReactNode => (
-    <th style={{ cursor: 'pointer' }} onClick={() => setSort(k)}>{children}{sort === k ? ' ▾' : ''}</th>
+  // P2.3: columns shown at this width, their widths, and dragging a header's right border to resize it.
+  const shown = ['title', ...(ctx.narrow ? [] : ['authors']), 'year', 'opened', 'type', 'has', ...(ctx.width > 1000 ? ['from'] : []), ...(ctx.width > 1100 ? ['key'] : [])] as Col[]
+  const widthOf = (c: Col): number | undefined => cols[c] ?? COL_W[c]
+  const titleFixed = cols.title !== undefined
+  const fixedSum = 34 + 28 + shown.reduce((n, c) => n + (widthOf(c) ?? 0), 0)
+  const resize = (e: React.PointerEvent, c: Col): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    const th = (e.currentTarget as HTMLElement).parentElement!
+    const x0 = e.clientX
+    const w0 = th.getBoundingClientRect().width
+    let next = cols
+    const move = (m: PointerEvent): void => {
+      next = { ...cols, [c]: Math.max(COL_MIN, Math.round(w0 + m.clientX - x0)) }
+      setCols(next)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('col-resizing')
+      saveCols(next)
+    }
+    document.body.classList.add('col-resizing')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const resetCol = (c: Col): void => {
+    const rest = { ...cols }
+    delete rest[c]
+    setCols(rest)
+    saveCols(rest)
+  }
+  const H = ({ c, k, tip, children }: { c: Col; k?: Sort; tip?: string; children: ReactNode }): ReactNode => (
+    <th style={{ width: widthOf(c), cursor: k ? 'pointer' : undefined }} title={tip} aria-sort={k && sort === k ? 'descending' : undefined} onClick={k ? () => setSort(k) : undefined}>
+      {children}{k && sort === k ? ' ▾' : ''}
+      <span className="col-grip" role="separator" aria-orientation="vertical" aria-label="Resize column" title="Drag to resize · double-click: default width" onPointerDown={(e) => resize(e, c)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); resetCol(c) }} />
+    </th>
   )
   const checkedItems = checked.map((id) => itemById(id)).filter((x): x is Item => !!x)
 
@@ -184,18 +247,20 @@ export function Library(): ReactNode {
             ) : view === 'tree' ? (
               <TreeView items={matching} />
             ) : st.filter === 'Duplicates' ? null : (
-              <table className="grid">
+              <table className="grid cols" style={titleFixed ? { width: fixedSum, minWidth: '100%' } : { minWidth: fixedSum + 160 }}>
                 <thead>
                   <tr>
-                    <th style={{ width: 24 }} />
-                    <th />
-                    <H k="title">Title</H>
-                    {!ctx.narrow && <th>Authors</th>}
-                    <H k="year">Year</H>
-                    <th>Type</th>
-                    <th title="A link (read online) and/or a PDF (offline, highlights)">Has</th>
-                    {ctx.width > 1000 && <H k="tree">Opened from</H>}
-                    {ctx.width > 1100 && <th>Key</th>}
+                    <th style={{ width: 34 }} />
+                    <th style={{ width: 28 }} />
+                    <H c="title" k="title">Title</H>
+                    {shown.includes('authors') && <H c="authors">Authors</H>}
+                    <H c="year" k="year">Year</H>
+                    <H c="opened" k="opened" tip="When you last opened it (on any computer) · newest first">Last opened</H>
+                    <H c="type">Type</H>
+                    <H c="has" tip="A link (read online) and/or a PDF (offline, highlights)">Has</H>
+                    {shown.includes('from') && <H c="from" k="tree">Opened from</H>}
+                    {shown.includes('key') && <H c="key">Key</H>}
+                    {titleFixed && <th className="col-fill" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -207,18 +272,20 @@ export function Library(): ReactNode {
                           <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
                         </td>
                         <td><span className="dot" title={r.status} style={{ background: STATUS_COLOURS[r.status] }} /></td>
-                        <td style={{ maxWidth: 380, paddingLeft: 10 + d * 16 }} title={r.title}>
+                        <td style={{ paddingLeft: 10 + d * 16 }} title={r.title}>
                           {d > 0 && <span className="muted">└ </span>}
                           {r.title}
                           {dupIds.has(r.id) && <span className="chip" title="Possibly the same work as another item · see Duplicates" style={{ marginLeft: 6, fontSize: 10, color: 'var(--accent)' }}>dup?</span>}
                           {st.scope === 'all' && !members.has(r.id) && <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>{r.home}</span>}
                         </td>
-                        {!ctx.narrow && <td className="muted">{authorsShort(r)}</td>}
+                        {shown.includes('authors') && <td className="muted">{authorsShort(r)}</td>}
                         <td>{r.year ?? '—'}</td>
+                        <Opened at={times.get(r.id)} />
                         <td>{TYPE_LABEL[r.type]}</td>
                         <td><Has it={r} /></td>
-                        {ctx.width > 1000 && <td className="muted">{r.openedFrom ? shortLabel(itemById(r.openedFrom) ?? r).split(' · ')[0] : '—'}</td>}
-                        {ctx.width > 1100 && <td className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>{r.key ?? ''}</td>}
+                        {shown.includes('from') && <td className="muted">{r.openedFrom ? shortLabel(itemById(r.openedFrom) ?? r).split(' · ')[0] : '—'}</td>}
+                        {shown.includes('key') && <td className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>{r.key ?? ''}</td>}
+                        {titleFixed && <td className="col-fill" />}
                       </tr>
                     )
                   })}
@@ -231,6 +298,11 @@ export function Library(): ReactNode {
       )}
     </>
   )
+}
+
+/** P2.3 Last opened: "Today 14:02", "Yesterday", "Mon", "12 Nov"; the full time on hover. */
+function Opened({ at }: { at?: string }): ReactNode {
+  return at ? <td className="muted" title={`Last opened ${whenLabel(at)}`}>{pastWhen(at)}</td> : <td className="muted" title="Not opened yet">—</td>
 }
 
 /** Link and/or PDF chips: what you can read this item as. */
