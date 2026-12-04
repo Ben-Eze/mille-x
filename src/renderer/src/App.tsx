@@ -16,7 +16,7 @@ import { Palette } from './overlays/Palette'
 import { QuickCapture } from './overlays/Capture'
 import { NewTicket } from './overlays/NewTicket'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
-import { ImgLatex } from './overlays/ImgLatex'
+import { ImgLatexJobs } from './overlays/ImgLatex'
 import { Tips } from './components/Tip'
 import { Messages } from './components/Messages'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
@@ -44,8 +44,7 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   newProject: NewProject,
   merge: Merge,
   inbox: Inbox,
-  about: About,
-  imgLatex: ImgLatex
+  about: About
 }
 
 /** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail / shelf. */
@@ -66,6 +65,7 @@ function WorkspaceShell(): ReactNode {
         <FocusArea focus={focus} />
       </div>
       {Overlay && <Overlay />}
+      <ImgLatexJobs />
       <Toasts />
       <HintBubble />
       <Tips />
@@ -185,6 +185,7 @@ function MainShell(): ReactNode {
       {devOpen && <DevPanel />}
       {focusMode ? <FocusStrip /> : <Shelf />}
       {Overlay && <Overlay />}
+      <ImgLatexJobs />
       <Toasts />
       <Messages />
       <HintBubble />

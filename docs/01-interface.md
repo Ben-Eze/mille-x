@@ -487,6 +487,7 @@ P5
 ├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
 ├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
+│   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 └─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
@@ -529,6 +530,15 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   - **Clipboard:** if there's already an image on the clipboard when the panel opens, it's offered (**✓ Use
     clipboard**, `Enter`, or just paste) and read straight away in the background, so the answer is usually there
     the moment you confirm. A pasted image goes only to the panel, never into the note underneath.
+  - **P5.7.1 Keep writing (background):** while it's reading (or Claude is), **Keep writing** (top right),
+    `Ctrl+Alt+T` again, or clicking outside the panel sends it to the background: the panel shrinks into a small
+    chip at the cursor in the note ("Converting to LaTeX…", with a moving sheen) and the note has the keyboard again.
+    The chip stays where you took it as you keep writing (words typed at it go after it). When the reading is
+    sure, the maths replaces the chip and glows for a moment: inline `$…$` if there's text after it, a `$$` block
+    if it ends its line. Otherwise the chip says so (**Couldn't read the maths**, **That looks like text**,
+    **Read, but not sure · check it**); click it and the panel grows back out of it with the result, to fix,
+    Ask Claude or insert (at the chip's place). Hover × on a chip stops or dismisses it. Several can read at once.
+    A chip whose note is swapped out of its editor waits in the bottom-right corner instead.
   - **Pictures already in a note:** once the model is downloaded, pictures in a note (Edit mode) are quietly checked,
     one at a time; any it reads confidently as maths shine now and then, like a sticker catching the light. Hover
     one for **LaTeX above**, **Convert to LaTeX** (replaces the picture: a `$$` block, or `$…$` inside a line) and
