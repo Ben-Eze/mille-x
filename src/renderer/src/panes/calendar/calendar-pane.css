@@ -20,3 +20,4 @@
 .cal-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 440px; text-align: center; line-height: 1.55; font-size: 12.5px; background: var(--bg-pane); padding: 14px 18px; border-radius: 10px; border: 1px solid var(--line); pointer-events: none; }
 .cal-side { width: 390px; flex-shrink: 0; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--bg-pane); }
 .cal-side.full { width: auto; flex: 1; border-left: 0; }
+.cal-quick-gone { flex: 1 1 0; }

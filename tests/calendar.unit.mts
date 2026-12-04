@@ -15,6 +15,13 @@ assert.equal(guessType('Paper due'), 'deadline')
 assert.equal(guessType("Mum's birthday"), 'birthday')
 assert.equal(guessType('Flight to Vienna'), 'travel')
 assert.equal(guessType('Something else'), 'other')
+assert.equal(guessType('Football with Tom'), 'sport')
+assert.equal(guessType('Gym'), 'sport')
+assert.equal(guessType('Maths exam'), 'exam')
+assert.equal(guessType('Choir rehearsal'), 'music')
+assert.equal(guessType('Tate gallery'), 'art')
+assert.equal(guessType('Dentist'), 'health')
+assert.equal(guessType('Pottery class'), 'art')
 
 // ---------------------------------------------------------------- quick add
 {

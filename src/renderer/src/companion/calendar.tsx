@@ -1,12 +1,12 @@
-// P12 on the phone and iPad (D2.10): the same calendar as the laptop's, account-wide. The phone shows two weeks of
-// days (dots in each project's colour) over a day-by-day list from today, with a box to type an event in; the iPad
-// shows the laptop's weeks grid. Tap a day to add, an entry to change it; the done history (ribbon icon) on both.
+// P12 on the phone and iPad (D2.10): the same calendar as the laptop's, account-wide. The phone: the week (seven day
+// bars) or two weeks of days over a day-by-day list, with a box to type an event in; the iPad: the laptop's week /
+// month / agenda (a trackpad scrolls through time). Tap a day to add, an entry to change it; the done history on both.
 // Changes queue like everything else (DS.2) and show at once.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { byDay, calEntries, dayKey, draftEvent, EVENT_TYPE, newEventId, parseQuickAdd, type CalData, type CalEntry, type CalEvent } from '@shared/calendar'
+import { byDay, calEntries, dayKey, draftEvent, EVENT_TYPE, newEventId, parseQuickAdd, weekStart, type CalData, type CalEntry, type CalEvent } from '@shared/calendar'
 import { MONTHS, dayDiff, whenLabel } from '@shared/when'
 import { Icon } from '@/components/iconSet'
-import { Agenda, DoneRibbon, WeeksGrid, addDays, offsetFor, useColours, viewRange } from '@/components/calendar/CalParts'
+import { Agenda, DoneRibbon, WeekView, WeeksGrid, addDays, asView, offsetFor, useColours, useTimeWheel, viewRange, type CalView } from '@/components/calendar/CalParts'
 import { EventForm, TicketWhen } from '@/components/calendar/EventForm'
 import { send, useCmp } from './state'
 import { Bar, Empty, I, Seg, Sheet, SyncDot, useWide } from './ui'
@@ -42,9 +42,18 @@ export function Calendar(): ReactNode {
   const [now, setNow] = useState(() => new Date())
   const [open, setOpen] = useState<Open>(null)
   const [history, setHistory] = useState(() => localStorage.getItem('millex.calHistory') === '1')
-  const [view, setView] = useState<'weeks' | 'month' | 'agenda'>(() => (localStorage.getItem('millex.calView') as 'weeks' | null) ?? 'weeks')
+  const [view, setView] = useState<CalView>(() => asView(localStorage.getItem('millex.calView')))
+  /** the phone: the week as seven bars, or the two-week strip over the list */
+  const [phoneView, setPhoneView] = useState<'week' | 'list'>(() => (localStorage.getItem('millex.calPhoneView') === 'week' ? 'week' : 'list'))
   const [offset, setOffset] = useState(0)
   const [text, setText] = useState('')
+  const wheel = useTimeWheel(view, (n) => setOffset((o) => o + n))
+  /** + with something typed: it goes into the form's box (one box, not two) */
+  const plus = (): void => {
+    const t = text.trim()
+    setOpen({ kind: 'form', draft: t ? { title: t, type: parseQuickAdd(t).type } : {} })
+    setText('')
+  }
   useEffect(() => {
     const i = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(i)
@@ -86,7 +95,7 @@ export function Calendar(): ReactNode {
           <>
             <SyncDot text={false} />
             <button className={`c-icon${history ? ' cal-on' : ''}`} onClick={toggleHistory} aria-label="What got done"><Icon name="ribbon" size={20} /></button>
-            <button className="c-icon" onClick={() => setOpen({ kind: 'form', draft: {} })} aria-label="New event"><I n="plus" /></button>
+            <button className="c-icon" onClick={plus} aria-label="New event"><I n="plus" /></button>
           </>
         }
       />
@@ -99,12 +108,12 @@ export function Calendar(): ReactNode {
       ) : wide ? (
         <>
           <div className="c-cal-nav">
-            <button className="c-icon sm" onClick={() => setOffset(offset - 1)} aria-label="Earlier"><I n="back" /></button>
+            <button className="c-icon sm" onClick={() => setOffset(offset - (view === 'week' ? 7 : 1))} aria-label="Earlier"><I n="back" /></button>
             <button className="btn" disabled={offset === 0} onClick={() => setOffset(0)}>Today</button>
-            <button className="c-icon sm" style={{ transform: 'scaleX(-1)' }} onClick={() => setOffset(offset + 1)} aria-label="Later"><I n="back" /></button>
+            <button className="c-icon sm" style={{ transform: 'scaleX(-1)' }} onClick={() => setOffset(offset + (view === 'week' ? 7 : 1))} aria-label="Later"><I n="back" /></button>
             <strong className="grow">{viewRange(view, offset, now).label}</strong>
             <div style={{ width: 300 }}>
-              <Seg options={['weeks', 'month', 'agenda'] as const} value={view} onChange={(v) => { localStorage.setItem('millex.calView', v); setOffset(0); setView(v) }} labels={{ weeks: 'Weeks', month: 'Month', agenda: 'Agenda' }} />
+              <Seg options={['week', 'month', 'agenda'] as const} value={view} onChange={(v) => { localStorage.setItem('millex.calView', v); setOffset(0); setView(v) }} labels={{ week: 'Week', month: 'Month', agenda: 'Agenda' }} />
             </div>
           </div>
           {history && <DoneRibbon data={data} weeks={26} now={now} onDay={(d) => setOffset(offsetFor(view, d, now))} />}
@@ -113,13 +122,37 @@ export function Calendar(): ReactNode {
               <Agenda data={data} from={offset === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : viewRange(view, offset, now).from} days={56} now={now} history={history} onEntry={openEntry} onDay={onDay} />
             </div>
           ) : (
-            <div className="c-cal-grid">
-              <WeeksGrid data={data} {...(({ from, weeks, month }) => ({ from, weeks, month }))(viewRange(view, offset, now))} now={now} history={history} onDay={onDay} onEntry={openEntry} max={view === 'month' ? 4 : 6} />
+            <div className="c-cal-grid" onWheel={wheel}>
+              {view === 'week' ? (
+                <WeekView data={data} from={viewRange(view, offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+              ) : (
+                <WeeksGrid data={data} {...(({ from, weeks, month }) => ({ from, weeks, month }))(viewRange(view, offset, now))} now={now} history={history} onDay={onDay} onEntry={openEntry} max={4} />
+              )}
             </div>
           )}
         </>
       ) : (
-        <PhoneCal data={data} now={now} history={history} onEntry={openEntry} onDay={onDay} />
+        <>
+          <div className="c-cal-pv">
+            <Seg options={['week', 'list'] as const} value={phoneView} onChange={(v) => { localStorage.setItem('millex.calPhoneView', v); setOffset(0); setPhoneView(v) }} labels={{ week: 'Week', list: 'List' }} />
+          </div>
+          {phoneView === 'week' ? (
+            <>
+              <div className="c-cal-nav">
+                <button className="c-icon sm" onClick={() => setOffset(offset - 7)} aria-label="Earlier"><I n="back" /></button>
+                <strong className="grow" style={{ textAlign: 'center', fontSize: 13 }}>{viewRange('week', offset, now).label}</strong>
+                {offset !== 0 && <button className="btn" onClick={() => setOffset(0)}>Today</button>}
+                <button className="c-icon sm" style={{ transform: 'scaleX(-1)' }} onClick={() => setOffset(offset + 7)} aria-label="Later"><I n="back" /></button>
+              </div>
+              {history && <DoneRibbon data={data} weeks={15} now={now} compact onDay={(d) => setOffset(offsetFor('week', d, now))} />}
+              <div className="c-cal-grid">
+                <WeekView data={data} from={viewRange('week', offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+              </div>
+            </>
+          ) : (
+            <PhoneCal data={data} now={now} history={history} onEntry={openEntry} onDay={onDay} />
+          )}
+        </>
       )}
       {open?.kind === 'form' && data && (
         <Sheet tall title={open.draft.id ? 'Event' : 'New event'} onClose={() => setOpen(null)}>
@@ -178,7 +211,7 @@ function PhoneCal({ data, now, history, onEntry, onDay }: { data: CalData; now: 
   const colour = useColours(data)
   const [week, setWeek] = useState(0)
   const list = useRef<HTMLDivElement>(null)
-  const from = viewRange('weeks', week, now).from
+  const from = addDays(weekStart(now), week * 7)
   const days = useMemo(() => byDay(calEntries(data, from, addDays(from, 14), { now })), [data, from.getTime(), Math.floor(now.getTime() / 60_000)])
   const agendaFrom = week <= 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : from
   const jump = (d: Date): void => {

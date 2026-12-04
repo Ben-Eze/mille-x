@@ -10,7 +10,7 @@ import { parseWhen } from './when'
 
 // ------------------------------------------------------------------------------------------------ types of event
 
-export type EventType = 'meeting' | 'call' | 'social' | 'deadline' | 'talk' | 'teaching' | 'focus' | 'travel' | 'admin' | 'health' | 'birthday' | 'reminder' | 'other'
+export type EventType = 'meeting' | 'call' | 'social' | 'deadline' | 'exam' | 'talk' | 'teaching' | 'focus' | 'travel' | 'admin' | 'sport' | 'health' | 'music' | 'art' | 'birthday' | 'reminder' | 'other'
 
 export interface EventTypeMeta {
   id: EventType
@@ -33,12 +33,16 @@ export const EVENT_TYPES: EventTypeMeta[] = [
   { id: 'call', label: 'Call', icon: 'phone', colour: '#5FD39A', lead: 10, minutes: 30, words: /\b(call|phone|zoom|teams|ring)\b/i },
   { id: 'social', label: 'Social', icon: 'glass', colour: '#EA7FA0', lead: 60, minutes: 120, words: /\b(lunch|dinner|drinks?|pub|coffee|party|brunch|social|beers?|bbq)\b/i },
   { id: 'deadline', label: 'Deadline', icon: 'flag', colour: '#FF8A8A', lead: 24 * 60, minutes: 0, words: /\b(deadline|due|submit|submission|hand[- ]?in)\b/i },
+  { id: 'exam', label: 'Exam', icon: 'exam', colour: '#FF9F6B', lead: 24 * 60, minutes: 120, words: /\b(exams?|test|quiz|midterms?|finals|mock)\b/i },
   { id: 'talk', label: 'Talk / seminar', icon: 'mic', colour: '#F2A541', lead: 30, minutes: 60, words: /\b(talk|seminar|present(ation)?|colloquium|lecture|webinar|viva|defen[cs]e)\b/i },
   { id: 'teaching', label: 'Teaching', icon: 'cap', colour: '#B9C45E', lead: 30, minutes: 60, words: /\b(teach(ing)?|tutorial|class|lab session|marking|office hours|demonstrat\w*)\b/i },
   { id: 'focus', label: 'Focus time', icon: 'target', colour: '#AA8EF2', lead: null, minutes: 120, words: /\b(focus|deep work|writing|write[- ]up|reading time)\b/i },
   { id: 'travel', label: 'Travel', icon: 'plane', colour: '#4EC3B5', lead: 24 * 60, minutes: 0, allDay: true, words: /\b(travel|flight|fly|train|trip|conference|workshop|visit)\b/i },
   { id: 'admin', label: 'Admin / errand', icon: 'clipboard', colour: '#9AA3AE', lead: 60, minutes: 30, words: /\b(admin|errand|form|forms|renew|bank|post office|pay|book)\b/i },
-  { id: 'health', label: 'Health', icon: 'heart', colour: '#E58360', lead: 60, minutes: 60, words: /\b(doctor|dentist|gp|gym|run|physio|appointment|hospital|haircut)\b/i },
+  { id: 'sport', label: 'Sport', icon: 'sport', colour: '#4FB3E8', lead: 60, minutes: 90, words: /\b(sports?|football|soccer|tennis|squash|badminton|basketball|netball|rugby|cricket|hockey|swim(ming)?|climb(ing)?|bouldering|cycling|bike ride|match|training|gym|run|running|yoga|parkrun|5k|10k|marathon)\b/i },
+  { id: 'health', label: 'Health', icon: 'heart', colour: '#E58360', lead: 60, minutes: 60, words: /\b(doctor|dentist|gp|physio|appointment|hospital|haircut|vaccine|optician)\b/i },
+  { id: 'music', label: 'Music', icon: 'music', colour: '#C58BF2', lead: 60, minutes: 120, words: /\b(music|concert|gig|rehearsal|choir|band|orchestra|recital|opera|piano|guitar|violin|jam)\b/i },
+  { id: 'art', label: 'Art', icon: 'art', colour: '#F0A0C8', lead: 60, minutes: 120, words: /\b(art|gallery|museum|exhibition|painting|drawing|sketch(ing)?|pottery|ceramics|life drawing)\b/i },
   { id: 'birthday', label: 'Birthday', icon: 'cake', colour: '#F2C14E', lead: 0, minutes: 0, allDay: true, words: /\b(birthday|bday|anniversary)\b/i },
   { id: 'reminder', label: 'Reminder', icon: 'bell', colour: '#E8C547', lead: 0, minutes: 0, words: /\b(remind|remember|don'?t forget)\b/i },
   { id: 'other', label: 'Other', icon: 'dot', colour: '#9AA3AE', lead: 15, minutes: 60, words: /$^/ }
@@ -46,9 +50,12 @@ export const EVENT_TYPES: EventTypeMeta[] = [
 export const EVENT_TYPE: Record<EventType, EventTypeMeta> = Object.fromEntries(EVENT_TYPES.map((t) => [t.id, t])) as Record<EventType, EventTypeMeta>
 const isType = (t: unknown): t is EventType => typeof t === 'string' && t in EVENT_TYPE
 
+/** Types whose words say more than the general ones ("Pottery class" is art, not teaching; "Birthday drinks" a
+ *  birthday), tried first. */
+const GUESS_FIRST: EventType[] = ['birthday', 'exam', 'sport', 'music', 'art']
 /** A type from the words in a title ("Lunch with Sam" → social); "other" when nothing fits. */
 export function guessType(title: string): EventType {
-  return EVENT_TYPES.find((t) => t.words.test(title))?.id ?? 'other'
+  return [...GUESS_FIRST.map((id) => EVENT_TYPE[id]), ...EVENT_TYPES].find((t) => t.words.test(title))?.id ?? 'other'
 }
 
 // ------------------------------------------------------------------------------------------------ events

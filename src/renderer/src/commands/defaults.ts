@@ -235,11 +235,11 @@ export function registerDefaults(): void {
         if (S().layout.focus.active !== 'calendar') S().openPane('calendar')
       }
     },
-    { id: 'calendar.add', title: 'Calendar: type an event (“lunch fri 1pm”)', group: 'Pane keys', keys: ['N'], scope: 'calendar', spec: 'P12.7', run: () => document.querySelector<HTMLInputElement>('.cal-quick')?.focus() },
+    { id: 'calendar.add', title: 'Calendar: type an event (“lunch fri 1pm”)', group: 'Pane keys', keys: ['N'], scope: 'calendar', spec: 'P12.7', run: () => document.querySelector<HTMLInputElement>('.cal-quick, .cal-form .cal-title')?.focus() },
     { id: 'calendar.today', title: 'Calendar: back to today', group: 'Pane keys', keys: ['T'], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: 0 }) },
-    { id: 'calendar.prev', title: 'Calendar: earlier (a week, or a month)', group: 'Pane keys', keys: ['['], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset - 1 }) },
-    { id: 'calendar.next', title: 'Calendar: later (a week, or a month)', group: 'Pane keys', keys: [']'], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset + 1 }) },
-    { id: 'calendar.weeks', title: 'Calendar: weeks (this and the next four)', group: 'Pane keys', keys: ['W'], scope: 'calendar', spec: 'P12.2', run: calView('weeks') },
+    { id: 'calendar.prev', title: 'Calendar: earlier (seven days, or a month)', group: 'Pane keys', keys: ['['], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset - (cal().view === 'week' ? 7 : 1) }) },
+    { id: 'calendar.next', title: 'Calendar: later (seven days, or a month)', group: 'Pane keys', keys: [']'], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset + (cal().view === 'week' ? 7 : 1) }) },
+    { id: 'calendar.weeks', title: 'Calendar: week (the next seven days)', group: 'Pane keys', keys: ['W'], scope: 'calendar', spec: 'P12.2', run: calView('week') },
     { id: 'calendar.month', title: 'Calendar: month', group: 'Pane keys', keys: ['M'], scope: 'calendar', spec: 'P12.2', run: calView('month') },
     { id: 'calendar.agenda', title: 'Calendar: agenda (day by day)', group: 'Pane keys', keys: ['A'], scope: 'calendar', spec: 'P12.3', run: calView('agenda') }
   )

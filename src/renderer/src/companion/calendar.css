@@ -28,3 +28,5 @@
 .c-cal-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ipad .cal-e { font-size: 12.5px; padding: 3px 7px 3px 6px; }
 .ipad .cal-dn { font-size: 13px; }
+.c-cal-pv { padding: 0 12px 8px; flex-shrink: 0; }
+.phone .cal-week .cal-e { font-size: 13px; padding: 4px 8px 4px 6px; }
