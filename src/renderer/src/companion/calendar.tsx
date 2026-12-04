@@ -42,7 +42,19 @@ export function Calendar(): ReactNode {
   const [ref, wide] = useWide(820)
   const [now, setNow] = useState(() => new Date())
   const [open, setOpen] = useState<Open>(null)
-  const [history, setHistory] = useState(() => localStorage.getItem('millex.calHistory') === '1')
+  // P12.5 Done: a passing look over the calendar (not remembered); back (the phone's or the browser's), a tap on the
+  // calendar below, or the button again closes it
+  const [history, setHistory] = useState(false)
+  useEffect(() => {
+    if (!history) return
+    window.history.pushState({ calDone: 1 }, '')
+    const back = (): void => setHistory(false)
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      if ((window.history.state as { calDone?: number } | null)?.calDone) window.history.back()
+    }
+  }, [history])
   const [view, setView] = useState<CalView>(() => asView(localStorage.getItem('millex.calView')))
   /** the phone: the week as seven bars, or the two-week strip over the list */
   const [phoneView, setPhoneView] = useState<'week' | 'list'>(() => (localStorage.getItem('millex.calPhoneView') === 'week' ? 'week' : 'list'))
@@ -60,7 +72,6 @@ export function Calendar(): ReactNode {
     return () => clearInterval(i)
   }, [])
   const toggleHistory = (): void => {
-    localStorage.setItem('millex.calHistory', history ? '0' : '1')
     setHistory(!history)
   }
 
@@ -117,20 +128,25 @@ export function Calendar(): ReactNode {
               <Seg options={['week', 'month', 'agenda'] as const} value={view} onChange={(v) => { localStorage.setItem('millex.calView', v); setOffset(0); setView(v) }} labels={{ week: 'Week', month: 'Month', agenda: 'Agenda' }} />
             </div>
           </div>
-          {history && <DoneGraph data={data} now={now} onDay={(d) => setOffset(offsetFor(view, d, now))} />}
-          {view === 'agenda' ? (
-            <div className="c-scroll">
-              <Agenda data={data} from={offset === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : viewRange(view, offset, now).from} days={56} now={now} history={history} onEntry={openEntry} onDay={onDay} />
-            </div>
-          ) : (
-            <div className="c-cal-grid" onWheel={wheel}>
-              {view === 'week' ? (
-                <WeekView data={data} from={viewRange(view, offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+          <div className={`c-cal-stage${history ? ' pushed' : ''}`}>
+            {history && <DoneGraph data={data} now={now} onDay={(d) => setOffset(offsetFor(view, d, now))} />}
+            <div className="cal-view-wrap">
+              {view === 'agenda' ? (
+                <div className="c-scroll">
+                  <Agenda data={data} from={offset === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : viewRange(view, offset, now).from} days={56} now={now} history={history} onEntry={openEntry} onDay={onDay} />
+                </div>
               ) : (
-                <WeeksGrid data={data} {...(({ from, weeks, month }) => ({ from, weeks, month }))(viewRange(view, offset, now))} now={now} history={history} onDay={onDay} onEntry={openEntry} max={4} />
+                <div className="c-cal-grid" onWheel={wheel}>
+                  {view === 'week' ? (
+                    <WeekView data={data} from={viewRange(view, offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+                  ) : (
+                    <WeeksGrid data={data} {...(({ from, weeks, month }) => ({ from, weeks, month }))(viewRange(view, offset, now))} now={now} history={history} onDay={onDay} onEntry={openEntry} max={4} />
+                  )}
+                </div>
               )}
+              {history && <div className="cal-shade" onClick={() => setHistory(false)} aria-label="Back to the calendar" />}
             </div>
-          )}
+          </div>
         </>
       ) : (
         <>
@@ -145,9 +161,14 @@ export function Calendar(): ReactNode {
                 {offset !== 0 && <button className="btn" onClick={() => setOffset(0)}>Today</button>}
                 <button className="c-icon sm" style={{ transform: 'scaleX(-1)' }} onClick={() => setOffset(offset + 7)} aria-label="Later"><I n="back" /></button>
               </div>
-              {history && <DoneGraph data={data} now={now} compact onDay={(d) => setOffset(offsetFor('week', d, now))} />}
-              <div className="c-cal-grid">
-                <WeekView data={data} from={viewRange('week', offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+              <div className={`c-cal-stage${history ? ' pushed' : ''}`}>
+                {history && <DoneGraph data={data} now={now} compact onDay={(d) => setOffset(offsetFor('week', d, now))} />}
+                <div className="cal-view-wrap">
+                  <div className="c-cal-grid">
+                    <WeekView data={data} from={viewRange('week', offset, now).from} now={now} history={history} onDay={onDay} onEntry={openEntry} />
+                  </div>
+                  {history && <div className="cal-shade" onClick={() => setHistory(false)} aria-label="Back to the calendar" />}
+                </div>
               </div>
             </>
           ) : (

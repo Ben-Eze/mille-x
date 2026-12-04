@@ -775,7 +775,9 @@ P12
 │                 the time (On the day: the working day's start) | 10 / 30 min | 1 h | 1 day | 1 week before} ·
 │                 Repeat {Once | day | weekday | week | two weeks | month} until … · Skip this one · Project {None |
 │                 each, in its colour} · notes · [bin] (to calendar\_trash\) [Cancel] [Add ↵ / Save Ctrl+↵]
-├─ P12.5 Done     (H, the ribbon button) what got done, as a density graph: x = time up to now (today at the right),
+├─ P12.5 Done     (H, the ribbon button) a passing look, not remembered: it opens over the top and pushes the
+│                 week / month / agenda down whole (dimmed, partly out of sight, never squashed); a click on it, Esc,
+│                 back (phone / iPad) or Done again closes it. What got done, as a density graph: x = time up to now (today at the right),
 │                 y = tickets done per day, smoothed (Gaussian, ~½ / 1½ / 7 days wide); each project a stacked band in
 │                 its colour, so the top edge is the total; a tick along the bottom per ticket; weekends shaded ·
 │                 {Week | Month | Year} (remembered, Month by default) · "54 done +21 vs prev. month" · project key
