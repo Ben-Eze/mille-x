@@ -229,6 +229,8 @@ export function registerDefaults(): void {
   }
   cmds.push(
     { id: 'palette', title: 'Search or run a command', group: 'Research', keys: ['Ctrl+K'], spec: 'O1', run: () => S().open('palette') },
+    // P4.8: the Reader's paper switcher, from anywhere (opens the Reader if needed)
+    { id: 'reader.switch', title: 'Switch paper', group: 'Research', keys: ['Ctrl+O'], leader: 'r s', spec: 'P4.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent('millex:reader-switch')), 60) } },
     { id: 'trail.back', title: 'Trail: back', group: 'Research', keys: ['Ctrl+['], leader: 't b', spec: 'T.3', run: () => trailStep(-1) },
     { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => trailStep(1) },
     { id: 'trail.open', title: 'Show current trail', group: 'Research', leader: 't t', spec: 'O3', run: () => S().open({ id: 'trail' }) },

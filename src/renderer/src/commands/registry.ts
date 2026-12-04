@@ -71,7 +71,8 @@ export const LEADER_GROUPS: Record<string, string> = {
   k: 'Claude…',
   d: 'developer…',
   o: 'project…',
-  b: 'board…'
+  b: 'board…',
+  r: 'reader…'
 }
 
 export interface LeaderNode {

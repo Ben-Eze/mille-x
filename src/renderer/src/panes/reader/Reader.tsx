@@ -7,7 +7,7 @@ import type { AnnObject, Annotations, Highlight, Item } from '@shared/types'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
-import { openItem, openUrl } from '@/state/open'
+import { openItem, openUrl, recordOpen } from '@/state/open'
 import { pretty } from '@/state/env'
 import { run, tooltip } from '@/commands/registry'
 import { Keys, Seg } from '@/components/ui'
@@ -18,6 +18,7 @@ import { Icon, IconText } from '@/components/icons'
 import { pageOrder, type Inserted } from '@shared/graph'
 import { AnnShapes, Paper } from '@/components/AnnLayer'
 import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
+import { PaperSwitcher } from './Switcher'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -350,6 +351,16 @@ export function Reader(): ReactNode {
     if (pulseHl) goto(ann.highlights.find((h) => h.id === pulseHl)!.page)
   }, [pulseHl])
 
+  // P4.8: switch this copy to another paper (Shift: a new copy beside), recorded as an open (trail + Last opened)
+  const pick = (x: Item, newCopy: boolean): void => {
+    if (newCopy) return openItem(x, { newCopy: true })
+    if (x.id === it?.id) return
+    set({ doc: x.id })
+    useData.getState().setCurrent(x.id)
+    recordOpen(x)
+    if (x.status === 'unread') void api('item:update', x.id, { status: 'reading' })
+  }
+
   if (!it || !window.millex) return <NoDoc />
   const roomForSide = !ctx.tiny && !(ctx.reserve && ctx.width < 900)
   const showSide = st.side && roomForSide
@@ -357,7 +368,7 @@ export function Reader(): ReactNode {
   return (
     <>
       <PaneHeader
-        title={shortLabel(it)}
+        title={<PaperSwitcher it={it} mine={mine} onPick={pick} />}
         chip={file ? pretty(file) : it.url}
         spec="P4"
         more={[

@@ -65,6 +65,18 @@ export function shortWhen(iso: string, now = new Date()): string {
   return dateWords(d, now)
 }
 
+/** P2.3 / P4.8 · When something happened, for a column: "Today 14:02", "Yesterday", "Mon" (this past week),
+ *  "12 Nov", "12 Nov 2025" (another year). */
+export function pastWhen(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const n = dayDiff(d, now)
+  if (n >= 0) return `Today ${clock(d)}` // today (or a clock a little ahead on another computer)
+  if (n === -1) return 'Yesterday'
+  if (n > -7) return WEEKDAYS[d.getDay()].slice(0, 3)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`
+}
+
 // ------------------------------------------------------------------------------------------------ typed times
 
 export type WhenKind = 'remind' | 'deadline'

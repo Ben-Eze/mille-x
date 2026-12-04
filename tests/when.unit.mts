@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { dayLabel, ordinal, parseWhen, shortWhen, weekGrid, whenLabel } from '../src/shared/when.ts'
+import { dayLabel, ordinal, parseWhen, pastWhen, shortWhen, weekGrid, whenLabel } from '../src/shared/when.ts'
 
 // "Now" is Thursday 3 Dec 2026, 10:00 local time.
 const now = new Date(2026, 11, 3, 10, 0)
@@ -26,6 +26,15 @@ assert.equal(shortWhen(iso(d(11, 3, 17)), now), 'Today 17:00')
 assert.equal(shortWhen(iso(d(11, 5, 17)), now), 'Sat 17:00')
 assert.equal(shortWhen(iso(d(11, 8, 9)), now), 'Next Tue 9:00')
 assert.equal(shortWhen(iso(d(0, 12, 9, 0, 2027)), now), '12th Jan')
+
+// P2.3 / P4.8 Last opened: today with the time, yesterday, this past week by weekday, then the date
+assert.equal(pastWhen(iso(d(11, 3, 9, 5)), now), 'Today 9:05')
+assert.equal(pastWhen(iso(d(11, 2, 22)), now), 'Yesterday')
+assert.equal(pastWhen(iso(d(10, 30, 8)), now), 'Mon')
+assert.equal(pastWhen(iso(d(10, 27, 8)), now), 'Fri', 'six days back is still a weekday')
+assert.equal(pastWhen(iso(d(10, 26, 8)), now), '26 Nov')
+assert.equal(pastWhen(iso(d(10, 12, 8, 0, 2025)), now), '12 Nov 2025')
+assert.equal(pastWhen('nonsense', now), '')
 
 // Typed times
 const p = (s: string, kind: 'remind' | 'deadline' = 'remind'): string | null => {

@@ -336,3 +336,14 @@ table.grid tr.new td { background: #1e2a22; }
 .link-pop { position: fixed; z-index: 95; width: 240px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5); padding: 4px; }
 .link-pop .menu-item { padding: 6px 9px; font-size: 12.5px; }
 .link-pop-url { font-size: 10.5px; padding: 4px 9px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--line); margin-top: 3px; }
+
+/* P2.3 resizable columns: drag a header's right border; widths are fixed, cells clip with an ellipsis */
+table.grid.cols { table-layout: fixed; }
+table.grid.cols td { max-width: none; }
+table.grid.cols th { overflow: hidden; text-overflow: ellipsis; }
+table.grid .col-grip { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; z-index: 2; }
+table.grid .col-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 1px; background: var(--line); }
+table.grid th:hover .col-grip::after, body.col-resizing .col-grip:hover::after { background: var(--line-strong); }
+table.grid .col-grip:hover::after { background: var(--accent); width: 2px; right: 2px; top: 0; bottom: 0; }
+table.grid .col-fill { padding: 0; }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
