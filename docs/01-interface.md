@@ -868,8 +868,8 @@ DS
 │                   in .millex/computers/ (every 5 min); "last here hours ago" while it's on = OneDrive isn't
 │                   syncing the two (its additions, merges and deletions won't arrive)
 ├─ DS.9 Widget     ⋯ › Home Screen widget: what's pressing at a glance, on the Home Screen or Lock Screen of the
-│                   iPad / iPhone. Web apps can't have iOS widgets, so the free Scriptable app draws it: [Copy script]
-│                   (GET /api/widget.js: this laptop's address and pairing code filled in) → paste into Scriptable →
+│                   iPad / iPhone. Web apps can't have iOS widgets, so the free Scriptable app draws it: one [Copy script]
+│                   button (GET /api/widget.js: address and pairing code filled in; the sheet stays open, nothing leaves the app) → paste into Scriptable →
 │                   add a Scriptable widget. It reads GET /api/widget every ~15 min (iOS decides) and keeps the last
 │                   copy when the laptop is away ("laptop away · 3 h ago")
 │                   Now        every project's board: overdue › reminder ringing › inside a deadline's warning ›
