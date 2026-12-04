@@ -450,6 +450,46 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       el?.removeEventListener('wheel', stop)
     }
   }, [place?.id, doc])
+  // ---------------------------------------------------------------------------------------------- P4.7 spring
+  // As on the laptop: the spring button plants a spring where you're reading; pressed again it springs you back there,
+  // and the spring moves to where you were, so it bounces between two places. Hold the button to remove it. One per
+  // paper, kept on this iPad.
+  const springKey = `millex.spring:${id}`
+  const [spring, setSpringNow] = useState<{ page: number; fy: number } | null>(() => load(springKey, null))
+  const [springDir, setSpringDir] = useState<'up' | 'down' | null>(null)
+  const [landing, setLanding] = useState<{ page: number; fy: number; key: number } | null>(null)
+  useEffect(() => setSpringNow(load(springKey, null)), [id])
+  const setSpring = (p: { page: number; fy: number } | null): void => {
+    setSpringNow(p)
+    if (p) save(springKey, p)
+    else localStorage.removeItem(springKey)
+  }
+  const springDirOf = (): void => {
+    const el = stage.current
+    const sp = spring && el ? pageSpan(el, spring.page) : null
+    if (!el || !spring || !sp) return setSpringDir(null)
+    const y = sp.top + spring.fy * sp.h - el.scrollTop
+    setSpringDir(y < 12 ? 'up' : y > el.clientHeight - 12 ? 'down' : null)
+  }
+  useEffect(springDirOf, [spring, zoom, doc, layout])
+  const springNow = (): void => {
+    const el = stage.current
+    const here = el && placeAt(el)
+    if (!el || !here) return
+    if (!spring) {
+      setSpring(here)
+      return say(`Spring set on p.${here.page} · press again to spring back here (hold to remove)`)
+    }
+    const sp = pageSpan(el, spring.page)
+    const hp = pageSpan(el, here.page)
+    if (sp && hp && Math.abs(sp.top + spring.fy * sp.h - (hp.top + here.fy * hp.h)) < 60) return say('You are at the spring · hold the button to remove it')
+    userMoved()
+    scrollToPlace(el, spring)
+    setLanding({ ...spring, key: Date.now() })
+    setSpring(here)
+  }
+  const springHold = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false })
+
   const showOnLaptop = (): void => {
     const p = stage.current && placeAt(stage.current)
     if (!p) return
@@ -574,6 +614,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       setCurrent(cur)
       localStorage.setItem(placeKey, String(cur))
     }
+    if (spring) springDirOf()
   }
 
   // ---------------------------------------------------------------------------------------------- pinch and pan
@@ -1272,6 +1313,29 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           <strong className="ellipsis">{item?.title ?? 'Paper'}</strong>
         </div>
         <button className="c-icon" onClick={() => setFind(find ? null : { q: '', matches: [], at: 0, pages: null })} aria-label="Search"><I n="search" /></button>
+        <button
+          className={`c-icon r-spring-btn${spring ? ' on spring-on' : ''}`}
+          aria-label="Spring"
+          title={spring ? `Spring back to p.${spring.page} (hold: remove it)` : 'Set a spring here, to come back to'}
+          data-spec-id="P4.7"
+          onPointerDown={() => {
+            springHold.current.fired = false
+            if (springHold.current.t) clearTimeout(springHold.current.t)
+            springHold.current.t = setTimeout(() => {
+              springHold.current.fired = true
+              if (spring) {
+                setSpring(null)
+                say('Spring removed')
+              }
+            }, 600)
+          }}
+          onPointerUp={() => void (springHold.current.t && clearTimeout(springHold.current.t))}
+          onPointerCancel={() => void (springHold.current.t && clearTimeout(springHold.current.t))}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => !springHold.current.fired && springNow()}
+        >
+          <I n="spring" />
+        </button>
         <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
@@ -1527,6 +1591,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
                   hls={hlBy.get(p.key) ?? NONE_H}
                   marks={marks.get(p.key)}
                   live={live && live.page === p.key ? live : null}
+                  spring={spring && spring.page === p.key ? spring.fy : null}
+                  landing={landing && landing.page === p.key ? landing : null}
                   liveColour={live && live.page === p.key ? penColour : null}
                   selected={selPage === p.key ? selected : null}
                   selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
@@ -1545,6 +1611,14 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             </div>
           )}
         </div>
+        {spring && springDir && (
+          <div className={`r-spring-chip ${springDir}`} onClick={springNow} data-spec-id="P4.7">
+            <span>{springDir === 'up' ? '↑' : '↓'}</span>
+            <I n="spring" s={15} />
+            <span>p.{spring.page}</span>
+            <span className="x" aria-label="Remove the spring" onClick={(e) => { e.stopPropagation(); setSpring(null) }}><I n="close" s={14} /></span>
+          </div>
+        )}
         {doc && (
           <PageScrubber
             variant="ipad"
@@ -1699,7 +1773,7 @@ function pumpDraws(): void {
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
+  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, spring, landing, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -1721,6 +1795,9 @@ const Page = memo(function Page({
   marks?: { r: [number, number, number, number]; cur: boolean }[]
   /** a drag in progress on this page (ink, the eraser and the lasso are painted, not passed here) */
   live: Live | null
+  /** P4.7: the spring on this page (how far down), and where a spring back landed (a brief flash) */
+  spring?: number | null
+  landing?: { fy: number; key: number } | null
   liveColour: string | null
   selected: Set<string> | null
   selBox: [number, number, number, number] | null
@@ -1920,6 +1997,12 @@ const Page = memo(function Page({
   const body = (
     <div ref={box} className="r-page" data-page={framed ? undefined : pageKey} style={framed ? { width, height, position: 'absolute', left: 0, top: -off, boxShadow: 'none' } : { width, height }}>
       <div ref={holder} className="r-canvas" />
+      {spring != null && (
+        <div className="r-spring-mark" style={{ top: `${spring * 100}%` }}>
+          <span className="r-spring-tag"><I n="spring" s={14} /></span>
+        </div>
+      )}
+      {landing && <div key={landing.key} className="r-spring-landing" style={{ top: `${landing.fy * 100}%` }} />}
       {failed && <span className="r-failed">Couldn't draw this page: {failed}</span>}
       <svg
         className="ink"

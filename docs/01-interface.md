@@ -445,6 +445,8 @@ spring tag in the margin, and the button shows its page. Scroll or search anywhe
 chip at the top or bottom edge points to it (`↑ p.4 B ×`). B (or the chip) springs you back to exactly the same view,
 with a brief flash where you land, and the spring moves to where you just were, so B bounces between the two places.
 Shift+B, Shift+click on the button or × on the chip removes it. One spring per paper, kept for the session.
+On the iPad (D1.3) the same spring is a button in the Reader's top bar: tap to set it or spring back (and back again),
+the chip at the edge springs back too, hold the button (or × on the chip) to remove it; kept per paper on the iPad.
 
 **P4.4 resume:** the Reader remembers where you were in each paper: the page at the top of the view and how far down
 it. It saves this 0.8 s after you stop scrolling, and straight away when you switch paper or close the window. The
@@ -741,7 +743,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like a notes app, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
-│                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
+│                     redo · spring (P4.7) · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
 │                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (the paper's chapters, tap to go there; insert blank / lined /

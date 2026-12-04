@@ -37,7 +37,8 @@ const P: Record<string, string> = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   // D1.7 (the laptop's drawings are used; these are stand-ins)
   tolaptop: 'M3 4h11v7H3zM14 12h7v9h-7zM17 8l-2-2 2-2',
-  toipad: 'M3 4h11v7H3zM14 12h7v9h-7zM5 15v2a2 2 0 0 0 2 2h4'
+  toipad: 'M3 4h11v7H3zM14 12h7v9h-7zM5 15v2a2 2 0 0 0 2 2h4',
+  spring: 'M12 2.5v3l-4.5 1.6 9 2.1-9 2.1 9 2.1-9 2.1 9 2.1L12 18.5v3'
 }
 export type CIcon = keyof typeof P
 
@@ -46,7 +47,7 @@ const LAPTOP: Partial<Record<CIcon, IconName>> = {
   board: 'kanban', notes: 'notepad', library: 'graph', read: 'page', claude: 'claude', plus: 'plus', more: 'more', back: 'back',
   close: 'close', search: 'search', side: 'sidepanel', pen: 'pencil', marker: 'marker', eraser: 'eraser', share: 'export',
   copy: 'copy', send: 'send', follow: 'follow', sync: 'sync', camera: 'capture', shelf: 'shelf', edit: 'pencil',
-  tolaptop: 'tolaptop', toipad: 'toipad'
+  tolaptop: 'tolaptop', toipad: 'toipad', spring: 'spring'
 }
 /** Pane icons drawn large (the detailed version the laptop's rail uses) at tab and sidebar sizes */
 const PANE_ICON = new Set<CIcon>(['board', 'notes', 'library', 'read', 'claude'])
