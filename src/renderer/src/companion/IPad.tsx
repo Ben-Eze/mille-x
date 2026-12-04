@@ -24,7 +24,7 @@ const SECTIONS: [Section, string, CIcon][] = [
 
 export function IPad(): ReactNode {
   const { remote, follow, set, paired, toast } = useCmp()
-  const [section, setSection] = useState<Section>(() => (localStorage.getItem('millex.section') as Section | null) ?? 'read')
+  const [section, setSection] = useState<Section>(() => (new URLSearchParams(location.search).get('section') === 'board' ? 'board' : (localStorage.getItem('millex.section') as Section | null)) ?? 'read')
   const [doc, setDoc] = useState<{ id: string } | null>(() => {
     const id = localStorage.getItem('millex.doc')
     return id ? { id } : null

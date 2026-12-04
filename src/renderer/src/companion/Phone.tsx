@@ -21,7 +21,7 @@ const TABS: [Tab | 'add', string, CIcon][] = [
 ]
 
 export function Phone(): ReactNode {
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('millex.tab') as Tab | null) ?? 'board')
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('section') === 'board' ? 'board' : (localStorage.getItem('millex.tab') as Tab | null)) ?? 'board')
   const [adding, setAdding] = useState(false)
   const [menu, setMenu] = useState(false)
   const toast = useCmp((s) => s.toast)

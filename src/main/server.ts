@@ -22,6 +22,8 @@ import { checkCode, openCode, type PairCode } from './pairCode'
 import * as C from './companionApi'
 import { trackRoute } from './track'
 import { buildVsix } from './vsix'
+import { pressing } from '@shared/widget'
+import { widgetScript } from './widgetScript'
 import { execFile } from 'node:child_process'
 
 // The sandbox (testing) uses its own port so it never clashes with the app you're using.
@@ -432,6 +434,19 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
             : C.applyOp({ id, kind: 'claude.save', title: b.title ?? '', text, link }, 'phone')
       broadcast()
       return json(res, 200, { ok: true, result: out })
+    }
+    // DS.9 · the Home Screen widget: what's pressing on every project's board, and the Scriptable script that draws it
+    if (url.pathname === '/api/widget') {
+      const cur = D.currentProject().slug
+      const projects = D.listProjects().map((p) => ({ name: p.name, slug: p.slug, tickets: D.listTickets(p.slug) }))
+      return json(res, 200, pressing(projects, cur))
+    }
+    if (url.pathname === '/api/widget.js') {
+      // the address this device reached the laptop at (Tailscale's ….ts.net is HTTPS)
+      const host = String(req.headers.host ?? `127.0.0.1:${PORT}`)
+      const proto = String(req.headers['x-forwarded-proto'] ?? (host.endsWith('.ts.net') ? 'https' : 'http'))
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline; filename="mille-X.js"' })
+      return void res.end(widgetScript(`${proto}://${host}`, token()))
     }
     if (url.pathname.startsWith('/api/ticket/')) {
       const t = C.ticket(decodeURIComponent(url.pathname.slice(12)))
