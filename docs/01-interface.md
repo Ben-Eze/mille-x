@@ -718,8 +718,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like GoodNotes, fewer buttons. Top: sidebar · title · search · undo · redo · page n/N
-│                     (insert blank / lined / squared pages after any page; remove inserted ones) · Tune
-│                     (temporary: sliders for the pen's feel, each showing its value; Send to laptop) · GoodNotes.
+│                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
 │                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's settings:
 │                     colours (tap to use; tap the one in use to change it), three sizes (tap to use; tap the one
 │                     in use for a slider showing the size in mm on the paper's page), and for the pen
