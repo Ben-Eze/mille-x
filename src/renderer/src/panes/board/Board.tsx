@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine'
 import { attachClosestEdge, extractClosestEdge, type Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
-import { STATUSES, STATUS_COLOUR, STATUS_LABEL, checklist, rankBetween, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
+import { STATUSES, STATUS_COLOUR, STATUS_LABEL, checklist, rankBetween, relTime, ticketAlert, type Ticket, type TicketCommit, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { typeOf } from '../registry'
+import { shortWhen, whenLabel } from '@shared/when'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { TYPE_COLOUR, boardColumns, draftFromClip, promote, toggleStar } from '@/state/tickets'
+import { TYPE_COLOUR, boardColumns, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
 import { run, tooltip } from '@/commands/registry'
 import { Keys } from '@/components/ui'
 import { TicketDetail } from './TicketDetail'
@@ -38,6 +39,16 @@ export function Board(): ReactNode {
   const side = ctx.width >= 980
   const allRef = useRef(all)
   allRef.current = all
+  // P11.6: reminders and deadlines change how cards look as time passes.
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(i)
+  }, [])
+  // Opening a ringing ticket counts as seeing its reminder.
+  useEffect(() => {
+    if (detail) void markSeen(detail)
+  }, [detail?.key])
 
   // Commits that mention a key (all branches of the project's code folders), refreshed while the board is open.
   useEffect(() => {
@@ -138,7 +149,7 @@ export function Board(): ReactNode {
         {showBoard && (
           <div className="board-cols" data-spec-id="P11.1">
             {cols.map((c) => (
-              <Column key={c.status} status={c.status} tickets={c.tickets} folded={c.folded} commits={commits} sel={st.sel} open={st.detail} onShowAll={() => set({ allDone: true })} allDone={st.allDone} onFold={() => set({ allDone: false })} />
+              <Column key={c.status} now={now} status={c.status} tickets={c.tickets} folded={c.folded} commits={commits} sel={st.sel} open={st.detail} onShowAll={() => set({ allDone: true })} allDone={st.allDone} onFold={() => set({ allDone: false })} />
             ))}
           </div>
         )}
@@ -154,7 +165,7 @@ export function Board(): ReactNode {
   )
 }
 
-function Column({ status, tickets, folded, commits, sel, open, allDone, onShowAll, onFold }: { status: TicketStatus; tickets: Ticket[]; folded: number; commits: Record<string, TicketCommit[]>; sel: string | null; open: string | null; allDone: boolean; onShowAll: () => void; onFold: () => void }): ReactNode {
+function Column({ now, status, tickets, folded, commits, sel, open, allDone, onShowAll, onFold }: { now: number; status: TicketStatus; tickets: Ticket[]; folded: number; commits: Record<string, TicketCommit[]>; sel: string | null; open: string | null; allDone: boolean; onShowAll: () => void; onFold: () => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState(false)
   useEffect(
@@ -181,7 +192,7 @@ function Column({ status, tickets, folded, commits, sel, open, allDone, onShowAl
       </div>
       <div className="board-cards">
         {tickets.map((t) => (
-          <Card key={t.key} t={t} n={(commits[t.key]?.length ?? 0) + t.commits.filter((c) => !commits[t.key]?.some((x) => x.hash === c.hash)).length} sel={sel === t.key} open={open === t.key} />
+          <Card key={t.key} t={t} now={now} n={(commits[t.key]?.length ?? 0) + t.commits.filter((c) => !commits[t.key]?.some((x) => x.hash === c.hash)).length} sel={sel === t.key} open={open === t.key} />
         ))}
         {status === 'done' && folded > 0 && (
           <button className="btn sm ghost board-fold" onClick={onShowAll}>+{folded} done earlier</button>
@@ -192,7 +203,7 @@ function Column({ status, tickets, folded, commits, sel, open, allDone, onShowAl
   )
 }
 
-function Card({ t, n, sel, open }: { t: Ticket; n: number; sel: boolean; open: boolean }): ReactNode {
+function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel: boolean; open: boolean }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState<Edge | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -213,13 +224,20 @@ function Card({ t, n, sel, open }: { t: Ticket; n: number; sel: boolean; open: b
   }, [t.key, t.status])
   const cl = checklist(t.body)
   const s = useStore.getState
+  const al = ticketAlert(t, now)
+  const fullTime = (iso: string): string => whenLabel(iso, new Date(now))
+  // Close times read best as a countdown ("in 40 min"), the rest as a day ("Fri 17:00", "Next Mon 9:00", "12th Jan").
+  const soon = (iso: string): string => (Math.abs(Date.parse(iso) - now) < 3 * 3600_000 ? relTime(iso, now) : shortWhen(iso, new Date(now)))
   return (
     <div
       ref={ref}
       data-ticket={t.key}
       data-spec-id="P11.2"
-      className={`ticket${sel ? ' sel' : ''}${open ? ' open' : ''}${dragging ? ' dragging' : ''}${clipOver ? ' clip-over' : ''}${t.status === 'done' ? ' done' : ''}`}
-      onClick={() => s().setPane('board', { sel: t.key, detail: t.key })}
+      className={`ticket${sel ? ' sel' : ''}${open ? ' open' : ''}${dragging ? ' dragging' : ''}${clipOver ? ' clip-over' : ''}${t.status === 'done' ? ' done' : ''}${al.ringing ? ' ringing' : ''}${al.due || al.overdue ? ' due' : ''}`}
+      onClick={() => {
+        s().setPane('board', { sel: t.key, detail: t.key })
+        void markSeen(t)
+      }}
       // A shelf card dropped on a ticket attaches it as a reference (and quotes it).
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('text/millex-clip')) {
@@ -263,6 +281,16 @@ function Card({ t, n, sel, open }: { t: Ticket; n: number; sel: boolean; open: b
         {t.refs.length > 0 && <span title="References">↗ {t.refs.length}</span>}
         {t.device && t.device !== 'laptop' && <span title={`Created on the ${t.device}`}>📱</span>}
       </div>
+      {t.status !== 'done' && ((t.remind && (al.ringing || Date.parse(t.remind) > now)) || t.deadline) && (
+        <div className="ticket-when" data-spec-id="P11.6">
+          {t.remind && (al.ringing || Date.parse(t.remind) > now) && (
+            <span className={al.ringing ? 'ring' : ''} title={`Reminder ${fullTime(t.remind)}${al.ringing ? ' · click the card to dismiss' : ''}`}>⏰ {al.ringing ? 'reminder' : soon(t.remind)}</span>
+          )}
+          {t.deadline && (
+            <span className={al.overdue ? 'late' : al.due ? 'soon' : ''} title={`Due ${fullTime(t.deadline)}`}>⚑ {al.overdue ? `overdue · ${relTime(t.deadline, now)}` : `due ${soon(t.deadline)}`}</span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -3,7 +3,9 @@
 // Drafts: closing without adding (Esc, Cancel, clicking outside) keeps what you wrote as the draft; New ticket opens
 // it again, with [Clear draft]. One draft per project at most (localStorage, this computer).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { STATUS_LABEL, TYPES, type Ticket, type TicketStatus, type TicketType } from '@shared/tickets'
+import { STATUS_LABEL, TYPES, isNow, nowJoke, remindAfterDeadline, type Ticket, type TicketStatus, type TicketType } from '@shared/tickets'
+import { whenLabel } from '@shared/when'
+import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import type { TicketDraft } from '@/state/tickets'
@@ -22,6 +24,9 @@ interface SavedDraft {
   status: TicketStatus
   star: boolean
   labels: string
+  /** P11.6 */
+  remind?: string | null
+  deadline?: string | null
   saved: string
 }
 const draftKey = (): string => `millex.ticketDraft.${useData.getState().data?.project.slug ?? 'default'}`
@@ -56,14 +61,16 @@ export function NewTicket(): ReactNode {
   const [status, setStatus] = useState<TicketStatus>(saved?.status ?? (s.overlay?.props?.status as TicketStatus) ?? 'backlog')
   const [star, setStar] = useState(saved?.star ?? false)
   const [labels, setLabels] = useState(saved?.labels ?? '')
+  const [remind, setRemind] = useState<string | null>(saved?.remind ?? null)
+  const [deadline, setDeadline] = useState<string | null>(saved?.deadline ?? null)
   const [busy, setBusy] = useState(false)
   const [isDraft, setIsDraft] = useState(!!saved)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
 
   // Closing without adding keeps what you wrote as the draft (an empty form leaves no draft).
-  const latest = useRef({ title, body, refs, from, type, status, star, labels })
-  latest.current = { title, body, refs, from, type, status, star, labels }
+  const latest = useRef({ title, body, refs, from, type, status, star, labels, remind, deadline })
+  latest.current = { title, body, refs, from, type, status, star, labels, remind, deadline }
   const done = useRef(false)
   useEffect(
     () => () => {
@@ -87,6 +94,8 @@ export function NewTicket(): ReactNode {
     setType('task')
     setStar(false)
     setLabels('')
+    setRemind(null)
+    setDeadline(null)
     input.current?.focus()
   }
   const newOneWaiting = isDraft && hasContent(incoming) && (incoming.body !== body || incoming.title !== title)
@@ -98,11 +107,12 @@ export function NewTicket(): ReactNode {
     if (!t) return input.current?.focus()
     setBusy(true)
     try {
-      const made = await api<Ticket>('board:create', { title: t, body, refs, type, status, star: starIt || undefined, labels: labels.split(',').map((x) => x.trim()).filter(Boolean) })
+      const made = await api<Ticket>('board:create', { title: t, body, refs, type, status, star: starIt || undefined, labels: labels.split(',').map((x) => x.trim()).filter(Boolean), remind: remind ?? undefined, deadline: deadline ?? undefined })
       done.current = true
       storeDraft(null)
       s.closeOverlay()
-      s.toast(`${made.key} added to ${STATUS_LABEL[status]}${starIt ? ' · starred' : ''}`, 'ok')
+      if (deadline && isNow(deadline)) s.toast(nowJoke(), 'warn')
+      else s.toast(`${made.key} added to ${STATUS_LABEL[status]}${starIt ? ' · starred' : ''}${deadline ? ` · due ${whenLabel(deadline)}` : remind ? ` · reminder ${whenLabel(remind)}` : ''}`, 'ok')
     } catch (e) {
       s.toast(`Couldn't create the ticket: ${(e as Error).message}`, 'warn')
       setBusy(false)
@@ -170,6 +180,25 @@ export function NewTicket(): ReactNode {
           <Seg options={COLS} value={status} onChange={setStatus} labels={STATUS_LABEL} />
           <Seg options={TYPES} value={type} onChange={setType} labels={TYPE_LABEL} />
           <Check on={star} onChange={setStar}>★ Working on it</Check>
+        </div>
+        <div className="row-flex" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }} data-spec-id="P11.6">
+          <WhenPicker
+            kind="remind"
+            value={remind}
+            max={deadline}
+            onChange={(iso) => (remindAfterDeadline(iso, deadline) ? s.toast(`A reminder can't be after the deadline (${whenLabel(deadline!)})`, 'warn') : setRemind(iso))}
+          />
+          <WhenPicker
+            kind="deadline"
+            value={deadline}
+            onChange={(iso) => {
+              if (remindAfterDeadline(remind, iso)) {
+                s.toast(`Reminder (${whenLabel(remind!)}) deleted: it was after the new deadline`, 'warn')
+                setRemind(null)
+              }
+              setDeadline(iso)
+            }}
+          />
         </div>
         <input className="fld" style={{ padding: '5px 10px', fontSize: 12 }} value={labels} onChange={(e) => setLabels(e.target.value)} placeholder="Labels, comma separated (optional)" />
         <div className="row-flex" style={{ justifyContent: 'flex-end' }}>

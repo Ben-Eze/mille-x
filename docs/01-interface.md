@@ -138,7 +138,7 @@ SHELL
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
 │   ├─ T.5 Devices                devices icon, then a dot per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   ├─ T.6 [⚙]                    settings: roots, devices, Claude, keymap, look (incl. Button labels)
+│   ├─ T.6 [⚙]                    settings: roots, devices, board (working hours, deadline reminders), Claude, keymap, look (incl. Button labels)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
 │                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
@@ -673,10 +673,34 @@ P11
 │                 to the source) · Commits · Activity · [Copy ▾] key / commit prefix / branch / markdown / text ·
 │                 [→ Claude] · Delete (to tickets\_trash\)
 ├─ P11.4 Filter   words, #label, *star, !high
-└─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
-                  moves it to Done once; [+ Link commit] picks from recent commits
+├─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
+│                 moves it to Done once; [+ Link commit] picks from recent commits
+└─ P11.6 When     optional ⏰ Remind and ⚑ Deadline, set in the detail or already in O9 New ticket
+                  pill in words: "Today, 17:00" · "Tomorrow, 9:00" · "This Friday (5th Dec), 17:00" ·
+                  "Next Monday (8th Dec), 9:00" · "Mon 12th Jan, 17:00" (year only when far off) + "in 2 days" · ×
+                  presets below it (In 1 h, This evening, Tomorrow 9:00, Monday 9:00 · Today / Tomorrow / Friday
+                  17:00, In a week); click the pill → picker: type ("fri 5pm", "next mon", "in 2h", "12 jan",
+                  "end of week") with a live preview · presets · three weeks of days from this week (‹ › later) ·
+                  times (working start, 12:00, 14:00, working end / start, 12:00, end, 23:59, or hh:mm) · [Set ↵];
+                  a day alone gets the working day's start (reminder) or end (deadline); presets follow them too
+                  (End of day, Tomorrow 9:00 … with the settings' times; "Tomorrow" is the next working day, so
+                  Monday on a Friday, also for Snooze); days off are dimmed in the picker
+                  Remind: at that time a notification (Windows when mille-X is behind, a toast inside it); the card
+                  turns yellow until it's seen (card opened, notification clicked, [Seen]); [Snooze 1 h] [Tomorrow]
+                  Deadline: reminded before it, by how far away it was when set (Settings › Board, ~10% left):
+                  ≤ 4 h → 15 min · ≤ 1 day → 1 h · ≤ 1 month → 1 day · ≤ 2 months → 3 days · further → 1 week;
+                  and inside working time (Settings › Board, default Mon–Fri 9:00–17:00): one that would fall
+                  outside comes earlier, at the end of that working day or the working day before (Saturday →
+                  Friday 17:00; never before it was set);
+                  the card is red from that reminder until it's done ("overdue" after the deadline);
+                  a reminder can't be after the deadline (refused; later days greyed in its picker); moving the
+                  deadline before an existing reminder deletes the reminder and says so
+                  a deadline under 15 min away gets a rotating joke ("That's now!! Less kanbanning, more doing!")
+                  card foot: within 3 h a countdown (⏰ in 40 min), otherwise the day (⚑ due Fri 17:00,
+                  ⚑ due Next Mon 9:00, ⚑ due 12th Jan) · ⏰ reminder when it's up · ⚑ overdue
 keys (board active, not typing): arrows select · Enter open · [ ] previous / next column · Shift+↑↓ reorder ·
-S star · C copy commit prefix · K send to Claude Code · / filter · Esc close detail · Ctrl+V new ticket from clipboard
+S star · C copy commit prefix · K send to Claude Code · R remind · D deadline · / filter · Esc close detail ·
+Ctrl+V new ticket from clipboard
 leader b: b board · n new ticket · w open starred · p promote starred · c copy starred commit prefix
 ```
 Tickets are plain `.md` files (`projects\<slug>\tickets\MX-12.md`, YAML frontmatter + markdown), editable in VS Code.

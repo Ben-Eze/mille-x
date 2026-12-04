@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
 import type { Item } from '@shared/types'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_MINUTES, minutesLabel, parseMinutes, type DeadlineTier } from '@shared/tickets'
+import { loadReminderSettings, saveReminderSettings, type ReminderSettings as ReminderSettingsT } from '@/state/tickets'
 import { useStore } from '@/state/store'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
@@ -322,7 +324,7 @@ export function DevicesPanel(): ReactNode {
 }
 
 export function Settings(): ReactNode {
-  type Tab = 'Storage' | 'Project' | 'Macros' | 'Claude' | 'Keys' | 'Look'
+  type Tab = 'Storage' | 'Project' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Look'
   const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
   const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
@@ -337,8 +339,9 @@ export function Settings(): ReactNode {
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Board', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
       {tab === 'Macros' && <MacrosSettings />}
+      {tab === 'Board' && <ReminderSettings />}
       {tab === 'Storage' && (
         <div className="col-flex" style={{ gap: 10 }}>
           <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
@@ -386,6 +389,140 @@ export function Settings(): ReactNode {
       )}
     </Modal>
   )
+}
+
+/** P11.6 · How long before a deadline to remind, by how far away the deadline is when it's set. */
+function ReminderSettings(): ReactNode {
+  const [s, setS] = useState<ReminderSettingsT | null>(null)
+  const [text, setText] = useState<{ within: string; lead: string }[]>([])
+  const [hours, setHours] = useState({ start: '', end: '' })
+  const [days, setDays] = useState<number[]>(DEFAULT_WORK_HOURS.days)
+  const [bad, setBad] = useState('')
+  const toast = useStore.getState().toast
+  const fallback: ReminderSettingsT = { tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS, defaults: { tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS } }
+  const show = (r: ReminderSettingsT): void => {
+    setS(r)
+    setText(r.tiers.map((t) => ({ within: Number.isFinite(t.within) ? minutesLabel(t.within) : '', lead: minutesLabel(t.lead) })))
+    setHours({ start: hhmm(r.hours.start), end: hhmm(r.hours.end) })
+    setDays(r.hours.days)
+    setBad('')
+  }
+  useEffect(() => {
+    void loadReminderSettings().then((r) => show(r ?? fallback))
+  }, [])
+  const parsedTiers = (): DeadlineTier[] | null => {
+    const out: DeadlineTier[] = []
+    for (let i = 0; i < text.length; i++) {
+      const within = i === text.length - 1 ? Infinity : parseMinutes(text[i].within)
+      const lead = parseMinutes(text[i].lead)
+      if (within === null || lead === null) return null
+      out.push({ within, lead })
+    }
+    return out
+  }
+  const save = async (): Promise<void> => {
+    const tiers = parsedTiers()
+    const start = parseHhmm(hours.start)
+    const end = parseHhmm(hours.end)
+    if (start === null || end === null || start >= end) return setBad('Working hours: write them like 9:00 and 17:30, the start before the end.')
+    if (!days.length) return setBad('Pick at least one working day.')
+    if (!tiers) return setBad('Write times like 15 min, 1 h, 3 days, 2 weeks, 1 month.')
+    show(await saveReminderSettings({ tiers, hours: { start, end, days } }))
+    toast('Reminder settings saved · open deadlines retimed', 'ok')
+  }
+  const reset = async (): Promise<void> => {
+    show(await saveReminderSettings({ tiers: null, hours: null }))
+    toast('Reminder settings back to the defaults', 'ok')
+  }
+  const edit = (i: number, f: 'within' | 'lead', v: string): void => {
+    setText(text.map((r, j) => (j === i ? { ...r, [f]: v } : r)))
+    setBad('')
+  }
+  if (!s) return <span className="muted">Loading…</span>
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const isDefault = same(s.tiers.map((t) => [t.within, t.lead]), s.defaults.tiers.map((t) => [t.within, t.lead])) && same(s.hours, s.defaults.hours)
+  const fld = { width: 90, padding: '3px 8px' }
+  return (
+    <div className="col-flex" style={{ gap: 12 }} data-spec-id="P11.6">
+      <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+        A ticket can have a <strong>reminder</strong> (the card turns yellow until you open it) and a <strong>deadline</strong> (the
+        card turns red some time before it and stays red until it's done). Notifications show in Windows when mille-X isn't
+        in front. This computer only.
+      </span>
+
+      <div className="col-flex" style={{ gap: 6 }}>
+        <span className="label">Working time</span>
+        <div className="row-flex" style={{ gap: 4 }} role="group" aria-label="Working days">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+            const on = days.includes(d)
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`btn sm${on ? ' on' : ''}`}
+                style={{ width: 44, justifyContent: 'center', ...(on ? { background: 'var(--accent)', color: 'var(--accent-ink)', borderColor: 'var(--accent)' } : { color: 'var(--muted)' }) }}
+                aria-pressed={on}
+                onClick={() => { setDays(on ? days.filter((x) => x !== d) : [...days, d].sort()); setBad('') }}
+              >
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]}
+              </button>
+            )
+          })}
+        </div>
+        <div className="row-flex" style={{ gap: 8, fontSize: 12.5 }}>
+          <input className="fld" style={fld} value={hours.start} onChange={(e) => { setHours({ ...hours, start: e.target.value }); setBad('') }} placeholder="9:00" />
+          <span className="muted">to</span>
+          <input className="fld" style={fld} value={hours.end} onChange={(e) => { setHours({ ...hours, end: e.target.value }); setBad('') }} placeholder="17:00" />
+        </div>
+        <span className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
+          Deadline reminders that would fall outside working time come earlier instead: at the end of that working day,
+          or the working day before (a Saturday reminder comes on Friday afternoon). Picking just a day gives reminders the
+          start time and deadlines the end time. Reminders you set to an exact time stay where you put them.
+        </span>
+      </div>
+
+      <div className="col-flex" style={{ gap: 6 }}>
+        <span className="label">How long before a deadline</span>
+        <span className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
+          Depends on how far away the deadline is when you set it: about a tenth of the time, rounded. A deadline under{' '}
+          {NOW_MINUTES} min away is “now”.
+        </span>
+        {text.map((r, i) => {
+          const last = i === text.length - 1
+          return (
+            <div key={i} className="row-flex" style={{ gap: 8, fontSize: 12.5 }}>
+              <span style={{ width: 150 }}>{last ? (text.length > 1 ? `Further than ${text[i - 1].within || '…'}` : 'Any deadline') : 'Deadline up to'}</span>
+              {!last ? <input className="fld" style={fld} value={r.within} onChange={(e) => edit(i, 'within', e.target.value)} /> : <span style={{ width: 90 }} />}
+              <span className="muted">away → remind</span>
+              <input className="fld" style={fld} value={r.lead} onChange={(e) => edit(i, 'lead', e.target.value)} />
+              <span className="muted">before</span>
+              {text.length > 1 && <button className="btn sm ghost" title="Remove this row" onClick={() => setText(text.filter((_, j) => j !== i))}>×</button>}
+            </div>
+          )
+        })}
+      </div>
+      {bad && <span style={{ color: '#FF8A8A', fontSize: 12 }}>{bad}</span>}
+      <div className="row-flex">
+        <button className="btn" onClick={() => setText([...text.slice(0, -1), { within: '', lead: '' }, text[text.length - 1]])}>+ Row</button>
+        <span className="spacer" />
+        {!isDefault && <button className="btn ghost" onClick={() => void reset()}>Reset to defaults</button>}
+        <button className="btn pri" onClick={() => void save()}>Save</button>
+      </div>
+    </div>
+  )
+}
+
+/** 540 → "9:00" */
+const hhmm = (m: number): string => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+/** "9", "9:00", "17.30", "1730", "5pm" → minutes after midnight */
+function parseHhmm(s: string): number | null {
+  const m = s.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h]?(\d{2}))?\s*(am|pm)?$/)
+  if (!m) return null
+  let h = Number(m[1])
+  const min = Number(m[2] ?? 0)
+  if (m[3] === 'pm' && h < 12) h += 12
+  if (m[3] === 'am' && h === 12) h = 0
+  return h <= 24 && min < 60 && h * 60 + min <= 24 * 60 ? h * 60 + min : null
 }
 
 function GoodNotesFolder(): ReactNode {

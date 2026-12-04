@@ -19,6 +19,8 @@ export interface AppConfig {
   currentProject?: string
   /** folder GoodNotes exports PDFs to; watched for new exports */
   goodnotesFolder?: string
+  /** P11.6 · how long before a deadline to remind, by how far away it is (Settings › Board) */
+  reminders?: { tiers?: { within: number; lead: number }[]; workHours?: { start: number; end: number; days?: number[] } }
 }
 
 export interface RootSuggestions {

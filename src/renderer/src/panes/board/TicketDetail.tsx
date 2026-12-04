@@ -1,10 +1,12 @@
 // P11.3 · Ticket detail: title, column, star, type, priority, labels, description (markdown, tick checklists in
 // place), references (click → back to the source), commits (P11.5), copy-as, Claude Code, activity.
 import { useEffect, useState, type ReactNode } from 'react'
-import { STATUSES, STATUS_LABEL, TYPES, type Ticket, type TicketCommit, type TicketType } from '@shared/tickets'
+import { STATUSES, STATUS_LABEL, TYPES, minutesLabel, relTime, ticketAlert, type Ticket, type TicketCommit, type TicketType } from '@shared/tickets'
+import { shortWhen } from '@shared/when'
+import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { COPY_LABEL, TYPE_COLOUR, copyTicket, moveTo, openRef, sendToClaude, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
+import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, nextWorkLabel, setDeadline, setRemind, snooze, snoozeTomorrow, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
 import { Markdown } from '@/components/Markdown'
 import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
@@ -77,6 +79,8 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
           <button className={`btn sm${t.high ? ' on' : ''}`} onClick={() => void updateTicket(t.key, { high: !t.high })}>▲ High</button>
           <input className="fld grow" style={{ padding: '3px 8px', fontSize: 12, minWidth: 120 }} value={labels} onChange={(e) => setLabels(e.target.value)} onBlur={saveLabels} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} placeholder="labels, comma separated" />
         </div>
+
+        <When t={t} />
 
         <div className="td-sec">
           <span>Description</span>
@@ -183,5 +187,42 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
         </div>
       </div>
     </div>
+  )
+}
+
+/** P11.6 · Remind me at… and Due by…: a friendly pill (click for the picker) with the presets below. R / D jump here. */
+function When({ t }: { t: Ticket }): ReactNode {
+  const al = ticketAlert(t)
+  const done = t.status === 'done'
+  const lead = t.deadline && t.deadlineWarn ? Math.round((Date.parse(t.deadline) - Date.parse(t.deadlineWarn)) / 60_000) : null
+  return (
+    <>
+      <div className="td-sec" data-spec-id="P11.6"><span>Reminder and deadline</span>{done && <span className="muted" style={{ fontSize: 11 }}>done · no more reminders</span>}</div>
+      <div className="td-when">
+        <span className="td-when-k">Remind me</span>
+        <WhenPicker id="td-remind" kind="remind" value={t.remind} max={t.deadline} onChange={(iso) => void setRemind(t, iso)} presets />
+        {t.remind && al.ringing && (
+          <span className="note ring">
+            Reminder is up ·
+            <button className="btn sm ghost" onClick={() => void markSeen(t)}>Seen</button>
+            <button className="btn sm ghost" onClick={() => void snooze(t, 60)}>Snooze 1 h</button>
+            <button className="btn sm ghost" onClick={() => void snoozeTomorrow(t)}>{nextWorkLabel()}</button>
+          </span>
+        )}
+        {t.remind && !al.ringing && Date.parse(t.remind) > Date.now() && <span className="note">The card turns yellow then, until you open it</span>}
+
+        <span className="td-when-k">Deadline</span>
+        <WhenPicker id="td-deadline" kind="deadline" value={t.deadline} onChange={(iso) => void setDeadline(t, iso)} presets />
+        {t.deadline && !done && (
+          <span className={`note${al.overdue || al.due ? ' late' : ''}`}>
+            {al.overdue
+              ? `Overdue by ${relTime(t.deadline).replace(' ago', '')}`
+              : lead
+                ? `Reminder ${minutesLabel(lead)} before (${shortWhen(t.deadlineWarn!)}); red from then until done`
+                : 'Red until done'}
+          </span>
+        )}
+      </div>
+    </>
   )
 }

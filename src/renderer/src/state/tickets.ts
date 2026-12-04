@@ -1,12 +1,14 @@
 // P11 helpers shared by the Board pane, the T.7 chip, O9 New ticket, the palette and the shelf: context capture from
 // whatever you're looking at, reopening a reference at its source, promoting, copying and sending to Claude Code.
-import { DONE_FOLD_DAYS, STATUSES, STATUS_LABEL, branchName, rankBetween, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
+import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, DONE_FOLD_DAYS, nextWorkDay, remindAfterDeadline, STATUSES, STATUS_LABEL, branchName, isNow, type DeadlineTier, type WorkHours, nowJoke, rankBetween, ticketAlert, ticketAsText, type Ticket, type TicketRef, type TicketStatus } from '@shared/tickets'
 import type { Clip } from '@shared/types'
 import { META, typeOf } from '@/panes/registry'
 import { useStore, activePane, claudeTerminal, copyState, type PaneStates } from './store'
 import { api, itemById, shortLabel, useData } from './data'
 import { openItem, openUrl } from './open'
 import { useTabs } from './browser'
+import { clock, whenLabel, type WhenDefaults } from '@shared/when'
+import { create } from 'zustand'
 import { ptyWrite } from '@/components/Terminal'
 
 const S = useStore.getState
@@ -245,4 +247,109 @@ export async function reorderSelected(dir: -1 | 1): Promise<void> {
   if (j < 0 || j >= col.length) return
   const rank = dir < 0 ? rankBetween(col[j - 1]?.rank, col[j].rank) : rankBetween(col[j].rank, col[j + 1]?.rank)
   await api('board:move', [{ key: t.key, status: t.status, rank }])
+}
+
+// ------------------------------------------------------------------------------------------------ P11.6 reminders
+
+const at = (days: number, h: number, m = 0, base = new Date()): Date => {
+  const d = new Date(base)
+  d.setDate(d.getDate() + days)
+  d.setHours(h, m, 0, 0)
+  return d
+}
+/** Days from today to the next given weekday (0 = Sunday), 1–7: "Friday" on a Friday means next week's. */
+const toWeekday = (wd: number, base = new Date()): number => ((wd - base.getDay() + 7) % 7) || 7
+
+/** One-click times for the detail pane; ones already past are left out. */
+export function quickTimes(kind: 'remind' | 'deadline', now = new Date()): { label: string; iso: string }[] {
+  // Presets follow the working day (Settings › Board): reminders start it, deadlines end it.
+  const { remind: [sh, sm], deadline: [eh, em] } = workDefaults()
+  const start = clock(new Date(2000, 0, 1, sh, sm))
+  const end = clock(new Date(2000, 0, 1, eh, em))
+  const list: [string, Date][] =
+    kind === 'remind'
+      ? [
+          ['In 1 h', new Date(now.getTime() + 3600_000)],
+          ['End of day', at(0, eh, em, now)],
+          // the next working day (Monday on a Friday)
+          [`${nextWorkLabel(now)} ${start}`, at(dayDiffTo(nextWorkDay(now, useReminderSettings.getState().hours), now), sh, sm, now)],
+          [`Monday ${start}`, at(toWeekday(1, now), sh, sm, now)]
+        ]
+      : [
+          [`Today ${end}`, at(0, eh, em, now)],
+          [`Tomorrow ${end}`, at(1, eh, em, now)],
+          [`Friday ${end}`, at(now.getDay() === 5 && now.getHours() * 60 + now.getMinutes() < eh * 60 + em ? 0 : toWeekday(5, now), eh, em, now)],
+          ['In a week', at(7, eh, em, now)]
+        ]
+  const seen = new Set<string>()
+  return list.filter(([, d]) => d.getTime() > now.getTime() + 60_000).map(([label, d]) => ({ label, iso: d.toISOString() })).filter((x) => !seen.has(x.iso) && seen.add(x.iso))
+}
+
+export async function setRemind(t: Ticket, iso: string | null): Promise<void> {
+  if (remindAfterDeadline(iso, t.deadline)) return S().toast(`A reminder can't be after the deadline (${whenLabel(t.deadline!)})`, 'warn')
+  await api('board:update', t.key, { remind: iso })
+  if (iso) S().toast(`${t.key}: reminder ${whenLabel(iso)}`, 'ok')
+}
+
+export async function setDeadline(t: Ticket, iso: string | null): Promise<void> {
+  const drops = remindAfterDeadline(t.remind, iso)
+  await api('board:update', t.key, { deadline: iso })
+  if (!iso) return
+  if (isNow(iso)) S().toast(nowJoke(), 'warn')
+  else S().toast(`${t.key}: due ${whenLabel(iso)}`, 'ok')
+  // The main process drops a reminder that's now after the deadline; say so.
+  if (drops) S().toast(`Reminder (${whenLabel(t.remind!)}) deleted: it was after the new deadline`, 'warn')
+}
+
+/** The reminder has been noticed (card opened, notification clicked): the card stops being yellow. */
+export async function markSeen(t: Ticket): Promise<void> {
+  if (!ticketAlert(t).ringing) return
+  await api('board:update', t.key, { remindSeen: new Date().toISOString() })
+}
+
+/** Snooze: remind again in a while. */
+export const snooze = (t: Ticket, minutes = 60): Promise<void> => setRemind(t, new Date(Date.now() + minutes * 60_000).toISOString())
+/** Snooze until the start of the next working day. */
+export const snoozeTomorrow = (t: Ticket): Promise<void> => {
+  const [h, m] = workDefaults().remind
+  const now = new Date()
+  return setRemind(t, at(dayDiffTo(nextWorkDay(now, useReminderSettings.getState().hours), now), h, m, now).toISOString())
+}
+/** "Tomorrow", or the weekday name when the next working day is further (e.g. "Monday" on a Friday). */
+export function nextWorkLabel(now = new Date()): string {
+  const d = nextWorkDay(now, useReminderSettings.getState().hours)
+  return dayDiffTo(d, now) === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'long' })
+}
+const dayDiffTo = (d: Date, now: Date): number => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
+
+// ------------------------------------------------------------------------------------------------ P11.6 settings
+
+export interface ReminderSettings {
+  tiers: DeadlineTier[]
+  hours: WorkHours
+  defaults: { tiers: DeadlineTier[]; hours: WorkHours }
+}
+/** This computer's reminder settings (Settings › Board), loaded at start and after saving. */
+export const useReminderSettings = create<{ tiers: DeadlineTier[]; hours: WorkHours }>(() => ({ tiers: DEFAULT_TIERS, hours: DEFAULT_WORK_HOURS }))
+export async function loadReminderSettings(): Promise<ReminderSettings | null> {
+  if (!window.millex) return null
+  const r = await api<ReminderSettings>('reminders:settings').catch(() => null)
+  if (r) useReminderSettings.setState({ tiers: r.tiers, hours: r.hours })
+  return r
+}
+export async function saveReminderSettings(next: { tiers?: DeadlineTier[] | null; hours?: WorkHours | null }): Promise<ReminderSettings> {
+  const r = await api<ReminderSettings>('reminders:save', next)
+  useReminderSettings.setState({ tiers: r.tiers, hours: r.hours })
+  return r
+}
+/** Default times: reminders at the start of the working day, deadlines at its end. */
+export function workDefaults(): WhenDefaults {
+  const { start, end } = useReminderSettings.getState().hours
+  return { remind: [Math.floor(start / 60), start % 60], deadline: [Math.floor(end / 60), end % 60] }
+}
+
+/** R / D on the board: open the ticket and its reminder or deadline picker. */
+export function focusWhen(t: Ticket, kind: 'remind' | 'deadline'): void {
+  S().setPane('board', { sel: t.key, detail: t.key })
+  setTimeout(() => (document.getElementById(kind === 'remind' ? 'td-remind' : 'td-deadline') as HTMLButtonElement | null)?.click(), 60)
 }
