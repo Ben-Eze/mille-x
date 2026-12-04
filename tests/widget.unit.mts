@@ -38,6 +38,32 @@ const w2 = pressing([{ name: 'A', slug: 'a', tickets: [tk({ status: 'doing' })] 
 assert.equal(w2.now.length, 1)
 assert.equal(w2.counts.now, 2)
 assert.equal(w2.now[0].project, 'A')
+
+// DS.9 summaries: counts per project, most pressing first, and the words the small sizes show
+{
+  const quiet = [tk({ status: 'doing' }), tk({}), tk({})]
+  const busy = [
+    tk({ remind: iso(NOW + 3 * H) }), tk({ status: 'backlog', remind: iso(NOW + 30 * H) }), tk({ status: 'backlog', remind: iso(NOW - H) }),
+    tk({ title: 'paper', status: 'backlog', deadline: iso(NOW + 5 * 24 * H), deadlineSet: iso(NOW) }),
+    tk({ status: 'done', remind: iso(NOW + H) }), tk({ status: 'backlog', deadline: iso(NOW + 60 * 24 * H), deadlineSet: iso(NOW) })
+  ]
+  const w3 = pressing([{ name: 'Quiet', slug: 'q', tickets: quiet }, { name: 'Busy', slug: 'b', tickets: busy }, { name: 'Empty', slug: 'e', tickets: [] }], 'q', NOW)
+  assert.deepEqual(w3.projects.map((p) => p.name), ['Busy', 'Quiet'], 'most pressing first; nothing on: left out')
+  const [b, q] = w3.projects
+  assert.deepEqual([b.reminders, b.ringing, b.deadlines, b.overdue], [3, 1, 1, 0])
+  assert.equal(b.line, '3 reminders · 1 deadline')
+  assert.equal(b.alert, '#F2D16B', 'a ringing reminder: yellow')
+  assert.equal(b.next, 't' + (n - 5) + ' · reminder in 3 h')
+  assert.equal(q.line, '1 doing · 2 to do', 'nothing dated: to do counts too')
+  assert.equal(q.alert, undefined)
+  assert.equal(w3.total.line, '3 reminders · 1 deadline · 1 doing')
+  assert.ok(w3.now.every((i) => /^#/.test(i.pcolour)), 'items carry their project colour')
+  assert.notEqual(b.colour, q.colour)
+  const one = pressing([{ name: 'Solo', slug: 's', tickets: [tk({}), tk({ deadline: iso(NOW - H), deadlineSet: iso(NOW - 72 * H) })] }], 's', NOW)
+  assert.equal(one.projects[0].line, '1 overdue')
+  assert.equal(one.total.alert, '#FF8A8A')
+  assert.equal(pressing([], '', NOW).total.line, 'nothing pressing')
+}
 console.log('widget ok')
 
 // DS.9 calendar agenda
