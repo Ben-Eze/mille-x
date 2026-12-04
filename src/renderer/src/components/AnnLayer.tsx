@@ -43,7 +43,7 @@ function renderMath(text: string): string {
     .join('')
 }
 
-export type StrokeLike = Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape' | 'arrow' | 'v'>
+export type StrokeLike = Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape' | 'arrow' | 'v' | 'head'>
 
 /** One SVG path of a stroke: its outline (filled), its centre line or its arrowheads (stroked). */
 export interface StrokePart {
@@ -67,7 +67,7 @@ export function strokeParts(s: StrokeLike, w: number, h: number, live = false): 
 }
 
 /** One stroke (worked out again only when it, or the page size, changes). */
-export const StrokeShape = memo(function StrokeShape({ s, w, h, live = false, faded = false }: { s: StrokeLike; w: number; h: number; live?: boolean; faded?: boolean }): ReactNode {
+export const StrokeShape = memo(function StrokeShape({ s, w, h, live = false, faded = false }: { s: StrokeLike; w: number; h: number; live?: boolean; faded?: boolean; rev?: string }): ReactNode {
   const { parts, opacity, multiply } = strokeParts(s, w, h, live)
   return (
     <g opacity={opacity * (faded ? 0.45 : 1)} style={multiply ? { mixBlendMode: 'multiply' } : undefined}>
@@ -225,7 +225,7 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
 /** Strokes and objects of a page, unchanged unless they change (pages that aren't being drawn on don't redraw).
  *  Strokes are worked out in stroke space (800 × baseHeight) and scaled to the page's w × h; `aspect`, when given,
  *  fixes that space exactly (otherwise it's taken from w and h). */
-export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspect, selected, pending, faded }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; aspect?: number; selected?: Set<string>; pending?: string | null; faded?: Set<string> }): ReactNode {
+export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspect, selected, pending, faded, rev }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; aspect?: number; selected?: Set<string>; pending?: string | null; faded?: Set<string>; /** changes when how lines are drawn changes (iPad tuning) */ rev?: string }): ReactNode {
   const W = INK_BASE_WIDTH
   const H = baseHeight(aspect ?? h / w)
   return (
@@ -234,7 +234,7 @@ export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspec
         {strokes.map((s) => (
           <g key={s.id}>
             {selected?.has(s.id) && <SelectedStroke s={s} W={W} H={H} />}
-            <StrokeShape s={s} w={W} h={H} faded={faded?.has(s.id)} />
+            <StrokeShape s={s} w={W} h={H} faded={faded?.has(s.id)} rev={rev} />
           </g>
         ))}
       </g>

@@ -12,7 +12,9 @@
 //
 // Drawing has to keep up with the Pencil (GoodNotes is the bar): its samples are cleaned as they come
 // (shared/penInput.ts), and the stroke being drawn (the eraser's ring, the lasso) is painted straight into the
-// page's own live SVG, with no React render at all until the pen lifts.
+// page's own live SVG, with no React render at all until the pen lifts. The line is drawn a little ahead, to where
+// the nib is going (less on small, squiggly writing). While the feel is being tuned, Tune (pen tool) shows sliders
+// for it, with their values (inkTune.ts).
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 // The compatibility build: iPad Safari lacks some of what the modern build expects, and fails without a word.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -22,7 +24,8 @@ import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
 import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, insertKey, lassoSelect, moved, newId, nodeAt, pageOrder, rectPoly, tidy, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
-import { INK_BASE_WIDTH } from '@shared/ink'
+import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
+import { TUNE_DEFAULT, TUNE_GROUPS, filterOptions, predictOptions, setTune, settleK, shown, tune, tuneLine, type InkTune } from './inkTune'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
 import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
 import { I, Seg, Sheet, SyncDot } from './ui'
@@ -63,11 +66,12 @@ interface InkStyle {
   width: number
   dash?: true
   arrow?: 'end' | 'both'
+  head?: number
 }
 /** What's being drawn or dragged right now, on one page. Ink, the eraser and the lasso are painted straight into
  *  the page's live SVG (PAINTED); the rest redraw the page through React (things move). */
 type Live =
-  | { page: number; kind: 'ink'; points: InkPoint[]; straight?: boolean; style: InkStyle; ahead?: InkPoint }
+  | { page: number; kind: 'ink'; points: InkPoint[]; straight?: boolean; style: InkStyle; ahead?: InkPoint[] }
   | { page: number; kind: 'lasso'; poly: XY[]; rect?: XY }
   | { page: number; kind: 'move'; from: XY; d: XY }
   | { page: number; kind: 'node'; id: string; d: XY; from: XY }
@@ -78,7 +82,7 @@ const PAINTED = new Set<Live['kind']>(['ink', 'eraser', 'lasso'])
 type Painter = (what: LivePaint | null | 'commit') => void
 const livePaint = (l: Live): LivePaint | null =>
   l.kind === 'ink'
-    ? { kind: 'stroke', s: { ...l.style, points: l.ahead && !l.straight ? [...l.points, l.ahead] : l.points, shape: l.straight ? 'line' : undefined, v: 2 } }
+    ? { kind: 'stroke', s: { ...l.style, points: l.ahead?.length && !l.straight ? [...l.points, ...l.ahead] : l.points, shape: l.straight ? 'line' : undefined, v: 2 } }
     : l.kind === 'eraser'
       ? { kind: 'ring', x: l.at[0], y: l.at[1], r: l.r }
       : l.kind === 'lasso'
@@ -122,6 +126,18 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const penWidth = penSizes[penSizeIdx] ?? 1
   const [penDash, setPenDash] = useState(false)
   const [penArrow, setPenArrow] = useState<'none' | 'end' | 'both'>('none')
+  /** arrowheads' length (share of the first heads'); hold the arrow button to change it */
+  const [penHead, setPenHead] = useState<number>(() => load('millex.penHead', ARROW_HEAD))
+  const [headEdit, setHeadEdit] = useState(false)
+  const headHold = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false })
+  // D1.3 (temporary): the pen's feel, tuned with sliders on this iPad
+  const [tuneVals, setTuneVals] = useState<InkTune>(() => ({ ...TUNE_DEFAULT, ...load<Partial<InkTune>>('millex.inkTune', {}) }))
+  const [tuning, setTuning] = useState(false)
+  const [tuneSent, setTuneSent] = useState<string | null>(null)
+  setTune(tuneVals)
+  const lookRev = `${tuneVals.thinning}|${tuneVals.streamline}|${tuneVals.smoothing}`
+  /** the first page's width in mm (sizes are shown in mm on it, as GoodNotes does); A4 until it's known */
+  const [pageMm, setPageMm] = useState(210)
   const [markColours, setMarkColours] = useState<string[]>(() => load('millex.markColours', ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']))
   const [markIdx, setMarkIdx] = useState(0)
   const [markSizes, setMarkSizes] = useState<number[]>(() => load('millex.markSizes', [0.6, 1, 1.6]))
@@ -189,6 +205,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   useEffect(() => save('millex.penSizes', penSizes), [penSizes])
   useEffect(() => save('millex.markSizes', markSizes), [markSizes])
   useEffect(() => save('millex.eraserSizes', eraserSizes), [eraserSizes])
+  useEffect(() => save('millex.penHead', penHead), [penHead])
+  useEffect(() => save('millex.inkTune', Object.fromEntries(Object.entries(tuneVals).filter(([k, v]) => Math.abs(v - TUNE_DEFAULT[k as keyof InkTune]) > 1e-9))), [tuneVals])
 
   // Load the PDF, its ink and page objects, and the laptop's highlights (they belong to the original).
   useEffect(() => {
@@ -202,6 +220,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         const first = await d.getPage(1)
         const v = first.getViewport({ scale: 1 })
         setAspect(Array(d.numPages).fill(v.height / v.width))
+        setPageMm((v.width * 25.4) / 72)
         setDoc(d)
         for (let n = 2; n <= d.numPages && !cancelled; n++) {
           const p = await d.getPage(n)
@@ -399,8 +418,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
-  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
+  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
+  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
   const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -447,7 +466,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           const hl = c.tool === 'highlighter'
           const style: InkStyle = hl
             ? { tool: 'highlighter', colour: c.markColours[c.markIdx], width: c.markSize }
-            : { tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash ? true : undefined, arrow: c.penArrow !== 'none' ? c.penArrow : undefined }
+            : { tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash ? true : undefined, arrow: c.penArrow !== 'none' ? c.penArrow : undefined, head: c.penArrow !== 'none' ? c.penHead : undefined }
           setL({ page, kind: 'ink', points: [p], style })
           return
         }
@@ -468,14 +487,14 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           setTextAt({ page, x: xy[0], y: xy[1], edit: t })
         }
       },
-      move(page: number, pts: InkPoint[], ahead?: InkPoint): void {
+      move(page: number, pts: InkPoint[], ahead?: InkPoint[]): void {
         const c = st.current
         const l = liveRef.current
         if (!l || l.page !== page) {
           if (c.tool === 'eraser' && !c.graph) for (const p of pts) impl.current.erase(page, [p[0], p[1]])
           return
         }
-        const last = pts[pts.length - 1] ?? ahead
+        const last = pts[pts.length - 1] ?? ahead?.[ahead.length - 1]
         if (!last) return
         const xy: XY = [last[0], last[1]]
         if (l.kind === 'eraser') {
@@ -498,7 +517,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           // pause never leaves the line overshooting
           l.points.push(...pts)
           if (aheadT.current) clearTimeout(aheadT.current)
-          aheadT.current = ahead
+          aheadT.current = ahead?.length
             ? setTimeout(() => {
                 const cur = liveRef.current
                 if (cur && cur.kind === 'ink' && cur.ahead) setL({ ...cur, ahead: undefined })
@@ -736,10 +755,21 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         <button key={i} className="r-sw" style={{ background: c }} onClick={() => pick(i)} aria-label={c} />
       )
     )
+  // Sizes in mm on the paper's page (as GoodNotes gives them), so favourite sizes can be remembered as numbers
+  const mmPerBase = pageMm / INK_BASE_WIDTH
+  const penMm = (v: number): number => strokeWidth({ tool: 'pen', width: v }, INK_BASE_WIDTH) * mmPerBase
+  const markMm = (v: number): number => strokeWidth({ tool: 'highlighter', width: v }, INK_BASE_WIDTH) * mmPerBase
+  /** the eraser's diameter */
+  const eraserMm = (r: number): number => 2 * r * pageMm
+  const headMm = arrowArm(strokeWidth({ tool: 'pen', width: penWidth }, INK_BASE_WIDTH), penHead) * mmPerBase
+  const endHold = (): void => {
+    if (headHold.current.t) clearTimeout(headHold.current.t)
+    headHold.current.t = null
+  }
   /** Sizes: tap one to use it; tap the one in use to change it (a slider). */
   const sizes = (which: 'pen' | 'highlighter' | 'eraser', vals: number[], idx: number, pick: (i: number) => void, preview: (v: number) => ReactNode): ReactNode =>
     vals.map((v, i) => (
-      <button key={i} className={`r-size${i === idx ? ' on' : ''}`} onClick={() => (i === idx ? setSizeEdit(sizeEdit && sizeEdit.i === i && sizeEdit.tool === which ? null : { tool: which, i }) : (pick(i), setSizeEdit(null)))} aria-label={`size ${i + 1}`}>
+      <button key={i} className={`r-size${i === idx ? ' on' : ''}`} onClick={() => (setHeadEdit(false), i === idx ? setSizeEdit(sizeEdit && sizeEdit.i === i && sizeEdit.tool === which ? null : { tool: which, i }) : (pick(i), setSizeEdit(null)))} aria-label={`size ${i + 1}`}>
         {preview(v)}
       </button>
     ))
@@ -756,6 +786,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
+        {/* temporary, while the pen's feel is tuned */}
+        {drawable && <button className={`btn${tuning ? ' pri' : ''}`} onClick={() => setTuning(!tuning)} title="Sliders for how the pen feels (temporary)">Tune</button>}
         <button className="btn" onClick={() => setGn(true)}>GoodNotes</button>
         <SyncDot text={false} />
       </div>
@@ -782,7 +814,32 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
                   <path d="M4 18H28" stroke={penDash ? ON : OFF} strokeDasharray="5 5.5" />
                 </svg>
               </button>
-              <button className="r-opt" onClick={() => setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')} aria-label="Line ends" title="Plain / arrow / double arrow">
+              <button
+                className="r-opt r-hold"
+                onPointerDown={() => {
+                  // hold: the arrowheads' length
+                  endHold()
+                  headHold.current.fired = false
+                  headHold.current.t = setTimeout(() => {
+                    headHold.current = { t: null, fired: true }
+                    setSizeEdit(null)
+                    setHeadEdit(true)
+                  }, 450)
+                }}
+                onPointerUp={endHold}
+                onPointerLeave={endHold}
+                onPointerCancel={endHold}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (headHold.current.fired) {
+                    headHold.current.fired = false
+                    return
+                  }
+                  setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')
+                }}
+                aria-label="Line ends"
+                title="Tap: plain / arrow / double arrow. Hold: arrowhead length"
+              >
                 <svg width={34} height={32} viewBox="0 0 34 32" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M5 6H29" stroke={penArrow === 'none' ? ON : OFF} />
                   <g stroke={penArrow === 'end' ? ON : OFF}><path d="M5 16H29" /><path d="M24 12L29 16L24 20" /></g>
@@ -821,6 +878,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
             <span className="dot" style={{ width: 6, height: 6, background: 'var(--text)' }} />
             <input type="range" min={0} max={GRAPH_SIZES.length - 1} step={1} value={graphStop} onChange={(e) => resizeCluster(Number(e.target.value))} />
             <span className="dot" style={{ width: 14, height: 14, background: 'var(--text)' }} />
+            <span className="mono muted" style={{ fontSize: 12, minWidth: 64 }}>node {(GRAPH_SIZES[graphStop].r * 2 * pageMm).toFixed(1)} mm</span>
           </span>
           <button className="btn sm" onClick={tidyPage} title="Even node sizes and spacing, same connections (the selection, or this page)">Tidy</button>
           <button className="btn sm" onClick={() => { setGraph(false); setPending(null) }}>Done</button>
@@ -858,15 +916,78 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         {drawable && graph && <div className="r-hint">{pending ? 'Tap the other end' : { point: 'Tap to place a point', edge: 'Tap two points, or drag between them', move: 'Drag a point; its edges follow', label: 'Tap a point or edge to label it', paint: 'Tap a point or edge to paint it the chosen colour', delete: 'Tap a point or edge to delete it' }[gtool]}</div>}
         {sizeEdit && (
           <div className="r-menu" style={{ minWidth: 300 }}>
-            <span className="label">Size {sizeEdit.i + 1} of the {sizeEdit.tool}</span>
             {sizeEdit.tool === 'eraser' ? (
-              <input type="range" min={0.004} max={0.06} step={0.001} value={eraserSizes[sizeEdit.i]} onChange={(e) => setEraserSizes(eraserSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+              <>
+                <span className="label">Eraser size {sizeEdit.i + 1}</span>
+                <span className="r-val"><b className="mono">{eraserMm(eraserSizes[sizeEdit.i]).toFixed(1)} mm</b> across</span>
+                <input type="range" min={1} max={26} step={0.5} value={eraserMm(eraserSizes[sizeEdit.i])} onChange={(e) => setEraserSizes(eraserSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) / 2 / pageMm : v)))} />
+              </>
             ) : sizeEdit.tool === 'pen' ? (
-              <input type="range" min={0.3} max={4} step={0.05} value={penSizes[sizeEdit.i]} onChange={(e) => setPenSizes(penSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+              <>
+                <span className="label">Pen size {sizeEdit.i + 1}</span>
+                <span className="r-val"><b className="mono">{penMm(penSizes[sizeEdit.i]).toFixed(2)} mm</b></span>
+                <input type="range" min={0.1} max={3} step={0.01} value={penMm(penSizes[sizeEdit.i])} onChange={(e) => setPenSizes(penSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) / penMm(1) : v)))} />
+              </>
             ) : (
-              <input type="range" min={0.4} max={2.5} step={0.05} value={markSizes[sizeEdit.i]} onChange={(e) => setMarkSizes(markSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+              <>
+                <span className="label">Highlighter size {sizeEdit.i + 1}</span>
+                <span className="r-val"><b className="mono">{markMm(markSizes[sizeEdit.i]).toFixed(1)} mm</b></span>
+                <input type="range" min={1} max={12} step={0.1} value={markMm(markSizes[sizeEdit.i])} onChange={(e) => setMarkSizes(markSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) / markMm(1) : v)))} />
+              </>
             )}
+            <span className="muted" style={{ fontSize: 12 }}>On this paper's page ({Math.round(pageMm)} mm wide)</span>
             <button className="btn sm" style={{ alignSelf: 'flex-end' }} onClick={() => setSizeEdit(null)}>Done</button>
+          </div>
+        )}
+        {headEdit && (
+          <div className="r-menu" style={{ minWidth: 300 }} data-spec-id="D1.3">
+            <span className="label">Arrowhead length</span>
+            <span className="r-val"><b className="mono">{headMm.toFixed(1)} mm</b> <span className="muted">· {Math.round(penHead * 100)}% of the first heads</span></span>
+            <input type="range" min={0.15} max={1.2} step={0.01} value={penHead} onChange={(e) => setPenHead(Number(e.target.value))} />
+            <span className="muted" style={{ fontSize: 12 }}>For new arrows; the length is for the pen size in use</span>
+            <div className="row-flex" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn sm ghost" onClick={() => setPenHead(ARROW_HEAD)}>Default ({Math.round(ARROW_HEAD * 100)}%)</button>
+              <button className="btn sm" onClick={() => setHeadEdit(false)}>Done</button>
+            </div>
+          </div>
+        )}
+        {tuning && (
+          // D1.3, temporary: stays open while you write, so a change can be tried at once
+          <div className="r-tune" data-spec-id="D1.3" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="r-tune-head">
+              <strong>Pen feel</strong>
+              <span className="grow" />
+              <button className="btn sm ghost" onClick={() => setTuneVals({ ...TUNE_DEFAULT })}>Reset all</button>
+              <button className="btn sm" onClick={() => setTuning(false)}>Close</button>
+            </div>
+            {TUNE_GROUPS.map((g) => (
+              <div key={g.title} className="r-tune-group">
+                <span className="label">{g.title}</span>
+                {g.sliders.map((sl) => (
+                  <label key={sl.key} className="r-tune-row">
+                    <span className="r-tune-name">
+                      {sl.label}
+                      <b className={`mono${Math.abs(tuneVals[sl.key] - TUNE_DEFAULT[sl.key]) > 1e-9 ? ' changed' : ''}`}>{shown(sl, tuneVals[sl.key])}</b>
+                    </span>
+                    <input type="range" min={sl.min} max={sl.max} step={sl.step} value={tuneVals[sl.key]} onChange={(e) => setTuneVals({ ...tuneVals, [sl.key]: Number(e.target.value) })} />
+                    <span className="muted r-tune-hint">{sl.hint} · default {shown(sl, TUNE_DEFAULT[sl.key])}</span>
+                  </label>
+                ))}
+              </div>
+            ))}
+            <div className="r-tune-foot">
+              <span className="mono r-tune-line">{tuneLine(tuneVals)}</span>
+              <button
+                className="btn sm pri"
+                onClick={() => {
+                  setTuneSent('sending…')
+                  void sendTune(tuneVals, { pen: { sizesMm: penSizes.map((v) => Math.round(penMm(v) * 100) / 100), headPct: Math.round(penHead * 100) }, pageMm: Math.round(pageMm) }).then((ok) => setTuneSent(ok ? 'sent; your next 8 strokes go too' : "couldn't reach the laptop"))
+                }}
+              >
+                Send to laptop
+              </button>
+              {tuneSent && <span className="muted" style={{ fontSize: 12 }}>{tuneSent}</span>}
+            </div>
           </div>
         )}
         {menu && (
@@ -881,7 +1002,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
             <button className="btn sm ghost" style={{ alignSelf: 'flex-end' }} onClick={() => setMenu(null)}>Done</button>
           </div>
         )}
-        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null) }}>
+        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
@@ -909,6 +1030,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
                   stage={stage}
                   onSelAction={onSelAction}
                   hasNodes={!!sel && selObjects.some((o) => o.kind === 'node')}
+                  lookRev={lookRev}
                 />
               ))}
             </div>
@@ -983,8 +1105,8 @@ function segNear(pts: InkPoint[], xy: XY, aspect: number, r = 0.012): boolean {
 
 interface Ctl {
   down(page: number, p: InkPoint): void
-  /** cleaned points; `ahead`: where the pen is predicted to be (drawn, not kept) */
-  move(page: number, pts: InkPoint[], ahead?: InkPoint): void
+  /** cleaned points; `ahead`: on to where the pen is predicted to be (drawn, not kept) */
+  move(page: number, pts: InkPoint[], ahead?: InkPoint[]): void
   /** `final`: the whole stroke, smoothed both ways */
   up(page: number, final?: InkPoint[]): void
   /** the page's live painter; returns a detach */
@@ -994,18 +1116,27 @@ interface Ctl {
 /** D1.3 diagnostics: the Pencil's raw samples for the first few strokes after the reader opens, sent to the laptop
  *  (kept there, outside the research folder) so drawing can be tuned on what this iPad really sends. */
 let rawStrokesSent = 0
+/** how many strokes to send (the tuning panel asks for more) */
+let rawBudget = 4
 interface RawLog {
   t0: number
   rows: [number, number, number, number, string][]
 }
 function sendRawLog(log: RawLog, info: Record<string, unknown>): void {
-  if (rawStrokesSent >= 4 || log.rows.length < 3) return
+  if (rawStrokesSent >= rawBudget || log.rows.length < 3) return
   rawStrokesSent++
-  void fetch('/api/inklog', { method: 'POST', headers: headers(), body: JSON.stringify({ ...info, ua: navigator.userAgent, dpr: devicePixelRatio, rows: log.rows.slice(0, 4000) }) }).catch(() => undefined)
+  void fetch('/api/inklog', { method: 'POST', headers: headers(), body: JSON.stringify({ ...info, tune, ua: navigator.userAgent, dpr: devicePixelRatio, rows: log.rows.slice(0, 4000) }) }).catch(() => undefined)
+}
+/** The tuning panel's values to the laptop (beside the raw strokes), and the next 8 strokes' samples with them. */
+function sendTune(t: InkTune, extra: Record<string, unknown>): Promise<boolean> {
+  rawBudget = rawStrokesSent + 8
+  return fetch('/api/inklog', { method: 'POST', headers: headers(), body: JSON.stringify({ kind: 'tune', tune: t, line: tuneLine(t), ...extra, rows: [] }) })
+    .then((r) => r.ok)
+    .catch(() => false)
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes
+  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, lookRev
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -1028,6 +1159,8 @@ const Page = memo(function Page({
   stage: React.RefObject<HTMLDivElement | null>
   onSelAction: (a: 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy') => void
   hasNodes: boolean
+  /** changes when the tuning panel changes how lines are drawn (they're drawn again) */
+  lookRev?: string
 }): ReactNode {
   const box = useRef<HTMLDivElement>(null)
   const holder = useRef<HTMLDivElement>(null)
@@ -1181,9 +1314,9 @@ const Page = memo(function Page({
           flag(true)
           const r = box.current!.getBoundingClientRect()
           const ne = e.nativeEvent
-          const log: RawLog | null = rawStrokesSent < 4 ? { t0: ne.timeStamp, rows: [] } : null
+          const log: RawLog | null = rawStrokesSent < rawBudget ? { t0: ne.timeStamp, rows: [] } : null
           logRow(log, ne, 'd')
-          const f = new PenFilter()
+          const f = new PenFilter(filterOptions())
           const pencil = e.pointerType === 'pen'
           pen.current = { f, r, log, pencil }
           ctl.down(pageKey, norm(f.push(sample(ne, r, pencil)) ?? [ne.clientX - r.left, ne.clientY - r.top], r))
@@ -1203,17 +1336,13 @@ const Page = memo(function Page({
             const o = pn.f.push(sample(ev, pn.r, pn.pencil))
             if (o) pts.push(norm(o, pn.r))
           }
-          // Where the pen will be when this frame shows (the iPad's prediction), drawn but not kept: the line keeps
-          // up with the nib. Only a short way ahead (a wrong guess shows less).
-          let ahead: InkPoint | undefined
+          // On to where the nib will be when this frame shows: the curve the pen is on, carried on a little (less on
+          // small, squiggly writing, where a guess would stray). Drawn, not kept. Safari's own guess, when it gives
+          // one, is only logged: it comes and goes between events, and is a straight line.
           const pr = ne.getPredictedEvents?.() as PointerEvent[] | undefined
-          if (pr && pr.length) {
-            const last = pr[pr.length - 1]
-            logRow(pn.log, last, 'p')
-            const o = pn.f.peek(sample(last, pn.r, pn.pencil))
-            const at = pn.f.samples[pn.f.samples.length - 1]
-            if (o && at && Math.hypot(o[0] - at.x, o[1] - at.y) < 24) ahead = norm(o, pn.r)
-          }
+          if (pr && pr.length) logRow(pn.log, pr[pr.length - 1], 'p')
+          const ah = pn.f.predict(predictOptions())
+          const ahead = ah.length ? ah.map((o) => norm(o, pn.r)) : undefined
           if (pts.length || ahead) ctl.move(pageKey, pts, ahead)
         }}
         onPointerUp={(e) => {
@@ -1234,7 +1363,7 @@ const Page = memo(function Page({
           logRow(pn.log, e.nativeEvent, 'u')
           pn.f.push(sample(e.nativeEvent, pn.r, pn.pencil))
           // the whole stroke, smoothed both ways now it's all known
-          const final = settle(pn.f.samples).map((o) => norm(o, pn.r))
+          const final = settle(pn.f.samples, filterOptions(), settleK()).map((o) => norm(o, pn.r))
           if (pn.log) sendRawLog(pn.log, { page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
           ctl.up(pageKey, final)
         }}
@@ -1248,7 +1377,7 @@ const Page = memo(function Page({
         {paper && <Paper paper={paper} w={width} h={height} />}
         {hls.flatMap((h) => h.rects.map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
         {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
-        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} />
+        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} rev={lookRev} />
         {liveShape}
         {sb && <rect x={sb[0] * width - 6} y={sb[1] * height - 6} width={(sb[2] - sb[0]) * width + 12} height={(sb[3] - sb[1]) * height + 12} fill="none" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" rx={4} />}
       </svg>

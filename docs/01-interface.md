@@ -718,20 +718,25 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like GoodNotes, fewer buttons. Top: sidebar · title · search · undo · redo · page n/N
-│                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
+│                     (insert blank / lined / squared pages after any page; remove inserted ones) · Tune
+│                     (temporary: sliders for the pen's feel, each showing its value; Send to laptop) · GoodNotes.
 │                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's settings:
 │                     colours (tap to use; tap the one in use to change it), three sizes (tap to use; tap the one
-│                     in use for a slider), and for the pen solid/dashed and plain/arrow/double arrow (each shows
-│                     every option, the one in use in orange; a tap moves on). Dashes are fitted to the line (it
-│                     starts and ends on a whole dash); arrowheads are open (two strokes from the tip), on pen
-│                     arrows and graph edges alike. Eraser: three sizes, a dotted ring shows its area while
+│                     in use for a slider showing the size in mm on the paper's page), and for the pen
+│                     solid/dashed and plain/arrow/double arrow (each shows every option, the one in use in
+│                     orange; a tap moves on; hold the arrow button for the arrowhead length, in mm, default 40%
+│                     of the first heads). Dashes are fitted to the line (it starts and ends on a whole dash);
+│                     arrowheads are open (two strokes from the tip), on pen arrows and graph edges alike (graph
+│                     edges keep the full length). Eraser: three sizes, a dotted ring shows its area while
 │                     erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or rectangle (tap
 │                     the lasso again to switch) → Copy, Duplicate, Colour, Delete (they act on lift, Pencil or
 │                     finger), drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
 │                     Pencil draws: its samples are cleaned as they come (repeats dropped, Safari's whole-pixel
 │                     steps smoothed, faster when the pen moves fast; pressure smoothed), the stroke is painted
-│                     straight into its own layer in the same frame (no app redraw while drawing), and smoothed
-│                     both ways when the pen lifts (perfect-freehand draws it); one finger scrolls, two pinch and
+│                     straight into its own layer in the same frame (no app redraw while drawing), drawn on a
+│                     little to where the nib is going (along the curve it's on; less on small, squiggly writing,
+│                     where a guess would stray), and smoothed both ways when the pen lifts (perfect-freehand
+│                     draws it); one finger scrolls, two pinch and
 │                     pan together. The laptop draws all of it the same.
 ├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point · Edge (tap two points, or drag between them; empty space makes a
 │                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·

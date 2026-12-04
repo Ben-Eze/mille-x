@@ -2,8 +2,8 @@
 // dropped, pixel steps smoothed without lag, the both-ways smoothing pinned to the ends; dashes fitted to the line,
 // open arrowheads.
 import assert from 'node:assert/strict'
-import { PenFilter, settle, type RawSample } from '../src/shared/penInput.ts'
-import { arrowHead, centreLine, dashArray, strokeGeometry } from '../src/shared/ink.ts'
+import { PenFilter, settle, squiggle, type RawSample } from '../src/shared/penInput.ts'
+import { ARROW_HEAD, arrowArm, arrowHead, centreLine, dashArray, strokeGeometry } from '../src/shared/ink.ts'
 
 // --- repeats: Safari hands over A B A (the sample before, again) and samples out of order
 {
@@ -102,6 +102,59 @@ import { arrowHead, centreLine, dashArray, strokeGeometry } from '../src/shared/
   const live = strokeGeometry({ points: pts, tool: 'pen', v: 2 }, 800, 1040, true)
   const xs = live.fill!.match(/-?[\d.]+/g)!.map(Number).filter((_, i) => i % 2 === 0)
   assert.ok(Math.max(...xs) >= 0.4 * 800, `the live line reaches the pen (${Math.max(...xs).toFixed(1)} of 320)`)
+}
+
+// --- look-ahead: Safari's rhythm (events at 60 Hz, 4 samples each, whole px and ms) on a line and on a small circle
+{
+  const feed = (pos: (t: number) => [number, number], ms: number): PenFilter => {
+    const f = new PenFilter()
+    for (let t = 0; t <= ms; t += 1000 / 240) {
+      const [x, y] = pos(t)
+      f.push({ t: Math.round(t), x: Math.round(x), y: Math.round(y), p: 0.07 })
+    }
+    return f
+  }
+  // a straight line at 300 px/s: the look-ahead runs on along it, about lead × speed, capped
+  const line = feed((t) => [100 + 0.3 * t, 200], 300)
+  const a = line.predict({ leadMs: 25, fullRadius: 40, maxPx: 14 })
+  const tip = a[a.length - 1]
+  const end = 100 + 0.3 * 300
+  assert.ok(tip[0] > end + 4 && tip[0] <= end + 14.5 && Math.abs(tip[1] - 200) < 0.8, `ahead on the line (${tip[0].toFixed(1)}, ${tip[1].toFixed(1)})`)
+  assert.equal(line.predict({ leadMs: 0, fullRadius: 40, maxPx: 14 }).length, 0, 'lead 0: none')
+  assert.ok(squiggle(line.samples, 150) < 0.02, `a straight line hardly turns (${squiggle(line.samples, 150).toFixed(3)})`)
+  // a small circle (radius 5 px, as small handwriting) at 120 px/s: little look-ahead, and it stays on the circle
+  const R = 5
+  const w = 0.12 / R
+  const circ = feed((t) => [300 + R * Math.cos(w * t), 300 + R * Math.sin(w * t)], 400)
+  const b = circ.predict({ leadMs: 25, fullRadius: 40, maxPx: 14 })
+  const last = circ.samples[circ.samples.length - 1]
+  const reach = b.length ? Math.hypot(b[b.length - 1][0] - last.x, b[b.length - 1][1] - last.y) : 0
+  assert.ok(reach < 2.5, `small writing: a short look-ahead (${reach.toFixed(2)} px)`)
+  for (const q of b) assert.ok(Math.abs(Math.hypot(q[0] - 300, q[1] - 300) - R) < 1.2, 'it follows the curve')
+  // the same circle with fullRadius 0 (always the full lead): it would reach further
+  const full = circ.predict({ leadMs: 25, fullRadius: 0, maxPx: 14 })
+  assert.ok(Math.hypot(full[full.length - 1][0] - last.x, full[full.length - 1][1] - last.y) > reach + 0.5, 'tight curves shorten it')
+}
+
+// --- arrowheads' length: a stroke's own, else 40% of the first heads'; graph edges keep theirs
+{
+  const arm = (d: string): number => {
+    const [ax, ay, tx, ty] = d.match(/-?[\d.]+/g)!.map(Number)
+    return Math.hypot(tx - ax, ty - ay)
+  }
+  const full = arm(arrowHead(0, 0, 100, 0, 2.8))
+  assert.ok(Math.abs(full - (3.4 * 2.8 + 6)) < 0.05, 'scale 1: the first heads')
+  const def = strokeGeometry({ points: [[0.1, 0.1], [0.5, 0.1]], tool: 'pen', shape: 'line', arrow: 'end' }, 800, 1040)
+  assert.ok(Math.abs(arm(def.head!) - ARROW_HEAD * full) < 0.05, `default ${Math.round(ARROW_HEAD * 100)}%`)
+  const own = strokeGeometry({ points: [[0.1, 0.1], [0.5, 0.1]], tool: 'pen', shape: 'line', arrow: 'end', head: 0.7 }, 800, 1040)
+  assert.ok(Math.abs(arm(own.head!) - 0.7 * full) < 0.05, "a stroke's own length")
+  assert.ok(arrowArm(2.8, 0.05) >= 1.6 * 2.8 - 1e-9, 'never shorter than 1.6 widths')
+}
+
+// --- smoothing when lifted can be off
+{
+  const s: RawSample[] = [0, 1, 2, 3, 4].map((i) => ({ t: i * 4, x: i, y: i % 2, p: 0.05 }))
+  assert.deepEqual(settle(s, {}, 0).map((p) => [p[0], p[1]]), s.map((r) => [r.x, r.y]), 'k 0: the samples as they are')
 }
 
 console.log('ink: all passed')

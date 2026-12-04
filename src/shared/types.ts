@@ -123,6 +123,8 @@ export interface InkStroke {
   shape?: 'line' | 'arrow'
   /** arrowheads: at the end, or at both ends */
   arrow?: 'end' | 'both'
+  /** arrowheads' length, as a share of the first heads' (shared/ink.ts ARROW_HEAD when absent) */
+  head?: number
   /** 2: the points were cleaned as they were drawn (shared/penInput.ts), so they're drawn as they are, with light
    *  smoothing (none of the lag heavy smoothing brings); older strokes keep the heavier smoothing they had */
   v?: 2

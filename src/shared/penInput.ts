@@ -38,7 +38,7 @@ export interface PenFilterOptions {
 // ~0.2 px of the true path; the turning noise drops ~10×.
 export const PEN_FILTER: PenFilterOptions = { minCutoff: 3.5, beta: 0.06, dCutoff: 4, pressureTau: 22, minGap: 0.6 }
 /** Each pass of the both-ways smoothing is this much lighter, so the two together smooth about as much as one. */
-const SETTLE_K = 1.6
+export const SETTLE_K = 1.6
 
 const alpha = (cutoff: number, dtS: number): number => {
   const tau = 1 / (2 * Math.PI * cutoff)
@@ -62,6 +62,8 @@ export class PenFilter {
   private kept: RawSample[] = []
   private lastRaw: RawSample | null = null
   private lastOut: [number, number, number?] | null = null
+  /** the smoothed positions, one per kept sample (to see how the line turns) */
+  private trail: RawSample[] = []
   /** samples dropped as repeats (for diagnostics) */
   dropped = 0
 
@@ -112,6 +114,8 @@ export class PenFilter {
     this.kept.push(r)
     this.lastRaw = r
     this.s = this.step(r, true)
+    this.trail.push({ t: this.s.t, x: this.s.x, y: this.s.y })
+    if (this.trail.length > 400) this.trail.splice(0, 200)
     const o = this.out(this.s)
     const l = this.lastOut
     if (l && Math.hypot(o[0] - l[0], o[1] - l[1]) < this.o.minGap) {
@@ -140,6 +144,13 @@ export class PenFilter {
     return this.kept
   }
 
+  /** Where the line is heading: points carrying it on from where it's drawn to where the pen will be `leadMs` after
+   *  its last sample (drawn, not kept; see predictAhead). */
+  predict(o: Partial<PredictOptions> = {}): [number, number, number?][] {
+    if (!this.s || !this.lastOut) return []
+    return predictAhead(this.kept, this.trail, [this.lastOut[0], this.lastOut[1]], this.s.p, { ...PREDICT, ...o })
+  }
+
   /** The pen lifted: points that carry the line on to where it stopped (the filter trails a little). */
   finish(): [number, number, number?][] {
     const r = this.lastRaw
@@ -162,14 +173,154 @@ export class PenFilter {
   }
 }
 
+export interface PredictOptions {
+  /** ms: how far ahead of the last sample to draw (0: no prediction) */
+  leadMs: number
+  /** px: a curve this wide or wider gets the full lead; tighter curves (small or squiggly writing) get less, in
+   *  proportion (0: always the full lead) */
+  fullRadius: number
+  /** px: never more than this far ahead */
+  maxPx: number
+  /** ms of the pen's recent movement the curve is fitted to */
+  windowMs?: number
+  /** ms of movement over which the turning is averaged (how squiggly the writing is) */
+  squiggleMs?: number
+}
+
+/** How much the line has turned per px over the last `ms` (all turns counted, either way): 1 / the size of the
+ *  writing. Measured on the smoothed line between points ≥ 2 px apart, so the whole-pixel steps don't count. */
+export function squiggle(kept: RawSample[], ms: number): number {
+  const n = kept.length
+  if (n < 3 || !(ms > 0)) return 0
+  const t1 = kept[n - 1].t
+  const pts: [number, number][] = [[kept[n - 1].x, kept[n - 1].y]]
+  for (let i = n - 2; i >= 0 && n - 1 - i < 200; i--) {
+    const r = kept[i]
+    if (r.t > t1 || t1 - r.t > ms) break
+    const l = pts[pts.length - 1]
+    if (Math.hypot(r.x - l[0], r.y - l[1]) >= 2) pts.push([r.x, r.y])
+  }
+  if (pts.length < 3) return 0
+  let turn = 0
+  let len = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = [pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]]
+    len += Math.hypot(ax, ay)
+    if (i < 2) continue
+    const [bx, by] = [pts[i - 1][0] - pts[i - 2][0], pts[i - 1][1] - pts[i - 2][1]]
+    turn += Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by))
+  }
+  return len > 0 ? turn / len : 0
+}
+
+// Tuned on handwriting with 3–60 px loops through a model of iPad Safari's input (events at 60 Hz carrying 4 samples
+// each, whole pixels and milliseconds, as in real strokes) and on real strokes: with 30 ms from the last sample to the
+// screen, the drawn tip trails the nib about half as far on big curves, and on small writing the predicted bit stays
+// within ~0.8 px of where the pen really goes (a full lead strays 2–3 px there: the old jank). Safari's own prediction
+// isn't used: it comes for some events and not others (the line's end jumped back and forth), as a straight line.
+export const PREDICT: PredictOptions = { leadMs: 25, fullRadius: 40, maxPx: 14, windowMs: 40, squiggleMs: 150 }
+
+/** A curve through the pen's last ~40 ms (a least-squares parabola in time, which steadies the whole-pixel steps): its
+ *  position, velocity (px/ms) and acceleration (px/ms²) at the last sample. Null when there's too little to go on. */
+export function motion(kept: RawSample[], windowMs = 40): { p: [number, number]; v: [number, number]; a: [number, number] } | null {
+  const n0 = kept.length
+  if (n0 < 4) return null
+  const last = kept[n0 - 1]
+  // samples in the window (at least 5); times that go backwards or repeat (another clock) count one Pencil step
+  const win: RawSample[] = []
+  for (let i = n0 - 1; i >= 0 && (win.length < 5 || last.t - kept[i].t <= windowMs) && win.length < 24; i--) win.push(kept[i])
+  win.reverse()
+  let ok = true
+  for (let i = 1; i < win.length; i++) if (!(win[i].t > win[i - 1].t) || win[i].t - win[i - 1].t > 60) ok = false
+  const ts = win.map((r, i) => (ok ? r.t - last.t : (i - (win.length - 1)) * (1000 / 240)))
+  if (ts[0] > -8) return null
+  // normal equations for x(τ) = c0 + c1 τ + c2 τ² (τ in ms, ≤ 0)
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0
+  const bx = [0, 0, 0]
+  const by = [0, 0, 0]
+  for (let i = 0; i < win.length; i++) {
+    const t = ts[i]
+    const t2 = t * t
+    s0 += 1
+    s1 += t
+    s2 += t2
+    s3 += t2 * t
+    s4 += t2 * t2
+    bx[0] += win[i].x
+    bx[1] += win[i].x * t
+    bx[2] += win[i].x * t2
+    by[0] += win[i].y
+    by[1] += win[i].y * t
+    by[2] += win[i].y * t2
+  }
+  const det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2)
+  if (Math.abs(det) < 1e-9) return null
+  const solve = (b: number[]): [number, number, number] => {
+    const c0 = (b[0] * (s2 * s4 - s3 * s3) - s1 * (b[1] * s4 - s3 * b[2]) + s2 * (b[1] * s3 - s2 * b[2])) / det
+    const c1 = (s0 * (b[1] * s4 - s3 * b[2]) - b[0] * (s1 * s4 - s3 * s2) + s2 * (s1 * b[2] - b[1] * s2)) / det
+    const c2 = (s0 * (s2 * b[2] - b[1] * s3) - s1 * (s1 * b[2] - b[1] * s2) + b[0] * (s1 * s3 - s2 * s2)) / det
+    return [c0, c1, c2]
+  }
+  const [x0, vx, ax2] = solve(bx)
+  const [y0, vy, ay2] = solve(by)
+  return { p: [x0, y0], v: [vx, vy], a: [2 * ax2, 2 * ay2] }
+}
+
+/** The prediction: from the pen's recent motion, the arc it's on (its turning kept, so a loop is followed round
+ *  rather than overshot along a straight line), `leadMs` long, shortened on tight curves (a curve of radius r gets
+ *  r / fullRadius of it) and never more than maxPx. Points ~2 px apart, from where the pen is now (the curve's own
+ *  position, when it's away from `from`, where the line is drawn to). */
+export function predictAhead(kept: RawSample[], trail: RawSample[], from: [number, number], p: number | undefined, o: PredictOptions): [number, number, number?][] {
+  if (!(o.leadMs > 0) || !(o.maxPx > 0)) return []
+  const m = motion(kept, o.windowMs ?? 40)
+  if (!m) return []
+  const sp = Math.hypot(m.v[0], m.v[1]) // px/ms
+  if (sp < 0.02) return [] // slower than 20 px/s: nearly still, nothing to predict
+  const [ux, uy] = [m.v[0] / sp, m.v[1] / sp]
+  // the turning (1/radius, signed) and the speeding up along the line
+  let k = (m.v[0] * m.a[1] - m.v[1] * m.a[0]) / (sp * sp * sp)
+  const at = m.v[0] * m.a[0] + m.v[1] * m.a[1]
+  const L = o.leadMs
+  let len = Math.max(0, sp * L + 0.5 * (at / sp) * L * L)
+  // how tightly the line turns: now (from the curve), or over the last ~150 ms if it has been squiggling (small
+  // writing turns one way then the other; between, it's briefly straight, and a full lead there would overshoot)
+  const r = 1 / Math.max(Math.abs(k), squiggle(trail, o.squiggleMs ?? 150), 1e-6)
+  if (o.fullRadius > 0) len *= Math.min(1, r / o.fullRadius)
+  len = Math.min(len, o.maxPx)
+  // a turn of more than ~100° in the prediction is a guess too far: keep within it
+  if (Math.abs(k) * len > 1.75) k = Math.sign(k) * (1.75 / len)
+  if (len < 0.3) return Math.hypot(m.p[0] - from[0], m.p[1] - from[1]) > 0.3 ? [p === undefined ? [m.p[0], m.p[1]] : [m.p[0], m.p[1], p]] : []
+  const n = Math.min(6, Math.max(1, Math.ceil(len / 2)))
+  const out: [number, number, number?][] = []
+  // first, up to where the pen is now (the curve's own position: the drawn line trails it by a pixel or so)
+  const [x0, y0] = m.p
+  if (Math.hypot(x0 - from[0], y0 - from[1]) > 0.3) out.push(p === undefined ? [x0, y0] : [x0, y0, p])
+  for (let i = 1; i <= n; i++) {
+    const u = (len * i) / n
+    let dx: number
+    let dy: number
+    if (Math.abs(k * u) < 1e-4) {
+      dx = ux * u
+      dy = uy * u
+    } else {
+      // along a circle: heading turns by k·u
+      const th = Math.atan2(uy, ux)
+      dx = (Math.sin(th + k * u) - Math.sin(th)) / k
+      dy = -(Math.cos(th + k * u) - Math.cos(th)) / k
+    }
+    out.push(p === undefined ? [x0 + dx, y0 + dy] : [x0 + dx, y0 + dy, p])
+  }
+  return out
+}
+
 /** The finished stroke, smoothed both ways (forward, then backward over that), each pass lighter: centred, so it
  *  doesn't lag and cut the corners of quick loops, and a little smoother than what was drawn live (it moves by
  *  ~0.1 px when the pen lifts: nothing you'd see). Starts and ends where the pen did. */
-export function settle(samples: RawSample[], o: Partial<PenFilterOptions> = {}): [number, number, number?][] {
-  if (samples.length < 3) return samples.map((r) => (r.p === undefined ? [r.x, r.y] : [r.x, r.y, r.p]))
+export function settle(samples: RawSample[], o: Partial<PenFilterOptions> = {}, k = SETTLE_K): [number, number, number?][] {
+  if (samples.length < 3 || !(k > 0)) return samples.map((r) => (r.p === undefined ? [r.x, r.y] : [r.x, r.y, r.p]))
   const base = { ...PEN_FILTER, ...o }
   const pass = (seq: RawSample[]): RawSample[] => {
-    const f = new PenFilter({ ...base, minCutoff: base.minCutoff * SETTLE_K, beta: base.beta * SETTLE_K, minGap: 0 })
+    const f = new PenFilter({ ...base, minCutoff: base.minCutoff * k, beta: base.beta * k, minGap: 0 })
     const out: RawSample[] = []
     // repeats were dropped already: every sample is followed
     for (const r of seq) out.push(f.follow(r))
