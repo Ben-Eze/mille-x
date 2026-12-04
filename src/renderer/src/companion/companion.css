@@ -239,7 +239,10 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 @keyframes r-ask-in { from { opacity: 0; transform: translateY(-50%) scale(.94); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
 
 /* D1.3 · the stage with the page scrubber over its right edge; chapters in the Pages sheet */
-.r-stage-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+/* min-width 0 + overflow hidden: zoomed-in pages must scroll inside the stage, never widen it (a wider stage reads
+   as the iPad turning: the pages were fitted again and the place lost) */
+.r-stage-wrap { flex: 1; min-height: 0; min-width: 0; width: 100%; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+.r-stage-wrap > .r-stage { min-width: 0; }
 .r-chapters { display: flex; flex-direction: column; max-height: 42vh; overflow: auto; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 10px; }
 .r-chapter { display: flex; gap: 10px; align-items: baseline; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 15px; }
 .r-chapter:last-child { border-bottom: 0; }
