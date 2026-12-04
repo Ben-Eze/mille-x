@@ -26,6 +26,9 @@ import { api, itemById, useData } from './state/data'
 import { openItem } from './state/open'
 import { useTrack, watchTrack } from './state/track'
 import { loadReminderSettings } from './state/tickets'
+import { installCalendarSync, useCal } from './state/calendar'
+import { calSet } from './panes/calendar/Calendar'
+import { projectColour } from '@shared/projectColours'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
@@ -73,7 +76,22 @@ function WorkspaceShell(): ReactNode {
   )
 }
 
+/** PR.7 · the project's colour on the chrome (top bar, rail, shelf): a dark tint, like a browser profile's colour. */
+function useProjectChrome(): void {
+  const project = useData((s) => s.data?.project)
+  const slug = project?.slug
+  const colour = project?.colour
+  useEffect(() => {
+    const root = document.documentElement.style
+    if (!slug) return
+    const c = projectColour({ slug, colour })
+    root.setProperty('--bg-chrome', c.frame)
+    root.setProperty('--project', c.accent)
+  }, [slug, colour])
+}
+
 export function App(): ReactNode {
+  useProjectChrome()
   if (isWorkspace) return <WorkspaceShell />
   return <MainShell />
 }
@@ -147,12 +165,23 @@ function MainShell(): ReactNode {
     const offAlert = window.millex?.on<{ key: string; title: string; kind: 'remind' | 'deadline'; text: string }>('board:alert', (e) =>
       useStore.getState().toast(`${e.kind === 'deadline' ? '⚑' : '⏰'} ${e.key} · ${e.title.slice(0, 60)} — ${e.text}`, e.kind === 'deadline' ? 'warn' : 'info')
     )
+    // P12: an event's reminder came up (toast), or its notification was clicked (the calendar opens on it)
+    installCalendarSync()
+    const offCalAlert = window.millex?.on<{ id: string; title: string; text: string }>('calendar:alert', (e) => useStore.getState().toast(`${e.title} — ${e.text}`, 'info'))
+    const offCalReveal = window.millex?.on<{ id: string }>('calendar:reveal', async ({ id }) => {
+      await useCal.getState().load()
+      const ev = useCal.getState().data?.events.find((x) => x.id === id)
+      if (ev) calSet({ form: { draft: ev }, sel: null })
+      useStore.getState().openPane('calendar')
+    })
     const offReveal = window.millex?.on<{ slug: string; key: string }>('board:reveal', async ({ slug, key }) => {
       if (useData.getState().data?.project.slug !== slug) await api('project:switch', slug).catch(() => {})
       useStore.getState().setPane('board', { sel: key, detail: key })
       useStore.getState().openPane('board')
     })
     return () => {
+      offCalAlert?.()
+      offCalReveal?.()
       offAlert?.()
       offReveal?.()
       offBoard?.()

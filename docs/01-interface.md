@@ -21,7 +21,7 @@ names and commit messages.
 | FM | Focus mode |
 | K | Keyboard layer |
 | O1–O9 | Overlays: palette, quick capture, trail, provenance, cheat sheet, leader, learning hints, keymap, new ticket |
-| P1–P11 | Panes: Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs, Board |
+| P1–P12 | Panes: Map, Library, Browser, Reader, Notes, Code, Write, Claude, Bibliography, Outputs, Board, Calendar |
 | D1, D2, DS | iPad, phone, sync |
 | DV | Developer panel |
 | PR | Projects and folders |
@@ -122,7 +122,13 @@ PR
 ├─ PR.5 Merge into…              small → big: members join, notes/outputs move to <big>\notes\<small>\, trails
 │                                and code links carry over, appears as one labelled theme on the big map;
 │                                small project archived in projects\_archived\, undoable
-└─ PR.6 Inbox                    phone/iPad captures land in inbox\ until filed; [File to …] picks a project
+├─ PR.6 Inbox                    phone/iPad captures land in inbox\ until filed; [File to …] picks a project
+└─ PR.7 Colour                   each project has a colour (project.json › colour; none = picked from its slug, the
+                                 same on every computer), like a browser profile's: its dark tint is the chrome's
+                                 background (top bar, rail, shelf; the phone's tabs, the iPad's sidebar), its bright
+                                 form a dot on T.1, in the switcher, and on the project's things in the calendar (P12);
+                                 Settings › Project › Colour {Blue | Teal | Green | Olive | Amber | Rust | Rose |
+                                 Violet | Indigo | Slate (no tint)} · [Automatic]
 ```
 
 ## 4. Shell
@@ -730,6 +736,42 @@ leader b: b board · n new ticket · w open starred · p promote starred · c co
 ```
 Tickets are plain `.md` files (`projects\<slug>\tickets\MX-12.md`, YAML frontmatter + markdown), editable in VS Code.
 
+### P12 · Calendar
+One calendar for the whole account (not a project's), on the laptop (Alt+-), the phone and the iPad. Made for the
+next week or few weeks; months ahead work, years ahead are rare.
+```
+P12
+├─ P12.1 Entry    icon of its type · time (or none: all day) · title; the project's colour down its left edge and as a
+│                 faint tint (none: account-wide); ticket deadlines ⚑ (red when overdue), ticket reminders 🔔 (yellow
+│                 while ringing), done tickets ✓ (history); an all-day span shows on each of its days (↳ carries on)
+├─ P12.2 Weeks    this week and the next four, Monday first (default) · Month · [‹ Today ›] by a week (a month);
+│                 today marked, tomorrow labelled, past days dimmed; click a day → new event on it; click an entry →
+│                 P12.4 / P12.6; drag an entry to another day → moved, keeping its time (not repeats)
+├─ P12.3 Agenda   day by day from today ("Today", "Tomorrow", "This Sunday", "Next Monday" + date), empty days folded
+│                 into "3 days with nothing on"; the phone's main view
+├─ P12.4 Event    title box that reads times ("Lunch with Sam fri 1pm", "Paper due 12 jan", "Group meeting tue 10 for
+│                 2h": day, time, length and type follow, with a live preview) · type {Meeting | Call | Social |
+│                 Deadline | Talk | Teaching | Focus time | Travel | Admin | Health | Birthday | Reminder | Other},
+│                 each with its icon, colour and defaults (length, reminder, all day) · three weeks of days (‹ ›),
+│                 a bar under busy days · All day / times / hh:mm · Length (or Days for all day) · Remind {None | At
+│                 the time (On the day: the working day's start) | 10 / 30 min | 1 h | 1 day | 1 week before} ·
+│                 Repeat {Once | day | weekday | week | two weeks | month} until … · Skip this one · Project {None |
+│                 each, in its colour} · notes · [Delete] (to calendar\_trash\) [Cancel] [Add ↵ / Save Ctrl+↵]
+├─ P12.5 Done     (H, the ribbon button) what got done, as a ribbon of days like a contribution graph: a column per
+│                 week, each day's square split into the colours of the projects tickets were done in, stronger
+│                 for more; "110 done in 20 weeks · 3-day streak · most on Thursdays"; click a day → that week. In the
+│                 grid, each day gets a tally of ticks in project colours; done tickets list on their day
+├─ P12.6 Ticket   a ticket's deadline / reminder from any project: when, project, [+1 day] [+1 week] [Tomorrow]
+│                 [−1 day] [Remove] · [Open the ticket] (switches project on the laptop)
+└─ P12.7 Toolbar  quick add box (Enter adds it straight away when it has a time, otherwise opens P12.4) ·
+                  ‹ Today › · range · {Weeks | Month | Agenda} · Done · project filter chips (hide / show each)
+keys (calendar active, not typing): N type an event · T today · [ ] earlier / later · W weeks · M month · A agenda ·
+H done history · Esc close the panel; anywhere: Ctrl+Alt+E new event · leader a: a open · n new · h history
+```
+Events are one JSON file each in `<research root>\calendar\<id>.json` (OneDrive syncs them; phone edits never clash
+with the laptop's). Event reminders notify like ticket reminders (a system notification when mille-X is behind, a
+toast inside it; clicking opens the event), once each (remembered per computer).
+
 ## 7. Companion devices
 
 Offline-first web apps (PWAs) served by the laptop. Open the address once in Safari, Share › Add to Home Screen;
@@ -813,9 +855,13 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 
 ### D2 · Phone
 ```
-D2  tabs {Board · Notes · ＋ · Claude · Library} · ⋯ {sync, shelf, scan QR to pair again}
+D2  tabs {Board · Calendar · ＋ · Notes · Claude · Library} · ⋯ {sync, shelf, scan QR to pair again}
 ├─ D2.6 Board        one column at a time {To do · Doing · Done · Backlog} (all four on the iPad) · tap a card:
 │                    [Start] [Done ✓] [Back], ☆ star, description; ⋯ edit, priority, type, move · ＋ new ticket
+├─ D2.10 Calendar    P12 on a touch screen: quick add box · two weeks of days (dots in project colours, red dot:
+│                    overdue; ‹ › by a week; tap → that day in the list) · agenda from today · ribbon button → P12.5
+│                    · tap a day / ＋ → P12.4 in a sheet · tap a ticket's date → P12.6; the iPad shows the laptop's
+│                    weeks grid with {Weeks | Month | Agenda}; changes queue offline (DS.2)
 ├─ D2.7 Notes        find · read (markdown, maths, pictures) · ＋ quick note · [+] add to the end · ⋯ edit the
 │                    whole note (a clash with the laptop keeps both)
 ├─ D2.1 ＋ Capture    text → {Note | Ticket | Inbox} (links default to Inbox) · D2.2 Voice · D2.3 Photo

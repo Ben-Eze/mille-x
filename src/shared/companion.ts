@@ -2,6 +2,7 @@
 // once by id). Main: companionApi.ts; apps: companion/state.ts.
 import type { Clip, Item } from './types'
 import type { Ticket, TicketStatus } from './tickets'
+import type { CalData, CalEvent } from './calendar'
 
 export interface CTicket {
   key: string
@@ -67,6 +68,11 @@ export interface Snapshot {
   /** D1.7 · "show this on the iPad", pressed on the laptop: the paper and the place in it (a page, and how far down
    *  it). The iPad goes there once per id. */
   goto?: Place & { id: string; at: string }
+  /** PR.7 · the current project's colour (shared/projectColours.ts), and its slug */
+  colour?: string
+  slug?: string
+  /** P12 · the calendar (account-wide): events, every project's ticket dates, the projects and their colours */
+  calendar?: CalData
 }
 
 /** D1.8 · live follow: what the leading device shows (its reading line, and the top and bottom of its view) */
@@ -102,5 +108,9 @@ export type Op =
   | { id: string; kind: 'claude.save'; title: string; text: string; link?: string; ticket?: boolean; ask?: string }
   | { id: string; kind: 'claude.ask'; prompt: string; note?: string }
   | { id: string; kind: 'item.update'; item: string; patch: Partial<Pick<Item, 'status'>> & { ipad?: boolean } }
+  /** P12 · add (no id) or change an event; delete one; move a ticket's date (any project) */
+  | { id: string; kind: 'event.save'; event: Partial<CalEvent> }
+  | { id: string; kind: 'event.delete'; event: string }
+  | { id: string; kind: 'ticket.when'; slug: string; key: string; patch: { remind?: string | null; deadline?: string | null } }
   /** D1.7 · "show this on the laptop", pressed on the iPad */
   | ({ id: string; kind: 'place.show' } & Place)

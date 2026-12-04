@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { META, PANES, canCopy, copySuffix, nextCopyId, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import type { Clip } from '@shared/types'
+import type { CalEvent } from '@shared/calendar'
 import { api, useData } from './data'
 import * as L from './layout'
 import { action, log } from './logs'
@@ -64,6 +65,8 @@ export interface PaneStates {
   outputs: { sel: string; newMenu: boolean; deck?: string | null; trash?: boolean }
   /** P11: selected card, open detail, filter text, show every Done card */
   board: { sel: string | null; detail: string | null; filter: string; allDone: boolean }
+  /** P12: view, weeks from this week shown first, the history ribbon, the open entry, projects hidden ('' = no project) */
+  calendar: { view: 'weeks' | 'month' | 'agenda'; offset: number; history: boolean; sel: string | null; hidden: string[]; /** the form: a draft or the event being changed, and the occurrence opened */ form?: { draft: Partial<CalEvent>; occ?: string } | null }
 }
 
 export const DEFAULT_PANES: PaneStates = {
@@ -76,13 +79,14 @@ export const DEFAULT_PANES: PaneStates = {
   claude: { tab: 'code', ctxOpen: false, chat: 2, term: 1 },
   bib: { style: 'BibTeX', fixed: false },
   outputs: { sel: 'deck', newMenu: false },
-  board: { sel: null, detail: null, filter: '', allDone: false }
+  board: { sel: null, detail: null, filter: '', allDone: false },
+  calendar: { view: 'weeks', offset: 0, history: false, sel: null, hidden: [] }
 }
 
 export const DEFAULT_LAYOUT: L.Layout = {
   focus: { preset: 'cutoutCorner', slots: ['library'], ratios: [1], rowRatio: 1, cutout: { pane: 'notes', corner: 'tr' }, active: 'library' },
   left: ['reader', 'bib'],
-  right: ['browser', 'claude', 'code', 'outputs', 'write', 'board'],
+  right: ['browser', 'claude', 'code', 'outputs', 'write', 'board', 'calendar'],
   pinned: []
 }
 
@@ -223,6 +227,8 @@ export const useStore = create<State>((set, get) => ({
     ...DEFAULT_PANES,
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
     notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
+    // P12: the view, the history ribbon and hidden projects are kept; where you'd scrolled to isn't
+    calendar: { ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null },
     ...(isWorkspace ? {} : loadCopies())
   } as State['panes'],
   lastOf: {},

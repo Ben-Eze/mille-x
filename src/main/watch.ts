@@ -16,6 +16,7 @@ export function relevant(rel: string): 'items' | 'ink' | 'project' | null {
   if (/(^|\/)\.|\.tmp$|\.part$|~\$/.test(p.split('/').pop() ?? '')) return null // temp and hidden files
   if (/^items\/[^/]+\.json$/.test(p)) return 'items'
   if (/^annotations\/[^/]+\.json$/.test(p)) return 'ink'
+  if (/^calendar\/[^/]+\.json$/.test(p)) return 'project' // P12 events
   if (/^projects\/[^/]+\/(project|trails|shelf|map)\.json$/.test(p) || /^projects\/[^/]+\/(notes|tickets)\/[^/]+\.md$/.test(p)) return 'project'
   return null
 }

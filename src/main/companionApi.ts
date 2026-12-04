@@ -12,6 +12,7 @@ export type { Op } from '@shared/companion'
 import * as D from './data'
 import { writeJsonAtomic } from './config'
 import { createTicket, getTicket, updateTicket } from './board'
+import { calendarData, deleteEvent, saveEvent, setTicketWhen } from './calendar'
 import { toBibtex } from './bib'
 import { askClaude, terminalTail } from './terminals'
 import { log } from './logger'
@@ -23,7 +24,7 @@ const CLAUDE_TERMINAL = 'claude-code'
 
 const short = (i: Item): string => (i.authors.length ? `${i.authors[0].split(/[\s,]+/).filter(Boolean).pop()}${i.authors.length > 1 ? ' et al.' : ''}` : i.site ?? '')
 
-export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' | 'library' | 'claude' | 'recent'> {
+export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' | 'library' | 'claude' | 'recent' | 'calendar' | 'colour' | 'slug'> {
   const d = D.projectData()
   const tickets = d.tickets.map((t) => {
     const c = checklist(t.body)
@@ -39,7 +40,7 @@ export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' 
     const it = D.getItem(e.item)
     if (it) recent.push({ id: it.id, title: it.title, url: it.url, pdf: !!it.file, at: e.t })
   }
-  return { recent, tickets, prefix: d.tickets[0]?.key.replace(/-\d+$/, '') ?? '', notes, library, claude: !!terminalTail(CLAUDE_TERMINAL)?.claude }
+  return { recent, tickets, prefix: d.tickets[0]?.key.replace(/-\d+$/, '') ?? '', notes, library, claude: !!terminalTail(CLAUDE_TERMINAL)?.claude, calendar: calendarData(), colour: d.project.colour, slug: d.project.slug }
 }
 
 /** A short hash of a snapshot, so an unchanged one isn't sent again. */
@@ -170,6 +171,14 @@ function run(op: Op, device: string): unknown {
       const where = n ? ` (Context: ${join(D.researchRoot(), 'projects', slug, 'notes', n.name)}.)` : ''
       return { status: askClaude(CLAUDE_TERMINAL, `${op.prompt}${where}`) }
     }
+    case 'event.save':
+      return { id: saveEvent(op.event, from).id }
+    case 'event.delete':
+      deleteEvent(op.event)
+      return { ok: true }
+    case 'ticket.when':
+      setTicketWhen(op.slug, op.key, op.patch, from)
+      return { key: op.key }
     case 'place.show': {
       // D1.7: the iPad asks the laptop to show what it shows (the laptop's Reader opens it there).
       if (!D.getItem(op.item)) return { missing: true }

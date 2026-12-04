@@ -71,6 +71,12 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 - **Board** (Alt+0): Backlog / To do / Doing / Done tickets as `.md` files; Ctrl+Alt+N from anywhere quotes the
   selection with a link back to it; starred tickets stay in the top bar; commits mentioning the key are linked and
   "fixes KEY" closes it; tickets from the phone.
+- **Calendar** (Alt+-): one for the whole account, on the laptop, phone and iPad. Type "Lunch with Sam fri 1pm" and
+  it's in; 13 event types with icons, reminders, repeats; every project's ticket deadlines and reminders appear by
+  themselves (drag to move them); H shows what got done as a ribbon of days in project colours. Events are
+  `calendar\<id>.json` in the research folder.
+- **Project colours**: each project tints the top bar and rail (Settings › Project › Colour), so you can see where
+  you are; the same colour marks its things on the calendar.
 - **Also**: YouTube transcripts beside videos, merging a small project into a big one (undoable), app icon.
 
 ## Not yet
@@ -84,7 +90,8 @@ Search doesn't index tickets or YouTube transcripts yet (the palette finds ticke
 | Ctrl+K | Palette: items, notes, clips, outputs, every command |
 | Ctrl+/ | Cheat sheet (generated from the command registry) |
 | Ctrl+Space | Leader menu |
-| Alt+0…9 | Open a pane (0 Board, 1 Library, 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs, 9 Claude) · Alt+Shift+0…9 beside |
+| Alt+0…9, Alt+- | Open a pane (0 Board, 1 Library, 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs, 9 Claude, - Calendar) · Alt+Shift+… beside |
+| Ctrl+Alt+E | New calendar event from anywhere |
 | Ctrl+Alt+N | New ticket from anywhere (quotes the selection, or what you copied in another app) |
 | Ctrl+← / → | Cycle panes through the focus |
 | Ctrl+Alt+L | Layout presets · drag a pane header or side card into the focus to snap it |

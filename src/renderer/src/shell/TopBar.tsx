@@ -65,8 +65,9 @@ export function TopBar(): ReactNode {
       <div className="logo" title="mille-X · About" onClick={() => open('about')}>
         <Logo />
       </div>
-      <button className="btn" style={{ fontWeight: 600, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }} data-spec-id="T.1" title={tooltip('project.switch')} onClick={() => run('project.switch')}>
-        {data?.project.name ?? 'mille-X'} <span className="muted">▾</span>
+      <button className="btn" style={{ fontWeight: 600, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', alignItems: 'center', gap: 7 }} data-spec-id="T.1" title={tooltip('project.switch')} onClick={() => run('project.switch')}>
+        {data && <span className="proj-dot" data-spec-id="PR.7" />}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{data?.project.name ?? 'mille-X'}</span> <span className="muted">▾</span>
       </button>
       <div className="search-box" data-spec-id="T.2" onClick={() => run('palette')} title={tooltip('palette')}>
         <Icon name="search" size={14} />

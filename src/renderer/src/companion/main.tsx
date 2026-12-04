@@ -15,7 +15,18 @@ import { startTrackSync } from './track'
 
 startPenTrace() // D1.3: records why a Pencil stroke didn't start (sent to the laptop)
 import { IPad } from './IPad'
-import { isIPad, startSync } from './state'
+import { isIPad, startSync, useCmp } from './state'
+import { projectColour } from '@shared/projectColours'
+
+// PR.7 · the project's colour on the chrome (the phone's tabs, the iPad's sidebar), as on the laptop
+const tint = (slug?: string, colour?: string): void => {
+  if (!slug) return
+  const c = projectColour({ slug, colour })
+  document.documentElement.style.setProperty('--bg-chrome', c.frame)
+  document.documentElement.style.setProperty('--project', c.accent)
+}
+tint(useCmp.getState().remote?.slug, useCmp.getState().remote?.colour)
+useCmp.subscribe((s, p) => (s.remote?.slug !== p.remote?.slug || s.remote?.colour !== p.remote?.colour) && tint(s.remote?.slug, s.remote?.colour))
 
 const params = new URLSearchParams(location.search)
 

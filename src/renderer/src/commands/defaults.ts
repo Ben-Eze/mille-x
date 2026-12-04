@@ -13,9 +13,10 @@ import { openItem } from '@/state/open'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import * as TK from '@/state/tickets'
+import * as CAL from '@/panes/calendar/Calendar'
 
 const S = useStore.getState
-const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j' }
+const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j', calendar: 'a' }
 const PRESET_LEADER: Record<string, string> = { halves: 'h', thirds: 't', grid: 'q', cutoutCorner: 'c', single: '1', bigStack: 'b' }
 
 const placeholder = (what: string) => () => S().toast(`${what} · placeholder (arrives in a later phase)`, 'info')
@@ -218,6 +219,28 @@ export function registerDefaults(): void {
     { id: 'board.remind', title: 'Board: set a reminder', group: 'Pane keys', keys: ['R'], scope: 'board', spec: 'P11.6', run: onSel((t) => TK.focusWhen(t, 'remind')) },
     { id: 'board.deadline', title: 'Board: set a deadline', group: 'Pane keys', keys: ['D'], scope: 'board', spec: 'P11.6', run: onSel((t) => TK.focusWhen(t, 'deadline')) },
     { id: 'board.filter', title: 'Board: filter', group: 'Pane keys', keys: ['/'], scope: 'board', spec: 'P11.4', run: () => (document.querySelector('[data-spec-id="P11.4"] input') as HTMLInputElement | null)?.focus() }
+  )
+
+  // ---------------------------------------------------------------- calendar (P12)
+  const cal = (): PaneStates['calendar'] => S().panes.calendar
+  const calView = (view: PaneStates['calendar']['view']) => () => CAL.calSet({ view, offset: 0 })
+  cmds.push(
+    { id: 'calendar.new', title: 'New calendar event', group: 'Capture', keys: ['Ctrl+Alt+E'], leader: 'a n', spec: 'P12.4', run: () => CAL.newEvent() },
+    { id: 'calendar.open', title: 'Open the calendar', group: 'Research', leader: 'a a', spec: 'P12', run: () => S().openPane('calendar') },
+    {
+      id: 'calendar.history', title: 'Calendar: show what got done (history)', group: 'Research', keys: ['H'], scope: 'calendar', leader: 'a h', spec: 'P12.5',
+      run: () => {
+        CAL.calSet({ history: !cal().history })
+        if (S().layout.focus.active !== 'calendar') S().openPane('calendar')
+      }
+    },
+    { id: 'calendar.add', title: 'Calendar: type an event (“lunch fri 1pm”)', group: 'Pane keys', keys: ['N'], scope: 'calendar', spec: 'P12.7', run: () => document.querySelector<HTMLInputElement>('.cal-quick')?.focus() },
+    { id: 'calendar.today', title: 'Calendar: back to today', group: 'Pane keys', keys: ['T'], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: 0 }) },
+    { id: 'calendar.prev', title: 'Calendar: earlier (a week, or a month)', group: 'Pane keys', keys: ['['], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset - 1 }) },
+    { id: 'calendar.next', title: 'Calendar: later (a week, or a month)', group: 'Pane keys', keys: [']'], scope: 'calendar', spec: 'P12.2', run: () => CAL.calSet({ offset: cal().offset + 1 }) },
+    { id: 'calendar.weeks', title: 'Calendar: weeks (this and the next four)', group: 'Pane keys', keys: ['W'], scope: 'calendar', spec: 'P12.2', run: calView('weeks') },
+    { id: 'calendar.month', title: 'Calendar: month', group: 'Pane keys', keys: ['M'], scope: 'calendar', spec: 'P12.2', run: calView('month') },
+    { id: 'calendar.agenda', title: 'Calendar: agenda (day by day)', group: 'Pane keys', keys: ['A'], scope: 'calendar', spec: 'P12.3', run: calView('agenda') }
   )
 
   // ---------------------------------------------------------------- research
