@@ -10,6 +10,9 @@ import './companion.css'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Phone } from './Phone'
+import { startPenTrace } from './penTrace'
+
+startPenTrace() // D1.3: records why a Pencil stroke didn't start (sent to the laptop)
 import { IPad } from './IPad'
 import { startSync } from './state'
 
