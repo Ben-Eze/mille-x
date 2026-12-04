@@ -53,7 +53,10 @@ if (!existsSync(built)) {
 mkdirSync(join(local, 'Programs'), { recursive: true })
 if (existsSync(previous)) rmSync(previous, { recursive: true, force: true })
 if (existsSync(target)) renameSync(target, previous)
-cpSync(built, target, { recursive: true })
+// Keep symlinks as they are: a Mac app's frameworks link Versions/Current -> A, and a plain copy rewrites those as
+// absolute links back into release/, so the helpers can't find icudtl.dat and every one of them crashes at launch.
+if (process.platform === 'darwin') execSync(`ditto "${built}" "${target}"`)
+else cpSync(built, target, { recursive: true, verbatimSymlinks: true })
 shortcuts()
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
 console.log(`\nPromoted ${commit} to stable: ${target}\nStart it from the Start menu or the desktop shortcut “mille-X”. Undo with: npm run rollback\n`)
