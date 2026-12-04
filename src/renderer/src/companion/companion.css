@@ -165,3 +165,6 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-graphbar { gap: 4px; }
 .r-graphbar .btn.sm { padding: 6px 9px; min-height: 36px; }
 .r-graphbar .r-graph-size input[type=range] { width: 96px; }
+
+/* A toggle that shows all its options; the one in use is drawn in orange */
+.r-opt { width: 44px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; margin: 0 2px; }

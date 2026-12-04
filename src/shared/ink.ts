@@ -26,7 +26,8 @@ export function prepare(points: InkPoint[], w: number, h: number, min = 1): { pt
     const q: Pt = [p[0] * w, p[1] * h, pressure ? pressureCurve(p[2] ?? 0) : 0.5]
     const last = out[out.length - 1]
     if (last && Math.hypot(q[0] - last[0], q[1] - last[1]) < min) {
-      last[2] = Math.max(last[2], q[2])
+      // merged into the kept point: its pressure averaged (a peak would bump the width)
+      last[2] = (last[2] + q[2]) / 2
       continue
     }
     out.push(q)
@@ -107,7 +108,9 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     }
     return { line: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`, head: heads.join('') || undefined, width }
   }
-  const { pts, pressure } = prepare(s.points, w, h)
+  // Slow strokes bring many points a fraction of a pixel apart, whose jitter shows: keep points about ¾ of the line's
+  // width apart (1.2–3 px), so a slow line is as smooth as a fast one
+  const { pts, pressure } = prepare(s.points, w, h, Math.min(3, Math.max(1.2, width * 0.75)))
   if (arrow && pts.length > 1 && !live) {
     const back = 4.5 * width + 6
     const end = pts[pts.length - 1]

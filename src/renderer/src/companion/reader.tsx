@@ -58,6 +58,7 @@ type Live =
   | { page: number; kind: 'move'; from: XY; d: XY }
   | { page: number; kind: 'node'; id: string; d: XY; from: XY }
   | { page: number; kind: 'edge'; from: XY; to: XY; a: string | null }
+  | { page: number; kind: 'eraser'; at: XY; r: number }
 
 const load = <T,>(k: string, d: T): T => {
   try {
@@ -101,7 +102,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const [markSizes, setMarkSizes] = useState<number[]>(() => load('millex.markSizes', [0.6, 1, 1.6]))
   const [markSizeIdx, setMarkSizeIdx] = useState(1)
   const markSize = markSizes[markSizeIdx] ?? 1
-  const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter'; i: number } | null>(null)
+  const [eraserSizes, setEraserSizes] = useState<number[]>(() => load('millex.eraserSizes', [0.008, 0.016, 0.032]))
+  const [eraserIdx, setEraserIdx] = useState(1)
+  const eraserR = eraserSizes[eraserIdx] ?? 0.016
+  const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter' | 'eraser'; i: number } | null>(null)
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>('free')
   const [textSize, setTextSize] = useState(0.022)
   const [graph, setGraph] = useState(false)
@@ -149,6 +153,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   useEffect(() => save('millex.markColours', markColours), [markColours])
   useEffect(() => save('millex.penSizes', penSizes), [penSizes])
   useEffect(() => save('millex.markSizes', markSizes), [markSizes])
+  useEffect(() => save('millex.eraserSizes', eraserSizes), [eraserSizes])
 
   // Load the PDF, its ink and page objects, and the laptop's highlights (they belong to the original).
   useEffect(() => {
@@ -370,8 +375,8 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize })
-  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize }
+  const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
+  st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
 
   const impl = useRef<Ctl & { erase(page: number, xy: XY): void }>(null!)
@@ -417,7 +422,11 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           setL({ page, kind: 'ink', points: [p] })
           return
         }
-        if (c.tool === 'eraser') return void impl.current.erase(page, xy)
+        if (c.tool === 'eraser') {
+          // the eraser's area follows the Pencil as a dotted circle while erasing
+          setL({ page, kind: 'eraser', at: xy, r: c.eraserR })
+          return void impl.current.erase(page, xy)
+        }
         if (c.tool === 'lasso') {
           const b = c.sel && c.sel.page === page ? bounds(c.sel.s, c.strokesBy.get(page) ?? [], objs) : null
           if (b && xy[0] >= b[0] - 0.01 && xy[0] <= b[2] + 0.01 && xy[1] >= b[1] - 0.01 && xy[1] <= b[3] + 0.01) return setL({ page, kind: 'move', from: xy, d: [0, 0] })
@@ -439,6 +448,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         }
         const last = pts[pts.length - 1]
         const xy: XY = [last[0], last[1]]
+        if (l.kind === 'eraser') {
+          for (const p of pts) impl.current.erase(page, [p[0], p[1]])
+          return setL({ ...l, at: xy })
+        }
         if (l.kind === 'ink') {
           if (l.straight) return setL({ ...l, points: [l.points[0], last] })
           // Hold still ~0.7 s → a straight line (GoodNotes); moving restarts the wait
@@ -538,11 +551,12 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       erase(page: number, xy: XY): void {
         const c = st.current
         const a = c.aspectOf(page)
-        const hit = (c.strokesBy.get(page) ?? []).find((s) => s.points.some(([x, y]) => dist([x, y], xy, a) < 0.014) || (s.shape && s.points.length === 2 && segNear(s.points, xy, a)))
+        const r = c.eraserR
+        const hit = (c.strokesBy.get(page) ?? []).find((s) => s.points.some(([x, y]) => dist([x, y], xy, a) < r) || (s.shape && s.points.length === 2 && segNear(s.points, xy, a, r)))
         if (hit) return apply({ s: [[hit, null]], o: [] })
         const objs = c.objectsBy.get(page) ?? []
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
-        const o = nodeAt(nodes, xy, a, 0.004) ?? edgeAt(objs.filter((x) => x.kind === 'edge') as never, nodes, xy, a, 0.008) ?? objs.find((t) => t.kind === 'text' && xy[0] >= t.x && xy[0] <= t.x + t.size * Math.max(2, t.text.length * 0.55) && xy[1] >= t.y && xy[1] <= t.y + t.size * 1.6)
+        const o = nodeAt(nodes, xy, a, r * 0.5) ?? edgeAt(objs.filter((x) => x.kind === 'edge') as never, nodes, xy, a, r * 0.6) ?? objs.find((t) => t.kind === 'text' && xy[0] >= t.x && xy[0] <= t.x + t.size * Math.max(2, t.text.length * 0.55) && xy[1] >= t.y && xy[1] <= t.y + t.size * 1.6)
         if (o) putObjects(withEdges([o]), [])
       }
     }
@@ -601,8 +615,24 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     const nodes = objs.filter((o): o is Node => o.kind === 'node' && (!sel || sel.s.objects.includes(o.id)))
     if (nodes.length < 2) return say('Tidy needs a few nodes on this page')
     const t = tidy(nodes, objs.filter((o) => o.kind === 'edge') as never, aspectOf(page))
-    putObjects(nodes, t)
-    say('Tidied')
+    glide(nodes, t)
+  }
+  /** Nodes glide to new places (Tidy) over ~0.45 s, eased; only the end is saved (and undone in one step). */
+  const glide = (before: Node[], after: Node[], ms = 450): void => {
+    const by = new Map(before.map((n) => [n.id, n]))
+    const t0 = performance.now()
+    const step = (now: number): void => {
+      const k = Math.min(1, (now - t0) / ms)
+      if (k >= 1) return putObjects(before, after)
+      const e = 1 - Math.pow(1 - k, 3)
+      const frame = new Map(after.map((n) => {
+        const b = by.get(n.id) ?? n
+        return [n.id, { ...n, x: b.x + (n.x - b.x) * e, y: b.y + (n.y - b.y) * e, r: b.r + (n.r - b.r) * e }]
+      }))
+      setObjects((cur) => cur.map((o) => frame.get(o.id) ?? o))
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
 
   // ---------------------------------------------------------------------------------------------- search
@@ -666,7 +696,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       )
     )
   /** Sizes: tap one to use it; tap the one in use to change it (a slider). */
-  const sizes = (which: 'pen' | 'highlighter', vals: number[], idx: number, pick: (i: number) => void, preview: (v: number) => ReactNode): ReactNode =>
+  const sizes = (which: 'pen' | 'highlighter' | 'eraser', vals: number[], idx: number, pick: (i: number) => void, preview: (v: number) => ReactNode): ReactNode =>
     vals.map((v, i) => (
       <button key={i} className={`r-size${i === idx ? ' on' : ''}`} onClick={() => (i === idx ? setSizeEdit(sizeEdit && sizeEdit.i === i && sizeEdit.tool === which ? null : { tool: which, i }) : (pick(i), setSizeEdit(null)))} aria-label={`size ${i + 1}`}>
         {preview(v)}
@@ -704,14 +734,18 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
               <span className="r-sep-v" />
               {sizes('pen', penSizes, penSizeIdx, setPenSizeIdx, (v) => <span style={{ width: 18, height: Math.max(2, Math.min(14, 1 + v * 2.6)), background: 'var(--text)', borderRadius: 4 }} />)}
               <span className="r-sep-v" />
-              <button className={`r-tool${penDash ? ' on' : ''}`} onClick={() => setPenDash(!penDash)} aria-label={penDash ? 'Dotted' : 'Solid'} title="Solid / dotted">
-                <svg width={26} height={10} viewBox="0 0 26 10"><path d="M2 5H24" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeDasharray={penDash ? '0.01 5' : undefined} /></svg>
+              {/* every option shown, the one in use in orange; a tap moves to the next */}
+              <button className="r-opt" onClick={() => setPenDash(!penDash)} aria-label="Solid or dotted" title="Solid / dotted">
+                <svg width={32} height={26} viewBox="0 0 32 26" fill="none" strokeWidth={2.6} strokeLinecap="round">
+                  <path d="M4 8H28" stroke={penDash ? OFF : ON} />
+                  <path d="M4 18H28" stroke={penDash ? ON : OFF} strokeDasharray="0.01 5.2" />
+                </svg>
               </button>
-              <button className={`r-tool${penArrow !== 'none' ? ' on' : ''}`} onClick={() => setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')} aria-label={`Line ends: ${penArrow}`} title="Line / arrow / double arrow">
-                <svg width={28} height={14} viewBox="0 0 28 14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 7H25" />
-                  {penArrow !== 'none' && <path d="M19 2.5L25 7L19 11.5" />}
-                  {penArrow === 'both' && <path d="M9 2.5L3 7L9 11.5" />}
+              <button className="r-opt" onClick={() => setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')} aria-label="Line ends" title="Plain / arrow / double arrow">
+                <svg width={34} height={32} viewBox="0 0 34 32" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 6H29" stroke={penArrow === 'none' ? ON : OFF} />
+                  <g stroke={penArrow === 'end' ? ON : OFF}><path d="M5 16H29" /><path d="M24 12L29 16L24 20" /></g>
+                  <g stroke={penArrow === 'both' ? ON : OFF}><path d="M5 26H29" /><path d="M24 22L29 26L24 30" /><path d="M10 22L5 26L10 30" /></g>
                 </svg>
               </button>
             </>
@@ -723,6 +757,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
               {sizes('highlighter', markSizes, markSizeIdx, setMarkSizeIdx, (v) => <span style={{ width: 18, height: Math.max(3, Math.min(18, 3 + v * 6)), background: markColours[markIdx], opacity: 0.7, borderRadius: 2 }} />)}
             </>
           )}
+          {!graph && tool === 'eraser' && sizes('eraser', eraserSizes, eraserIdx, setEraserIdx, (v) => <span style={{ width: Math.max(6, Math.min(26, v * 900)), height: Math.max(6, Math.min(26, v * 900)), borderRadius: '50%', border: '1.5px dashed var(--text)' }} />)}
           {!graph && tool === 'lasso' && (
             <>
               <Seg options={['free', 'rect'] as const} value={lassoKind} onChange={setLassoKind} labels={{ free: 'Freeform', rect: 'Rectangle' }} />
@@ -782,8 +817,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         {drawable && graph && <div className="r-hint">{pending ? 'Tap the other end' : { point: 'Tap to place a point', edge: 'Tap two points, or drag between them', move: 'Drag a point; its edges follow', label: 'Tap a point or edge to label it', paint: 'Tap a point or edge to paint it the chosen colour', delete: 'Tap a point or edge to delete it' }[gtool]}</div>}
         {sizeEdit && (
           <div className="r-menu" style={{ minWidth: 300 }}>
-            <span className="label">Size {sizeEdit.i + 1} of the {sizeEdit.tool === 'pen' ? 'pen' : 'highlighter'}</span>
-            {sizeEdit.tool === 'pen' ? (
+            <span className="label">Size {sizeEdit.i + 1} of the {sizeEdit.tool}</span>
+            {sizeEdit.tool === 'eraser' ? (
+              <input type="range" min={0.004} max={0.06} step={0.001} value={eraserSizes[sizeEdit.i]} onChange={(e) => setEraserSizes(eraserSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
+            ) : sizeEdit.tool === 'pen' ? (
               <input type="range" min={0.3} max={4} step={0.05} value={penSizes[sizeEdit.i]} onChange={(e) => setPenSizes(penSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
             ) : (
               <input type="range" min={0.4} max={2.5} step={0.05} value={markSizes[sizeEdit.i]} onChange={(e) => setMarkSizes(markSizes.map((v, j) => (j === sizeEdit.i ? Number(e.target.value) : v)))} />
@@ -868,17 +905,20 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
 }
 
 const NONE_S: InkStroke[] = []
+/** Toolbar options: the one in use, the others */
+const ON = 'var(--accent)'
+const OFF = 'var(--faint)'
 const NONE_O: AnnObject[] = []
 const NONE_H: Hl[] = []
 
 /** Is xy near the straight stroke's segment? */
-function segNear(pts: InkPoint[], xy: XY, aspect: number): boolean {
+function segNear(pts: InkPoint[], xy: XY, aspect: number, r = 0.012): boolean {
   const [a, b] = pts
   const [px, py, ax, ay, bx, by] = [xy[0], xy[1] * aspect, a[0], a[1] * aspect, b[0], b[1] * aspect]
   const dx = bx - ax
   const dy = by - ay
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) < 0.012
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) < r
 }
 
 interface Ctl {
@@ -986,11 +1026,12 @@ const Page = memo(function Page({
   }
   const draws = (e: React.PointerEvent): boolean => !!ctl && (e.pointerType === 'pen' || e.pointerType === 'mouse')
   const flag = (on: boolean): void => void stage.current?.setAttribute('data-drawing', on ? '1' : '0')
-  // Drop points under half a pixel apart as they come (the Pencil sends 240 a second)
+  // Drop points under 1.5 px apart as they come: the Pencil sends 240 a second, and drawn slowly they pile up a
+  // fraction of a pixel apart, where its jitter shows (fast strokes are spaced out anyway)
   const lastPt = useRef<InkPoint | null>(null)
   const fresh = (p: InkPoint): boolean => {
     const l = lastPt.current
-    if (l && Math.hypot((p[0] - l[0]) * width, (p[1] - l[1]) * height) < 0.5) return false
+    if (l && Math.hypot((p[0] - l[0]) * width, (p[1] - l[1]) * height) < 1.5) return false
     lastPt.current = p
     return true
   }
@@ -1000,6 +1041,7 @@ const Page = memo(function Page({
     if (live.kind === 'ink') return <StrokeShape s={{ points: live.points, tool: liveStyle.tool === 'highlighter' ? 'highlighter' : 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.tool !== 'highlighter' && liveStyle.dash, arrow: liveStyle.tool !== 'highlighter' && liveStyle.arrow !== 'none' ? liveStyle.arrow : undefined, shape: live.straight ? 'line' : undefined }} w={width} h={height} live={!live.straight} />
     if (live.kind === 'shape') return <StrokeShape s={{ points: [live.from, live.to], tool: 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.dash, shape: 'line' }} w={width} h={height} />
     if (live.kind === 'edge') return <line x1={live.from[0] * width} y1={live.from[1] * height} x2={live.to[0] * width} y2={live.to[1] * height} stroke={liveStyle.colour} strokeWidth={2} strokeDasharray="4 4" />
+    if (live.kind === 'eraser') return <circle cx={live.at[0] * width} cy={live.at[1] * height} r={live.r * width} fill="rgba(255,255,255,.25)" stroke="#555" strokeWidth={1.2} strokeDasharray="4 3" />
     if (live.kind === 'lasso') return <polygon points={live.poly.map(([x, y]) => `${x * width},${y * height}`).join(' ')} fill="rgba(127,184,255,.08)" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" />
     return null
   })()
@@ -1043,7 +1085,10 @@ const Page = memo(function Page({
         }}
         onPointerMove={(e) => {
           if (!ctl || !draws(e)) return
-          const evs = (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent]) as PointerEvent[]
+          // The Pencil's in-between points; a slow movement can come with none listed (then it's just the event): using
+          // the empty list dropped slow strokes' points, and the hold timer then straightened what was left
+          const co = e.nativeEvent.getCoalescedEvents?.() as PointerEvent[] | undefined
+          const evs = co && co.length ? co : [e.nativeEvent]
           const pts = evs.map(pt).filter(fresh)
           if (pts.length) ctl.move(pageKey, pts)
         }}

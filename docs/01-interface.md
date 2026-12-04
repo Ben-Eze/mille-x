@@ -697,8 +697,9 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
 │                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's settings:
 │                     colours (tap to use; tap the one in use to change it), three sizes (tap to use; tap the one
-│                     in use for a slider), and for the pen solid/dotted and plain/arrow/double arrow (tap to
-│                     cycle). Hold still at the end of a stroke → straight line. Lasso: freeform or rectangle (tap
+│                     in use for a slider), and for the pen solid/dotted and plain/arrow/double arrow (each shows
+│                     every option, the one in use in orange; a tap moves on). Eraser: three sizes, a dotted ring
+│                     shows its area while erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or rectangle (tap
 │                     the lasso again to switch) → Copy, Duplicate, Colour, Delete (they act on lift, Pencil or
 │                     finger), drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
 │                     Pencil draws (pressure rescaled, 240 Hz points thinned, perfect-freehand); one finger
@@ -706,7 +707,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point · Edge (tap two points, or drag between them; empty space makes a
 │                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·
 │                     Delete (a point takes its edges) · → (directed) · size slider (five stops, no words: points
-│                     and edges together, and it resizes the cluster in hand) · Tidy. Points are solid dots. A hint
+│                     and edges together, and it resizes the cluster in hand) · Tidy (the points glide into place). Points are solid dots. A hint
 │                     for the tool in hand floats over the page.
 ├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
 │                     watched folder; the laptop attaches it as the annotated copy (status shown)
