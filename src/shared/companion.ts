@@ -67,6 +67,17 @@ export interface Snapshot {
   claude: boolean
   /** what was opened on the laptop lately (the trail), newest first */
   recent: { id: string; title: string; url?: string; pdf: boolean; at: string }[]
+  /** D1.7 · "show this on the iPad", pressed on the laptop: the paper and the place in it (a page, and how far down
+   *  it). The iPad goes there once per id. */
+  goto?: Place & { id: string; at: string }
+}
+
+/** A place in a paper, the same on any screen: the page, and how far down it (0 top … 1 bottom) the view's
+ *  reading line (a third of the way down) is. */
+export interface Place {
+  item: string
+  page: number
+  fy: number
 }
 
 export type Op =
@@ -78,3 +89,5 @@ export type Op =
   | { id: string; kind: 'claude.save'; title: string; text: string; link?: string; ticket?: boolean; ask?: string }
   | { id: string; kind: 'claude.ask'; prompt: string; note?: string }
   | { id: string; kind: 'item.update'; item: string; patch: Partial<Pick<Item, 'status'>> & { ipad?: boolean } }
+  /** D1.7 · "show this on the laptop", pressed on the iPad */
+  | ({ id: string; kind: 'place.show' } & Place)

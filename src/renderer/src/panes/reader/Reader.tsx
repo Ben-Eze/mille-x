@@ -119,8 +119,15 @@ export function Reader(): ReactNode {
   useEffect(() => {
     if (!doc || !st.gotoPage) return
     const p = st.gotoPage
-    set({ gotoPage: undefined })
-    setTimeout(() => goto(p), 300)
+    const fy = st.gotoAt
+    set({ gotoPage: undefined, gotoAt: undefined })
+    setTimeout(() => {
+      // D1.7: a place from the iPad lands at the same height a spring does, with the same flash
+      if (fy !== undefined && scroller.current) {
+        scrollToPoint(scroller.current, { page: p, fy })
+        setLanding({ page: p, fy, key: Date.now() })
+      } else goto(p)
+    }, 300)
   }, [doc, st.gotoPage])
 
   // iPad ink arrives live (D1.3 → DS.2).
@@ -314,6 +321,16 @@ export function Reader(): ReactNode {
     setSpring(here)
     setFlash((f) => f + 1)
   }
+  // D1.7 · show this place on the iPad: the iPad opens the paper at the same page and height (the mirror of the
+  // iPad's own button, which brings the laptop here).
+  const showOnIpad = (): void => {
+    const sc = scroller.current
+    const here = sc && pointAt(sc)
+    if (!it || !here) return
+    void api('companion:showOnIpad', { item: it.id, ...here })
+      .then(() => useStore.getState().toast(`Showing p.${here.page} on the iPad (it moves there within a few seconds)`, 'ok'))
+      .catch((e) => useStore.getState().toast(`Couldn't send it to the iPad: ${(e as Error).message}`, 'warn'))
+  }
   const springRef = useRef(springNow)
   springRef.current = springNow
   const mine = (): boolean => activeReader() === scroller.current
@@ -330,9 +347,12 @@ export function Reader(): ReactNode {
       setFindOpen(true)
       setTimeout(() => findInput.current?.select(), 0)
     }
+    const onToIpad = (): void => void (mine() && showOnIpad())
     window.addEventListener('millex:reader-spring', onSpring)
     window.addEventListener('millex:reader-find', onFind)
+    window.addEventListener('millex:reader-toipad', onToIpad)
     return () => {
+      window.removeEventListener('millex:reader-toipad', onToIpad)
       window.removeEventListener('millex:reader-spring', onSpring)
       window.removeEventListener('millex:reader-find', onFind)
     }
@@ -431,6 +451,7 @@ export function Reader(): ReactNode {
             <button className="btn icon" onClick={() => setZoom((z) => Math.max(z, Math.min(3, +(z + 0.15).toFixed(2))))}>+</button>
           </>
         )}
+        <button className="btn icon" data-spec-id="D1.7" title={`Show this place on the iPad · ${tooltip('reader.toIpad')}`} onClick={showOnIpad}><IconText icon="toipad" label="On iPad" /></button>
         {!ctx.tiny && <button className="btn icon" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}><IconText icon="send" label={ctx.narrow ? 'iPad' : 'Send to iPad'} /></button>}
         {it.annotated && <Seg options={['original', 'goodnotes'] as const} value={goodnotes ? 'goodnotes' : 'original'} onChange={(v) => setGoodnotes(v === 'goodnotes')} labels={{ original: 'Original', goodnotes: 'GoodNotes' }} />}
         <button className={`btn icon${st.strip ? ' on' : ''}`} title="Outline · your highlights (P4.3)" onClick={() => set({ strip: st.strip ? null : 'outline' })}><IconText icon="outline" label="Outline" /></button>

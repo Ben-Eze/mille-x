@@ -53,7 +53,7 @@ export interface PaneStates {
   }
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[]; /** ST.5: the tab this copy shows (copies share one set of tabs) */ tabId?: string }
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
-  reader: { doc: string; gotoPage?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
+  reader: { doc: string; gotoPage?: number; /** D1.7 · how far down gotoPage (0…1), to land on a place rather than a page top */ gotoAt?: number; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   /** list: the notes list (P5.1) is shown; remembered across restarts */
   notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }

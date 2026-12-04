@@ -92,6 +92,9 @@ const SMALL = {
   shelf: '<path d="M2.5 20.5h19"/><rect x="4.5" y="6" width="3.2" height="14.5" rx=".6"/><rect x="8.7" y="4" width="3.2" height="16.5" rx=".6"/><path d="M13.6 8.3l3-.8 3.3 12.5-3 .8z"/>',
   signout: '<path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10"/><path d="M15 8l4 4-4 4M19 12H9.5"/>',
   spring: '<path d="M12 2.5v3l-4.5 1.6 9 2.1-9 2.1 9 2.1-9 2.1 9 2.1L12 18.5v3"/><path d="M8.5 21.5h7" opacity=".7"/>',
+  // D1.7 · show the same place on the other device: desktop top left, iPad bottom right, the arrow says which way
+  toipad: '<rect x="2.5" y="3" width="11" height="7.5" rx="1.2"/><path d="M8 10.5V13M6 13h4"/><rect x="13.5" y="11" width="8" height="10.5" rx="1.4"/><path d="M16.8 19.2h1.4"/><path d="M4.5 15.5V17a2.5 2.5 0 0 0 2.5 2.5h4"/><path d="M9.5 17.5l2 2-2 2"/>',
+  tolaptop: '<rect x="2.5" y="3" width="11" height="7.5" rx="1.2"/><path d="M8 10.5V13M6 13h4"/><rect x="13.5" y="11" width="8" height="10.5" rx="1.4"/><path d="M16.8 19.2h1.4"/><path d="M17.5 9V7.5A2.5 2.5 0 0 0 15 5h-.5"/><path d="M16.5 3l-2 2 2 2"/>',
   sidepanel: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M14.5 4.5v15M16.8 8.5h1.6M16.8 11.5h1.6"/>',
   status: '<circle cx="12" cy="12" r="8"/><path class="f" d="M12 4a8 8 0 0 1 0 16z"/>',
   sumblk: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M15.5 7.5h-7l4 4.5-4 4.5h7"/>',

@@ -419,7 +419,8 @@ P4
 ├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 ├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
-└─ P4.7 Spring      [spring] / B: a point to come back to; B again springs back (and back again) · Shift+B removes
+├─ P4.7 Spring      [spring] / B: a point to come back to; B again springs back (and back again) · Shift+B removes
+└─ D1.7 [On iPad]   [toipad] / I: the iPad opens this paper at the same page and height (see D1.7)
 ```
 **P4.8 switcher:** Ctrl+O (or the title) opens a list of this project's PDFs, always ordered by last opened, each
 with authors, year, page and when you last opened it; the open one is marked. Type to filter (title, authors, key,
@@ -776,6 +777,11 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
 │                     watched folder; the laptop attaches it as the annotated copy (status shown)
 ├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here
+├─ D1.7 Same place   [tolaptop] in the Reader's top bar: the laptop's Reader opens this paper at the same page and
+│                     height (flash where it lands). Mirrored by [On iPad] / I in the laptop Reader (P4): the iPad goes
+│                     there within a sync (≈4 s). The place = page + how far down it, at the reading line (35% down the
+│                     view, as the spring); an added page counts as the end of the page before it, a split page as one.
+│                     Icons: laptop and iPad on a diagonal, the arrow pointing at the one that will move.
 └─ (later) ink notebooks: blank/grid pages attached to an item or thread → P5 Ink
 ```
 
