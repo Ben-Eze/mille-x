@@ -229,7 +229,7 @@ export const useStore = create<State>((set, get) => ({
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
     notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
     // P12: the view, the history ribbon and hidden projects are kept; where you'd scrolled to isn't
-    calendar: ((c) => ({ ...c, view: c.view === 'month' || c.view === 'agenda' ? c.view : 'week' }))({ ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null }),
+    calendar: ((c) => ({ ...c, history: false, view: c.view === 'month' || c.view === 'agenda' ? c.view : 'week' }))({ ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null }),
     ...(isWorkspace ? {} : loadCopies())
   } as State['panes'],
   lastOf: {},

@@ -24,7 +24,7 @@ const S = useStore.getState
 export const calSet = (patch: Partial<St>): void => {
   S().setPane('calendar', patch)
   const c = S().panes.calendar
-  localStorage.setItem('millex.calendar', JSON.stringify({ view: c.view, history: c.history, hidden: c.hidden }))
+  localStorage.setItem('millex.calendar', JSON.stringify({ view: c.view, hidden: c.hidden }))
 }
 
 /** P12.4 · open the form for a new event (from a day, a typed text, or Ctrl+Alt+E anywhere). */
@@ -120,7 +120,11 @@ export function Calendar(): ReactNode {
     const onKey = (e: KeyboardEvent): void => {
       const s = S()
       if (e.key !== 'Escape' || s.overlay || s.layout.focus.active !== 'calendar') return
-      if (!s.panes.calendar.form && !s.panes.calendar.sel) return
+      if (!s.panes.calendar.form && !s.panes.calendar.sel) {
+        // nothing open: Esc closes the done graph
+        if (s.panes.calendar.history) calSet({ history: false })
+        return
+      }
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.closest('.cal-form')) return el.blur()
       calSet({ form: null, sel: null })
@@ -211,8 +215,11 @@ export function Calendar(): ReactNode {
       )}
       <div className="pane-body cal-body" style={{ flexDirection: 'row' }}>
         {showMain && (
-          <div className="cal-main" onWheel={wheel}>
+          <div className={`cal-main${st.history ? ' pushed' : ''}`} onWheel={wheel}>
+            {/* P12.5 Done: the graph on top pushes the view down, whole (not squashed), until it's closed: a click on
+                the view below, Esc, or Done again */}
             {data && st.history && <DoneGraph data={data} now={now} only={only} compact={ctx.width < 560} onDay={(d) => calSet({ offset: offsetFor(st.view, d, now) })} />}
+            <div className="cal-view-wrap">
             {!data ? (
               <div className="muted" style={{ padding: 20 }}>Loading…</div>
             ) : st.view === 'agenda' ? (
@@ -230,6 +237,8 @@ export function Calendar(): ReactNode {
                 Ticket deadlines and reminders from every project show up here by themselves.
               </div>
             )}
+            {st.history && <div className="cal-shade" title="Back to the calendar (Esc)" onClick={(e) => { e.stopPropagation(); calSet({ history: false }) }} />}
+            </div>
           </div>
         )}
         {panel && data && (

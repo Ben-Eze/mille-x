@@ -187,3 +187,12 @@
 .cal-bin { position: fixed; z-index: 60; display: flex; align-items: center; gap: 6px; padding: 5px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .cal-bin button { display: grid; place-items: center; width: 34px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: #FF8A8A; cursor: pointer; }
 .cal-bin button:hover { background: color-mix(in srgb, #FF5C5C 16%, transparent); }
+
+/* P12.5 · Done on top: the view below keeps its whole height and is pushed down (partly out of sight), dimmed;
+   a click on it brings it back */
+.cal-view-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.cal-main.pushed, .c-cal-stage.pushed { overflow: hidden; }
+.cal-main.pushed > .cal-view-wrap, .c-cal-stage.pushed > .cal-view-wrap { flex: 0 0 100%; }
+.cal-shade { position: absolute; inset: 0; z-index: 6; cursor: pointer; background: linear-gradient(to bottom, rgba(0,0,0,.28), rgba(0,0,0,.12) 40%, rgba(0,0,0,.05)); animation: cal-shade-in .18s ease-out; }
+@keyframes cal-shade-in { from { opacity: 0; } to { opacity: 1; } }
+.c-cal-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
