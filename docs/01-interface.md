@@ -867,6 +867,19 @@ DS
 ├─ DS.8 Computers  Devices › Computers sharing the research folder: each computer running mille-X notes itself
 │                   in .millex/computers/ (every 5 min); "last here hours ago" while it's on = OneDrive isn't
 │                   syncing the two (its additions, merges and deletions won't arrive)
+├─ DS.9 Widget     ⋯ › Home Screen widget: what's pressing at a glance, on the Home Screen or Lock Screen of the
+│                   iPad / iPhone. Web apps can't have iOS widgets, so the free Scriptable app draws it: [Copy script]
+│                   (GET /api/widget.js: this laptop's address and pairing code filled in) → paste into Scriptable →
+│                   add a Scriptable widget. It reads GET /api/widget every ~15 min (iOS decides) and keeps the last
+│                   copy when the laptop is away ("laptop away · 3 h ago")
+│                   Now        every project's board: overdue › reminder ringing › inside a deadline's warning ›
+│                              Doing (★ first) › high priority › the top 3 of To do; a deadline still to come
+│                              shows beside it
+│                   Coming up  deadlines and reminders in the next 14 days not already in Now, soonest first
+│                   sizes: small = Now titles · medium = Now with labels · large = both · extra large (iPad) = two
+│                   columns · Lock Screen = top 1–3 / count of Now. Tap a row = that ticket (in Safari:
+│                   ?section=board&ticket=KEY; iOS can't open a Home Screen web app from a link)
+│                   items are generic (kind, title, label, colour): calendar events join the same lists later
 └─ DS.5 Shared shelf (instead of a shared clipboard)
     laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
     phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")

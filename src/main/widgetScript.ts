@@ -1,0 +1,164 @@
+// DS.9 · The Scriptable script behind the Home Screen widget, with this laptop's address and pairing code filled in.
+// Served at /api/widget.js (paired devices only); the iPad's ⋯ › Home Screen widget copies it. It draws
+// /api/widget (shared/widget.ts): "Now" and "Coming up", sized to the widget, and keeps the last copy for when the
+// laptop is away. Plain JavaScript for Scriptable (https://scriptable.app), not bundled.
+
+export function widgetScript(base: string, token: string): string {
+  return `// mille-X · Home Screen widget (DS.9). Made by mille-X for this laptop; paste into a new Scriptable script.
+// Add a Scriptable widget to the Home Screen (or Lock Screen), long-press › Edit Widget › Script: this one.
+const BASE = ${JSON.stringify(base)}
+const TOKEN = ${JSON.stringify(token)}
+
+const C = { bg: '#15181D', text: '#E6E9EE', muted: '#8B95A3', faint: '#5B6573', accent: '#F2A541' }
+const fam = config.widgetFamily || 'large'
+const fm = FileManager.local()
+const cache = fm.joinPath(fm.documentsDirectory(), 'mille-x-widget.json')
+
+async function load() {
+  try {
+    const r = new Request(BASE + '/api/widget?t=' + encodeURIComponent(TOKEN))
+    r.timeoutInterval = 8
+    const d = await r.loadJSON()
+    if (!d || !d.now) throw new Error((d && d.error) || 'no data')
+    fm.writeString(cache, JSON.stringify(d))
+    return d
+  } catch (e) {
+    if (fm.fileExists(cache)) return Object.assign(JSON.parse(fm.readString(cache)), { stale: true })
+    return null
+  }
+}
+
+const open = (it) => BASE + '/companion.html?t=' + encodeURIComponent(TOKEN) + '&section=board' + (it ? '&ticket=' + encodeURIComponent(it.id) : '')
+const ago = (iso) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000)
+  return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'
+}
+
+function row(parent, it, size, showLabel) {
+  const s = parent.addStack()
+  s.layoutHorizontally()
+  s.centerAlignContent()
+  s.spacing = 6
+  if (fam !== 'small') s.url = open(it)
+  const dot = s.addText('●')
+  dot.font = Font.systemFont(size - 4)
+  dot.textColor = new Color(it.colour)
+  const t = s.addText(it.title)
+  t.font = Font.mediumSystemFont(size)
+  t.textColor = new Color(C.text)
+  t.lineLimit = 1
+  if (showLabel) {
+    s.addSpacer()
+    const l = s.addText((it.project ? it.project + ' · ' : '') + it.label)
+    l.font = Font.systemFont(size - 2)
+    l.textColor = new Color(it.colour)
+    l.lineLimit = 1
+  } else s.addSpacer()
+}
+
+function section(parent, title, items, total, max, size, showLabel) {
+  const h = parent.addText(title.toUpperCase())
+  h.font = Font.semiboldSystemFont(size - 3)
+  h.textColor = new Color(C.muted)
+  parent.addSpacer(3)
+  if (!items.length) {
+    const e = parent.addText(title === 'Now' ? 'Nothing pressing' : 'Nothing in the next two weeks')
+    e.font = Font.systemFont(size - 1)
+    e.textColor = new Color(C.faint)
+  }
+  for (const it of items.slice(0, max)) {
+    row(parent, it, size, showLabel)
+    parent.addSpacer(3)
+  }
+  if (total > max && items.length) {
+    const m = parent.addText('+' + (total - Math.min(max, items.length)) + ' more')
+    m.font = Font.systemFont(size - 3)
+    m.textColor = new Color(C.faint)
+  }
+}
+
+function header(w, d) {
+  const s = w.addStack()
+  s.layoutHorizontally()
+  s.centerAlignContent()
+  const a = s.addText('mille-X')
+  a.font = Font.boldSystemFont(13)
+  a.textColor = new Color(C.accent)
+  if (fam !== 'small' && d && d.project) {
+    const p = s.addText('  ' + d.project)
+    p.font = Font.systemFont(12)
+    p.textColor = new Color(C.muted)
+    p.lineLimit = 1
+  }
+  s.addSpacer()
+  if (d && d.stale) {
+    const t = s.addText('laptop away · ' + ago(d.generated))
+    t.font = Font.systemFont(10)
+    t.textColor = new Color(C.faint)
+  }
+  w.addSpacer(6)
+}
+
+async function build() {
+  const d = await load()
+  const w = new ListWidget()
+  w.url = open(null)
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60000)
+  if (fam === 'accessoryInline' || fam === 'accessoryRectangular' || fam === 'accessoryCircular') {
+    // Lock Screen: the top one or two, no colours
+    const top = d ? d.now.concat(d.soon) : []
+    if (fam === 'accessoryCircular') {
+      const t = w.addText(String(d ? d.counts.now : '–'))
+      t.font = Font.boldSystemFont(22)
+      t.centerAlignText()
+      return w
+    }
+    if (!top.length) w.addText(d ? 'Nothing pressing' : 'mille-X: laptop away')
+    for (const it of top.slice(0, fam === 'accessoryInline' ? 1 : 3)) {
+      const t = w.addText(it.title + (it.why === 'doing' || it.why === 'todo' ? '' : ' · ' + it.label))
+      t.font = Font.systemFont(12)
+      t.lineLimit = 1
+    }
+    return w
+  }
+  w.backgroundColor = new Color(C.bg)
+  w.setPadding(12, 14, 12, 14)
+  header(w, d)
+  if (!d) {
+    const t = w.addText("Can't reach the laptop yet. Is mille-X running, and the iPad on the same network (or Tailscale)?")
+    t.font = Font.systemFont(12)
+    t.textColor = new Color(C.muted)
+    return w
+  }
+  if (fam === 'small') {
+    section(w, 'Now', d.now, d.counts.now, 4, 12, false)
+  } else if (fam === 'medium') {
+    const both = d.now.slice(0, 4)
+    section(w, 'Now', both, d.counts.now, 4, 13, true)
+  } else if (fam === 'extraLarge') {
+    const s = w.addStack()
+    s.layoutHorizontally()
+    s.spacing = 18
+    const l = s.addStack()
+    l.layoutVertically()
+    const r = s.addStack()
+    r.layoutVertically()
+    section(l, 'Now', d.now, d.counts.now, 9, 14, true)
+    l.addSpacer()
+    section(r, 'Coming up', d.soon, d.counts.soon, 9, 14, true)
+    r.addSpacer()
+  } else {
+    section(w, 'Now', d.now, d.counts.now, 6, 13, true)
+    w.addSpacer(8)
+    section(w, 'Coming up', d.soon, d.counts.soon, 4, 13, true)
+  }
+  w.addSpacer()
+  return w
+}
+
+const widget = await build()
+if (config.runsInWidget) Script.setWidget(widget)
+else await widget.presentLarge()
+Script.complete()
+`
+}

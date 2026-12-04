@@ -4,11 +4,14 @@ import { nameHint, nameWorks, pageBuild, standalone, sync, useCmp } from './stat
 import { ShelfSheet } from './capture'
 import { PairCode, ScanQr } from './scan'
 import { Sheet } from './ui'
+import { WidgetSheet } from './widgetSetup'
 
 export function DeviceMenu({ onClose }: { onClose: () => void }): ReactNode {
   const { online, outbox, captures, inkQueue, uploadsPending, remote } = useCmp()
   const [shelf, setShelf] = useState(false)
+  const [widget, setWidget] = useState(false)
   const queued = outbox.length + captures.filter((c) => c.status === 'queued').length + inkQueue.length + uploadsPending
+  if (widget) return <WidgetSheet onClose={() => { setWidget(false); onClose() }} />
   if (shelf) return <ShelfSheet onClose={() => { setShelf(false); onClose() }} />
   return (
     <Sheet title="mille-X" onClose={onClose}>
@@ -21,6 +24,10 @@ export function DeviceMenu({ onClose }: { onClose: () => void }): ReactNode {
       <button className="c-row" onClick={() => setShelf(true)}>
         <span className="grow">Shelf</span>
         <span className="muted" style={{ fontSize: 12 }}>{remote?.shelf.length ?? 0} clips from the laptop</span>
+      </button>
+      <button className="c-row" onClick={() => setWidget(true)}>
+        <span className="grow">Home Screen widget</span>
+        <span className="muted" style={{ fontSize: 12 }}>what's pressing, at a glance</span>
       </button>
       <div className="col-flex" style={{ gap: 6 }}>
         <span className="label">Pairing</span>

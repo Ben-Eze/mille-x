@@ -38,7 +38,8 @@ export function Board(): ReactNode {
   const prefix = useCmp((s) => s.remote?.prefix)
   const say = useCmp((s) => s.say)
   const [ref, wide] = useWide(860)
-  const [open, setOpen] = useState<string | null>(null)
+  // DS.9: a tap on a Home Screen widget row opens that ticket
+  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get('ticket'))
   const [adding, setAdding] = useState<TicketStatus | null>(null)
   const cols = useRef<HTMLDivElement>(null)
   const latest = useRef(tickets)
