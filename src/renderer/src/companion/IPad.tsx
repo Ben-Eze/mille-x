@@ -2,6 +2,7 @@
 // (board, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Notes · Library · Claude.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useCmp } from './state'
+import { useTrack } from './track'
 import { Unpaired } from './Phone'
 import { Reader } from './reader'
 import { Board } from './board'
@@ -57,6 +58,14 @@ export function IPad(): ReactNode {
     else go('read')
     setPlace({ page: goto.page, fy: goto.fy, id: goto.id })
   }, [goto?.id])
+
+  // D1.8 · live follow: when the laptop leads, its paper opens here (and stays open as it switches papers)
+  const track = useTrack((s) => s.track)
+  useEffect(() => {
+    if (track?.primary !== 'laptop') return
+    if (doc?.id !== track.item) read(track.item)
+    else if (section !== 'read') go('read')
+  }, [track?.id, track?.item])
 
   if (!paired) return <div className="cmp ipad" style={{ position: 'relative' }}><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
   const reading = remote?.reading ?? []

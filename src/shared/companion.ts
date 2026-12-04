@@ -69,6 +69,22 @@ export interface Snapshot {
   goto?: Place & { id: string; at: string }
 }
 
+/** D1.8 · live follow: what the leading device shows (its reading line, and the top and bottom of its view) */
+export interface TrackView extends Place {
+  top: { page: number; fy: number }
+  bottom: { page: number; fy: number }
+}
+/** D1.8 · a live follow: the leading device (where the button was held) and its latest view; the other follows */
+export interface Track extends TrackView {
+  id: string
+  primary: 'laptop' | 'ipad'
+}
+/** What /api/track answers: the follow now (null: none), and its version (it changes with every update or stop) */
+export interface TrackState {
+  v: number
+  track: Track | null
+}
+
 /** A place in a paper, the same on any screen: the page, and how far down it (0 top … 1 bottom) the view's
  *  reading line (a third of the way down) is. */
 export interface Place {

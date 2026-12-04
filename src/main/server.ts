@@ -20,6 +20,7 @@ import { registerTailscale, secureUrl } from './tailscale'
 import { setLookupListener, startMdns } from './mdns'
 import { checkCode, openCode, type PairCode } from './pairCode'
 import * as C from './companionApi'
+import { trackRoute } from './track'
 import { buildVsix } from './vsix'
 import { execFile } from 'node:child_process'
 
@@ -388,6 +389,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const device = seen(req)
   try {
+    // D1.8 live follow (long poll + start/update/stop from the iPad)
+    if (url.pathname === '/api/track') return void (await trackRoute(req, res, url, () => body(req), json))
     if (url.pathname === '/api/state') {
       // D1/D2: one snapshot for both apps; unchanged since the device's last one → 204 (it keeps what it has)
       const s = JSON.stringify({ ...(state() as object), ...C.snapshotExtras() })

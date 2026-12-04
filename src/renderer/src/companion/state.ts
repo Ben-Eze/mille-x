@@ -48,7 +48,7 @@ interface CmpState {
 
 const params = new URLSearchParams(location.search)
 if (params.get('t')) localStorage.setItem('millex.token', params.get('t')!)
-const token = (): string => localStorage.getItem('millex.token') ?? ''
+export const token = (): string => localStorage.getItem('millex.token') ?? ''
 // DS.4: Add to Home Screen reads the manifest; the server puts the token in its start address when asked with it, so
 // the Home Screen app (which has its own storage on iOS) opens paired.
 const manifestLink = (): void => {

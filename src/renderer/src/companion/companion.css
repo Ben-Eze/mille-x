@@ -224,3 +224,7 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 /* D1.3 · with a tool in hand only the reader moves the page (a finger scrolls it in reader.tsx), so a finger on the
    page never starts a Safari scroll that would keep the Pencil from drawing */
 .r-stage[data-tool="1"], .r-stage[data-tool="1"] .ink { touch-action: none !important; }
+/* D1.8 · live follow on: the button pulses (and holds without the iOS callout) */
+.r-root .c-icon.live-on { color: #50C878; background: rgba(80,200,120,.14); animation: live-pulse 1.6s ease-in-out infinite; }
+.r-root .c-icon[data-spec-id="D1.7"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(80,200,120,0); } 50% { box-shadow: 0 0 0 4px rgba(80,200,120,.35); } }

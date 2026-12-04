@@ -83,3 +83,7 @@
 .paper-switch-pop .paper-row { padding: 6px 10px; gap: 12px; }
 .paper-switch-pop .paper-row .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .paper-switch-pop .paper-row.cur .ellipsis:first-child { color: var(--accent); }
+
+/* D1.8 · live follow on: the [On iPad] button pulses */
+.btn.live-on { color: var(--green); border-color: var(--green); animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(80, 200, 120, 0); } 50% { box-shadow: 0 0 0 3px rgba(80, 200, 120, 0.35); } }

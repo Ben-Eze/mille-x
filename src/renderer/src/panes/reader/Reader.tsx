@@ -19,6 +19,8 @@ import { pageOrder, type Inserted } from '@shared/graph'
 import { AnnShapes, Paper } from '@/components/AnnLayer'
 import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
 import { PaperSwitcher } from './Switcher'
+import { HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from '@/state/track'
+import type { TrackView } from '@shared/companion'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -230,6 +232,7 @@ export function Reader(): ReactNode {
   }, [findOpen, doc, index])
   /** Scroll a match into view, unless it is already comfortably in view. */
   const reveal = (m: Match): void => {
+    userMoved()
     const sc = scroller.current
     const el = sc?.querySelector<HTMLElement>(`[data-page="${m.page}"]`)
     if (!sc || !el) return
@@ -314,6 +317,7 @@ export function Reader(): ReactNode {
       useStore.getState().toast('You are at the spring · Shift+B removes it', 'info')
       return
     }
+    userMoved()
     scrollToPoint(sc, spring)
     setLanding({ ...spring, key: Date.now() })
     setSpring(here)
@@ -329,8 +333,121 @@ export function Reader(): ReactNode {
       .then(() => useStore.getState().toast(`Showing p.${here.page} on the iPad (it moves there within a few seconds)`, 'ok'))
       .catch((e) => useStore.getState().toast(`Couldn't send it to the iPad: ${(e as Error).message}`, 'warn'))
   }
+  // ---------------------------------------------------------------- D1.8 live follow
+  // Hold [On iPad] (or Shift+I): the iPad follows this Reader live; hold the iPad's button: this Reader follows the
+  // iPad. The leader sends its view when its scrolling stops; the follower (zoomed out) moves only when that view is
+  // off its screen: a glide, or a jump when it's far. Scrolling the follower yourself (not zooming) ends it, and so
+  // does pressing either button again.
+  const track = useTrack((s) => s.track)
+  const leading = !!track && track.primary === 'laptop' && track.item === it?.id
+  const following = !!track && track.primary === 'ipad' && track.item === it?.id
+  const viewNow = (): TrackView | null => {
+    const sc = scroller.current
+    const mid = sc && pointAt(sc)
+    if (!sc || !it || !mid) return null
+    return { item: it.id, ...mid, top: pointAt(sc, 0) ?? mid, bottom: pointAt(sc, 1) ?? mid }
+  }
+  const toggleLive = (): void => {
+    if (useTrack.getState().track) {
+      stopTrack()
+      useStore.getState().toast('Stopped following', 'info')
+      return
+    }
+    const v = viewNow()
+    if (!v) return
+    startTrack(v)
+    useStore.getState().toast('Live: the iPad follows this Reader · press On iPad again (or Shift+I) to stop', 'ok')
+  }
+  const pressOnIpad = (): void => {
+    if (useTrack.getState().track) toggleLive()
+    else showOnIpad()
+  }
+  const hold = useRef<number | null>(null)
+  const holdDown = (): void => {
+    hold.current = window.setTimeout(() => {
+      hold.current = null
+      toggleLive()
+    }, HOLD_MS)
+  }
+  const holdUp = (fire: boolean): void => {
+    if (hold.current === null) return
+    clearTimeout(hold.current)
+    hold.current = null
+    if (fire) pressOnIpad()
+  }
+  // Leading: send the view whenever scrolling stops (and at once, e.g. after opening another paper)
+  useEffect(() => {
+    const sc = scroller.current
+    if (!sc || !doc || !useTrack.getState().track || useTrack.getState().track?.primary !== 'laptop' || !mine()) return
+    const send = (): void => void ((v) => v && updateTrack(v))(viewNow())
+    send()
+    let t = 0
+    const onScroll = (): void => {
+      clearTimeout(t)
+      t = window.setTimeout(send, 300)
+    }
+    sc.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      clearTimeout(t)
+      sc.removeEventListener('scroll', onScroll)
+    }
+  }, [track?.id, track?.primary, it?.id, doc])
+  // Following: zoomed out when it starts; then go to the leader's view when it's off this screen
+  const followed = useRef<string | null>(null)
+  useEffect(() => {
+    if (!following || !track || followed.current === track.id) return
+    followed.current = track.id
+    setZoom((z) => Math.min(z, 0.6))
+  }, [following, track?.id])
+  useEffect(() => {
+    if (!following || !track || !doc) return
+    const t = setTimeout(() => {
+      const sc = scroller.current
+      if (!sc) return
+      const yOf = (p: SpringPt): number | null => {
+        const el = sc.querySelector<HTMLElement>(`[data-page="${p.page}"]`)
+        return el ? el.offsetTop + p.fy * el.offsetHeight : null
+      }
+      const a = yOf(track.top)
+      const b = yOf(track.bottom)
+      if (a === null || b === null) return
+      const top = sc.scrollTop
+      const h = sc.clientHeight
+      if (a >= top && b <= top + h) return // in view already: small moves change nothing here
+      const target = b - a <= h ? (a + b) / 2 - h / 2 : a - 16
+      if (Math.abs(target - top) > 3 * h) sc.scrollTop = target
+      else sc.scrollTo({ top: target, behavior: 'smooth' })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [following, track?.id, track?.top.page, track?.top.fy, track?.bottom.page, track?.bottom.fy, doc, zoom])
+  // Following: scrolling this Reader yourself ends it (zooming doesn't)
+  useEffect(() => {
+    const sc = scroller.current
+    if (!following || !sc) return
+    const onWheel = (e: WheelEvent): void => void (!e.ctrlKey && !e.metaKey && userMoved())
+    const onDown = (e: MouseEvent): void => void (e.target === sc && userMoved()) // the scrollbar
+    const NAV = new Set(['j', 'k', ' ', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
+    const onKey = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (!mine() || !NAV.has(e.key) || e.ctrlKey || e.metaKey || t?.closest?.('input, textarea, [contenteditable="true"]')) return
+      userMoved()
+    }
+    sc.addEventListener('wheel', onWheel, { passive: true })
+    sc.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      sc.removeEventListener('wheel', onWheel)
+      sc.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [following])
+
   const springRef = useRef(springNow)
   springRef.current = springNow
+  const toggleLiveRef = useRef(toggleLive)
+  toggleLiveRef.current = toggleLive
+  const pressRef = useRef(pressOnIpad)
+  pressRef.current = pressOnIpad
   const mine = (): boolean => activeReader() === scroller.current
   useEffect(() => {
     const onSpring = (e: Event): void => {
@@ -345,7 +462,11 @@ export function Reader(): ReactNode {
       setFindOpen(true)
       setTimeout(() => findInput.current?.select(), 0)
     }
-    const onToIpad = (): void => void (mine() && showOnIpad())
+    const onToIpad = (e: Event): void => {
+      if (!mine()) return
+      if ((e as CustomEvent<{ live?: boolean }>).detail?.live) toggleLiveRef.current()
+      else pressRef.current()
+    }
     window.addEventListener('millex:reader-spring', onSpring)
     window.addEventListener('millex:reader-find', onFind)
     window.addEventListener('millex:reader-toipad', onToIpad)
@@ -358,6 +479,7 @@ export function Reader(): ReactNode {
   const springMark: SpringMark | undefined = spring ? { ...spring, flash } : undefined
 
   const goto = (n: number): void => {
+    userMoved()
     const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)
     if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop - 16, behavior: 'smooth' })
   }
@@ -449,7 +571,17 @@ export function Reader(): ReactNode {
             <button className="btn icon" onClick={() => setZoom((z) => Math.max(z, Math.min(3, +(z + 0.15).toFixed(2))))}>+</button>
           </>
         )}
-        <button className="btn icon" data-spec-id="D1.7" title={`Show this place on the iPad · ${tooltip('reader.toIpad')}`} onClick={showOnIpad}><IconText icon="toipad" label="On iPad" /></button>
+        <button
+          className={`btn icon${track ? ' on live-on' : ''}`}
+          data-spec-id="D1.7"
+          title={track ? `${leading ? 'The iPad follows this Reader' : following ? 'Following the iPad' : 'Live follow on'} · press to stop` : `Show this place on the iPad · ${tooltip('reader.toIpad')}\nHold (or ${tooltip('reader.trackIpad')}): the iPad keeps following`}
+          onPointerDown={(e) => e.button === 0 && holdDown()}
+          onPointerUp={() => holdUp(true)}
+          onPointerLeave={() => holdUp(false)}
+          onPointerCancel={() => holdUp(false)}
+        >
+          <IconText icon={following ? 'tolaptop' : 'toipad'} label={track ? 'Live' : 'On iPad'} />
+        </button>
         {!ctx.tiny && <button className="btn icon" title={tooltip('send.ipad')} onClick={() => run('send.ipad')}><IconText icon="send" label={ctx.narrow ? 'iPad' : 'Send to iPad'} /></button>}
         <button className={`btn icon${st.strip ? ' on' : ''}`} title="Outline · your highlights (P4.3)" onClick={() => set({ strip: st.strip ? null : 'outline' })}><IconText icon="outline" label="Outline" /></button>
         <span className="grow" />
@@ -578,6 +710,12 @@ function samePlace(sc: HTMLElement, a: SpringPt, b: SpringPt): boolean {
     return el ? el.offsetTop + p.fy * el.offsetHeight : NaN
   }
   return Math.abs(y(a) - y(b)) < 60
+}
+/** D1.8: you moved the Reader yourself: a live follow of the iPad ends */
+function userMoved(): void {
+  if (useTrack.getState().track?.primary !== 'ipad') return
+  stopTrack()
+  useStore.getState().toast('Stopped following the iPad', 'info')
 }
 /** The Reader that pane keys act on (the focused one, else the only one). */
 const activeReader = (): HTMLElement | null => document.querySelector<HTMLElement>('.pane.in-focus.active [data-reader-scroll]') ?? document.querySelector<HTMLElement>('[data-reader-scroll]')

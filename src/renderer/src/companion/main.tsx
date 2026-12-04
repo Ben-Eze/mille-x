@@ -11,10 +11,11 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Phone } from './Phone'
 import { startPenTrace } from './penTrace'
+import { startTrackSync } from './track'
 
 startPenTrace() // D1.3: records why a Pencil stroke didn't start (sent to the laptop)
 import { IPad } from './IPad'
-import { startSync } from './state'
+import { isIPad, startSync } from './state'
 
 const params = new URLSearchParams(location.search)
 
@@ -67,6 +68,7 @@ function App(): ReactNode {
 }
 
 startSync()
+if (isIPad()) startTrackSync() // D1.8 live follow (the iPad only)
 // DS.1 offline: the service worker only runs over HTTPS (Tailscale secure address) or localhost.
 if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') void navigator.serviceWorker.register('sw.js').catch(() => undefined)
 createRoot(document.getElementById('root')!).render(<App />)
