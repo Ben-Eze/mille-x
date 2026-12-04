@@ -21,6 +21,9 @@ export interface AppConfig {
   goodnotesFolder?: string
   /** P11.6 · how long before a deadline to remind, by how far away it is (Settings › Board) */
   reminders?: { tiers?: { within: number; lead: number }[]; workHours?: { start: number; end: number; days?: number[] } }
+  /** DS.3 · which Tailscale gives the secure address: the installed app, or mille-X's own without admin (and the
+   *  folder holding its tailscale + tailscaled, if you chose one) */
+  tailscale?: { mode?: 'app' | 'userspace'; dir?: string }
 }
 
 export interface RootSuggestions {

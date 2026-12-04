@@ -807,6 +807,10 @@ DS
 │   ink is saved as a list of changes (draw, erase, move); erase and undo work as normal, devices never
 │   overwrite each other · notes and captures keep history · status in T.5 · [Sync now]
 ├─ DS.3 Connection  default: Tailscale (HTTPS ….ts.net, no certificates, works away from home)
+│                   Devices › Secure address › [Tailscale app | Without admin]: the installed app (installing it
+│                   needs admin), or mille-X's own tailscaled run as you in userspace mode (no admin, driver or
+│                   network extension; built with Go into mille-X's settings folder, or from a folder you choose;
+│                   starts and stops with mille-X; [Sign in] opens Tailscale's login) · `tailscale serve` works the same
 │                   without it: plain HTTP by name, http://mille-x-<computer>.local:4321 (multicast DNS answered
 │                   by mille-X): the same address, so the same Home Screen app and pairing, on every shared Wi-Fi;
 │                   Devices › [By name | By number] (number = this Wi-Fi only, for networks that block names)
