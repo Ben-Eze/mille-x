@@ -23,7 +23,7 @@ import * as C from './companionApi'
 import { trackRoute } from './track'
 import { buildVsix } from './vsix'
 import { agenda, pressing } from '@shared/widget'
-import { widgetScript } from './widgetScript'
+import { widgetScript, widgetScriptVersion } from './widgetScript'
 import { calendarData } from './calendar'
 import { execFile } from 'node:child_process'
 
@@ -447,7 +447,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       } catch (e) {
         log('warn', 'DS.9', `widget: calendar unreadable: ${(e as Error).message}`)
       }
-      return json(res, 200, { ...pressing(projects, cur), days })
+      return json(res, 200, { ...pressing(projects, cur), days, script: widgetScriptVersion() })
     }
     if (url.pathname === '/api/widget.js') {
       // the address this device reached the laptop at (Tailscale's ….ts.net is HTTPS)

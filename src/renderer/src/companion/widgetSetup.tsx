@@ -36,9 +36,9 @@ export function WidgetSheet({ onClose }: { onClose: () => void }): ReactNode {
       {step(2, <>Tap <b>Copy script</b> above.</>)}
       {step(3, <>In Scriptable, tap <b>+</b>, paste, and name it <b>mille-X</b>. Tap ▶ to preview.</>)}
       {step(4, <>Long-press the Home Screen › <b>Edit</b> › <b>Add Widget</b> › Scriptable (Large shows the most). Long-press the new widget › <b>Edit Widget</b> › Script: <b>mille-X</b>.</>)}
-      {step(5, <>For the <b>calendar</b> (the next two weeks), add another Scriptable widget the same way and type <b>calendar</b> in its <b>Parameter</b> box.</>)}
+      {step(5, <>For the <b>calendar</b> (the next two weeks), add another Scriptable widget the same way and type calendar (no quotes needed) in its <b>Parameter</b> box. Already have the widget from before? Copy the script again once, over the old one.</>)}
       <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-        It refreshes about every 15 minutes and keeps the last copy when the laptop is away. Tapping a row opens that ticket in Safari. The script holds this laptop's address and pairing code: copy it again after pairing again (or after updating mille-X, for new widget features).
+        It refreshes about every 15 minutes and keeps the last copy when the laptop is away. Tapping a row opens that ticket in Safari. The script holds this laptop's address and pairing code: copy it again after pairing again. It updates itself when mille-X has a newer one.
       </span>
     </Sheet>
   )
