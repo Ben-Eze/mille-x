@@ -3,16 +3,41 @@
 // /api/widget (shared/widget.ts): "Now" and "Coming up", sized to the widget, and keeps the last copy for when the
 // laptop is away. Plain JavaScript for Scriptable (https://scriptable.app), not bundled.
 
-export function widgetScript(base: string, token: string): string {
+import { createHash } from 'node:crypto'
+
+/** The script's version: a hash of its code (address and pairing code left out). /api/widget says it, and a script
+ *  that's older replaces itself with the laptop's (so new widget features arrive without copying it again). */
+export const widgetScriptVersion = (): string => createHash('sha1').update(widgetScript('', '', '')).digest('hex').slice(0, 10)
+
+export function widgetScript(base: string, token: string, version = widgetScriptVersion()): string {
   return `// mille-X · Home Screen widget (DS.9). Made by mille-X for this laptop; paste into a new Scriptable script.
 // Add a Scriptable widget to the Home Screen (or Lock Screen), long-press › Edit Widget › Script: this one.
 // Parameter: empty = the board (what's pressing) · calendar = the calendar's next two weeks.
 const BASE = ${JSON.stringify(base)}
 const TOKEN = ${JSON.stringify(token)}
+const VERSION = ${JSON.stringify(version)}
 
 const C = { bg: '#15181D', text: '#E6E9EE', muted: '#8B95A3', faint: '#5B6573', accent: '#F2A541' }
 const fam = config.widgetFamily || 'large'
-let MODE = /^\s*cal/i.test(args.widgetParameter || '') ? 'calendar' : 'board'
+// "calendar", "Calendar", "cal", with or without quotes
+let MODE = /cal/i.test(String(args.widgetParameter || '')) ? 'calendar' : 'board'
+let updated = false
+
+// mille-X has a newer script: this one replaces itself (it's used from the next refresh)
+async function selfUpdate(want) {
+  if (!want || want === VERSION || typeof module === 'undefined' || !module.filename) return
+  try {
+    const r = new Request(BASE + '/api/widget.js?t=' + encodeURIComponent(TOKEN))
+    r.timeoutInterval = 8
+    const src = await r.loadString()
+    if (!src.includes('const VERSION = ' + JSON.stringify(want))) return
+    const f = module.filename.includes('/Mobile Documents/') ? FileManager.iCloud() : FileManager.local()
+    f.writeString(module.filename, src)
+    updated = true
+  } catch (e) {
+    // keep this one; try again next time
+  }
+}
 const fm = FileManager.local()
 const cache = fm.joinPath(fm.documentsDirectory(), 'mille-x-widget.json')
 
@@ -23,6 +48,7 @@ async function load() {
     const d = await r.loadJSON()
     if (!d || !d.now) throw new Error((d && d.error) || 'no data')
     fm.writeString(cache, JSON.stringify(d))
+    await selfUpdate(d.script)
     return d
   } catch (e) {
     if (fm.fileExists(cache)) return Object.assign(JSON.parse(fm.readString(cache)), { stale: true })
@@ -205,7 +231,7 @@ async function build() {
   const d = await load()
   const w = new ListWidget()
   w.url = MODE === 'calendar' ? openCal(null) : open(null)
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60000)
+  w.refreshAfterDate = new Date(Date.now() + (updated ? 1 : 15) * 60000)
   if (MODE === 'calendar' && fam.startsWith('accessory')) {
     calendarAccessory(w, d)
     return w

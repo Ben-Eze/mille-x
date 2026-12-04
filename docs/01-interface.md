@@ -942,6 +942,9 @@ DS
 │                              large = 11 · extra large = two columns · Lock Screen = the next 1–3 ("Tomorrow 10:00 …") /
 │                              how many today. Tap = the calendar (a deadline or reminder: its ticket)
 │                   run in Scriptable: a sheet asks which to preview (Board | Calendar)
+│                   the script updates itself: /api/widget says the script's version (a hash of its code); an older
+│                   script fetches /api/widget.js and writes it over its own file (used from the next refresh, asked
+│                   for a minute later) · Parameter: anything with "cal" in it, quotes or not
 └─ DS.5 Shared shelf (instead of a shared clipboard)
     laptop → phone  shelf cards sync; tap a card = copied to the phone's clipboard
     phone → laptop  [Paste from clipboard] → shelf (iOS asks "Allow Paste")
