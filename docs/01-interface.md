@@ -767,7 +767,9 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     where a guess would stray), and smoothed both ways when the pen lifts (perfect-freehand
 │                     draws it); one finger scrolls, two pinch and pan together. After a zoom, pages are drawn
 │                     again one or two at a time, the one in view first; zooming out keeps a drawing that's
-│                     already sharp enough. The laptop draws all of it the same.
+│                     already sharp enough. The laptop draws all of it the same. Only the Pencil draws; a finger
+│                     never does (buttons take either). With a tool in hand the reader scrolls the page for a
+│                     finger itself (with a glide), so a finger resting on the page never stops the Pencil.
 ├─ D1.6 Graph mode    Maths ▾ › Graph: Point · Edge (tap two points, or drag between them; empty space makes a
 │                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·
 │                     Delete (a point takes its edges) · → (directed) · size slider (five stops: points and edges

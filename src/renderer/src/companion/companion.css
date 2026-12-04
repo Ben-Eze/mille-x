@@ -221,3 +221,6 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-strip-x { position: absolute; z-index: 4; right: -34px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #c9ccd1; display: grid; place-items: center; cursor: pointer; }
 .r-hint-split { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: rgba(242,165,65,.5); }
 .r-strip-ext { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
+/* D1.3 · with a tool in hand only the reader moves the page (a finger scrolls it in reader.tsx), so a finger on the
+   page never starts a Safari scroll that would keep the Pencil from drawing */
+.r-stage[data-tool="1"], .r-stage[data-tool="1"] .ink { touch-action: none !important; }
