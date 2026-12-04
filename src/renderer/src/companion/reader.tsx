@@ -28,7 +28,7 @@ import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/compo
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
-import { fetchCached, headers, pdfUrl, reportError, send, useCmp } from './state'
+import { fetchCached, headers, pdfUrl, reportError, send, useCmp, type InkOp } from './state'
 import { I, Sheet, SyncDot } from './ui'
 import { HOLD_MS as TRACK_HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from './track'
 import type { TrackView } from '@shared/companion'
@@ -112,6 +112,25 @@ const save = (k: string, v: unknown): void => {
 const clampZoom = (z: number): number => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))
 const r2 = (v: number): number => Math.round(v * 100) / 100
 const pathLen = (pts: InkPoint[]): number => pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0)
+
+/** DS.2 · the laptop's drawings with this iPad's changes that haven't reached it yet laid over (as the laptop will
+ *  merge them: by id; a removed node takes its edges) */
+function withPending(ink: InkStroke[], objects: AnnObject[], ops: InkOp[]): { ink: InkStroke[]; objects: AnnObject[] } {
+  const merge = <T extends { id: string }>(cur: T[], put: T[] = [], drop: string[] = []): T[] => {
+    const gone = new Set(drop)
+    const next = new Map(put.filter((x) => !gone.has(x.id)).map((x) => [x.id, x]))
+    const had = new Set(cur.map((x) => x.id))
+    return [...cur.filter((x) => !gone.has(x.id)).map((x) => next.get(x.id) ?? x), ...[...next.values()].filter((x) => !had.has(x.id))]
+  }
+  for (const op of ops) {
+    ink = merge(ink, op.add, op.erase)
+    objects = merge(objects, op.upsert, op.remove)
+  }
+  const nodes = new Set(objects.filter((o) => o.kind === 'node').map((o) => o.id))
+  return { ink, objects: objects.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to))) }
+}
+/** the same list (same ids, same objects in order), so a refresh that changes nothing doesn't redraw */
+const same = <T extends { id: string }>(a: T[], b: T[]): boolean => a.length === b.length && a.every((x, i) => x.id === b[i].id && JSON.stringify(x) === JSON.stringify(b[i]))
 
 // D1.7 · a place in the paper, the same on both screens: the page and how far down it, at the reading line (35% down
 // the view, as the laptop's spring). Pages added on the iPad (fractional keys) count as the end of the page before;
@@ -276,17 +295,53 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         reportError('reader: open PDF', e)
         if (!cancelled) setErr((e as Error).message)
       })
-    fetch(`/api/annot/${id}`, { headers: headers() })
-      .then((r) => r.json())
-      .then((a: { ink: InkStroke[]; objects: AnnObject[] }) => {
-        if (cancelled) return
-        setStrokes(a.ink ?? [])
-        setObjects(a.objects ?? [])
-      })
-      .catch(() => undefined)
     void fetchCached<Hl[]>(`/api/ann/${id}`).then((h) => !cancelled && setHls(h ?? []))
     return () => {
       cancelled = true
+    }
+  }, [id])
+
+  // DS.2 · The drawings, from the laptop: when the paper opens, then again every few seconds and when the app comes
+  // back (unchanged → the laptop answers 204), so what's on the laptop is what's here: nothing drawn here can hide on
+  // the laptop only. Changes not sent yet are laid over what comes back, and a reply that crossed a change made or
+  // sent meanwhile is skipped (the next one has it). Only ever reads: nothing is deleted on either side by this.
+  const localGen = useRef(0)
+  useEffect(() => {
+    let stop = false
+    let tag = ''
+    let t = 0
+    const mine = (): InkOp[] => useCmp.getState().inkQueue.filter((op) => op.item === id)
+    const pull = async (): Promise<void> => {
+      const gen = localGen.current
+      const q0 = mine()
+      try {
+        const r = await fetch(`/api/annot/${id}`, { headers: { ...headers(), 'X-Have': tag } })
+        if (r.status === 200 && !stop) {
+          const a = (await r.json()) as { ink?: InkStroke[]; objects?: AnnObject[] }
+          const q = mine()
+          if (localGen.current === gen && q.length === q0.length && q.every((op, i) => op === q0[i])) {
+            const m = withPending(a.ink ?? [], a.objects ?? [], q)
+            tag = r.headers.get('X-Etag') ?? ''
+            setStrokes((cur) => (same(cur, m.ink) ? cur : m.ink))
+            setObjects((cur) => (same(cur, m.objects) ? cur : m.objects))
+          }
+        }
+      } catch {
+        // offline: try again shortly
+      }
+      if (!stop) t = window.setTimeout(pull, tag ? 6000 : 2000)
+    }
+    void pull()
+    const back = (): void => {
+      if (document.visibilityState !== 'visible') return
+      clearTimeout(t)
+      void pull()
+    }
+    addEventListener('visibilitychange', back)
+    return () => {
+      stop = true
+      clearTimeout(t)
+      removeEventListener('visibilitychange', back)
     }
   }, [id])
 
@@ -595,6 +650,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const apply = useCallback(
     (c: Change, record = true): void => {
       if (!c.s.length && !c.o.length) return
+      localGen.current++
       const sAfter = new Map(c.s.map(([b, a]) => [(a ?? b)!.id, a]))
       const oAfter = new Map(c.o.map(([b, a]) => [(a ?? b)!.id, a]))
       setStrokes((cur) => {
@@ -1557,6 +1613,13 @@ const Page = memo(function Page({
   const box = useRef<HTMLDivElement>(null)
   /** the piece's frame, when it's a piece or a strip (the page inside it is whole, shifted up) */
   const frame = useRef<HTMLDivElement>(null)
+  // the strip's ×: asks first; the question goes by itself after a few seconds
+  const [askRemove, setAskRemove] = useState(false)
+  useEffect(() => {
+    if (!askRemove) return
+    const t = setTimeout(() => setAskRemove(false), 5000)
+    return () => clearTimeout(t)
+  }, [askRemove])
   const holder = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -1900,9 +1963,18 @@ const Page = memo(function Page({
           >
             <RI n="resize" s={18} />
           </span>
-          <button className="r-strip-x" aria-label="Remove this strip" title="Remove this strip (and what's on it)" onPointerUp={(e) => { e.stopPropagation(); onStrip('remove', pageKey) }}>
+          {askRemove ? (
+            // An "are you sure" first: the × is small and easy to hit by accident (Undo also brings it back)
+            <div className="r-strip-ask" onPointerDown={(e) => e.stopPropagation()}>
+              <span>Remove this strip and what's on it?</span>
+              <button className="r-strip-yes" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false); onStrip('remove', pageKey) }}>Remove</button>
+              <button className="r-strip-no" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(false) }}>Keep</button>
+            </div>
+          ) : (
+            <button className="r-strip-x" aria-label="Remove this strip" title="Remove this strip (and what's on it)" onPointerUp={(e) => { e.stopPropagation(); setAskRemove(true) }}>
             <I n="close" s={14} />
           </button>
+          )}
         </>
       )}
     </div>

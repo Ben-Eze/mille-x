@@ -454,8 +454,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname.startsWith('/api/ann/')) return json(res, 200, C.highlights(url.pathname.slice(9)))
     // D1.3: a paper's ink and page objects (graph, text boxes, inserted pages) in one go
     if (url.pathname.startsWith('/api/annot/')) {
+      // Asked again every few seconds while a paper is open: unchanged since the iPad's copy → 204
       const a = D.annotations(url.pathname.slice(11))
-      return json(res, 200, { ink: a.ink, objects: a.objects ?? [] })
+      const s = JSON.stringify({ ink: a.ink, objects: a.objects ?? [] })
+      const tag = C.etag(s)
+      if (req.headers['x-have'] === tag) {
+        res.writeHead(204, { 'X-Etag': tag, 'Cache-Control': 'no-store' })
+        return void res.end()
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Etag': tag })
+      return void res.end(s)
     }
     if (url.pathname === '/api/claude/tail') return json(res, 200, C.claudeTail())
     if (url.pathname === '/api/capture' && req.method === 'POST') {

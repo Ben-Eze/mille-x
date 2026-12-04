@@ -203,7 +203,13 @@ export const dataHandlers: Record<string, Handler> = {
   },
 
   'ann:get': (id: string) => D.annotations(id),
-  'ann:save': (id: string, a: Annotations) => D.saveAnnotations(id, a),
+  // The laptop's Reader edits highlights (and notes) only: the ink and page objects drawn on the iPad are kept as they
+  // are on disk, never replaced by the copy the Reader loaded earlier (which can be stale and would bring back what
+  // was erased on the iPad, or drop what was just drawn there).
+  'ann:save': (id: string, a: Annotations) => {
+    const cur = D.annotations(id)
+    return D.saveAnnotations(id, { ...a, ink: cur.ink, objects: cur.objects })
+  },
 
   'bib:export': () => {
     const d = D.projectData()

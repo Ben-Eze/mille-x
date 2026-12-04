@@ -738,7 +738,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
-│                     put), × removes it; strips aren't counted as pages) · page n/N (insert blank / lined /
+│                     put), × removes it after an "are you sure" (Remove / Keep; Undo also brings it back); strips aren't counted as pages) · page n/N (insert blank / lined /
 │                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
@@ -819,7 +819,9 @@ DS
 │                   outbox: tickets, notes, Claude chats, status changes queue as operations, each applied once
 │                   (by id) when they arrive; /api/state is one snapshot (unchanged → 204)
 │   ink is saved as a list of changes (draw, erase, move); erase and undo work as normal, devices never
-│   overwrite each other · notes and captures keep history · status in T.5 · [Sync now]
+│   overwrite each other (the laptop's Reader saves highlights only and keeps the ink on disk as it is). The
+│   iPad reads the open paper's ink again every few seconds and when it comes back (unchanged → 204), with its
+│   own unsent changes laid over, so nothing can be on the laptop but not on the iPad; reading never deletes · notes and captures keep history · status in T.5 · [Sync now]
 ├─ DS.3 Connection  default: Tailscale (HTTPS ….ts.net, no certificates, works away from home)
 │                   Devices › Secure address › [Tailscale app | Without admin]: the installed app (installing it
 │                   needs admin), or mille-X's own tailscaled run as you in userspace mode (no admin, driver or

@@ -25,8 +25,10 @@ const where = (e: Event): string => {
 const kind = (t: Touch): string => ((t as Touch & { touchType?: string }).touchType === 'stylus' ? 'pen' : 'finger')
 const touches = (l: TouchList): string => [...l].map((t) => `${kind(t)}#${t.identifier}${t.force ? `@${t.force.toFixed(2)}` : ''}`).join(',')
 
-// a Pencil touch on the reader that hasn't had its pointerdown yet
+// a Pencil touch on the reader that hasn't had its pointerdown (on iPad the pointerdown usually comes just BEFORE the
+// touchstart, with the same id: both are remembered, and a touch is a dropout only if its id never had one)
 let waiting: { id: number; at: number } | null = null
+const penDowns: number[] = []
 
 function report(why: string): void {
   // at most one report every 5 s, 12 a session
@@ -45,7 +47,7 @@ export function startPenTrace(): void {
   addEventListener('touchstart', (e) => {
     add('touchstart', `${where(e)} changed=${touches(e.changedTouches)} all=${touches(e.touches)} late=${Math.round(performance.now() - e.timeStamp)} ${stage()}`)
     const pen = [...e.changedTouches].find((t) => kind(t) === 'pen')
-    if (pen && (e.target as Element | null)?.closest?.('.r-page')) waiting = { id: pen.identifier, at: now() }
+    if (pen && !penDowns.includes(pen.identifier) && (e.target as Element | null)?.closest?.('.r-page')) waiting = { id: pen.identifier, at: now() }
   }, opts)
   addEventListener('touchend', (e) => {
     add('touchend', `changed=${touches(e.changedTouches)} all=${touches(e.touches)}`)
@@ -64,7 +66,11 @@ export function startPenTrace(): void {
   }, opts)
   addEventListener('pointerdown', (e) => {
     add('pointerdown', `${e.pointerType}#${e.pointerId} ${where(e)} p=${e.pressure.toFixed(2)} late=${Math.round(performance.now() - e.timeStamp)}`)
-    if (e.pointerType === 'pen') waiting = null
+    if (e.pointerType === 'pen') {
+      if (waiting?.id === e.pointerId) waiting = null
+      penDowns.push(e.pointerId)
+      if (penDowns.length > 20) penDowns.shift()
+    }
   }, opts)
   addEventListener('pointerup', (e) => add('pointerup', `${e.pointerType}#${e.pointerId}`), opts)
   addEventListener('pointercancel', (e) => {
