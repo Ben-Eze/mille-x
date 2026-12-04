@@ -69,18 +69,20 @@ export class PenFilter {
     this.o = { ...PEN_FILTER, ...o }
   }
 
-  /** Is this sample a repeat (out of order, or back on one of the last few pixels)? */
+  /** Is this sample a repeat (a little out of order, or back on one of the last few pixels)? A big jump back in time
+   *  isn't taken as a repeat: it means the times aren't on one clock (then they're not trusted, see step). */
   private repeat(r: RawSample): boolean {
     const last = this.lastRaw
-    if (last && r.t < last.t - 0.01) return true
+    if (last && r.t < last.t - 0.01 && last.t - r.t < 100) return true
     return this.recent.some((q) => q.x === r.x && q.y === r.y)
   }
 
   private step(r: RawSample, commit: boolean): State {
     const s = this.s
     if (!s) return { t: r.t, x: r.x, y: r.y, dx: 0, dy: 0, p: r.p }
+    // ms since the last sample; untrustworthy times (none, the same, backwards, a jump) count as one Pencil sample
     let dt = r.t - s.t
-    if (!(dt > 0.5)) dt = 1000 / 240
+    if (!(dt > 0.5) || dt > 250) dt = 1000 / 240
     if (dt > 50) dt = 50
     const dtS = dt / 1000
     const ad = alpha(this.o.dCutoff, dtS)
@@ -89,8 +91,9 @@ export class PenFilter {
     const cutoff = this.o.minCutoff + this.o.beta * Math.hypot(dx, dy)
     const a = alpha(cutoff, dtS)
     const ap = 1 - Math.exp(-dt / this.o.pressureTau)
-    const p = r.p === undefined ? undefined : s.p === undefined ? r.p : s.p + ap * (r.p - s.p)
-    const n: State = { t: commit ? Math.max(s.t + 0.01, r.t) : r.t, x: s.x + a * (r.x - s.x), y: s.y + a * (r.y - s.y), dx, dy, p }
+    // a sample without pressure (when the others have it) keeps the last pressure, rather than thinning the line
+    const p = r.p === undefined ? s.p : s.p === undefined ? r.p : s.p + ap * (r.p - s.p)
+    const n: State = { t: commit ? (r.t > s.t && r.t - s.t <= 250 ? r.t : s.t + dt) : r.t, x: s.x + a * (r.x - s.x), y: s.y + a * (r.y - s.y), dx, dy, p }
     return n
   }
 

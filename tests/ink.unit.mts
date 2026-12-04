@@ -18,6 +18,18 @@ import { arrowHead, centreLine, dashArray, strokeGeometry } from '../src/shared/
   assert.equal(f.dropped, 2)
 }
 
+// --- times on another clock (a big jump back) aren't taken as repeats, and the line still draws smoothly
+{
+  const f = new PenFilter()
+  f.push({ t: 50_000, x: 0, y: 0, p: 0.05 })
+  let kept = 0
+  for (let i = 1; i <= 40; i++) if (f.push({ t: i * 4, x: i * 2, y: 0, p: 0.05 })) kept++
+  assert.ok(kept >= 35, `samples on another clock still kept (${kept} of 40)`)
+  // and a sample without pressure keeps the last pressure (no thin spot)
+  const o = f.push({ t: 200, x: 90, y: 0 })
+  assert.ok(o && o[2] !== undefined && Math.abs(o[2] - 0.05) < 0.005, 'pressure held')
+}
+
 // --- a straight line drawn at 200 px/s in whole pixels with a pixel of zig-zag: the cleaned line is straight
 {
   const f = new PenFilter()

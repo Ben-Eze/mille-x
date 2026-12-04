@@ -1108,8 +1108,9 @@ const Page = memo(function Page({
   // ------------------------------------------------------------------------------------------ the pen, as it draws
   // The stroke in progress: its filter (cleans the samples), where the page was when the pen landed (it can't move
   // while drawing: the Pencil doesn't scroll), and the raw samples for diagnostics (the first few strokes).
-  const pen = useRef<{ f: PenFilter; r: DOMRect; log: RawLog | null } | null>(null)
-  const sample = (e: PointerEvent, r: DOMRect): RawSample => ({ t: e.timeStamp, x: e.clientX - r.left, y: e.clientY - r.top, p: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : undefined })
+  const pen = useRef<{ f: PenFilter; r: DOMRect; log: RawLog | null; pencil: boolean } | null>(null)
+  // pressure when it's the Pencil (decided by the event, not each in-between sample: Safari's have had quirks)
+  const sample = (e: PointerEvent, r: DOMRect, pencil: boolean): RawSample => ({ t: e.timeStamp, x: e.clientX - r.left, y: e.clientY - r.top, p: pencil && e.pressure > 0 ? e.pressure : undefined })
   const norm = (o: [number, number, number?], r: DOMRect): InkPoint => {
     const x = Math.max(0, Math.min(1, o[0] / r.width))
     const y = Math.max(0, Math.min(1, o[1] / r.height))
@@ -1183,8 +1184,9 @@ const Page = memo(function Page({
           const log: RawLog | null = rawStrokesSent < 4 ? { t0: ne.timeStamp, rows: [] } : null
           logRow(log, ne, 'd')
           const f = new PenFilter()
-          pen.current = { f, r, log }
-          ctl.down(pageKey, norm(f.push(sample(ne, r)) ?? [ne.clientX - r.left, ne.clientY - r.top], r))
+          const pencil = e.pointerType === 'pen'
+          pen.current = { f, r, log, pencil }
+          ctl.down(pageKey, norm(f.push(sample(ne, r, pencil)) ?? [ne.clientX - r.left, ne.clientY - r.top], r))
         }}
         onPointerMove={(e) => {
           // only while the pen is down (a hovering Pencil sends moves too)
@@ -1198,7 +1200,7 @@ const Page = memo(function Page({
           const pts: InkPoint[] = []
           for (const ev of evs) {
             logRow(pn.log, ev, evs === co ? 'c' : 'e')
-            const o = pn.f.push(sample(ev, pn.r))
+            const o = pn.f.push(sample(ev, pn.r, pn.pencil))
             if (o) pts.push(norm(o, pn.r))
           }
           // Where the pen will be when this frame shows (the iPad's prediction), drawn but not kept: the line keeps
@@ -1208,7 +1210,7 @@ const Page = memo(function Page({
           if (pr && pr.length) {
             const last = pr[pr.length - 1]
             logRow(pn.log, last, 'p')
-            const o = pn.f.peek(sample(last, pn.r))
+            const o = pn.f.peek(sample(last, pn.r, pn.pencil))
             const at = pn.f.samples[pn.f.samples.length - 1]
             if (o && at && Math.hypot(o[0] - at.x, o[1] - at.y) < 24) ahead = norm(o, pn.r)
           }
@@ -1230,7 +1232,7 @@ const Page = memo(function Page({
           pen.current = null
           if (!pn) return ctl.up(pageKey)
           logRow(pn.log, e.nativeEvent, 'u')
-          pn.f.push(sample(e.nativeEvent, pn.r))
+          pn.f.push(sample(e.nativeEvent, pn.r, pn.pencil))
           // the whole stroke, smoothed both ways now it's all known
           const final = settle(pn.f.samples).map((o) => norm(o, pn.r))
           if (pn.log) sendRawLog(pn.log, { page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
