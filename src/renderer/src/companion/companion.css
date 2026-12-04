@@ -154,6 +154,21 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-sw.big { width: 38px; height: 38px; border-radius: 50%; position: relative; overflow: hidden; display: block; }
 .r-menu { position: absolute; z-index: 20; top: 6px; left: 50%; transform: translateX(-50%); background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 14px; padding: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 10px; }
 .r-menu input[type=range] { width: 100%; accent-color: var(--accent); }
+/* D1.3 (temporary) the pen-feel sliders: beside the page, open while writing */
+.r-tune { position: absolute; z-index: 21; top: 6px; right: 8px; width: min(360px, calc(100% - 16px)); max-height: calc(100% - 12px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 14px; padding: 12px 14px; box-shadow: 0 16px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 12px; }
+.r-tune-head { display: flex; align-items: center; gap: 8px; }
+.r-tune-group { display: flex; flex-direction: column; gap: 8px; }
+.r-tune-row { display: flex; flex-direction: column; gap: 2px; }
+.r-tune-name { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.r-tune-name b { font-weight: 600; white-space: nowrap; }
+.r-tune-name b.changed { color: var(--accent); }
+.r-tune-row input[type=range] { width: 100%; accent-color: var(--accent); }
+.r-tune-hint { font-size: 11px; }
+.r-tune-foot { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.r-tune-line { font-size: 12px; word-break: break-word; }
+.r-val { font-size: 15px; }
+.r-val b { font-weight: 600; }
+.r-hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .r-selbar { position: absolute; z-index: 4; display: flex; gap: 4px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.4); white-space: nowrap; }
 .r-root .c-icon:disabled { opacity: .3; }
 

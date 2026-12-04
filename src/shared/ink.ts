@@ -7,7 +7,8 @@
 // pen, as GoodNotes draws by default). Older strokes keep the heavier smoothing they were drawn with.
 //
 // Dashed strokes are a stroked centre line whose dashes are fitted to its length, so a line starts and ends on a
-// whole dash (as tldraw does). Arrowheads are open: two short strokes from the tip, the line's own width.
+// whole dash (as tldraw does). Arrowheads are open: two short strokes from the tip, the line's own width, their
+// length set per stroke (hold the arrow button on the iPad).
 import { getStroke } from 'perfect-freehand'
 import type { InkPoint, InkStroke } from './types'
 
@@ -15,6 +16,13 @@ import type { InkPoint, InkStroke } from './types'
 export const INK_BASE_WIDTH = 800
 const PEN = 2.8
 const MARKER = 16
+
+/** How cleaned strokes (v: 2) are drawn: perfect-freehand's thinning (how much pressure changes the width),
+ *  streamline (how much the outline trails its points) and smoothing. The iPad's tuning panel changes these
+ *  (D1.3, while the feel is being tuned); everything else uses these values. */
+export const INK_LOOK = { thinning: 0.3, streamline: 0.28, smoothing: 0.38 }
+/** Arrowheads' arms as a share of the first ones' length (max(9, 3.4 × width + 6)): a stroke's own `head`, or this. */
+export const ARROW_HEAD = 0.4
 
 /** Pencil pressure as perfect-freehand should see it: light writing (≈0.05) is a normal line, a firm press thicker. */
 export const pressureCurve = (p: number): number => Math.min(1, 0.42 + 0.58 * Math.min(1, p / 0.3))
@@ -107,11 +115,15 @@ export function dashArray(length: number, width: number): string | undefined {
 /** The stroke's width in page pixels. */
 export const strokeWidth = (s: Pick<InkStroke, 'tool' | 'width'>, w: number): number => (s.tool === 'highlighter' ? MARKER : PEN) * (s.width ?? 1) * (w / INK_BASE_WIDTH)
 
+/** An open arrowhead's arm length for a line this wide; `scale` 1 is the first heads' length. Never shorter than
+ *  1.6 widths, so it still reads as a head. */
+export const arrowArm = (width: number, scale = 1): number => Math.max(1.6 * width, scale * Math.max(9, 3.4 * width + 6))
+
 /** An open arrowhead at (x2, y2), pointing away from (x1, y1): two strokes back from the tip. */
-export function arrowHead(x1: number, y1: number, x2: number, y2: number, width: number): string {
+export function arrowHead(x1: number, y1: number, x2: number, y2: number, width: number, scale = 1): string {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1
   const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
-  const arm = Math.max(9, 3.4 * width + 6)
+  const arm = arrowArm(width, scale)
   const c = Math.cos(0.5)
   const s = Math.sin(0.5)
   // the direction back along the line, turned either way by ~29°
@@ -144,8 +156,9 @@ export interface StrokeGeometry {
 
 /** How to draw a stroke on a page `w` × `h` px. `live`: still being drawn (no arrowheads yet; an older stroke's end
  *  isn't settled). */
-export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape' | 'arrow' | 'v'>, w: number, h: number, live = false): StrokeGeometry {
+export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape' | 'arrow' | 'v' | 'head'>, w: number, h: number, live = false): StrokeGeometry {
   const width = strokeWidth(s, w)
+  const hs = s.head ?? ARROW_HEAD
   const arrow = s.arrow ?? (s.shape === 'arrow' ? 'end' : undefined)
   const heads: string[] = []
   const hl = s.tool === 'highlighter'
@@ -154,8 +167,8 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     const b = s.points[s.points.length - 1]
     const [x1, y1, x2, y2] = [a[0] * w, a[1] * h, b[0] * w, b[1] * h]
     if (arrow) {
-      heads.push(arrowHead(x1, y1, x2, y2, width))
-      if (arrow === 'both') heads.push(arrowHead(x2, y2, x1, y1, width))
+      heads.push(arrowHead(x1, y1, x2, y2, width, hs))
+      if (arrow === 'both') heads.push(arrowHead(x2, y2, x1, y1, width, hs))
     }
     return { line: `M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}`, dash: s.dash ? dashArray(Math.hypot(x2 - x1, y2 - y1), width) : undefined, head: heads.join('') || undefined, width }
   }
@@ -167,10 +180,10 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     const back = Math.max(9, 3.4 * width + 6)
     const end = pts[pts.length - 1]
     const from = tail(pts, true, back)
-    heads.push(arrowHead(from[0], from[1], end[0], end[1], width))
+    heads.push(arrowHead(from[0], from[1], end[0], end[1], width, hs))
     if (arrow === 'both') {
       const st = tail(pts, false, back)
-      heads.push(arrowHead(st[0], st[1], pts[0][0], pts[0][1], width))
+      heads.push(arrowHead(st[0], st[1], pts[0][0], pts[0][1], width, hs))
     }
   }
   if (s.dash && !hl) {
@@ -182,7 +195,7 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     hl
       ? { size: width, thinning: 0, smoothing: 0.65, streamline: v2 ? 0.35 : 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: v2 || !live }
       : v2
-        ? { size: width, thinning: pressure ? 0.3 : 0, smoothing: 0.38, streamline: 0.28, simulatePressure: false, last: true }
+        ? { size: width, thinning: pressure ? INK_LOOK.thinning : 0, smoothing: INK_LOOK.smoothing, streamline: INK_LOOK.streamline, simulatePressure: false, last: true }
         : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live }
   )
   return { fill: outlinePath(outline), head: heads.join('') || undefined, width }
