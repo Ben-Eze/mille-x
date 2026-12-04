@@ -250,6 +250,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const anchor = useRef<{ q: XY; k: number; m: XY } | null>(null)
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
+  /** a pinch has the stage's own scrolling held still (see freeze below) */
+  const frozen = useRef(false)
   /** a tool (or a maths mode) is in hand: the Pencil draws rather than scrolls */
   const drawing = graph || tool !== null || splitPaper !== null
   const drawingRef = useRef(drawing)
@@ -362,6 +364,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     // A new width (the iPad turned, split view): the same place stays in view, not the same scroll offset
     const ro = new ResizeObserver(([e]) => {
       const f = Math.max(300, Math.min(1100, e.contentRect.width - 48))
+      // (a pinch holds the stage still with overflow: hidden, which can drop a scrollbar: not a real resize)
+      if (frozen.current) return
       setFit((cur) => {
         if (cur !== f && stage.current && !keepPlace.current) keepPlace.current = placeAt(stage.current)
         return f
@@ -581,6 +585,11 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       else pan = null
       if (e.touches.length !== 2 || !pagesEl.current) return
       e.preventDefault()
+      // Hold Safari's own scrolling still for the pinch: the first finger may already have started one, and it would
+      // carry on while the pages are pinched and glide on afterwards, from its old offset in pages that are now much
+      // shorter, i.e. many pages further on (a quick zoom out jumped ahead).
+      el.style.overflow = 'hidden'
+      frozen.current = true
       const m0 = mid(e)
       const r = pagesEl.current.getBoundingClientRect()
       pinch.current = { d0: span(e), m0, q: [m0[0] - r.left, m0[1] - r.top], z0: zoomRef.current, k: 1, m: m0 }
@@ -667,6 +676,31 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     const r = inner.getBoundingClientRect()
     el.scrollLeft += r.left + a.q[0] * a.k - a.m[0]
     el.scrollTop += r.top + a.q[1] * a.k - a.m[1]
+    // Let the stage scroll again a frame later, and for a moment keep it where the pinch left it: a scroll of
+    // Safari's that outlived the pinch would otherwise land somewhere else entirely
+    const at = { top: el.scrollTop, left: el.scrollLeft, until: performance.now() + 500 }
+    const hold = (): void => {
+      if (performance.now() > at.until) return el.removeEventListener('scroll', hold)
+      if (Math.abs(el.scrollTop - at.top) > 2 || Math.abs(el.scrollLeft - at.left) > 2) {
+        el.scrollTop = at.top
+        el.scrollLeft = at.left
+      }
+    }
+    const release = (): void => {
+      at.until = 0
+      el.removeEventListener('scroll', hold)
+      el.removeEventListener('touchstart', release)
+      el.removeEventListener('wheel', release)
+    }
+    requestAnimationFrame(() => {
+      if (pinch.current) return // a new pinch already
+      el.style.overflow = ''
+      frozen.current = false
+      el.addEventListener('scroll', hold)
+      el.addEventListener('touchstart', release, { once: true })
+      el.addEventListener('wheel', release, { once: true })
+      setTimeout(release, 600)
+    })
   }
   useLayoutEffect(settle, [zoom])
 
