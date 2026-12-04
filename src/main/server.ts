@@ -439,7 +439,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // DS.9 · the Home Screen widget: what's pressing on every project's board, and the Scriptable script that draws it
     if (url.pathname === '/api/widget') {
       const cur = D.currentProject().slug
-      const projects = D.listProjects().map((p) => ({ name: p.name, slug: p.slug, tickets: D.listTickets(p.slug) }))
+      const projects = D.listProjects().map((p) => ({ name: p.name, slug: p.slug, colour: p.colour, tickets: D.listTickets(p.slug) }))
       // the calendar's next two weeks (P12), for a widget with Parameter "calendar"
       let days: ReturnType<typeof agenda> = []
       try {

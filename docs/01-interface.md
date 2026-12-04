@@ -948,13 +948,23 @@ DS
 │                              Doing (★ first) › high priority › the top 3 of To do; a deadline still to come
 │                              shows beside it
 │                   Coming up  deadlines and reminders in the next 14 days not already in Now, soonest first
-│                   sizes: small = Now titles · medium = Now with labels · large = both · extra large (iPad) = two
-│                   columns · Lock Screen = top 1–3 / count of Now. Tap a row = that ticket (in Safari:
+│                   Summaries  every project with something on it, most pressing first (overdue › ringing / due ›
+│                              dated › doing), in its colour: "1 overdue · 3 reminders · 1 deadline · 1 doing"
+│                              (reminders and deadlines = the next 14 days; "2 to do" only when nothing is dated);
+│                              red when something's overdue or due, yellow when a reminder rings; the same line for
+│                              all projects together. Header: "All projects" (one project: its name)
+│                   sizes: small = the total + a line per project (3, or 2 and "+N more projects"); one project:
+│                   its counts + top 3 titles · medium = the total + a row per project (counts on the right), room
+│                   left = the most pressing tickets · large = the total, Now grouped under each project's row,
+│                   then Coming up · extra large (iPad) = the total + a column per project (top 3; the rest as a
+│                   line below), each its Now and Coming up · Lock Screen: inline = the total · rectangular =
+│                   "Project: counts" per project · circular = count of Now. Tap a row = that ticket (in Safari:
 │                   ?section=board&ticket=KEY; iOS can't open a Home Screen web app from a link)
 │                   Calendar   the same script with Parameter "calendar": the calendar's next 14 days (P12.3 agenda:
 │                              "Today", "Tomorrow", "This Sunday (6th Dec)"…, days with nothing left out, what's over
 │                              today left out): time · type mark (👥 📞 ⚑ 🔔…) · title, the project's colour as a bar;
-│                              overdue deadlines red, ringing reminders yellow · small = 4 rows · medium = 4 with marks ·
+│                              overdue deadlines red, ringing reminders yellow · small = what's next + the next 2 days
+│                              counted ("Tomorrow · 2 events · 1 deadline") · medium = 3 days counted beside the next 4 ·
 │                              large = 11 · extra large = two columns · Lock Screen = the next 1–3 ("Tomorrow 10:00 …") /
 │                              how many today. Tap = the calendar (a deadline or reminder: its ticket)
 │                   run in Scriptable: a sheet asks which to preview (Board | Calendar)

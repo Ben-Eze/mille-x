@@ -63,7 +63,7 @@ const ago = (iso) => {
   return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'
 }
 
-function row(parent, it, size, showLabel) {
+function row(parent, it, size, showLabel, inGroup) {
   const s = parent.addStack()
   s.layoutHorizontally()
   s.centerAlignContent()
@@ -78,7 +78,7 @@ function row(parent, it, size, showLabel) {
   t.lineLimit = 1
   if (showLabel) {
     s.addSpacer()
-    const l = s.addText((it.project ? it.project + ' · ' : '') + it.label)
+    const l = s.addText((it.project && !inGroup ? it.project + ' · ' : '') + it.label)
     l.font = Font.systemFont(size - 2)
     l.textColor = new Color(it.colour)
     l.lineLimit = 1
@@ -113,7 +113,8 @@ function header(w, d) {
   const a = s.addText('mille-X')
   a.font = Font.boldSystemFont(13)
   a.textColor = new Color(C.accent)
-  const sub = MODE === 'calendar' ? 'Calendar' : d && d.project
+  const ps = (d && d.projects) || []
+  const sub = MODE === 'calendar' ? 'Calendar' : ps.length > 1 ? 'All projects' : ps.length ? ps[0].name : d && d.project
   if (fam !== 'small' && sub) {
     const p = s.addText('  ' + sub)
     p.font = Font.systemFont(12)
@@ -130,7 +131,254 @@ function header(w, d) {
 }
 
 
+// ---------------------------------------------------------------- board summaries (every project)
+
+const text = (parent, str, font, colour, lines) => {
+  const t = parent.addText(str)
+  t.font = font
+  t.textColor = new Color(colour)
+  t.lineLimit = lines || 1
+  return t
+}
+const muted = (parent, str, size) => text(parent, str, Font.systemFont(size), C.faint)
+const more = (parent, n, what, size) => {
+  if (n > 0) muted(parent, '+' + n + ' more' + (what ? ' ' + what + (n === 1 ? '' : 's') : ''), size)
+}
+
+// "3 deadlines · 2 reminders", every project together
+function totalLine(parent, d, size) {
+  const t = text(parent, d.total.line, Font.semiboldSystemFont(size), d.total.alert || C.text, 2)
+  t.minimumScaleFactor = 0.8
+}
+
+// ● Project   3 reminders · 1 deadline (stacked: the counts on a line of their own)
+function projLine(parent, p, size, stacked) {
+  const s = parent.addStack()
+  s.layoutHorizontally()
+  s.centerAlignContent()
+  s.spacing = 5
+  text(s, '●', Font.systemFont(size - 3), p.colour)
+  text(s, p.name, Font.semiboldSystemFont(size), C.text)
+  s.addSpacer()
+  if (!stacked) {
+    const l = text(s, p.line, Font.systemFont(size - 1), p.alert || C.muted)
+    l.minimumScaleFactor = 0.85
+    return
+  }
+  const r = parent.addStack()
+  r.layoutHorizontally()
+  r.addSpacer(size)
+  const l = text(r, p.line, Font.systemFont(size - 1), p.alert || C.muted)
+  l.minimumScaleFactor = 0.85
+  r.addSpacer()
+}
+
+// the pressing tickets under their project's line, projects most pressing first; budget = lines
+function grouped(parent, d, budget, size) {
+  let used = 0
+  let shown = 0
+  for (const p of d.projects) {
+    const mine = d.now.filter((it) => it.slug === p.slug)
+    if (!mine.length) continue
+    if (used + 2 > budget) break
+    if (d.projects.length > 1) {
+      projLine(parent, p, size, false)
+      parent.addSpacer(2)
+      used++
+    }
+    for (const it of mine) {
+      if (used >= budget) break
+      row(parent, it, size - 1, true, true)
+      parent.addSpacer(2)
+      used++
+      shown++
+    }
+    parent.addSpacer(4)
+  }
+  more(parent, d.counts.now - shown, '', size - 3)
+}
+
+function boardSmall(w, d) {
+  const ps = d.projects
+  if (!ps.length) return void muted(w, 'Nothing pressing', 12)
+  if (ps.length === 1) {
+    projLine(w, ps[0], 12, true)
+    w.addSpacer(6)
+    for (const it of d.now.slice(0, 3)) {
+      row(w, it, 11, false, true)
+      w.addSpacer(2)
+    }
+    return
+  }
+  totalLine(w, d, 13)
+  w.addSpacer(6)
+  const show = ps.length <= 3 ? ps : ps.slice(0, 2)
+  for (const p of show) {
+    projLine(w, p, 12, true)
+    w.addSpacer(4)
+  }
+  more(w, ps.length - show.length, 'project', 10)
+}
+
+function boardMedium(w, d) {
+  const ps = d.projects
+  if (!ps.length) return void muted(w, 'Nothing pressing', 13)
+  let lines = 4
+  totalLine(w, d, 14)
+  w.addSpacer(6)
+  const show = ps.length === 1 ? [] : ps.length <= 4 ? ps : ps.slice(0, 3)
+  for (const p of show) {
+    projLine(w, p, 13, false)
+    w.addSpacer(4)
+    lines--
+  }
+  if (show.length && ps.length > show.length) return void more(w, ps.length - show.length, 'project', 11)
+  // room left: the most pressing tickets
+  if (lines > 0) w.addSpacer(2)
+  for (const it of d.now.slice(0, lines)) {
+    row(w, it, 12, true)
+    w.addSpacer(2)
+  }
+}
+
+function boardLarge(w, d) {
+  if (!d.projects.length) return void muted(w, 'Nothing pressing', 13)
+  totalLine(w, d, 15)
+  w.addSpacer(8)
+  grouped(w, d, d.soon.length ? 10 : 15, 13)
+  if (!d.soon.length) return
+  w.addSpacer(6)
+  section(w, 'Coming up', d.soon, d.counts.soon, 4, 13, true)
+}
+
+// extra large (iPad): a column per project, most pressing first
+function boardXL(w, d) {
+  const ps = d.projects
+  if (ps.length < 2) {
+    const s = w.addStack()
+    s.layoutHorizontally()
+    s.spacing = 18
+    const l = s.addStack()
+    l.layoutVertically()
+    const r = s.addStack()
+    r.layoutVertically()
+    if (ps.length) {
+      totalLine(l, d, 15)
+      l.addSpacer(6)
+    }
+    section(l, 'Now', d.now, d.counts.now, ps.length ? 8 : 9, 14, true)
+    l.addSpacer()
+    section(r, 'Coming up', d.soon, d.counts.soon, 9, 14, true)
+    r.addSpacer()
+    return
+  }
+  totalLine(w, d, 15)
+  w.addSpacer(8)
+  const cols = ps.slice(0, 3)
+  const s = w.addStack()
+  s.layoutHorizontally()
+  s.spacing = 16
+  const width = Math.floor((680 - 16 * (cols.length - 1)) / cols.length)
+  for (const p of cols) {
+    const c = s.addStack()
+    c.layoutVertically()
+    c.size = new Size(width, 0)
+    projLine(c, p, 14, true)
+    c.addSpacer(6)
+    const mine = d.now.filter((it) => it.slug === p.slug).concat(d.soon.filter((it) => it.slug === p.slug))
+    for (const it of mine.slice(0, 8)) {
+      row(c, it, 13, true, true)
+      c.addSpacer(3)
+    }
+    if (!mine.length) muted(c, 'nothing pressing', 12)
+    c.addSpacer()
+  }
+  if (ps.length > cols.length) {
+    w.addSpacer(4)
+    muted(w, '+ ' + ps.slice(3).map((p) => p.name + ': ' + p.line).join('  ·  '), 11)
+  }
+}
+
+// Lock Screen: no colours; a line per project
+function boardAccessory(w, d) {
+  if (fam === 'accessoryCircular') {
+    const t = w.addText(String(d ? d.counts.now : '–'))
+    t.font = Font.boldSystemFont(22)
+    t.centerAlignText()
+    return
+  }
+  if (!d) return void w.addText('mille-X: laptop away')
+  const ps = d.projects || []
+  if (fam === 'accessoryInline') return void w.addText(d.total ? d.total.line : d.counts.now + ' pressing')
+  if (!ps.length) return void w.addText('Nothing pressing')
+  const lines = ps.length === 1 ? [ps[0].line].concat(d.now.slice(0, 2).map((it) => it.title)) : (ps.length <= 3 ? ps : ps.slice(0, 2)).map((p) => p.name + ': ' + p.line)
+  if (ps.length > 3) lines.push('+' + (ps.length - 2) + ' more projects')
+  for (const l of lines) {
+    const t = w.addText(l)
+    t.font = Font.systemFont(12)
+    t.lineLimit = 1
+  }
+}
+
 // ---------------------------------------------------------------- calendar (Parameter: calendar)
+// "2 events · 1 deadline"
+function daySummary(day) {
+  const n = { event: 0, deadline: 0, remind: 0 }
+  for (const e of day.entries) n[e.kind] = (n[e.kind] || 0) + 1
+  const p = (k, one) => (n[k] ? n[k] + ' ' + one + (n[k] === 1 ? '' : 's') : '')
+  return [p('event', 'event'), p('deadline', 'deadline'), p('remind', 'reminder')].filter(Boolean).join(' · ')
+}
+const dayName = (day) => day.label.split(' (')[0]
+const dayColour = (day) => (day.label === 'Today' ? C.accent : C.muted)
+
+// the days ahead, a line of counts each
+function daySummaries(parent, days, max, size, stacked, noMore) {
+  for (const day of days.slice(0, max)) {
+    const alert = day.entries.find((e) => e.alert)
+    if (stacked) {
+      text(parent, dayName(day), Font.semiboldSystemFont(size - 1), dayColour(day))
+      text(parent, daySummary(day), Font.systemFont(size - 1), (alert && alert.alert) || C.text)
+      parent.addSpacer(4)
+    } else {
+      const s = parent.addStack()
+      s.layoutHorizontally()
+      s.spacing = 6
+      text(s, dayName(day), Font.semiboldSystemFont(size - 1), dayColour(day))
+      s.addSpacer()
+      text(s, daySummary(day), Font.systemFont(size - 1), (alert && alert.alert) || C.text)
+      parent.addSpacer(3)
+    }
+  }
+  if (!noMore) more(parent, days.length - max, 'day', size - 3)
+}
+
+// small: what's next, then the next days counted
+function calendarSmall(w, days) {
+  if (!days.length) return void muted(w, 'Nothing on in the next two weeks', 12)
+  const e = days[0].entries[0]
+  text(w, (days[0].label === 'Today' ? '' : dayName(days[0]) + ' ') + e.time, Font.mediumMonospacedSystemFont(11), e.alert || dayColour(days[0]))
+  text(w, e.title, Font.semiboldSystemFont(13), e.alert || C.text, 2)
+  w.addSpacer(6)
+  daySummaries(w, days, 2, 12, true)
+}
+
+// medium: the days counted on the left, the next few on the right
+function calendarMedium(w, days) {
+  if (!days.length) return void muted(w, 'Nothing on in the next two weeks', 13)
+  const s = w.addStack()
+  s.layoutHorizontally()
+  s.spacing = 14
+  const l = s.addStack()
+  l.layoutVertically()
+  l.size = new Size(118, 0)
+  daySummaries(l, days, 3, 12, true, true)
+  l.addSpacer()
+  const r = s.addStack()
+  r.layoutVertically()
+  agendaList(r, days, 4, 12, true)
+  r.addSpacer()
+}
+
 
 function calRow(parent, e, size, icons) {
   const s = parent.addStack()
@@ -185,8 +433,8 @@ function agendaList(parent, days, maxRows, size, icons) {
 
 function calendarBody(w, d) {
   const days = d.days || []
-  if (fam === 'small') agendaList(w, days, 4, 12, false)
-  else if (fam === 'medium') agendaList(w, days, 4, 13, true)
+  if (fam === 'small') calendarSmall(w, days)
+  else if (fam === 'medium') calendarMedium(w, days)
   else if (fam === 'extraLarge') {
     // two columns: the days split where the rows are about even
     const all = days.reduce((n, x) => n + x.entries.length, 0)
@@ -236,21 +484,8 @@ async function build() {
     calendarAccessory(w, d)
     return w
   }
-  if (fam === 'accessoryInline' || fam === 'accessoryRectangular' || fam === 'accessoryCircular') {
-    // Lock Screen: the top one or two, no colours
-    const top = d ? d.now.concat(d.soon) : []
-    if (fam === 'accessoryCircular') {
-      const t = w.addText(String(d ? d.counts.now : '–'))
-      t.font = Font.boldSystemFont(22)
-      t.centerAlignText()
-      return w
-    }
-    if (!top.length) w.addText(d ? 'Nothing pressing' : 'mille-X: laptop away')
-    for (const it of top.slice(0, fam === 'accessoryInline' ? 1 : 3)) {
-      const t = w.addText(it.title + (it.why === 'doing' || it.why === 'todo' ? '' : ' · ' + it.label))
-      t.font = Font.systemFont(12)
-      t.lineLimit = 1
-    }
+  if (fam.startsWith('accessory')) {
+    boardAccessory(w, d)
     return w
   }
   w.backgroundColor = new Color(C.bg)
@@ -262,29 +497,14 @@ async function build() {
     t.textColor = new Color(C.muted)
     return w
   }
+  // a copy kept from before the summaries (laptop away since): the plain list
+  if (MODE !== 'calendar' && !d.projects) d.projects = []
   if (MODE === 'calendar') calendarBody(w, d)
-  else if (fam === 'small') {
-    section(w, 'Now', d.now, d.counts.now, 4, 12, false)
-  } else if (fam === 'medium') {
-    const both = d.now.slice(0, 4)
-    section(w, 'Now', both, d.counts.now, 4, 13, true)
-  } else if (fam === 'extraLarge') {
-    const s = w.addStack()
-    s.layoutHorizontally()
-    s.spacing = 18
-    const l = s.addStack()
-    l.layoutVertically()
-    const r = s.addStack()
-    r.layoutVertically()
-    section(l, 'Now', d.now, d.counts.now, 9, 14, true)
-    l.addSpacer()
-    section(r, 'Coming up', d.soon, d.counts.soon, 9, 14, true)
-    r.addSpacer()
-  } else {
-    section(w, 'Now', d.now, d.counts.now, 6, 13, true)
-    w.addSpacer(8)
-    section(w, 'Coming up', d.soon, d.counts.soon, 4, 13, true)
-  }
+  else if (!d.total) section(w, 'Now', d.now, d.counts.now, fam === 'large' || fam === 'extraLarge' ? 9 : 4, 13, fam !== 'small')
+  else if (fam === 'small') boardSmall(w, d)
+  else if (fam === 'medium') boardMedium(w, d)
+  else if (fam === 'extraLarge') boardXL(w, d)
+  else boardLarge(w, d)
   w.addSpacer()
   return w
 }
