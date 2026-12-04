@@ -76,6 +76,6 @@ console.log('graph: all passed')
   assert.deepEqual([...cluster('lonely', es2)], ['lonely'])
   assert.equal(sizeStop(GRAPH_SIZES[3].r), 3)
   const g = strokeGeometry({ points: [[0.1, 0.1], [0.2, 0.15], [0.3, 0.1]], tool: 'pen', arrow: 'both' }, 800, 1040)
-  assert.equal((g.head?.match(/Z/g) ?? []).length, 2, 'two arrowheads')
+  assert.equal((g.head?.match(/M/g) ?? []).length, 2, 'two arrowheads')
   console.log('graph clusters: all passed')
 }

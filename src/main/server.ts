@@ -1,7 +1,7 @@
 // D1/D2/DS · companion server: serves the iPad/phone web app and a small sync API on the local network.
 // Pairing: the QR code carries a random token; every API call must send it. The laptop is the master copy.
 // (HTTPS via Tailscale, needed for offline mode and iOS clipboard, is the next step; this is plain HTTP on your LAN.)
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
@@ -512,6 +512,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       // Named by citation key: "Open in GoodNotes" keeps the name, so its export finds the paper again (D1, P5.4)
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(f.path).size, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}` })
       return void createReadStream(f.path).pipe(res)
+    }
+    if (url.pathname === '/api/inklog' && req.method === 'POST') {
+      // D1.3 diagnostics: the Pencil's raw samples for a few strokes (the iPad sends the first ones after the reader
+      // opens), kept on this computer (not in the research folder), the last 20, to tune drawing on real input
+      const b = await body<{ rows?: unknown[] }>(req)
+      if (!Array.isArray(b.rows) || b.rows.length > 5000) return json(res, 400, { error: 'Bad samples' })
+      const dir = join(app.getPath('userData'), 'ink-samples')
+      mkdirSync(dir, { recursive: true })
+      const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${String(devices.get(String(req.headers['x-device-id'] ?? ''))?.kind ?? 'device')}.json`
+      writeFileSync(join(dir, name), JSON.stringify(b))
+      for (const old of readdirSync(dir).filter((f) => f.endsWith('.json')).sort().slice(0, -20)) rmSync(join(dir, old), { force: true })
+      return json(res, 200, { ok: true })
     }
     if (url.pathname.startsWith('/api/ink/')) {
       const id = url.pathname.slice(9)
