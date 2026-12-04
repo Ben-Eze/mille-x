@@ -47,6 +47,17 @@ export function IPad(): ReactNode {
     if (follow && current && current !== doc?.id && remote?.library.some((i) => i.id === current && i.pdf)) read(current)
   }, [follow, current])
 
+  // D1.7 · the laptop's "show this on the iPad": open the paper there, once per request (and only a fresh one)
+  const goto = remote?.goto
+  const [place, setPlace] = useState<{ page: number; fy: number; id: string } | undefined>()
+  useEffect(() => {
+    if (!goto || localStorage.getItem('millex.gotoSeen') === goto.id || Date.now() - Date.parse(goto.at) > 120000) return
+    localStorage.setItem('millex.gotoSeen', goto.id)
+    if (doc?.id !== goto.item || doc.annotated) read(goto.item)
+    else go('read')
+    setPlace({ page: goto.page, fy: goto.fy, id: goto.id })
+  }, [goto?.id])
+
   if (!paired) return <div className="cmp ipad" style={{ position: 'relative' }}><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
   const reading = remote?.reading ?? []
   return (
@@ -90,7 +101,7 @@ export function IPad(): ReactNode {
       )}
       <main className="ip-main">
         {section === 'read' ? (
-          doc ? <Reader key={`${doc.id}-${doc.annotated}`} id={doc.id} annotated={doc.annotated} onSide={() => setSide(!side)} /> : (
+          doc ? <Reader key={`${doc.id}-${doc.annotated}`} id={doc.id} annotated={doc.annotated} onSide={() => setSide(!side)} place={place} /> : (
             <div className="c-view">
               {!side && <button className="c-icon" style={{ margin: 12 }} onClick={() => setSide(true)}><I n="side" /></button>}
               <Empty>Choose a paper from the reading list, or from Library.</Empty>

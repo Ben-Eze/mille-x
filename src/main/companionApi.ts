@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { app } from 'electron'
+import { BrowserWindow, app } from 'electron'
 import type { Item } from '@shared/types'
 import { checklist, STATUSES, type Ticket } from '@shared/tickets'
 import type { CItem, CNote, CTicket, Op, Snapshot } from '@shared/companion'
@@ -171,6 +171,13 @@ function run(op: Op, device: string): unknown {
       const n = op.note ? note(op.note) : null
       const where = n ? ` (Context: ${join(D.researchRoot(), 'projects', slug, 'notes', n.name)}.)` : ''
       return { status: askClaude(CLAUDE_TERMINAL, `${op.prompt}${where}`) }
+    }
+    case 'place.show': {
+      // D1.7: the iPad asks the laptop to show what it shows (the laptop's Reader opens it there).
+      if (!D.getItem(op.item)) return { missing: true }
+      BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('companion:place', { item: op.item, page: op.page, fy: op.fy, from }))
+      log('info', 'D1.7', `showing the ${from}'s place: ${op.item} p.${op.page}`)
+      return { ok: true }
     }
     case 'item.update': {
       const it = D.getItem(op.item)

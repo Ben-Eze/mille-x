@@ -8,6 +8,7 @@ import { extname, join, normalize } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
 import type { AnnObject, DeviceInfo, InkStroke } from '@shared/types'
+import type { Place, Snapshot } from '@shared/companion'
 import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { save } from './ingest'
@@ -28,6 +29,7 @@ export const PORT = process.argv.includes('--try') ? 4341 : process.argv.include
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
 
 let current: string | null = null
+let gotoPlace: Snapshot['goto'] | undefined
 const devices = new Map<string, DeviceInfo>()
 let devicesFile = ''
 let started = false
@@ -207,6 +209,7 @@ function state(): unknown {
     build: build(),
     project: d.project.name,
     current,
+    goto: gotoPlace && Date.now() - Date.parse(gotoPlace.at) < 10 * 60000 ? gotoPlace : undefined,
     reading: reading.map((i) => ({ id: i.id, title: i.title, short: `${i.authors[0]?.split(/\s+/).pop() ?? ''} ${i.year ?? ''}`.trim(), page: i.page, pages: i.pages, sent: i.tags.includes('ipad') })),
     shelf: d.shelf.slice(0, 40),
     trail: (d.trails.slice(-1)[0]?.item && D.getItem(d.trails.slice(-1)[0].item)?.title) ?? null,
@@ -600,6 +603,12 @@ export function startServer(listen = true, host = '0.0.0.0'): void {
     /* none yet */
   }
   ipcMain.on('state:current', (_e, id: string | null) => (current = id))
+  // D1.7: "show this on the iPad": kept in the snapshot; the iPad goes there once (by id)
+  ipcMain.handle('companion:showOnIpad', (_e, p: Place) => {
+    gotoPlace = { ...p, id: `${Date.now().toString(36)}`, at: new Date().toISOString() }
+    log('info', 'D1.7', `asked the iPad to show ${p.item} p.${p.page}`)
+    return true
+  })
   ipcMain.handle('devices:list', () => [...devices.values()])
   ipcMain.handle('devices:forget', (_e, id: string) => {
     devices.delete(id)

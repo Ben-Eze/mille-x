@@ -28,7 +28,7 @@ import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/compo
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
-import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
+import { authed, fetchCached, headers, pdfUrl, reportError, send, useCmp } from './state'
 import { I, Seg, Sheet, SyncDot } from './ui'
 import { READER_ICONS, type ReaderIcon, type ReaderIconName } from './readerIcons'
 
@@ -111,7 +111,37 @@ const clampZoom = (z: number): number => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z
 const r2 = (v: number): number => Math.round(v * 100) / 100
 const pathLen = (pts: InkPoint[]): number => pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0)
 
-export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: string; annotated?: boolean; onSide?: () => void }): ReactNode {
+// D1.7 · a place in the paper, the same on both screens: the page and how far down it, at the reading line (35% down
+// the view, as the laptop's spring). Pages added on the iPad (fractional keys) count as the end of the page before;
+// a page split by strips of paper counts as one page from its first piece to its last.
+const PLACE_AT = 0.35
+/** Where an element is in the stage's scrolled content (px from its top; offsetTop isn't, the stage isn't positioned) */
+const topIn = (stage: HTMLElement, el: HTMLElement): number => el.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop
+function pageSpan(stage: HTMLElement, key: number): { top: number; h: number } | null {
+  const rs = [...stage.querySelectorAll<HTMLElement>(`[data-page="${key}"]`)].filter((e) => e.offsetHeight).map((e) => ({ t: topIn(stage, e), h: e.getBoundingClientRect().height }))
+  if (!rs.length) return null
+  const top = Math.min(...rs.map((r) => r.t))
+  return { top, h: Math.max(...rs.map((r) => r.t + r.h)) - top }
+}
+function placeAt(stage: HTMLElement): { page: number; fy: number } | null {
+  const y = stage.scrollTop + stage.clientHeight * PLACE_AT
+  for (const el of stage.querySelectorAll<HTMLElement>('[data-page]')) {
+    if (!el.offsetHeight || topIn(stage, el) + el.getBoundingClientRect().height + 16 <= y) continue
+    const key = Number(el.dataset.page)
+    if (!Number.isInteger(key)) return { page: Math.max(1, Math.floor(key)), fy: 1 }
+    const s = pageSpan(stage, key)
+    return s ? { page: key, fy: Math.min(1, Math.max(0, (y - s.top) / s.h)) } : null
+  }
+  return null
+}
+function scrollToPlace(stage: HTMLElement, p: { page: number; fy: number }): boolean {
+  const s = pageSpan(stage, p.page)
+  if (!s) return false
+  stage.scrollTop = s.top + p.fy * s.h - stage.clientHeight * PLACE_AT
+  return true
+}
+
+export function Reader({ id, annotated: startAnnotated = false, onSide, place }: { id: string; annotated?: boolean; onSide?: () => void; place?: { page: number; fy: number; id: string } }): ReactNode {
   const item = useCmp((s) => s.remote?.library.find((i) => i.id === id) ?? s.remote?.reading.find((r) => r.id === id))
   const hasAnnotated = !!(item && 'annotated' in item && item.annotated)
   const [annotated, setAnnotated] = useState(startAnnotated && hasAnnotated)
@@ -288,6 +318,34 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
     const p = Number(localStorage.getItem(placeKey) ?? 1)
     if (p !== 1) setTimeout(() => stage.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView(), 50)
   }, [doc])
+  // D1.7 · the laptop asked to show a place here: go there once the pages are laid out
+  useEffect(() => {
+    if (!place || !doc) return
+    // Pages take their real heights as they render, so the place is held for a moment (until you touch the page)
+    let tries = 0
+    let held = 0
+    const el = stage.current
+    const stop = (): void => clearInterval(t)
+    const t = setInterval(() => {
+      if (++tries > 60) return stop()
+      if (!stage.current || !scrollToPlace(stage.current, place)) return
+      if (held++ === 0) say(`Showing the laptop's place: p.${place.page}`)
+      if (held > 12) stop()
+    }, 150)
+    el?.addEventListener('pointerdown', stop)
+    el?.addEventListener('wheel', stop)
+    return () => {
+      stop()
+      el?.removeEventListener('pointerdown', stop)
+      el?.removeEventListener('wheel', stop)
+    }
+  }, [place?.id, doc])
+  const showOnLaptop = (): void => {
+    const p = stage.current && placeAt(stage.current)
+    if (!p) return
+    send({ kind: 'place.show', item: id, ...p })
+    say(`Showing p.${p.page} on the laptop`)
+  }
   const onScroll = (): void => {
     const el = stage.current
     if (!el) return
@@ -902,6 +960,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
         {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
+        <button className="c-icon" data-spec-id="D1.7" onClick={showOnLaptop} aria-label="Show on the laptop" title="Show this place on the laptop"><I n="tolaptop" /></button>
         <button className="c-icon" onClick={() => setGn(true)} aria-label="GoodNotes" title="GoodNotes"><RI n="goodnotes" /></button>
         <SyncDot text={false} />
       </div>

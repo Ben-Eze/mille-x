@@ -34,7 +34,10 @@ const P: Record<string, string> = {
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4',
   shelf: 'M3 6h18M3 12h18M3 18h18',
-  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  // D1.7 (the laptop's drawings are used; these are stand-ins)
+  tolaptop: 'M3 4h11v7H3zM14 12h7v9h-7zM17 8l-2-2 2-2',
+  toipad: 'M3 4h11v7H3zM14 12h7v9h-7zM5 15v2a2 2 0 0 0 2 2h4'
 }
 export type CIcon = keyof typeof P
 
@@ -42,7 +45,8 @@ export type CIcon = keyof typeof P
 const LAPTOP: Partial<Record<CIcon, IconName>> = {
   board: 'kanban', notes: 'notepad', library: 'graph', read: 'page', claude: 'claude', plus: 'plus', more: 'more', back: 'back',
   close: 'close', search: 'search', side: 'sidepanel', pen: 'pencil', marker: 'marker', eraser: 'eraser', share: 'export',
-  copy: 'copy', send: 'send', follow: 'follow', sync: 'sync', camera: 'capture', shelf: 'shelf', edit: 'pencil'
+  copy: 'copy', send: 'send', follow: 'follow', sync: 'sync', camera: 'capture', shelf: 'shelf', edit: 'pencil',
+  tolaptop: 'tolaptop', toipad: 'toipad'
 }
 /** Pane icons drawn large (the detailed version the laptop's rail uses) at tab and sidebar sizes */
 const PANE_ICON = new Set<CIcon>(['board', 'notes', 'library', 'read', 'claude'])

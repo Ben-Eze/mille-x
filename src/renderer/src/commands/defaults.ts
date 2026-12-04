@@ -432,6 +432,7 @@ export function registerDefaults(): void {
     { id: 'reader.find', title: 'Reader: find in the PDF', group: 'Pane keys', keys: ['Ctrl+F'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-find')) },
     { id: 'reader.spring', title: 'Reader: set a spring / spring back', group: 'Pane keys', keys: ['B'], scope: 'reader', spec: 'P4.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-spring')) },
     { id: 'reader.springClear', title: 'Reader: remove the spring', group: 'Pane keys', keys: ['Shift+B'], scope: 'reader', spec: 'P4.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-spring', { detail: { clear: true } })) },
+    { id: 'reader.toIpad', title: 'Reader: show this place on the iPad', group: 'Pane keys', keys: ['I'], scope: 'reader', spec: 'D1.7', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-toipad')) },
     { id: 'reader.next', title: 'Reader: next page', group: 'Pane keys', keys: ['J'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: 500, behavior: 'smooth' }) },
     { id: 'reader.prev', title: 'Reader: previous page', group: 'Pane keys', keys: ['K'], scope: 'reader', spec: 'P4.2', run: () => activeReaderScroll()?.scrollBy({ top: -500, behavior: 'smooth' }) }
   )

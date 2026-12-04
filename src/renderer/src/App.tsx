@@ -21,7 +21,8 @@ import { Tips } from './components/Tip'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
-import { api, useData } from './state/data'
+import { api, itemById, useData } from './state/data'
+import { openItem } from './state/open'
 import { loadReminderSettings } from './state/tickets'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
@@ -79,6 +80,18 @@ function MainShell(): ReactNode {
   const overlay = useStore((s) => s.overlay)
   const focusMode = useStore((s) => s.focusMode)
   const devOpen = useStore((s) => s.devOpen)
+
+  // D1.7 · the iPad's "show this on the laptop": open the paper in the Reader at the iPad's page and height
+  useEffect(() => {
+    if (!window.millex || isWorkspace) return
+    return window.millex.on<{ item: string; page: number; fy: number; from: string }>('companion:place', (p) => {
+      const it = itemById(p.item)
+      if (!it) return
+      openItem(it)
+      useStore.getState().setPane('reader', { doc: it.id, gotoPage: p.page, gotoAt: p.fy })
+      useStore.getState().toast(`Showing where the ${p.from} is: p.${p.page}`, 'info')
+    })
+  }, [])
 
   useEffect(() => {
     window.millex?.getConfig().then((c) => {
