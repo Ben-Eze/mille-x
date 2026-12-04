@@ -33,12 +33,12 @@ export interface PenFilterOptions {
   minGap: number
 }
 
-// Tuned on synthetic handwriting put through a model of Safari's samples (12–40 px loops, 50–900 px/s): the line
-// trails the pen by ~1 px at writing speed (2–3 px when fast, well under the screen's own delay) and stays within
-// ~0.2 px of the true path; the turning noise drops ~10×.
-export const PEN_FILTER: PenFilterOptions = { minCutoff: 3.5, beta: 0.06, dCutoff: 4, pressureTau: 22, minGap: 0.6 }
-/** Each pass of the both-ways smoothing is this much lighter, so the two together smooth about as much as one. */
-export const SETTLE_K = 1.6
+// Chosen by feel on the iPad (Dec 2026, with sliders): smoothing kept light, so the line keeps up with the nib at
+// every speed. Whole-pixel steps are evened out by the look-ahead's fitted curve and the both-ways smoothing at
+// pen-up; the 1€ filter mostly evens out single-sample jumps.
+export const PEN_FILTER: PenFilterOptions = { minCutoff: 15, beta: 0.3, dCutoff: 4, pressureTau: 22, minGap: 0.6 }
+/** Each pass of the both-ways smoothing is this much lighter than the live one (chosen on the iPad: 1 / 0.65). */
+export const SETTLE_K = 1 / 0.65
 
 const alpha = (cutoff: number, dtS: number): number => {
   const tau = 1 / (2 * Math.PI * cutoff)

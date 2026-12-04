@@ -18,9 +18,8 @@ const PEN = 2.8
 const MARKER = 16
 
 /** How cleaned strokes (v: 2) are drawn: perfect-freehand's thinning (how much pressure changes the width),
- *  streamline (how much the outline trails its points) and smoothing. The iPad's tuning panel changes these
- *  (D1.3, while the feel is being tuned); everything else uses these values. */
-export const INK_LOOK = { thinning: 0.3, streamline: 0.28, smoothing: 0.38 }
+ *  streamline (how much the outline trails its points) and smoothing (kept as they were when tuned on the iPad). */
+const INK_LOOK = { thinning: 0.3, streamline: 0.28, smoothing: 0.38 } as const
 /** Arrowheads' arms as a share of the first ones' length (max(9, 3.4 × width + 6)): a stroke's own `head`, or this. */
 export const ARROW_HEAD = 0.4
 
