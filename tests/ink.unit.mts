@@ -78,6 +78,11 @@ import { ARROW_HEAD, arrowArm, arrowHead, centreLine, dashArray, strokeGeometry,
   assert.ok(Math.abs(n * d[0] + (n - 1) * d[1] - 200) < 0.05, 'n dashes and n-1 gaps fill the line exactly')
   assert.ok(d[0] + w > 2.5 * w && d[1] - w > 1.5 * w, 'dashes (not dots), with gaps')
   assert.equal(dashArray(8, w), undefined, 'too short for two dashes: solid')
+  // pen strokes: the same pattern however long the line gets (drawn dashes don't shift as it grows)
+  assert.equal(dashArray(120, w, false), dashArray(400, w, false))
+  const g1 = strokeGeometry({ points: [[0.1, 0.1], [0.2, 0.12], [0.3, 0.1]], tool: 'pen', dash: true, v: 2 }, 800, 1040)
+  const g2 = strokeGeometry({ points: [[0.1, 0.1], [0.2, 0.12], [0.3, 0.1], [0.4, 0.13], [0.5, 0.1]], tool: 'pen', dash: true, v: 2 }, 800, 1040)
+  assert.equal(g1.dash, g2.dash, 'a dashed stroke keeps its dashes as it grows')
   const c = centreLine([[0, 0], [10, 0], [20, 0], [30, 0]])
   assert.ok(Math.abs(c.length - 30) < 0.01, 'the centre line knows its length')
 }

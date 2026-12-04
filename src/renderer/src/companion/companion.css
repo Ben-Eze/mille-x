@@ -176,3 +176,29 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 
 /* A toggle that shows all its options; the one in use is drawn in orange */
 .r-opt { width: 44px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; margin: 0 2px; }
+
+/* D1.3 · icons over words: the maths dropdown, the lasso's actions, Transform's handles */
+.r-toolbar .r-tool.wide { display: inline-flex; gap: 5px; padding: 0 9px; }
+.r-caret { opacity: .7; }
+.r-size:disabled { opacity: .35; cursor: default; }
+.r-size { color: var(--text-2); }
+.r-size.on { color: var(--accent); }
+.r-menu-maths { left: 12px; transform: none; padding: 6px; }
+.r-menu-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text); font: 15px var(--font); cursor: pointer; text-align: left; }
+.r-menu-row.on { border-color: var(--accent); color: var(--accent); background: rgba(242,165,65,.08); }
+.r-selbtn { width: 40px; height: 38px; display: grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0; }
+.r-selbtn.on { border-color: var(--accent); color: var(--accent); background: rgba(242,165,65,.08); }
+.r-selbtn.bad { color: #FF8A8A; }
+.r-selcol { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-pane), 0 0 0 3px var(--line-strong); }
+.r-xf { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.r-xf-outline { position: absolute; inset: 0; overflow: visible; }
+.r-xf-deg { font: 600 13px var(--mono); fill: #2B5DA8; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+/* each handle: a big touch target, a small mark drawn in the middle */
+.r-xh { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; pointer-events: auto; touch-action: none; display: grid; place-items: center; cursor: grab; }
+.r-xh::before { content: ''; width: 12px; height: 12px; background: #fff; border: 2px solid #2B5DA8; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.r-xh.t::before, .r-xh.b::before { width: 20px; height: 8px; border-radius: 4px; }
+.r-xh.l::before, .r-xh.r::before { width: 8px; height: 20px; border-radius: 4px; }
+.r-xh.turn::before { display: none; }
+.r-xh.turn { color: #2B5DA8; }
+.r-xh.turn svg { width: 26px; height: 26px; padding: 4px; background: #fff; border: 2px solid #2B5DA8; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.25); box-sizing: border-box; }
+.r-xh.hidden { visibility: hidden; }
