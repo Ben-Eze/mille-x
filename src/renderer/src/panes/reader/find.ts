@@ -15,6 +15,8 @@ export interface PageText {
   /** per text item: its box [x, y, w, h] as fractions of the page, and its length (D1.3: marks without a text layer) */
   box?: [number, number, number, number][]
   len?: number[]
+  /** per text item: its text as printed (D1.3: a highlight keeps the words it covers) */
+  str?: string[]
 }
 
 export interface Match {
@@ -39,7 +41,7 @@ export function textIndex(doc: PDFDocumentProxy): Promise<PageText[]> {
         const page = await doc.getPage(n)
         const vp = page.getViewport({ scale: 1 })
         const tc = await page.getTextContent()
-        const pt: PageText = { text: '', item: [], at: [], pos: [], box: [], len: [] }
+        const pt: PageText = { text: '', item: [], at: [], pos: [], box: [], len: [], str: [] }
         let text = ''
         // The same items, in the same order, as the text layer's elements (those with a string).
         const items = tc.items.filter((i) => 'str' in i) as { str: string; hasEOL: boolean; transform: number[]; width: number }[]
@@ -49,6 +51,7 @@ export function textIndex(doc: PDFDocumentProxy): Promise<PageText[]> {
           pt.pos.push([x / vp.width, Math.max(0, y - h) / vp.height])
           pt.box!.push([x / vp.width, Math.max(0, y - h) / vp.height, (it.width * vp.scale) / vp.width, (h * 1.15) / vp.height])
           pt.len!.push(it.str.length)
+          pt.str!.push(it.str)
           for (let j = 0; j < it.str.length; j++) {
             const c = it.str[j]
             if (/\s/.test(c)) {
@@ -93,6 +96,49 @@ export function matchRects(pt: PageText, m: Match): [number, number, number, num
     out.push([box[0] + (a / len) * box[2], box[1], ((b + 1 - a) / len) * box[2], box[3]])
   }
   return out
+}
+
+/** D1.3 · The character nearest a point on the page (fractions), as an offset in the page's text, or null when no
+ *  text is within `reach` (a fraction of the page). Lines count closer than columns: a point between two lines picks
+ *  the line it's on rather than the text beside it. */
+export function charAt(pt: PageText, x: number, y: number, reach = 0.06): number | null {
+  let best = -1
+  let bd = Infinity
+  pt.box?.forEach((b, i) => {
+    if (!pt.len?.[i] || b[2] <= 0) return
+    const dx = x < b[0] ? b[0] - x : x > b[0] + b[2] ? x - b[0] - b[2] : 0
+    const dy = y < b[1] ? b[1] - y : y > b[1] + b[3] ? y - b[1] - b[3] : 0
+    const d = dx + 3 * dy
+    if (d < bd) [bd, best] = [d, i]
+  })
+  if (best < 0 || bd > reach) return null
+  const b = pt.box![best]
+  const len = pt.len![best]
+  const at = Math.max(0, Math.min(len - 1, Math.floor(((x - b[0]) / b[2]) * len)))
+  let k: number | null = null
+  let kd = Infinity
+  for (let j = 0; j < pt.item.length; j++) {
+    if (pt.item[j] !== best || pt.at[j] < 0) continue
+    const d = Math.abs(pt.at[j] - at)
+    if (d < kd) [kd, k] = [d, j]
+  }
+  return k
+}
+
+/** D1.3 · The words from offset a to offset b (either order; whole words): their offsets, their rectangles on the page
+ *  (fractions, one per text item; merge them into lines with highlights.ts mergeRects) and their text as printed. */
+export function wordsBetween(pt: PageText, a: number, b: number): { s: number; e: number; rects: [number, number, number, number][]; text: string } {
+  let s = Math.min(a, b)
+  let e = Math.max(a, b) + 1
+  while (s > 0 && pt.text[s - 1] !== ' ') s--
+  while (e < pt.text.length && pt.text[e] !== ' ') e++
+  let text = ''
+  for (let k = s; k < e; k++) {
+    const i = pt.item[k]
+    const j = pt.at[k]
+    text += j < 0 ? ' ' : (pt.str?.[i]?.[j] ?? pt.text[k])
+  }
+  return { s, e, rects: matchRects(pt, { page: 0, s, e, fx: 0, fy: 0 }), text: text.replace(/\s+/g, ' ').trim() }
 }
 
 /** All matches of `q`, page by page, in reading order. */

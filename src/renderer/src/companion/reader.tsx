@@ -22,12 +22,15 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
+import type { AnnObject, Highlight, InkPoint, InkStroke } from '@shared/types'
 import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, isStrip, lassoSelect, newPageKey, pageLayout, mapXY, moved, newId, nodeAt, pageOrder, rectPoly, scaleAbout, snap45, tidy, transformed, turnAbout, type Affine, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
-import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
+import { charAt, matchRects, search, textIndex, wordsBetween, type Match, type PageText } from '../panes/reader/find'
+import { mergeRects, padBlock } from '../panes/reader/highlights'
+import { chapters as readChapters, type Chapter } from '../panes/reader/outline'
+import { CHAPTER_AT, PageScrubber } from '@/components/PageScrubber'
 import { fetchCached, headers, pdfUrl, reportError, send, useCmp, type InkOp } from './state'
 import { I, Sheet, SyncDot } from './ui'
 import { HOLD_MS as TRACK_HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from './track'
@@ -44,16 +47,13 @@ const ZOOM_MAX = 4
 const GAP = 18
 const PAD = 20
 const HOLD_MS = 700
-interface Hl {
-  id: string
-  page: number
-  rects: [number, number, number, number][]
-  colour: string
-}
-/** One undoable change: each stroke/object before and after (null = didn't exist / removed). */
+/** A text highlight (the laptop's, or one made here with the highlighter on text) */
+type Hl = Pick<Highlight, 'id' | 'page' | 'rects' | 'colour'> & Partial<Highlight>
+/** One undoable change: each stroke/object/highlight before and after (null = didn't exist / removed). */
 interface Change {
   s: [InkStroke | null, InkStroke | null][]
   o: [AnnObject | null, AnnObject | null][]
+  h?: [Hl | null, Hl | null][]
 }
 interface Pinch {
   d0: number
@@ -83,6 +83,8 @@ type Live =
   | { page: number; kind: 'eraser'; at: XY; r: number }
   /** the selection being scaled, turned or mirrored (square page units, see shared/graph.ts Affine) */
   | { page: number; kind: 'xform'; m: Affine; turn?: number }
+  /** the highlighter on text: the words from the character it landed on to the one it's on now */
+  | { page: number; kind: 'texthl'; a: number; b: number; rects: [number, number, number, number][]; colour: string; from: XY; moved: boolean }
 const PAINTED = new Set<Live['kind']>(['ink', 'eraser', 'lasso'])
 /** A page's live painter: what to paint, or 'commit' (the stroke is being saved: clear once it's drawn below). */
 type Painter = (what: LivePaint | null | 'commit') => void
@@ -111,11 +113,12 @@ const save = (k: string, v: unknown): void => {
 }
 const clampZoom = (z: number): number => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))
 const r2 = (v: number): number => Math.round(v * 100) / 100
+const r4 = (v: number): number => Math.round(v * 10000) / 10000
 const pathLen = (pts: InkPoint[]): number => pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0)
 
 /** DS.2 · the laptop's drawings with this iPad's changes that haven't reached it yet laid over (as the laptop will
  *  merge them: by id; a removed node takes its edges) */
-function withPending(ink: InkStroke[], objects: AnnObject[], ops: InkOp[]): { ink: InkStroke[]; objects: AnnObject[] } {
+function withPending(ink: InkStroke[], objects: AnnObject[], ops: InkOp[], hls: Hl[] = []): { ink: InkStroke[]; objects: AnnObject[]; hls: Hl[] } {
   const merge = <T extends { id: string }>(cur: T[], put: T[] = [], drop: string[] = []): T[] => {
     const gone = new Set(drop)
     const next = new Map(put.filter((x) => !gone.has(x.id)).map((x) => [x.id, x]))
@@ -125,9 +128,10 @@ function withPending(ink: InkStroke[], objects: AnnObject[], ops: InkOp[]): { in
   for (const op of ops) {
     ink = merge(ink, op.add, op.erase)
     objects = merge(objects, op.upsert, op.remove)
+    hls = merge(hls, op.hlAdd, op.hlRemove)
   }
   const nodes = new Set(objects.filter((o) => o.kind === 'node').map((o) => o.id))
-  return { ink, objects: objects.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to))) }
+  return { ink, objects: objects.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to))), hls }
 }
 /** the same list (same ids, same objects in order), so a refresh that changes nothing doesn't redraw */
 const same = <T extends { id: string }>(a: T[], b: T[]): boolean => a.length === b.length && a.every((x, i) => x.id === b[i].id && JSON.stringify(x) === JSON.stringify(b[i]))
@@ -197,6 +201,12 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const eraserR = eraserSizes[eraserIdx] ?? 0.016
   const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter' | 'eraser'; i: number } | null>(null)
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>(() => load('millex.lassoKind', 'free'))
+  /** the highlighter: freehand ink (the iPad's way) or on the text, word by word (the laptop's way) */
+  const [markMode, setMarkMode] = useState<'free' | 'text'>(() => load('millex.markMode', 'free'))
+  /** the paper's chapters (its bookmarks, or the headings in its text): Pages sheet and the scrubber's marks */
+  const [chapterList, setChapterList] = useState<Chapter[]>([])
+  /** every page's text, for the highlighter on text (read once the highlighter is set to text) */
+  const [texts, setTexts] = useState<PageText[] | null>(null)
   /** the lasso's Transform: handles on the selection; `thick`: line widths scale with it */
   const [xmode, setXmode] = useState(false)
   const [thick, setThick] = useState<boolean>(() => load('millex.xformThick', true))
@@ -267,6 +277,26 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   useEffect(() => save('millex.eraserSizes', eraserSizes), [eraserSizes])
   useEffect(() => save('millex.penHead', penHead), [penHead])
   useEffect(() => save('millex.lassoKind', lassoKind), [lassoKind])
+  useEffect(() => save('millex.markMode', markMode), [markMode])
+  // The page text, read once the highlighter is on text (find reads the same, once per paper)
+  useEffect(() => {
+    setTexts(null)
+    setChapterList([])
+    if (!doc) return
+    let gone = false
+    // the chapters once the pages are up (reading the text of every page takes a moment)
+    const t = setTimeout(() => void readChapters(doc).then((c) => !gone && setChapterList(c)).catch(() => undefined), 1500)
+    return () => {
+      gone = true
+      clearTimeout(t)
+    }
+  }, [doc])
+  useEffect(() => {
+    if (!doc || texts || tool !== 'highlighter' || markMode !== 'text') return
+    let gone = false
+    void textIndex(doc).then((t) => !gone && setTexts(t))
+    return () => void (gone = true)
+  }, [doc, texts, tool, markMode])
   useEffect(() => save('millex.xformThick', thick), [thick])
   // What's in hand is kept too (the tool, which colour and size of each, dashed, arrows, text size), so the next paper
   // or the next visit starts as you left it rather than with the middle size. Putting the tool down isn't kept.
@@ -314,7 +344,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     }
   }, [id])
 
-  // DS.2 · The drawings, from the laptop: when the paper opens, then again every few seconds and when the app comes
+  // DS.2 · The drawings (and highlights), from the laptop: when the paper opens, then again every few seconds and when the app comes
   // back (unchanged → the laptop answers 204), so what's on the laptop is what's here: nothing drawn here can hide on
   // the laptop only. Changes not sent yet are laid over what comes back, and a reply that crossed a change made or
   // sent meanwhile is skipped (the next one has it). Only ever reads: nothing is deleted on either side by this.
@@ -331,13 +361,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       try {
         const r = await fetch(`/api/annot/${id}`, { headers: { ...headers(), 'X-Have': tag } })
         if (r.status === 200 && !stop) {
-          const a = (await r.json()) as { ink?: InkStroke[]; objects?: AnnObject[] }
+          const a = (await r.json()) as { ink?: InkStroke[]; objects?: AnnObject[]; highlights?: Hl[] }
           const q = mine()
           if (localGen.current === gen && q.length === q0.length && q.every((op, i) => op === q0[i])) {
-            const m = withPending(a.ink ?? [], a.objects ?? [], q)
+            // the highlights too: the laptop's, and the ones made here (on text)
+            const m = withPending(a.ink ?? [], a.objects ?? [], q, a.highlights ?? [])
             tag = r.headers.get('X-Etag') ?? ''
             setStrokes((cur) => (same(cur, m.ink) ? cur : m.ink))
             setObjects((cur) => (same(cur, m.objects) ? cur : m.objects))
+            if (a.highlights) setHls((cur) => (same(cur, m.hls) ? cur : m.hls))
           }
         }
       } catch {
@@ -422,6 +454,46 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       el?.removeEventListener('wheel', stop)
     }
   }, [place?.id, doc])
+  // ---------------------------------------------------------------------------------------------- P4.7 spring
+  // As on the laptop: the spring button plants a spring where you're reading; pressed again it springs you back there,
+  // and the spring moves to where you were, so it bounces between two places. Hold the button to remove it. One per
+  // paper, kept on this iPad.
+  const springKey = `millex.spring:${id}`
+  const [spring, setSpringNow] = useState<{ page: number; fy: number } | null>(() => load(springKey, null))
+  const [springDir, setSpringDir] = useState<'up' | 'down' | null>(null)
+  const [landing, setLanding] = useState<{ page: number; fy: number; key: number } | null>(null)
+  useEffect(() => setSpringNow(load(springKey, null)), [id])
+  const setSpring = (p: { page: number; fy: number } | null): void => {
+    setSpringNow(p)
+    if (p) save(springKey, p)
+    else localStorage.removeItem(springKey)
+  }
+  const springDirOf = (): void => {
+    const el = stage.current
+    const sp = spring && el ? pageSpan(el, spring.page) : null
+    if (!el || !spring || !sp) return setSpringDir(null)
+    const y = sp.top + spring.fy * sp.h - el.scrollTop
+    setSpringDir(y < 12 ? 'up' : y > el.clientHeight - 12 ? 'down' : null)
+  }
+  useEffect(springDirOf, [spring, zoom, doc, layout])
+  const springNow = (): void => {
+    const el = stage.current
+    const here = el && placeAt(el)
+    if (!el || !here) return
+    if (!spring) {
+      setSpring(here)
+      return say(`Spring set on p.${here.page} · press again to spring back here (hold to remove)`)
+    }
+    const sp = pageSpan(el, spring.page)
+    const hp = pageSpan(el, here.page)
+    if (sp && hp && Math.abs(sp.top + spring.fy * sp.h - (hp.top + here.fy * hp.h)) < 60) return say('You are at the spring · hold the button to remove it')
+    userMoved()
+    scrollToPlace(el, spring)
+    setLanding({ ...spring, key: Date.now() })
+    setSpring(here)
+  }
+  const springHold = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false })
+
   const showOnLaptop = (): void => {
     const p = stage.current && placeAt(stage.current)
     if (!p) return
@@ -546,6 +618,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       setCurrent(cur)
       localStorage.setItem(placeKey, String(cur))
     }
+    if (spring) springDirOf()
   }
 
   // ---------------------------------------------------------------------------------------------- pinch and pan
@@ -707,8 +780,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   // ---------------------------------------------------------------------------------------------- changes and undo
   const apply = useCallback(
     (c: Change, record = true): void => {
-      if (!c.s.length && !c.o.length) return
+      if (!c.s.length && !c.o.length && !c.h?.length) return
       localGen.current++
+      const hAfter = new Map((c.h ?? []).map(([b, a]) => [(a ?? b)!.id, a]))
+      if (hAfter.size)
+        setHls((cur) => {
+          const out = cur.filter((x) => !hAfter.has(x.id) || hAfter.get(x.id)).map((x) => hAfter.get(x.id) ?? x)
+          for (const [i, a] of hAfter) if (a && !cur.some((x) => x.id === i)) out.push(a)
+          return out
+        })
       const sAfter = new Map(c.s.map(([b, a]) => [(a ?? b)!.id, a]))
       const oAfter = new Map(c.o.map(([b, a]) => [(a ?? b)!.id, a]))
       setStrokes((cur) => {
@@ -728,7 +808,10 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         add: [...sAfter.values()].filter((x): x is InkStroke => !!x),
         erase: [...sAfter].filter(([, a]) => !a).map(([i]) => i),
         upsert: [...oAfter.values()].filter((x): x is AnnObject => !!x),
-        remove: [...oAfter].filter(([, a]) => !a).map(([i]) => i)
+        remove: [...oAfter].filter(([, a]) => !a).map(([i]) => i),
+        ...(hAfter.size
+          ? { hlAdd: [...hAfter.values()].filter((x): x is Hl => !!x) as Highlight[], hlRemove: [...hAfter].filter(([, a]) => !a).map(([i]) => i) }
+          : {})
       })
       if (record) {
         undo.current.push(c)
@@ -738,7 +821,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     },
     [id, queueInk]
   )
-  const invert = (c: Change): Change => ({ s: c.s.map(([b, a]) => [a, b]), o: c.o.map(([b, a]) => [a, b]) })
+  const invert = (c: Change): Change => ({ s: c.s.map(([b, a]) => [a, b]), o: c.o.map(([b, a]) => [a, b]), h: c.h?.map(([b, a]) => [a, b]) })
   const undoOne = (): void => {
     const c = undo.current.pop()
     if (!c) return
@@ -767,8 +850,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
-  st.current = { splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
+  const st = useRef({ splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy })
+  st.current = { splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
   const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -815,6 +898,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             if (hit) putObjects(withEdges([hit]), [])
             return
           }
+        }
+        // The highlighter on text: from the word it lands on (a PDF page with text; elsewhere it draws as ink)
+        const pt = c.tool === 'highlighter' && c.markMode === 'text' && Number.isInteger(page) ? c.texts?.[page - 1] : undefined
+        if (pt && pt.text.trim()) {
+          const k = charAt(pt, xy[0], xy[1])
+          if (k === null) return
+          const w = wordsBetween(pt, k, k)
+          setL({ page, kind: 'texthl', a: k, b: k, rects: mergeRects(w.rects), colour: c.markColours[c.markIdx], from: xy, moved: false })
+          return
         }
         if (c.tool === 'pen' || c.tool === 'highlighter') {
           hold.current.at = xy
@@ -880,6 +972,13 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             : null
           return setL({ ...l, ahead })
         }
+        if (l.kind === 'texthl') {
+          const pt = c.texts?.[page - 1]
+          const k = pt && charAt(pt, xy[0], xy[1], 0.15)
+          const moved = l.moved || dist(l.from, xy, 1) > 0.01
+          if (!pt || k === null || k === undefined || (k === l.b && moved === l.moved)) return
+          return setL({ ...l, b: k, moved, rects: mergeRects(wordsBetween(pt, l.a, k).rects) })
+        }
         if (l.kind === 'edge') return setL({ ...l, to: xy })
         if (l.kind === 'lasso') return setL(l.rect ? { ...l, poly: rectPoly(l.rect, xy) } : { ...l, poly: [...l.poly, xy] })
         if (l.kind === 'move' || l.kind === 'node') return setL({ ...l, d: [xy[0] - l.from[0], xy[1] - l.from[1]] })
@@ -897,6 +996,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         const a = c.aspectOf(page)
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
         const base = { id: newId(), page, created: new Date().toISOString(), device: 'ipad' }
+        if (l.kind === 'texthl') {
+          // a drag over the text (a tap alone doesn't highlight)
+          const pt = c.texts?.[page - 1]
+          if (!pt || !l.moved) return
+          const w = wordsBetween(pt, l.a, l.b)
+          const rects = mergeRects(w.rects).map(([x, y, rw, rh]) => [r4(x), r4(y), r4(rw), r4(rh)] as [number, number, number, number])
+          if (rects.length) apply({ s: [], o: [], h: [[null, { id: newId(), page, rects, text: w.text, colour: l.colour, created: base.created }]] })
+          return
+        }
         if (l.kind === 'ink') {
           if (!saving) return
           // the finished stroke: smoothed both ways now that the whole of it is known (the page hands it over)
@@ -961,7 +1069,11 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         const objs = c.objectsBy.get(page) ?? []
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
         const o = nodeAt(nodes, xy, a, r * 0.5) ?? edgeAt(objs.filter((x) => x.kind === 'edge') as never, nodes, xy, a, r * 0.6) ?? objs.find((t) => t.kind === 'text' && xy[0] >= t.x && xy[0] <= t.x + t.size * Math.max(2, t.text.length * 0.55) && xy[1] >= t.y && xy[1] <= t.y + t.size * 1.6)
-        if (o) putObjects(withEdges([o]), [])
+        if (o) return putObjects(withEdges([o]), [])
+        // a text highlight (the laptop's or one made here): touching any of its lines removes it
+        const pad = r * 0.5
+        const h = (c.hlBy.get(page) ?? []).find((x) => mergeRects(x.rects).some(([hx, hy, hw, hh]) => xy[0] >= hx - pad && xy[0] <= hx + hw + pad && xy[1] >= hy - pad * a && xy[1] <= hy + hh + pad * a))
+        if (h) apply({ s: [], o: [], h: [[h, null]] })
       }
     }
   /** Stable handlers for the pages (so a page that isn't being drawn on doesn't redraw), calling the current logic */
@@ -1112,6 +1224,13 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
   const insertPage = (after: number, paper: Inserted['paper']): void => addPage('after', after, paper)
   /** The page in view, as a whole page: a strip counts as the page it's set into. */
+  /** a chapter: its heading a little below the top of the view */
+  const goChapter = (p: { page: number; fy: number }): void => {
+    userMoved()
+    const el = stage.current
+    const sp = el && pageSpan(el, p.page)
+    if (el && sp) el.scrollTop = sp.top + p.fy * sp.h - el.clientHeight * CHAPTER_AT
+  }
   const pageInView = (): number => {
     const p = inserted.find((x) => x.page === current)
     return p && isStrip(p) ? Math.floor(current) : current
@@ -1228,6 +1347,29 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           <strong className="ellipsis">{item?.title ?? 'Paper'}</strong>
         </div>
         <button className="c-icon" onClick={() => setFind(find ? null : { q: '', matches: [], at: 0, pages: null })} aria-label="Search"><I n="search" /></button>
+        <button
+          className={`c-icon r-spring-btn${spring ? ' on spring-on' : ''}`}
+          aria-label="Spring"
+          title={spring ? `Spring back to p.${spring.page} (hold: remove it)` : 'Set a spring here, to come back to'}
+          data-spec-id="P4.7"
+          onPointerDown={() => {
+            springHold.current.fired = false
+            if (springHold.current.t) clearTimeout(springHold.current.t)
+            springHold.current.t = setTimeout(() => {
+              springHold.current.fired = true
+              if (spring) {
+                setSpring(null)
+                say('Spring removed')
+              }
+            }, 600)
+          }}
+          onPointerUp={() => void (springHold.current.t && clearTimeout(springHold.current.t))}
+          onPointerCancel={() => void (springHold.current.t && clearTimeout(springHold.current.t))}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => !springHold.current.fired && springNow()}
+        >
+          <I n="spring" />
+        </button>
         <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
@@ -1313,6 +1455,14 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
               {swatches(markColours, markIdx, setMarkIdx, setMarkColours)}
               <span className="r-sep-v" />
               {sizes('highlighter', markSizes, markSizeIdx, setMarkSizeIdx, (v) => <span style={{ width: 18, height: Math.max(3, Math.min(18, 3 + v * 6)), background: markColours[markIdx], opacity: 0.7, borderRadius: 2 }} />)}
+              <span className="r-sep-v" />
+              {/* freehand (as a pen) or on the text, word by word (as on the laptop): both shown, the one in use in orange */}
+              <button className="r-opt" onClick={() => setMarkMode(markMode === 'text' ? 'free' : 'text')} aria-label="Freehand or on the text" title={markMode === 'text' ? 'On the text, word by word (tap: freehand)' : 'Freehand (tap: on the text, word by word)'} data-mode={markMode}>
+                <svg width={32} height={26} viewBox="0 0 32 26" fill="none" strokeWidth={2.6} strokeLinecap="round">
+                  <path d="M4 9c4-5 7 3 11-1s7-3 13 0" stroke={markMode === 'text' ? OFF : ON} />
+                  <path d="M4 19h6M13 19h7M23 19h5" stroke={markMode === 'text' ? ON : OFF} />
+                </svg>
+              </button>
             </>
           )}
           {!graph && tool === 'eraser' && sizes('eraser', eraserSizes, eraserIdx, setEraserIdx, (v) => <span style={{ width: Math.max(6, Math.min(26, v * 900)), height: Math.max(6, Math.min(26, v * 900)), borderRadius: '50%', border: '1.5px dashed var(--text)' }} />)}
@@ -1450,6 +1600,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             )}
           </div>
         )}
+        <div className="r-stage-wrap">
         <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" data-tool={drawing ? '1' : '0'} onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
@@ -1474,6 +1625,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
                   hls={hlBy.get(p.key) ?? NONE_H}
                   marks={marks.get(p.key)}
                   live={live && live.page === p.key ? live : null}
+                  spring={spring && spring.page === p.key ? spring.fy : null}
+                  landing={landing && landing.page === p.key ? landing : null}
                   liveColour={live && live.page === p.key ? penColour : null}
                   selected={selPage === p.key ? selected : null}
                   selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
@@ -1492,8 +1645,32 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             </div>
           )}
         </div>
+        {spring && springDir && (
+          <div className={`r-spring-chip ${springDir}`} onClick={springNow} data-spec-id="P4.7">
+            <span>{springDir === 'up' ? '↑' : '↓'}</span>
+            <I n="spring" s={15} />
+            <span>p.{spring.page}</span>
+            <span className="x" aria-label="Remove the spring" onClick={(e) => { e.stopPropagation(); setSpring(null) }}><I n="close" s={14} /></span>
+          </div>
+        )}
+        {doc && (
+          <PageScrubber
+            variant="ipad"
+            scroller={stage}
+            total={doc.numPages}
+            chapters={chapterList}
+            placeAt={() => (stage.current ? placeAt(stage.current) : null)}
+            yOf={(p) => {
+              const sp = stage.current && pageSpan(stage.current, p.page)
+              return sp ? sp.top + p.fy * sp.h : null
+            }}
+            goTo={goChapter}
+            onStart={userMoved}
+          />
+        )}
+        </div>
       </div>
-      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => { userMoved(); stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView() }} onInsert={insertPage} onRemove={removePage} />}
+      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} chapters={chapterList} onChapter={(c) => { goChapter({ page: c.page, fy: c.fy ?? 0 }); setJump(false) }} onClose={() => setJump(false)} onGo={(k) => { userMoved(); stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView() }} onInsert={insertPage} onRemove={removePage} />}
       {labelFor && (
         <TextSheet
           title={labelFor.kind === 'edge' ? 'Edge label' : 'Node label'}
@@ -1630,7 +1807,7 @@ function pumpDraws(): void {
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
+  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, spring, landing, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -1652,6 +1829,9 @@ const Page = memo(function Page({
   marks?: { r: [number, number, number, number]; cur: boolean }[]
   /** a drag in progress on this page (ink, the eraser and the lasso are painted, not passed here) */
   live: Live | null
+  /** P4.7: the spring on this page (how far down), and where a spring back landed (a brief flash) */
+  spring?: number | null
+  landing?: { fy: number; key: number } | null
   liveColour: string | null
   selected: Set<string> | null
   selBox: [number, number, number, number] | null
@@ -1851,6 +2031,12 @@ const Page = memo(function Page({
   const body = (
     <div ref={box} className="r-page" data-page={framed ? undefined : pageKey} style={framed ? { width, height, position: 'absolute', left: 0, top: -off, boxShadow: 'none' } : { width, height }}>
       <div ref={holder} className="r-canvas" />
+      {spring != null && (
+        <div className="r-spring-mark" style={{ top: `${spring * 100}%` }}>
+          <span className="r-spring-tag"><I n="spring" s={14} /></span>
+        </div>
+      )}
+      {landing && <div key={landing.key} className="r-spring-landing" style={{ top: `${landing.fy * 100}%` }} />}
       {failed && <span className="r-failed">Couldn't draw this page: {failed}</span>}
       <svg
         className="ink"
@@ -1940,7 +2126,8 @@ const Page = memo(function Page({
         }}
       >
         {paper && <Paper paper={paper} w={width} h={height} strip={strip} />}
-        {hls.flatMap((h) => h.rects.map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
+        {hls.flatMap((h) => mergeRects(h.rects).map(padBlock).map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
+        {live?.kind === 'texthl' && live.rects.map(padBlock).map(([x, y, w, hh], i) => <rect key={`live-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={live.colour} opacity={0.35} />)}
         {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
         <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} />
         {liveShape}
@@ -2164,11 +2351,25 @@ function TextSheet({ title, value, hint, multiline, onSave, onClose }: { title: 
   )
 }
 
-function JumpSheet({ order, current, onClose, onGo, onInsert, onRemove }: { order: { key: number; inserted?: Inserted }[]; current: number; onClose: () => void; onGo: (k: number) => void; onInsert: (after: number, paper: Inserted['paper']) => void; onRemove: (k: number) => void }): ReactNode {
+function JumpSheet({ order, current, chapters, onChapter, onClose, onGo, onInsert, onRemove }: { order: { key: number; inserted?: Inserted }[]; current: number; chapters: Chapter[]; onChapter: (c: Chapter) => void; onClose: () => void; onGo: (k: number) => void; onInsert: (after: number, paper: Inserted['paper']) => void; onRemove: (k: number) => void }): ReactNode {
   const [i, setI] = useState(Math.max(0, order.findIndex((p) => p.key === current)))
   const p = order[i]
   return (
     <Sheet title="Pages" onClose={onClose}>
+      {chapters.length > 0 && (
+        <>
+          <span className="label">Chapters</span>
+          <div className="r-chapters">
+            {chapters.map((c, k) => (
+              <button key={k} className={`r-chapter d${Math.min(c.depth, 2)}`} onClick={() => onChapter(c)}>
+                <span className="grow">{c.title}</span>
+                <span className="pg">{c.page}</span>
+              </button>
+            ))}
+          </div>
+          <span className="label">Page</span>
+        </>
+      )}
       <input type="range" min={0} max={order.length - 1} value={i} onChange={(e) => setI(Number(e.target.value))} />
       <div className="row-flex" style={{ gap: 8 }}>
         <span className="grow">Page {i + 1} of {order.length}{p?.inserted ? ` · inserted (${p.inserted.paper})` : ''}</span>

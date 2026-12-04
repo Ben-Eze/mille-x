@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { BrowserWindow, app, ipcMain } from 'electron'
-import type { AnnObject, DeviceInfo, InkStroke } from '@shared/types'
+import type { AnnObject, DeviceInfo, Highlight, InkStroke } from '@shared/types'
 import type { Place, Snapshot } from '@shared/companion'
 import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
@@ -452,11 +452,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return void createReadStream(p).pipe(res)
     }
     if (url.pathname.startsWith('/api/ann/')) return json(res, 200, C.highlights(url.pathname.slice(9)))
-    // D1.3: a paper's ink and page objects (graph, text boxes, inserted pages) in one go
+    // D1.3: a paper's ink, page objects (graph, text boxes, inserted pages) and highlights in one go
     if (url.pathname.startsWith('/api/annot/')) {
       // Asked again every few seconds while a paper is open: unchanged since the iPad's copy → 204
       const a = D.annotations(url.pathname.slice(11))
-      const s = JSON.stringify({ ink: a.ink, objects: a.objects ?? [] })
+      // …and the highlights (the laptop's text highlights), so one made while the paper is open on the iPad shows there
+      const s = JSON.stringify({ ink: a.ink, objects: a.objects ?? [], highlights: C.highlights(url.pathname.slice(11)) })
       const tag = C.etag(s)
       if (req.headers['x-have'] === tag) {
         res.writeHead(204, { 'X-Etag': tag, 'Cache-Control': 'no-store' })
@@ -547,7 +548,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if (req.method === 'GET') return json(res, 200, D.annotations(id).ink)
       // DS.2: ink and page objects are lists merged by id: add/upsert puts a stroke/object in (replacing the one with
       // that id: a move or an edit), erase/remove takes it out. Removing a node removes its edges.
-      const b = await body<{ add?: InkStroke[]; erase?: string[]; upsert?: AnnObject[]; remove?: string[] }>(req)
+      // D1.3: text highlights made on the iPad come the same way (hlAdd / hlRemove), merged by id into the highlights
+      const b = await body<{ add?: InkStroke[]; erase?: string[]; upsert?: AnnObject[]; remove?: string[]; hlAdd?: Highlight[]; hlRemove?: string[] }>(req)
       const a = D.annotations(id)
       const merge = <T extends { id: string }>(cur: T[], put: T[] = [], drop: string[] = []): T[] => {
         const gone = new Set(drop)
@@ -560,7 +562,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       let objects = merge(a.objects ?? [], b.upsert, b.remove)
       const nodes = new Set(objects.filter((o) => o.kind === 'node').map((o) => o.id))
       objects = objects.filter((o) => o.kind !== 'edge' || (nodes.has(o.from) && nodes.has(o.to)))
-      D.saveAnnotations(id, { ...a, ink, objects })
+      // a highlight from the iPad keeps what the laptop added to it (groups, a note)
+      const hlPut = (b.hlAdd ?? []).map((h) => ({ ...a.highlights.find((x) => x.id === h.id), ...h }))
+      const highlights = b.hlAdd || b.hlRemove ? merge(a.highlights, hlPut, b.hlRemove) : a.highlights
+      D.saveAnnotations(id, { ...a, ink, objects, highlights })
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ink:changed', id)
       return json(res, 200, { ok: true, count: ink.length })
     }

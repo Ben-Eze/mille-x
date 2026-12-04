@@ -415,7 +415,8 @@ P4
 ├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
 ├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
 │                 (only while the pointer rests on the [n] itself, ~0.25 s; closes ~0.3 s after leaving; ≤ 4 refs)
-├─ P4.3 Left strip pages · outline · your highlights
+├─ P4.3 Left strip pages · outline (chapters: the PDF's bookmarks at every level, or the headings found in its
+│                 text) · your highlights; a chapter opens with its heading near the top
 ├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 ├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
@@ -434,11 +435,18 @@ the last two. Ctrl+O opens the Reader first if it isn't in focus.
 Shift+Enter (or ˄ ˅, or F3 / Shift+F3) step through them, wrapping at the ends; the view scrolls only when the
 match is off screen. Esc closes it and clears the marks.
 
+**P4.2 page scrubber:** a handle on the right edge of the pages (also on the iPad, D1.3) shows while you scroll and
+when the mouse is at the edge. Drag it to run through the whole paper: a bubble beside it shows `p. 42 / 81` and the
+chapter you're in. Chapters are marked on the track (sections fainter); let go near a mark and it settles on that
+chapter's heading. A click on the track goes there.
+
 **P4.7 spring:** B (or the spring button) plants a spring where you are reading: a dashed line across the page with a
 spring tag in the margin, and the button shows its page. Scroll or search anywhere; while the spring is off screen a
 chip at the top or bottom edge points to it (`↑ p.4 B ×`). B (or the chip) springs you back to exactly the same view,
 with a brief flash where you land, and the spring moves to where you just were, so B bounces between the two places.
 Shift+B, Shift+click on the button or × on the chip removes it. One spring per paper, kept for the session.
+On the iPad (D1.3) the same spring is a button in the Reader's top bar: tap to set it or spring back (and back again),
+the chip at the edge springs back too, hold the button (or × on the chip) to remove it; kept per paper on the iPad.
 
 **P4.4 resume:** the Reader remembers where you were in each paper: the page at the top of the view and how far down
 it. It saves this 0.8 s after you stop scrolling, and straight away when you switch paper or close the window. The
@@ -735,10 +743,10 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like a notes app, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
-│                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
+│                     redo · spring (P4.7) · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
-│                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (insert blank / lined /
+│                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (the paper's chapters, tap to go there; insert blank / lined /
 │                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
@@ -749,8 +757,12 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     button for the arrowhead length, in mm, ↺ back to 40% of the first heads). Pen dashes run
 │                     from the start of the line with a fixed dash and gap, so the dashes already drawn never
 │                     change while drawing (the last may be cut short); graph edges fit theirs to the length.
-│                     Arrowheads are open (two strokes from the tip). Eraser: three sizes, a dotted ring shows its
-│                     area while erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or
+│                     Arrowheads are open (two strokes from the tip). Highlighter: freehand (ink) or on the text
+│                     (one button showing both, the one in use in orange): on the text, a Pencil drag marks whole words
+│                     from where it lands, as the laptop's selection does, and lifting saves a real highlight (the
+│                     laptop's kind: in Yours, groups, Claude's context; a tap alone doesn't highlight; pages without
+│                     text get ink). Eraser: three sizes, a dotted ring shows its
+│                     area while erasing; it also removes text highlights (the laptop's too). Hold still at the end of a stroke → straight line. Lasso: freeform or
 │                     rectangle (two icons beside it); a freeform lasso stays open (no line back to the start)
 │                     until the pen lifts. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
 │                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
@@ -772,6 +784,8 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     already sharp enough. The laptop draws all of it the same. Only the Pencil draws; a finger
 │                     never does (buttons take either). With a tool in hand the reader scrolls the page for a
 │                     finger itself (with a glide), so a finger resting on the page never stops the Pencil.
+│                     Page scrubber on the right edge (as P4.2): drag it with a finger or the Pencil to run through
+│                     the paper, page and chapter shown beside it.
 │                     What's in hand is remembered (tool, colour and size of each, dashed, arrows, text size).
 │                     With a paper open the sidebar slides over it (tap the paper to close) rather than narrowing
 │                     it; a real change of width (turning the iPad) keeps the same place in view.
@@ -824,7 +838,7 @@ DS
 │                   (by id) when they arrive; /api/state is one snapshot (unchanged → 204)
 │   ink is saved as a list of changes (draw, erase, move); erase and undo work as normal, devices never
 │   overwrite each other (the laptop's Reader saves highlights only and keeps the ink on disk as it is). The
-│   iPad reads the open paper's ink again every few seconds and when it comes back (unchanged → 204), with its
+│   iPad reads the open paper's ink (and the laptop's highlights) again every few seconds and when it comes back (unchanged → 204), with its
 │   own unsent changes laid over, so nothing can be on the laptop but not on the iPad; reading never deletes · notes and captures keep history · status in T.5 · [Sync now]
 ├─ DS.3 Connection  default: Tailscale (HTTPS ….ts.net, no certificates, works away from home)
 │                   Devices › Secure address › [Tailscale app | Without admin]: the installed app (installing it
