@@ -1,6 +1,6 @@
 // Panels: O3 trail, T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
 import { PROJECT_COLOURS, projectColour } from '@shared/projectColours'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
 import type { Item } from '@shared/types'
@@ -633,6 +633,33 @@ export function ProjectSwitcher(): ReactNode {
   useEffect(() => {
     if (window.millex) api<typeof archived>('project:archived').then(setArchived).catch(() => setArchived([]))
   }, [])
+  // PR.1 keyboard: ↑ / ↓ move (wrapping), Enter switches. Starts on the current project, so Ctrl+P ↓ Enter is "the
+  // next one". Caught before the global keys so the arrows don't also scroll a pane behind.
+  const order = (['Big', 'Small'] as const).flatMap((size) => projects.filter((p) => p.size === size))
+  const [cursor, setCursor] = useState<string | undefined>(current)
+  const at = Math.max(0, order.findIndex((p) => p.slug === (cursor ?? current)))
+  const live = useRef({ order, at })
+  live.current = { order, at }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable="true"]')) return
+      const { order: o, at: i } = live.current
+      if (!o.length) return
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setCursor(o[(i + (e.key === 'ArrowDown' ? 1 : o.length - 1)) % o.length].slug)
+      else if (e.key === 'Home' || e.key === 'End') setCursor(o[e.key === 'Home' ? 0 : o.length - 1].slug)
+      else if (e.key === 'Enter') {
+        if (o[i].slug === current) s.closeOverlay()
+        else s.setProject(o[i].slug)
+      } else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [current, s])
+  useEffect(() => {
+    document.querySelector('.proj-row.kb')?.scrollIntoView({ block: 'nearest' })
+  }, [at])
   return (
     <Anchored anchor="T.1" width={380} spec="PR.1">
       <div className="col-flex" style={{ gap: 2 }}>
@@ -643,7 +670,7 @@ export function ProjectSwitcher(): ReactNode {
             <div key={size}>
               <div className="grp">{size}</div>
               {list.map((p) => (
-                <div key={p.slug} className={`list-row${p.slug === current ? ' sel' : ''}`} onClick={() => s.setProject(p.slug)}>
+                <div key={p.slug} className={`list-row proj-row${p.slug === current ? ' sel' : ''}${p.slug === order[at]?.slug ? ' kb' : ''}`} onClick={() => s.setProject(p.slug)} onMouseMove={() => p.slug !== order[at]?.slug && setCursor(p.slug)}>
                   <span className="proj-dot" style={{ background: projectColour(p).accent, boxShadow: 'none' }} />
                   <span className="grow">{p.name}</span>
                   <span className="muted" style={{ fontSize: 11 }}>{p.members.length} items</span>
@@ -664,6 +691,7 @@ export function ProjectSwitcher(): ReactNode {
             ))}
           </div>
         )}
+        <div className="muted" style={{ fontSize: 11, padding: '4px 8px 0' }}>↑ ↓ to choose · Enter to switch · Esc to close</div>
         <div className="row-flex" style={{ borderTop: '1px solid var(--line)', paddingTop: 8, marginTop: 6, flexWrap: 'wrap' }}>
           <button className="btn pri" onClick={() => s.open('newProject')}>+ New project</button>
           {projects.some((p) => p.size === 'Small') && projects.some((p) => p.size === 'Big') && <button className="btn" onClick={() => s.open('merge')}>Merge into…</button>}
