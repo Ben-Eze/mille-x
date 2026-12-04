@@ -519,13 +519,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname === '/api/inklog' && req.method === 'POST') {
       // D1.3 diagnostics: the Pencil's raw samples for a few strokes (the iPad sends the first ones after the reader
       // opens), kept on this computer (not in the research folder), the last 20, to tune drawing on real input
-      const b = await body<{ rows?: unknown[] }>(req)
+      const b = await body<{ rows?: unknown[]; kind?: string; why?: string }>(req)
       if (!Array.isArray(b.rows) || b.rows.length > 5000) return json(res, 400, { error: 'Bad samples' })
+      if (b.kind === 'miss') log('warn', 'D1.3', `Pencil dropout: ${String(b.why).slice(0, 200)} (trace in ink-samples/)`)
       const dir = join(app.getPath('userData'), 'ink-samples')
       mkdirSync(dir, { recursive: true })
-      const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${String(devices.get(String(req.headers['x-device-id'] ?? ''))?.kind ?? 'device')}.json`
+      const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${b.kind === 'miss' ? 'miss-' : ''}${String(devices.get(String(req.headers['x-device-id'] ?? ''))?.kind ?? 'device')}.json`
       writeFileSync(join(dir, name), JSON.stringify(b))
-      for (const old of readdirSync(dir).filter((f) => f.endsWith('.json')).sort().slice(0, -20)) rmSync(join(dir, old), { force: true })
+      // the last 20 samples, and (apart) the last 30 dropout traces
+      const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
+      for (const old of [...files.filter((f) => !f.includes('-miss-')).slice(0, -20), ...files.filter((f) => f.includes('-miss-')).slice(0, -30)]) rmSync(join(dir, old), { force: true })
       return json(res, 200, { ok: true })
     }
     if (url.pathname.startsWith('/api/ink/')) {
