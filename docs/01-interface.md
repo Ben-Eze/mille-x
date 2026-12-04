@@ -767,10 +767,13 @@ P12
 │                 the time (On the day: the working day's start) | 10 / 30 min | 1 h | 1 day | 1 week before} ·
 │                 Repeat {Once | day | weekday | week | two weeks | month} until … · Skip this one · Project {None |
 │                 each, in its colour} · notes · [Delete] (to calendar\_trash\) [Cancel] [Add ↵ / Save Ctrl+↵]
-├─ P12.5 Done     (H, the ribbon button) what got done, as a ribbon of days like a contribution graph: a column per
-│                 week, each day's square split into the colours of the projects tickets were done in, stronger
-│                 for more; "110 done in 20 weeks · 3-day streak · most on Thursdays"; click a day → that week. In the
-│                 grid, each day gets a tally of ticks in project colours; done tickets list on their day
+├─ P12.5 Done     (H, the ribbon button) what got done, as a density graph: x = time up to now (today at the right),
+│                 y = tickets done per day, smoothed (Gaussian, ~½ / 1½ / 7 days wide); each project a stacked band in
+│                 its colour, so the top edge is the total; a tick along the bottom per ticket; weekends shaded ·
+│                 {Week | Month | Year} (remembered, Month by default) · "54 done +21 vs prev. month" · project key
+│                 with counts (hover one → the others dim) · hover / tap → crosshair: the day's count, total and per
+│                 project (a year: that week's); click / tap again → that day. In the grid, each day gets a tally
+│                 of ticks in project colours; done tickets list on their day
 ├─ P12.6 Ticket   a ticket's deadline / reminder from any project: when, project, [+1 day] [+1 week] [Tomorrow]
 │                 [−1 day] [Remove] · [Open the ticket] (switches project on the laptop)
 └─ P12.7 Toolbar  quick add box (Enter adds it straight away when it has a time, otherwise opens P12.4) ·
