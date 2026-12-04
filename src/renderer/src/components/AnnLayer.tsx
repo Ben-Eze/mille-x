@@ -1,15 +1,32 @@
 // D1.3 / P4 · What's drawn on a page, the same in the laptop's Reader and on the iPad: ink strokes (freehand, dashed,
 // lines, arrows), a graph's edges and nodes with their labels, text boxes. SVG elements for the caller's own <svg>
 // (page pixels w × h). Labels and text take $…$ maths (KaTeX). Plus the paper of an inserted page.
+//
+// Strokes are worked out in a fixed page space (800 wide, INK_BASE_WIDTH) and scaled to the page, so zooming
+// doesn't redo any of them; a stroke is only worked out again when it changes. The stroke being drawn goes straight
+// into its own small SVG (paintLive), not through React, with the same parts as the finished one (strokeParts), so
+// nothing shifts when the pen lifts.
 import { memo, type ReactNode } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import type { AnnObject, InkStroke } from '@shared/types'
-import { strokeGeometry } from '@shared/ink'
+import { INK_BASE_WIDTH, arrowHead, dashArray, strokeGeometry } from '@shared/ink'
 import { edgeEnds, type Node } from '@shared/graph'
 
-/** Text with $…$ maths, as HTML. */
+/** The page height in stroke space (800 wide), for a page of this aspect (or these pixels). */
+export const baseHeight = (aspect: number): number => Math.round(INK_BASE_WIDTH * aspect)
+
+const mathCache = new Map<string, string>()
+/** Text with $…$ maths, as HTML (remembered: KaTeX is slow to run on every redraw). */
 export function mathHtml(text: string): string {
+  const hit = mathCache.get(text)
+  if (hit !== undefined) return hit
+  const html = renderMath(text)
+  if (mathCache.size > 500) mathCache.clear()
+  mathCache.set(text, html)
+  return html
+}
+function renderMath(text: string): string {
   const esc = (s: string): string => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
   return text
     .split(/(\$[^$]+\$)/g)
@@ -26,20 +43,112 @@ export function mathHtml(text: string): string {
     .join('')
 }
 
-/** One stroke. */
-export function StrokeShape({ s, w, h, live = false, faded = false }: { s: Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape' | 'arrow'>; w: number; h: number; live?: boolean; faded?: boolean }): ReactNode {
+export type StrokeLike = Pick<InkStroke, 'points' | 'tool' | 'colour' | 'width' | 'dash' | 'shape' | 'arrow' | 'v'>
+
+/** One SVG path of a stroke: its outline (filled), its centre line or its arrowheads (stroked). */
+export interface StrokePart {
+  d: string
+  fill?: string
+  stroke?: string
+  width?: number
+  dash?: string
+  cap?: 'round' | 'butt'
+}
+
+/** The paths that draw a stroke, and the group's opacity (the highlighter is see-through and multiplies). */
+export function strokeParts(s: StrokeLike, w: number, h: number, live = false): { parts: StrokePart[]; opacity: number; multiply: boolean } {
   const g = strokeGeometry(s, w, h, live)
   const hl = s.tool === 'highlighter'
-  const op = (hl ? 0.38 : 1) * (faded ? 0.45 : 1)
-  const blend = hl ? { mixBlendMode: 'multiply' as const } : undefined
+  const parts: StrokePart[] = []
+  if (g.fill) parts.push({ d: g.fill, fill: s.colour })
+  if (g.line) parts.push({ d: g.line, stroke: s.colour, width: g.width, dash: g.dash, cap: hl && !s.dash ? 'butt' : 'round' })
+  if (g.head) parts.push({ d: g.head, stroke: s.colour, width: g.width, cap: 'round' })
+  return { parts, opacity: hl ? 0.38 : 1, multiply: hl }
+}
+
+/** One stroke (worked out again only when it, or the page size, changes). */
+export const StrokeShape = memo(function StrokeShape({ s, w, h, live = false, faded = false }: { s: StrokeLike; w: number; h: number; live?: boolean; faded?: boolean }): ReactNode {
+  const { parts, opacity, multiply } = strokeParts(s, w, h, live)
   return (
-    <g opacity={op} style={blend}>
-      {g.fill && <path d={g.fill} fill={s.colour} />}
-      {/* dotted: round dots (a near-zero dash with round caps), spaced by the line's width */}
-      {g.line && <path d={g.line} fill="none" stroke={s.colour} strokeWidth={g.width} strokeLinecap={hl && !s.dash ? 'butt' : 'round'} strokeLinejoin="round" strokeDasharray={s.dash ? `0.01 ${g.width * 2.1}` : undefined} />}
-      {g.head && <path d={g.head} fill={s.colour} />}
+    <g opacity={opacity * (faded ? 0.45 : 1)} style={multiply ? { mixBlendMode: 'multiply' } : undefined}>
+      {parts.map((p, i) => (
+        <path key={i} d={p.d} fill={p.fill ?? 'none'} stroke={p.stroke} strokeWidth={p.width} strokeLinecap={p.cap} strokeLinejoin={p.stroke ? 'round' : undefined} strokeDasharray={p.dash} />
+      ))}
     </g>
   )
+})
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const LIVE_CHUNK = 400
+/** The frozen start of the long stroke being drawn, per live SVG. */
+const frozenLive = new WeakMap<SVGSVGElement, { cut: number; first: unknown; parts: StrokePart[] }>()
+/** What's being drawn right now, straight into the page's live SVG (whose viewBox is the stroke space): a stroke,
+ *  the eraser's ring or the lasso. No React: this runs for every Pencil event. */
+export type LivePaint =
+  | { kind: 'stroke'; s: StrokeLike }
+  | { kind: 'ring'; x: number; y: number; r: number }
+  | { kind: 'lasso'; poly: [number, number][] }
+export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: number): void {
+  const W = INK_BASE_WIDTH
+  const H = baseHeight(aspect)
+  let g = svg.firstElementChild as SVGGElement | null
+  if (!g) {
+    g = document.createElementNS(SVG_NS, 'g')
+    svg.appendChild(g)
+  }
+  const els: { tag: string; attrs: Record<string, string> }[] = []
+  let opacity = 1
+  let multiply = false
+  if (what?.kind === 'stroke') {
+    // A long solid pen stroke: the start is worked out once (frozen in chunks of 400 points) and only the rest
+    // again on each event, so a long scribble costs no more per event than a short one. Solid ink over solid ink
+    // looks the same, so the join doesn't show; the saved stroke is drawn whole.
+    const s = what.s
+    const n = s.points.length
+    const chunked = n > LIVE_CHUNK + 200 && s.tool === 'pen' && !s.dash && !s.shape
+    const cut = chunked ? Math.floor((n - 200) / LIVE_CHUNK) * LIVE_CHUNK : 0
+    let frozen: StrokePart[] = []
+    if (cut) {
+      const memo = frozenLive.get(svg)
+      if (memo && memo.cut === cut && memo.first === s.points[0]) frozen = memo.parts
+      else {
+        frozen = strokeParts({ ...s, arrow: undefined, points: s.points.slice(0, cut + 1) }, W, H, true).parts
+        frozenLive.set(svg, { cut, first: s.points[0], parts: frozen })
+      }
+    }
+    const sp = strokeParts(cut ? { ...s, points: s.points.slice(cut) } : s, W, H, true)
+    sp.parts.unshift(...frozen)
+    opacity = sp.opacity
+    multiply = sp.multiply
+    for (const p of sp.parts) {
+      const a: Record<string, string> = { d: p.d, fill: p.fill ?? 'none' }
+      if (p.stroke) Object.assign(a, { stroke: p.stroke, 'stroke-width': String(p.width), 'stroke-linecap': p.cap ?? 'round', 'stroke-linejoin': 'round' })
+      if (p.dash) a['stroke-dasharray'] = p.dash
+      els.push({ tag: 'path', attrs: a })
+    }
+  } else if (what?.kind === 'ring') {
+    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: String(what.r * W), fill: 'rgba(255,255,255,.25)', stroke: '#555', 'stroke-width': '1.2', 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke' } })
+  } else if (what?.kind === 'lasso') {
+    els.push({ tag: 'polygon', attrs: { points: what.poly.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' '), fill: 'rgba(127,184,255,.08)', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke' } })
+  }
+  // reuse the elements there (same tag in the same place), drop the rest
+  els.forEach((e, i) => {
+    let el = g!.children[i] as SVGElement | undefined
+    if (!el || el.tagName !== e.tag) {
+      const fresh = document.createElementNS(SVG_NS, e.tag)
+      if (el) g!.replaceChild(fresh, el)
+      else g!.appendChild(fresh)
+      el = fresh
+    }
+    for (const at of [...el.attributes]) if (!(at.name in e.attrs)) el.removeAttribute(at.name)
+    for (const [k, v] of Object.entries(e.attrs)) if (el.getAttribute(k) !== v) el.setAttribute(k, v)
+  })
+  while (g.children.length > els.length) g.lastElementChild!.remove()
+  g.setAttribute('opacity', String(opacity))
+  svg.style.mixBlendMode = multiply ? 'multiply' : ''
+  // its own compositing layer while something's on it (repainting it then leaves the page's ink alone); not when
+  // empty, so a long paper doesn't hold a layer per page
+  svg.style.willChange = els.length && !multiply ? 'transform' : ''
 }
 
 /** A label (maths allowed) centred on (x, y). */
@@ -80,13 +189,12 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
         const width = 2 * k * (o.width ?? 1)
         const len = Math.hypot(x2 - x1, y2 - y1) || 1
         const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
-        const hl = 10 * k * Math.sqrt(o.width ?? 1)
-        const [bx, by] = o.arrow ? [x2 - ux * hl, y2 - uy * hl] : [x2, y2]
         return (
           <g key={o.id}>
             {sel(o.id) && <path d={`M${x1} ${y1}L${x2} ${y2}`} stroke="#7FB8FF" strokeWidth={width + 7 * k} strokeOpacity={0.35} strokeLinecap="round" />}
-            <path d={`M${x1} ${y1}L${bx} ${by}`} stroke={o.colour} strokeWidth={width} strokeLinecap="round" strokeDasharray={o.dash ? `0.01 ${width * 2.1}` : undefined} />
-            {o.arrow && <path d={`M${x2} ${y2}L${bx - uy * hl * 0.55} ${by + ux * hl * 0.55}L${bx + uy * hl * 0.55} ${by - ux * hl * 0.55}Z`} fill={o.colour} />}
+            <path d={`M${x1} ${y1}L${x2} ${y2}`} stroke={o.colour} strokeWidth={width} strokeLinecap="round" strokeDasharray={o.dash ? dashArray(len, width) : undefined} />
+            {/* an open arrowhead, as the pen's arrows */}
+            {o.arrow && <path d={arrowHead(x1, y1, x2, y2, width)} fill="none" stroke={o.colour} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />}
             {o.label && <Label x={(x1 + x2) / 2 - uy * 12 * k} y={(y1 + y2) / 2 + ux * 12 * k} text={o.label} size={13 * k} colour={o.colour} />}
           </g>
         )
@@ -114,19 +222,30 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
   )
 }
 
-/** Strokes and objects of a page, unchanged unless they change (pages that aren't being drawn on don't redraw). */
-export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, selected, pending, faded }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; selected?: Set<string>; pending?: string | null; faded?: Set<string> }): ReactNode {
+/** Strokes and objects of a page, unchanged unless they change (pages that aren't being drawn on don't redraw).
+ *  Strokes are worked out in stroke space (800 × baseHeight) and scaled to the page's w × h; `aspect`, when given,
+ *  fixes that space exactly (otherwise it's taken from w and h). */
+export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspect, selected, pending, faded }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; aspect?: number; selected?: Set<string>; pending?: string | null; faded?: Set<string> }): ReactNode {
+  const W = INK_BASE_WIDTH
+  const H = baseHeight(aspect ?? h / w)
   return (
     <>
-      {strokes.map((s) => (
-        <g key={s.id}>
-          {selected?.has(s.id) && <StrokeShape s={{ ...s, colour: '#7FB8FF', width: (s.width ?? 1) * 2.4, tool: 'pen', dash: false }} w={w} h={h} faded />}
-          <StrokeShape s={s} w={w} h={h} faded={faded?.has(s.id)} />
-        </g>
-      ))}
+      <g transform={`scale(${w / W} ${h / H})`}>
+        {strokes.map((s) => (
+          <g key={s.id}>
+            {selected?.has(s.id) && <SelectedStroke s={s} W={W} H={H} />}
+            <StrokeShape s={s} w={W} h={H} faded={faded?.has(s.id)} />
+          </g>
+        ))}
+      </g>
       <Objects objects={objects} w={w} h={h} selected={selected} pending={pending} />
     </>
   )
+})
+
+/** A selected stroke's glow: the stroke, wider, pale blue, behind it. */
+const SelectedStroke = memo(function SelectedStroke({ s, W, H }: { s: InkStroke; W: number; H: number }): ReactNode {
+  return <StrokeShape s={{ ...s, colour: '#7FB8FF', width: (s.width ?? 1) * 2.4, tool: 'pen', dash: false, arrow: undefined }} w={W} h={H} faded />
 })
 
 /** The paper of an inserted page: blank, lined (ruled like a notebook) or squared. */

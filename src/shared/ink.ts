@@ -1,10 +1,13 @@
 // D1.3 / P4 · How an ink stroke looks, the same in the laptop's Reader and on the iPad. perfect-freehand (MIT, the
-// stroke model tldraw uses) turns the Pencil's points (and pressure, when there is some) into a smooth outline: the
-// line follows the hand without the corners and wobble of joining raw points.
+// stroke model tldraw and Excalidraw use) turns the points (and pressure, when there is some) into a smooth outline.
 //
-// The Pencil reports 240 points a second and, for ordinary writing, pressures of only 0.01–0.15 (Safari's scale):
-// taken as they come, lines come out thin and their edges wobble with every flicker. So points less than a pixel
-// apart are dropped, and pressure is rescaled to the range normal writing actually uses.
+// Strokes drawn since the Pencil's samples are cleaned as they come (v: 2, shared/penInput.ts) are drawn nearly as
+// they are: their points are already smooth, so perfect-freehand's streamline (which makes the line trail behind
+// the pen) is kept light, the end is exactly where the pen is, and pressure moves the width only a little (a ball
+// pen, as GoodNotes draws by default). Older strokes keep the heavier smoothing they were drawn with.
+//
+// Dashed strokes are a stroked centre line whose dashes are fitted to its length, so a line starts and ends on a
+// whole dash (as tldraw does). Arrowheads are open: two short strokes from the tip, the line's own width.
 import { getStroke } from 'perfect-freehand'
 import type { InkPoint, InkStroke } from './types'
 
@@ -18,7 +21,7 @@ export const pressureCurve = (p: number): number => Math.min(1, 0.42 + 0.58 * Ma
 
 type Pt = [number, number, number]
 
-/** Points in page pixels: near-duplicates (under `min` px apart) dropped, pressure rescaled (0.5 when there was none). */
+/** Points in page pixels: near-duplicates (under `min` px apart) merged, pressure rescaled (0.5 when there was none). */
 export function prepare(points: InkPoint[], w: number, h: number, min = 1): { pts: Pt[]; pressure: boolean } {
   const pressure = points.some((p) => p[2] !== undefined && p[2] > 0)
   const out: Pt[] = []
@@ -42,39 +45,80 @@ export function prepare(points: InkPoint[], w: number, h: number, min = 1): { pt
   return { pts: out, pressure }
 }
 
+const f = (n: number): string => (Math.round(n * 100) / 100).toString()
+
 /** A closed outline as an SVG path: quadratic curves through the outline's midpoints. */
 function outlinePath(pts: number[][]): string {
   if (pts.length < 2) return ''
-  let d = `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}Q`
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}Q`
   for (let i = 0; i < pts.length; i++) {
     const [x0, y0] = pts[i]
     const [x1, y1] = pts[(i + 1) % pts.length]
-    d += `${x0.toFixed(2)} ${y0.toFixed(2)} ${((x0 + x1) / 2).toFixed(2)} ${((y0 + y1) / 2).toFixed(2)} `
+    d += `${f(x0)} ${f(y0)} ${f((x0 + x1) / 2)} ${f((y0 + y1) / 2)} `
   }
   return `${d}Z`
 }
 
-/** An open centre line through the points (quadratic curves through the midpoints), for dashed strokes. */
-function centrePath(pts: Pt[]): string {
-  if (!pts.length) return ''
-  if (pts.length < 3) return `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}${pts.slice(1).map((p) => `L${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('')}`
-  let d = `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`
-  for (let i = 1; i < pts.length - 1; i++) d += `Q${pts[i][0].toFixed(2)} ${pts[i][1].toFixed(2)} ${((pts[i][0] + pts[i + 1][0]) / 2).toFixed(2)} ${((pts[i][1] + pts[i + 1][1]) / 2).toFixed(2)}`
+/** An open centre line through the points (quadratic curves through the midpoints) and its length. */
+export function centreLine(pts: [number, number, ...number[]][]): { d: string; length: number } {
+  if (!pts.length) return { d: '', length: 0 }
+  if (pts.length < 3) {
+    const length = pts.length === 2 ? Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) : 0
+    return { d: `M${f(pts[0][0])} ${f(pts[0][1])}${pts.slice(1).map((p) => `L${f(p[0])} ${f(p[1])}`).join('')}`, length }
+  }
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`
+  let length = 0
+  let [cx, cy] = [pts[0][0], pts[0][1]]
+  // a quadratic's length, by sampling (to fit the dashes)
+  const quad = (x0: number, y0: number, qx: number, qy: number, x1: number, y1: number): number => {
+    let len = 0
+    let [px, py] = [x0, y0]
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6
+      const [x, y] = [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * qx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * qy + t * t * y1]
+      len += Math.hypot(x - px, y - py)
+      ;[px, py] = [x, y]
+    }
+    return len
+  }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [mx, my] = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]
+    d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f(mx)} ${f(my)}`
+    length += quad(cx, cy, pts[i][0], pts[i][1], mx, my)
+    ;[cx, cy] = [mx, my]
+  }
   const l = pts[pts.length - 1]
-  return `${d}L${l[0].toFixed(2)} ${l[1].toFixed(2)}`
+  length += Math.hypot(l[0] - cx, l[1] - cy)
+  return { d: `${d}L${f(l[0])} ${f(l[1])}`, length }
+}
+
+/** Dashes for a round-capped line of this length and width: each dash about 3½ widths long, gaps about 2½ (as they
+ *  look, caps included), stretched a little so the line starts and ends on a whole dash. Undefined: too short for
+ *  more than one dash (drawn solid). */
+export function dashArray(length: number, width: number): string | undefined {
+  const dash = Math.max(3.4 * width, width + 5) - width // the round caps add half a width at each end
+  const gap = Math.max(2.4 * width, 4) + width
+  const n = Math.round((length + gap) / (dash + gap))
+  if (n < 2) return undefined
+  const k = length / (n * dash + (n - 1) * gap)
+  return `${f(dash * k)} ${f(gap * k)}`
 }
 
 /** The stroke's width in page pixels. */
 export const strokeWidth = (s: Pick<InkStroke, 'tool' | 'width'>, w: number): number => (s.tool === 'highlighter' ? MARKER : PEN) * (s.width ?? 1) * (w / INK_BASE_WIDTH)
 
-/** An arrowhead at (x2, y2) pointing away from (x1, y1); returns the head and where the shaft should stop. */
-function head(x1: number, y1: number, x2: number, y2: number, width: number): { d: string; base: [number, number] } {
+/** An open arrowhead at (x2, y2), pointing away from (x1, y1): two strokes back from the tip. */
+export function arrowHead(x1: number, y1: number, x2: number, y2: number, width: number): string {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1
   const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
-  const hl = 4.5 * width + 6
-  const hw = hl * 0.55
-  const [bx, by] = [x2 - ux * hl, y2 - uy * hl]
-  return { d: `M${x2.toFixed(2)} ${y2.toFixed(2)}L${(bx - uy * hw).toFixed(2)} ${(by + ux * hw).toFixed(2)}L${(bx + uy * hw).toFixed(2)} ${(by - ux * hw).toFixed(2)}Z`, base: [bx, by] }
+  const arm = Math.max(9, 3.4 * width + 6)
+  const c = Math.cos(0.5)
+  const s = Math.sin(0.5)
+  // the direction back along the line, turned either way by ~29°
+  const [bx, by] = [-ux, -uy]
+  const a = [x2 + arm * (bx * c - by * s), y2 + arm * (bx * s + by * c)]
+  const b = [x2 + arm * (bx * c + by * s), y2 + arm * (-bx * s + by * c)]
+  return `M${f(a[0])} ${f(a[1])}L${f(x2)} ${f(y2)}L${f(b[0])} ${f(b[1])}`
 }
 
 /** The direction a freehand stroke leaves its end: from the point about `back` px before it. */
@@ -85,47 +129,62 @@ function tail(pts: Pt[], fromEnd: boolean, back: number): [number, number] {
   return [seq[seq.length - 1][0], seq[seq.length - 1][1]]
 }
 
-/** How to draw a stroke on a page `w` × `h` px: a filled outline (freehand), or a stroked path (straight, dotted),
- *  plus arrowheads (at the end, or both ends). `live`: still being drawn (the end isn't tapered yet). */
-export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape' | 'arrow'>, w: number, h: number, live = false): { fill?: string; line?: string; head?: string; width: number } {
+export interface StrokeGeometry {
+  /** a filled outline (freehand, solid) */
+  fill?: string
+  /** a stroked centre line (straight lines, dashed strokes) */
+  line?: string
+  /** its dashes (stroke-dasharray), when dashed */
+  dash?: string
+  /** open arrowheads, stroked like the line */
+  head?: string
+  /** the line's width in page pixels */
+  width: number
+}
+
+/** How to draw a stroke on a page `w` × `h` px. `live`: still being drawn (no arrowheads yet; an older stroke's end
+ *  isn't settled). */
+export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 'dash' | 'shape' | 'arrow' | 'v'>, w: number, h: number, live = false): StrokeGeometry {
   const width = strokeWidth(s, w)
   const arrow = s.arrow ?? (s.shape === 'arrow' ? 'end' : undefined)
   const heads: string[] = []
+  const hl = s.tool === 'highlighter'
   if (s.shape && s.points.length >= 2) {
     const a = s.points[0]
     const b = s.points[s.points.length - 1]
-    let [x1, y1, x2, y2] = [a[0] * w, a[1] * h, b[0] * w, b[1] * h]
-    // The shaft stops at each head's base, so the tips stay sharp
+    const [x1, y1, x2, y2] = [a[0] * w, a[1] * h, b[0] * w, b[1] * h]
     if (arrow) {
-      const e = head(x1, y1, x2, y2, width)
-      heads.push(e.d)
-      if (arrow === 'both') {
-        const st = head(x2, y2, x1, y1, width)
-        heads.push(st.d)
-        ;[x1, y1] = st.base
-      }
-      ;[x2, y2] = e.base
+      heads.push(arrowHead(x1, y1, x2, y2, width))
+      if (arrow === 'both') heads.push(arrowHead(x2, y2, x1, y1, width))
     }
-    return { line: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`, head: heads.join('') || undefined, width }
+    return { line: `M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}`, dash: s.dash ? dashArray(Math.hypot(x2 - x1, y2 - y1), width) : undefined, head: heads.join('') || undefined, width }
   }
-  // Slow strokes bring many points a fraction of a pixel apart, whose jitter shows: keep points about ¾ of the line's
-  // width apart (1.2–3 px), so a slow line is as smooth as a fast one
-  const { pts, pressure } = prepare(s.points, w, h, Math.min(3, Math.max(1.2, width * 0.75)))
-  if (arrow && pts.length > 1 && !live) {
-    const back = 4.5 * width + 6
+  const v2 = s.v === 2
+  // Older strokes: slow strokes brought many points a fraction of a pixel apart, whose jitter shows, so points are
+  // kept about ¾ of the line's width apart (1.2–3 px). Cleaned strokes keep their detail (small writing, zoomed in).
+  const { pts, pressure } = prepare(s.points, w, h, v2 ? 0.35 * (w / INK_BASE_WIDTH) : Math.min(3, Math.max(1.2, width * 0.75)))
+  if (arrow && pts.length > 1 && !live && !hl) {
+    const back = Math.max(9, 3.4 * width + 6)
     const end = pts[pts.length - 1]
     const from = tail(pts, true, back)
-    heads.push(head(from[0], from[1], end[0], end[1], width).d)
+    heads.push(arrowHead(from[0], from[1], end[0], end[1], width))
     if (arrow === 'both') {
       const st = tail(pts, false, back)
-      heads.push(head(st[0], st[1], pts[0][0], pts[0][1], width).d)
+      heads.push(arrowHead(st[0], st[1], pts[0][0], pts[0][1], width))
     }
   }
-  if (s.dash) return { line: centrePath(pts), head: heads.join('') || undefined, width }
-  const hl = s.tool === 'highlighter'
-  const outline = getStroke(pts, hl
-    ? { size: width, thinning: 0, smoothing: 0.65, streamline: 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: !live }
-    : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live })
+  if (s.dash && !hl) {
+    const c = centreLine(pts)
+    return { line: c.d, dash: dashArray(c.length, width), head: heads.join('') || undefined, width }
+  }
+  const outline = getStroke(
+    pts,
+    hl
+      ? { size: width, thinning: 0, smoothing: 0.65, streamline: v2 ? 0.35 : 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: v2 || !live }
+      : v2
+        ? { size: width, thinning: pressure ? 0.3 : 0, smoothing: 0.38, streamline: 0.28, simulatePressure: false, last: true }
+        : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live }
+  )
   return { fill: outlinePath(outline), head: heads.join('') || undefined, width }
 }
 

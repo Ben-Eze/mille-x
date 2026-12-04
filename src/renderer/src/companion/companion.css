@@ -114,6 +114,9 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-failed { position: absolute; left: 16px; right: 16px; top: 40%; text-align: center; color: #B03A2E; font-size: 14px; }
 .r-num { position: absolute; right: -26px; top: 0; font: 11px var(--mono); color: #8a8f96; }
 .ink { position: absolute; inset: 0; }
+/* The stroke being drawn: its own layer (promoted while something is on it), so painting it on each Pencil event
+   doesn't repaint the page's other ink */
+.ink-live { position: absolute; inset: 0; pointer-events: none; }
 .r-tools { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; background: var(--bg-pane); border: 1px solid var(--line); border-radius: 16px; padding: 8px 6px; z-index: 3; box-shadow: 0 8px 30px rgba(0,0,0,.35); max-height: calc(100% - 24px); overflow: auto; }
 .r-tools.folded { padding: 4px; }
 .r-tool { width: 46px; height: 46px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: var(--text-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }

@@ -9,6 +9,10 @@
 // One finger scrolls; two fingers pinch and pan together (the pages are transformed during the gesture and redrawn
 // sharp when it ends); the Pencil draws. Ink and page objects sync as operations merged by id (DS.2) and are drawn
 // the same on the laptop (components/AnnLayer.tsx).
+//
+// Drawing has to keep up with the Pencil (GoodNotes is the bar): its samples are cleaned as they come
+// (shared/penInput.ts), and the stroke being drawn (the eraser's ring, the lasso) is painted straight into the
+// page's own live SVG, with no React render at all until the pen lifts.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 // The compatibility build: iPad Safari lacks some of what the modern build expects, and fails without a word.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -16,7 +20,9 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AnnObject, InkPoint, InkStroke } from '@shared/types'
 import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, insertKey, lassoSelect, moved, newId, nodeAt, pageOrder, rectPoly, tidy, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
-import { AnnShapes, Paper, StrokeShape } from '@/components/AnnLayer'
+import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
+import { PenFilter, settle, type RawSample } from '@shared/penInput'
+import { INK_BASE_WIDTH } from '@shared/ink'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
 import { authed, fetchCached, headers, pdfUrl, reportError, useCmp } from './state'
 import { I, Seg, Sheet, SyncDot } from './ui'
@@ -50,15 +56,34 @@ interface Pinch {
   k: number
   m: XY
 }
-/** What's being drawn or dragged right now, on one page. */
+/** How the stroke being drawn looks (fixed when the pen lands). */
+interface InkStyle {
+  tool: 'pen' | 'highlighter'
+  colour: string
+  width: number
+  dash?: true
+  arrow?: 'end' | 'both'
+}
+/** What's being drawn or dragged right now, on one page. Ink, the eraser and the lasso are painted straight into
+ *  the page's live SVG (PAINTED); the rest redraw the page through React (things move). */
 type Live =
-  | { page: number; kind: 'ink'; points: InkPoint[]; straight?: boolean }
-  | { page: number; kind: 'shape'; from: XY; to: XY }
+  | { page: number; kind: 'ink'; points: InkPoint[]; straight?: boolean; style: InkStyle; ahead?: InkPoint }
   | { page: number; kind: 'lasso'; poly: XY[]; rect?: XY }
   | { page: number; kind: 'move'; from: XY; d: XY }
   | { page: number; kind: 'node'; id: string; d: XY; from: XY }
   | { page: number; kind: 'edge'; from: XY; to: XY; a: string | null }
   | { page: number; kind: 'eraser'; at: XY; r: number }
+const PAINTED = new Set<Live['kind']>(['ink', 'eraser', 'lasso'])
+/** A page's live painter: what to paint, or 'commit' (the stroke is being saved: clear once it's drawn below). */
+type Painter = (what: LivePaint | null | 'commit') => void
+const livePaint = (l: Live): LivePaint | null =>
+  l.kind === 'ink'
+    ? { kind: 'stroke', s: { ...l.style, points: l.ahead && !l.straight ? [...l.points, l.ahead] : l.points, shape: l.straight ? 'line' : undefined, v: 2 } }
+    : l.kind === 'eraser'
+      ? { kind: 'ring', x: l.at[0], y: l.at[1], r: l.r }
+      : l.kind === 'lasso'
+        ? { kind: 'lasso', poly: l.poly }
+        : null
 
 const load = <T,>(k: string, d: T): T => {
   try {
@@ -120,12 +145,22 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const [clip, setClip] = useState<{ strokes: InkStroke[]; objects: AnnObject[]; page: number } | null>(null)
   const [pending, setPending] = useState<string | null>(null)
   const [live, setLive] = useState<Live | null>(null)
-  // The stroke or drag in progress: the ref is always current (the Pencil's events come faster than renders); the
-  // state only redraws it.
+  // The stroke or drag in progress: the ref is always current (the Pencil's events come faster than renders). Ink,
+  // the eraser and the lasso are painted straight into the page's live SVG; only drags (a node, the selection, an
+  // edge) go through React state, which redraws the page.
   const liveRef = useRef<Live | null>(null)
-  const setL = (v: Live | null): void => {
+  const liveState = useRef<Live | null>(null)
+  const painters = useRef(new Map<number, Painter>())
+  const setL = (v: Live | null, saving = false): void => {
+    const prev = liveRef.current
     liveRef.current = v
-    setLive(v)
+    if (prev && PAINTED.has(prev.kind) && !(v && PAINTED.has(v.kind) && v.page === prev.page)) painters.current.get(prev.page)?.(saving ? 'commit' : null)
+    if (v && PAINTED.has(v.kind)) painters.current.get(v.page)?.(livePaint(v))
+    const state = v && !PAINTED.has(v.kind) ? v : null
+    if (state !== liveState.current) {
+      liveState.current = state
+      setLive(state)
+    }
   }
   const [labelFor, setLabelFor] = useState<AnnObject | null>(null)
   const [textAt, setTextAt] = useState<{ page: number; x: number; y: number; edit?: AnnObject } | null>(null)
@@ -205,21 +240,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const inserted = useMemo(() => objects.filter((o): o is Inserted => o.kind === 'page'), [objects])
   const order = useMemo(() => (doc ? pageOrder(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
   const aspectOf = useCallback((key: number): number => inserted.find((p) => p.page === key)?.aspect ?? aspect[Math.round(key) - 1] ?? aspect[0] ?? 1.3, [inserted, aspect])
-  const strokesBy = useMemo(() => {
-    const m = new Map<number, InkStroke[]>()
-    for (const s of strokes) m.set(s.page, [...(m.get(s.page) ?? []), s])
-    return m
-  }, [strokes])
-  const objectsBy = useMemo(() => {
-    const m = new Map<number, AnnObject[]>()
-    for (const o of objects) if (o.kind !== 'page') m.set(o.page, [...(m.get(o.page) ?? []), o])
-    return m
-  }, [objects])
-  const hlBy = useMemo(() => {
-    const m = new Map<number, Hl[]>()
-    for (const h of hls) m.set(h.page, [...(m.get(h.page) ?? []), h])
-    return m
-  }, [hls])
+  // Per page, the same list as before unless that page changed: a new stroke redraws its page, not every page
+  const strokesBy = useByPage(strokes)
+  const objectsBy = useByPage(useMemo(() => objects.filter((o) => o.kind !== 'page'), [objects]))
+  const hlBy = useByPage(hls)
 
   // Back to where you were in this paper
   useEffect(() => {
@@ -378,8 +402,9 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   const st = useRef({ tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR })
   st.current = { tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
+  const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const impl = useRef<Ctl & { erase(page: number, xy: XY): void }>(null!)
+  const impl = useRef<Omit<Ctl, 'attach'> & { erase(page: number, xy: XY): void }>(null!)
   impl.current = {
       down(page: number, p: InkPoint): void {
         const c = st.current
@@ -419,7 +444,11 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
         }
         if (c.tool === 'pen' || c.tool === 'highlighter') {
           hold.current.at = xy
-          setL({ page, kind: 'ink', points: [p] })
+          const hl = c.tool === 'highlighter'
+          const style: InkStyle = hl
+            ? { tool: 'highlighter', colour: c.markColours[c.markIdx], width: c.markSize }
+            : { tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash ? true : undefined, arrow: c.penArrow !== 'none' ? c.penArrow : undefined }
+          setL({ page, kind: 'ink', points: [p], style })
           return
         }
         if (c.tool === 'eraser') {
@@ -439,65 +468,66 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
           setTextAt({ page, x: xy[0], y: xy[1], edit: t })
         }
       },
-      move(page: number, pts: InkPoint[]): void {
+      move(page: number, pts: InkPoint[], ahead?: InkPoint): void {
         const c = st.current
         const l = liveRef.current
         if (!l || l.page !== page) {
           if (c.tool === 'eraser' && !c.graph) for (const p of pts) impl.current.erase(page, [p[0], p[1]])
           return
         }
-        const last = pts[pts.length - 1]
+        const last = pts[pts.length - 1] ?? ahead
+        if (!last) return
         const xy: XY = [last[0], last[1]]
         if (l.kind === 'eraser') {
           for (const p of pts) impl.current.erase(page, [p[0], p[1]])
           return setL({ ...l, at: xy })
         }
         if (l.kind === 'ink') {
-          if (l.straight) return setL({ ...l, points: [l.points[0], last] })
+          if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], last] }) : undefined
           // Hold still ~0.7 s → a straight line (GoodNotes); moving restarts the wait
-          if (dist(hold.current.at, xy, 1) > 0.004) {
+          if (pts.length && dist(hold.current.at, xy, 1) > 0.004) {
             hold.current.at = xy
             if (hold.current.t) clearTimeout(hold.current.t)
             hold.current.t = setTimeout(() => {
               const cur = liveRef.current
-              if (cur && cur.kind === 'ink' && !cur.straight && pathLen(cur.points) > 0.03) setL({ ...cur, straight: true, points: [cur.points[0], cur.points[cur.points.length - 1]] })
+              if (cur && cur.kind === 'ink' && !cur.straight && pathLen(cur.points) > 0.03) setL({ ...cur, straight: true, ahead: undefined, points: [cur.points[0], cur.points[cur.points.length - 1]] })
             }, HOLD_MS)
           }
-          return setL({ ...l, points: [...l.points, ...pts] })
+          // the points are only ever added to (the ref owns them); `ahead` is where the pen is predicted to be by
+          // the time this frame shows, drawn but not kept, and dropped if the pen stops (no move for 50 ms), so a
+          // pause never leaves the line overshooting
+          l.points.push(...pts)
+          if (aheadT.current) clearTimeout(aheadT.current)
+          aheadT.current = ahead
+            ? setTimeout(() => {
+                const cur = liveRef.current
+                if (cur && cur.kind === 'ink' && cur.ahead) setL({ ...cur, ahead: undefined })
+              }, 50)
+            : null
+          return setL({ ...l, ahead })
         }
-        if (l.kind === 'shape' || l.kind === 'edge') return setL({ ...l, to: xy })
+        if (l.kind === 'edge') return setL({ ...l, to: xy })
         if (l.kind === 'lasso') return setL(l.rect ? { ...l, poly: rectPoly(l.rect, xy) } : { ...l, poly: [...l.poly, xy] })
         if (l.kind === 'move' || l.kind === 'node') return setL({ ...l, d: [xy[0] - l.from[0], xy[1] - l.from[1]] })
       },
-      up(page: number): void {
+      up(page: number, final?: InkPoint[]): void {
         if (hold.current.t) clearTimeout(hold.current.t)
         hold.current.t = null
         const c = st.current
         const l = liveRef.current
-        setL(null)
+        // A stroke being saved stays painted until it's drawn below with the others (no flicker)
+        const saving = !!l && l.kind === 'ink' && l.page === page && (l.straight || l.points.length >= 2)
+        setL(null, saving)
         if (!l || l.page !== page) return
         const objs = c.objectsBy.get(page) ?? []
         const a = c.aspectOf(page)
         const nodes = objs.filter((o): o is Node => o.kind === 'node')
         const base = { id: newId(), page, created: new Date().toISOString(), device: 'ipad' }
         if (l.kind === 'ink') {
-          if (l.points.length < 2 && !l.straight) return
-          const hl = c.tool === 'highlighter'
-          addStroke({
-            ...base,
-            tool: hl ? 'highlighter' : 'pen',
-            colour: hl ? c.markColours[c.markIdx] : c.penColours[c.penIdx],
-            width: hl ? c.markSize : c.penWidth,
-            dash: !hl && c.penDash ? true : undefined,
-            arrow: !hl && c.penArrow !== 'none' ? c.penArrow : undefined,
-            shape: l.straight ? 'line' : undefined,
-            points: l.straight ? [l.points[0], l.points[l.points.length - 1]] : l.points
-          })
-          return
-        }
-        if (l.kind === 'shape') {
-          if (dist(l.from, l.to, a) < 0.005) return
-          addStroke({ ...base, tool: 'pen', colour: c.penColours[c.penIdx], width: c.penWidth, dash: c.penDash || undefined, arrow: c.penArrow !== 'none' ? c.penArrow : undefined, shape: 'line', points: [l.from, l.to] })
+          if (!saving) return
+          // the finished stroke: smoothed both ways now that the whole of it is known (the page hands it over)
+          const points = l.straight ? [l.points[0], l.points[l.points.length - 1]] : final && final.length >= 2 ? final : l.points
+          addStroke({ ...base, ...l.style, shape: l.straight ? 'line' : undefined, points, v: 2 })
           return
         }
         if (l.kind === 'edge') {
@@ -561,7 +591,18 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
       }
     }
   /** Stable handlers for the pages (so a page that isn't being drawn on doesn't redraw), calling the current logic */
-  const ctl = useMemo<Ctl>(() => ({ down: (pg, p) => impl.current.down(pg, p), move: (pg, pts) => impl.current.move(pg, pts), up: (pg) => impl.current.up(pg) }), [])
+  const ctl = useMemo<Ctl>(
+    () => ({
+      down: (pg, p) => impl.current.down(pg, p),
+      move: (pg, pts, ahead) => impl.current.move(pg, pts, ahead),
+      up: (pg, final) => impl.current.up(pg, final),
+      attach: (pg, paint) => {
+        painters.current.set(pg, paint)
+        return () => void (painters.current.get(pg) === paint && painters.current.delete(pg))
+      }
+    }),
+    []
+  )
 
   // ---------------------------------------------------------------------------------------------- selection actions
   const selPage = sel?.page
@@ -585,7 +626,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   }
   const colourSel = (colour: string): void => {
     if (!sel) return
-    apply({ s: selStrokes.map((x) => [x, { ...x, colour }]), o: selObjects.filter((o) => o.kind !== 'page').map((x) => [x, { ...x, colour } as AnnObject]) })
+    apply({ s: selStrokes.map((x) => [x, { ...x, colour }]), o: selObjects.map((x) => [x, { ...x, colour } as AnnObject]) })
   }
   const paste = (): void => {
     if (!clip) return
@@ -735,10 +776,10 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
               {sizes('pen', penSizes, penSizeIdx, setPenSizeIdx, (v) => <span style={{ width: 18, height: Math.max(2, Math.min(14, 1 + v * 2.6)), background: 'var(--text)', borderRadius: 4 }} />)}
               <span className="r-sep-v" />
               {/* every option shown, the one in use in orange; a tap moves to the next */}
-              <button className="r-opt" onClick={() => setPenDash(!penDash)} aria-label="Solid or dotted" title="Solid / dotted">
+              <button className="r-opt" onClick={() => setPenDash(!penDash)} aria-label="Solid or dashed" title="Solid / dashed">
                 <svg width={32} height={26} viewBox="0 0 32 26" fill="none" strokeWidth={2.6} strokeLinecap="round">
                   <path d="M4 8H28" stroke={penDash ? OFF : ON} />
-                  <path d="M4 18H28" stroke={penDash ? ON : OFF} strokeDasharray="0.01 5.2" />
+                  <path d="M4 18H28" stroke={penDash ? ON : OFF} strokeDasharray="5 5.5" />
                 </svg>
               </button>
               <button className="r-opt" onClick={() => setPenArrow(penArrow === 'none' ? 'end' : penArrow === 'end' ? 'both' : 'none')} aria-label="Line ends" title="Plain / arrow / double arrow">
@@ -859,7 +900,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
                   hls={annotated ? NONE_H : hlBy.get(p.key) ?? NONE_H}
                   marks={marks.get(p.key)}
                   live={live && live.page === p.key ? live : null}
-                  liveStyle={live && live.page === p.key ? { tool: graph ? 'pen' : tool, colour: tool === 'highlighter' ? markColours[markIdx] : penColour, width: tool === 'highlighter' ? markSize : penWidth, dash: penDash, arrow: penArrow } : null}
+                  liveColour={live && live.page === p.key ? penColour : null}
                   selected={selPage === p.key ? selected : null}
                   selBox={selPage === p.key && sel ? bounds(sel.s, strokesBy.get(p.key) ?? [], objectsBy.get(p.key) ?? []) : null}
                   pending={pending}
@@ -904,6 +945,25 @@ export function Reader({ id, annotated: startAnnotated = false, onSide }: { id: 
   )
 }
 
+/** Items grouped by page; a page whose items are the same as last time keeps the same list (so it isn't redrawn). */
+function useByPage<T extends { page: number }>(items: T[]): Map<number, T[]> {
+  const prev = useRef(new Map<number, T[]>())
+  return useMemo(() => {
+    const m = new Map<number, T[]>()
+    for (const x of items) {
+      const a = m.get(x.page)
+      if (a) a.push(x)
+      else m.set(x.page, [x])
+    }
+    for (const [k, a] of m) {
+      const old = prev.current.get(k)
+      if (old && old.length === a.length && old.every((x, i) => x === a[i])) m.set(k, old)
+    }
+    prev.current = m
+    return m
+  }, [items])
+}
+
 const NONE_S: InkStroke[] = []
 /** Toolbar options: the one in use, the others */
 const ON = 'var(--accent)'
@@ -923,12 +983,29 @@ function segNear(pts: InkPoint[], xy: XY, aspect: number, r = 0.012): boolean {
 
 interface Ctl {
   down(page: number, p: InkPoint): void
-  move(page: number, pts: InkPoint[]): void
-  up(page: number): void
+  /** cleaned points; `ahead`: where the pen is predicted to be (drawn, not kept) */
+  move(page: number, pts: InkPoint[], ahead?: InkPoint): void
+  /** `final`: the whole stroke, smoothed both ways */
+  up(page: number, final?: InkPoint[]): void
+  /** the page's live painter; returns a detach */
+  attach(page: number, paint: Painter): () => void
+}
+
+/** D1.3 diagnostics: the Pencil's raw samples for the first few strokes after the reader opens, sent to the laptop
+ *  (kept there, outside the research folder) so drawing can be tuned on what this iPad really sends. */
+let rawStrokesSent = 0
+interface RawLog {
+  t0: number
+  rows: [number, number, number, number, string][]
+}
+function sendRawLog(log: RawLog, info: Record<string, unknown>): void {
+  if (rawStrokesSent >= 4 || log.rows.length < 3) return
+  rawStrokesSent++
+  void fetch('/api/inklog', { method: 'POST', headers: headers(), body: JSON.stringify({ ...info, ua: navigator.userAgent, dpr: devicePixelRatio, rows: log.rows.slice(0, 4000) }) }).catch(() => undefined)
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveStyle, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes
+  doc, pageKey, paper, width, zoomed, aspect, strokes, objects, hls, marks, live, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -940,8 +1017,9 @@ const Page = memo(function Page({
   objects: AnnObject[]
   hls: Hl[]
   marks?: { r: [number, number, number, number]; cur: boolean }[]
+  /** a drag in progress on this page (ink, the eraser and the lasso are painted, not passed here) */
   live: Live | null
-  liveStyle: { tool: string; colour: string; width: number; dash: boolean; arrow: 'none' | 'end' | 'both' } | null
+  liveColour: string | null
   selected: Set<string> | null
   selBox: [number, number, number, number] | null
   pending: string | null
@@ -1026,23 +1104,46 @@ const Page = memo(function Page({
   }
   const draws = (e: React.PointerEvent): boolean => !!ctl && (e.pointerType === 'pen' || e.pointerType === 'mouse')
   const flag = (on: boolean): void => void stage.current?.setAttribute('data-drawing', on ? '1' : '0')
-  // Drop points under 1.5 px apart as they come: the Pencil sends 240 a second, and drawn slowly they pile up a
-  // fraction of a pixel apart, where its jitter shows (fast strokes are spaced out anyway)
-  const lastPt = useRef<InkPoint | null>(null)
-  const fresh = (p: InkPoint): boolean => {
-    const l = lastPt.current
-    if (l && Math.hypot((p[0] - l[0]) * width, (p[1] - l[1]) * height) < 1.5) return false
-    lastPt.current = p
-    return true
+
+  // ------------------------------------------------------------------------------------------ the pen, as it draws
+  // The stroke in progress: its filter (cleans the samples), where the page was when the pen landed (it can't move
+  // while drawing: the Pencil doesn't scroll), and the raw samples for diagnostics (the first few strokes).
+  const pen = useRef<{ f: PenFilter; r: DOMRect; log: RawLog | null; pencil: boolean } | null>(null)
+  // pressure when it's the Pencil (decided by the event, not each in-between sample: Safari's have had quirks)
+  const sample = (e: PointerEvent, r: DOMRect, pencil: boolean): RawSample => ({ t: e.timeStamp, x: e.clientX - r.left, y: e.clientY - r.top, p: pencil && e.pressure > 0 ? e.pressure : undefined })
+  const norm = (o: [number, number, number?], r: DOMRect): InkPoint => {
+    const x = Math.max(0, Math.min(1, o[0] / r.width))
+    const y = Math.max(0, Math.min(1, o[1] / r.height))
+    return o[2] === undefined ? [x, y] : [x, y, Math.round(o[2] * 1000) / 1000]
   }
+  const logRow = (log: RawLog | null, e: PointerEvent, src: string): void => {
+    if (log && log.rows.length < 4000) log.rows.push([Math.round((e.timeStamp - log.t0) * 100) / 100, e.clientX, e.clientY, Math.round(e.pressure * 1000) / 1000, src])
+  }
+  // The live painter: the stroke being drawn goes into the live SVG above the page's ink; when it's saved, it stays
+  // until React has drawn it with the others (the layout effect below), so it never blinks.
+  const liveSvg = useRef<SVGSVGElement>(null)
+  const clearing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (!ctl) return
+    return ctl.attach(pageKey, (what) => {
+      const svg = liveSvg.current
+      if (!svg) return
+      if (clearing.current) clearTimeout(clearing.current)
+      clearing.current = null
+      if (what === 'commit') clearing.current = setTimeout(() => paintLive(svg, null, aspect), 300)
+      else paintLive(svg, what, aspect)
+    })
+  }, [ctl, pageKey, aspect])
+  useLayoutEffect(() => {
+    if (!clearing.current || !liveSvg.current) return
+    clearTimeout(clearing.current)
+    clearing.current = null
+    paintLive(liveSvg.current, null, aspect)
+  }, [strokes])
 
   const liveShape = ((): ReactNode => {
-    if (!live || !liveStyle) return null
-    if (live.kind === 'ink') return <StrokeShape s={{ points: live.points, tool: liveStyle.tool === 'highlighter' ? 'highlighter' : 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.tool !== 'highlighter' && liveStyle.dash, arrow: liveStyle.tool !== 'highlighter' && liveStyle.arrow !== 'none' ? liveStyle.arrow : undefined, shape: live.straight ? 'line' : undefined }} w={width} h={height} live={!live.straight} />
-    if (live.kind === 'shape') return <StrokeShape s={{ points: [live.from, live.to], tool: 'pen', colour: liveStyle.colour, width: liveStyle.width, dash: liveStyle.dash, shape: 'line' }} w={width} h={height} />
-    if (live.kind === 'edge') return <line x1={live.from[0] * width} y1={live.from[1] * height} x2={live.to[0] * width} y2={live.to[1] * height} stroke={liveStyle.colour} strokeWidth={2} strokeDasharray="4 4" />
-    if (live.kind === 'eraser') return <circle cx={live.at[0] * width} cy={live.at[1] * height} r={live.r * width} fill="rgba(255,255,255,.25)" stroke="#555" strokeWidth={1.2} strokeDasharray="4 3" />
-    if (live.kind === 'lasso') return <polygon points={live.poly.map(([x, y]) => `${x * width},${y * height}`).join(' ')} fill="rgba(127,184,255,.08)" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" />
+    if (!live || !liveColour) return null
+    if (live.kind === 'edge') return <line x1={live.from[0] * width} y1={live.from[1] * height} x2={live.to[0] * width} y2={live.to[1] * height} stroke={liveColour} strokeWidth={2} strokeDasharray="4 4" />
     return null
   })()
   const shift = live && (live.kind === 'move' || live.kind === 'node') ? live.d : null
@@ -1078,19 +1179,42 @@ const Page = memo(function Page({
           if (!draws(e)) return
           ;(e.target as Element).setPointerCapture(e.pointerId)
           flag(true)
-          lastPt.current = null
-          const p = pt(e)
-          fresh(p)
-          ctl.down(pageKey, p)
+          const r = box.current!.getBoundingClientRect()
+          const ne = e.nativeEvent
+          const log: RawLog | null = rawStrokesSent < 4 ? { t0: ne.timeStamp, rows: [] } : null
+          logRow(log, ne, 'd')
+          const f = new PenFilter()
+          const pencil = e.pointerType === 'pen'
+          pen.current = { f, r, log, pencil }
+          ctl.down(pageKey, norm(f.push(sample(ne, r, pencil)) ?? [ne.clientX - r.left, ne.clientY - r.top], r))
         }}
         onPointerMove={(e) => {
-          if (!ctl || !draws(e)) return
-          // The Pencil's in-between points; a slow movement can come with none listed (then it's just the event): using
-          // the empty list dropped slow strokes' points, and the hold timer then straightened what was left
-          const co = e.nativeEvent.getCoalescedEvents?.() as PointerEvent[] | undefined
-          const evs = co && co.length ? co : [e.nativeEvent]
-          const pts = evs.map(pt).filter(fresh)
-          if (pts.length) ctl.move(pageKey, pts)
+          // only while the pen is down (a hovering Pencil sends moves too)
+          const pn = pen.current
+          if (!ctl || !pn || !draws(e)) return
+          // The Pencil's in-between samples (240 a second; a slow movement can come with none listed, then it's just
+          // the event), cleaned: repeats dropped, the pixel steps smoothed
+          const ne = e.nativeEvent
+          const co = ne.getCoalescedEvents?.() as PointerEvent[] | undefined
+          const evs = co && co.length ? co : [ne]
+          const pts: InkPoint[] = []
+          for (const ev of evs) {
+            logRow(pn.log, ev, evs === co ? 'c' : 'e')
+            const o = pn.f.push(sample(ev, pn.r, pn.pencil))
+            if (o) pts.push(norm(o, pn.r))
+          }
+          // Where the pen will be when this frame shows (the iPad's prediction), drawn but not kept: the line keeps
+          // up with the nib. Only a short way ahead (a wrong guess shows less).
+          let ahead: InkPoint | undefined
+          const pr = ne.getPredictedEvents?.() as PointerEvent[] | undefined
+          if (pr && pr.length) {
+            const last = pr[pr.length - 1]
+            logRow(pn.log, last, 'p')
+            const o = pn.f.peek(sample(last, pn.r, pn.pencil))
+            const at = pn.f.samples[pn.f.samples.length - 1]
+            if (o && at && Math.hypot(o[0] - at.x, o[1] - at.y) < 24) ahead = norm(o, pn.r)
+          }
+          if (pts.length || ahead) ctl.move(pageKey, pts, ahead)
         }}
         onPointerUp={(e) => {
           if (!ctl) return
@@ -1104,10 +1228,19 @@ const Page = memo(function Page({
             return
           }
           flag(false)
-          ctl.up(pageKey)
+          const pn = pen.current
+          pen.current = null
+          if (!pn) return ctl.up(pageKey)
+          logRow(pn.log, e.nativeEvent, 'u')
+          pn.f.push(sample(e.nativeEvent, pn.r, pn.pencil))
+          // the whole stroke, smoothed both ways now it's all known
+          const final = settle(pn.f.samples).map((o) => norm(o, pn.r))
+          if (pn.log) sendRawLog(pn.log, { page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
+          ctl.up(pageKey, final)
         }}
         onPointerCancel={() => {
           touch.current = null
+          pen.current = null
           flag(false)
           ctl?.up(pageKey)
         }}
@@ -1115,10 +1248,12 @@ const Page = memo(function Page({
         {paper && <Paper paper={paper} w={width} h={height} />}
         {hls.flatMap((h) => h.rects.map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
         {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
-        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} selected={selected ?? undefined} pending={pending} />
+        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} />
         {liveShape}
         {sb && <rect x={sb[0] * width - 6} y={sb[1] * height - 6} width={(sb[2] - sb[0]) * width + 12} height={(sb[3] - sb[1]) * height + 12} fill="none" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" rx={4} />}
       </svg>
+      {/* what's being drawn: its own layer, painted directly (stroke space, stretched to the page) */}
+      <svg ref={liveSvg} className="ink-live" width={width} height={height} viewBox={`0 0 ${INK_BASE_WIDTH} ${baseHeight(aspect)}`} preserveAspectRatio="none" />
       {selBox && !shift && (
         // The actions run when the finger or Pencil lifts off the button (not on "click": a Pencil tap on iPad, or a tap
         // right after the lasso closes, doesn't always make one)
