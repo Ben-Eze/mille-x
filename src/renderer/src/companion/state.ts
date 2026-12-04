@@ -289,7 +289,9 @@ export function startSync(): void {
   addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void sync())
 }
 
-/** Copy on iOS over plain HTTP: navigator.clipboard needs HTTPS, so fall back to a hidden textarea. */
+/** Copy on iOS over plain HTTP: navigator.clipboard needs HTTPS, so fall back to a hidden text box. iOS only copies
+ *  from a box it can edit, with the text selected as a range (a read-only box or select() alone copies nothing), and
+ *  zooms to a box with text under 16 px. Call it straight from a tap (copying needs the tap). */
 export function copyText(t: string): boolean {
   if (navigator.clipboard && window.isSecureContext) {
     void navigator.clipboard.writeText(t)
@@ -297,13 +299,22 @@ export function copyText(t: string): boolean {
   }
   const ta = document.createElement('textarea')
   ta.value = t
-  ta.setAttribute('readonly', '')
-  ta.style.position = 'fixed'
-  ta.style.opacity = '0'
+  ta.contentEditable = 'true'
+  Object.assign(ta.style, { position: 'fixed', top: '0', left: '0', width: '1px', height: '1px', opacity: '0', fontSize: '16px' })
   document.body.appendChild(ta)
-  ta.select()
+  const r = document.createRange()
+  r.selectNodeContents(ta)
+  const sel = getSelection()
+  sel?.removeAllRanges()
+  sel?.addRange(r)
   ta.setSelectionRange(0, t.length)
-  const ok = document.execCommand('copy')
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  sel?.removeAllRanges()
   ta.remove()
   return ok
 }
