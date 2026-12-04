@@ -14,7 +14,8 @@ import { deleteEvent, installCalendarSync, revealTicket, saveEvent, setTicketWhe
 import { run, tooltip } from '@/commands/registry'
 import { Keys, Seg } from '@/components/ui'
 import { Icon } from '@/components/icons'
-import { Agenda, DoneRibbon, WeekView, WeeksGrid, addDays, offsetFor, useColours, useTimeWheel, viewRange, type EntryContext } from '@/components/calendar/CalParts'
+import { DoneGraph } from '@/components/calendar/DoneGraph'
+import { Agenda, WeekView, WeeksGrid, addDays, offsetFor, useColours, useTimeWheel, viewRange, type EntryContext } from '@/components/calendar/CalParts'
 import { EventForm, TicketWhen } from '@/components/calendar/EventForm'
 import './calendar-pane.css'
 
@@ -113,7 +114,6 @@ export function Calendar(): ReactNode {
   }
   const formOpenNew = !!st.form && !st.form.draft.id
   const showMain = side || !panel
-  const ribbonWeeks = ctx.width >= 1100 ? 26 : ctx.width >= 700 ? 20 : 14
 
   // Esc closes the panel when nothing else is open
   useEffect(() => {
@@ -212,7 +212,7 @@ export function Calendar(): ReactNode {
       <div className="pane-body cal-body" style={{ flexDirection: 'row' }}>
         {showMain && (
           <div className="cal-main" onWheel={wheel}>
-            {data && st.history && <DoneRibbon data={data} weeks={ribbonWeeks} now={now} only={only} onDay={(d) => calSet({ offset: offsetFor(st.view, d, now) })} />}
+            {data && st.history && <DoneGraph data={data} now={now} only={only} compact={ctx.width < 560} onDay={(d) => calSet({ offset: offsetFor(st.view, d, now) })} />}
             {!data ? (
               <div className="muted" style={{ padding: 20 }}>Loading…</div>
             ) : st.view === 'agenda' ? (

@@ -73,23 +73,6 @@
 .cal-ag-none { font-size: 12.5px; color: var(--faint); padding: 2px 0; }
 .cal-ag-gap { font-size: 11.5px; color: var(--faint); padding: 6px 0 6px 2px; font-style: italic; }
 
-/* ---------------------------------------------------------------- P12.5 ribbon */
-.cal-ribbon { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg-canvas); }
-.cal-rb-grid { display: grid; gap: 3px; align-items: center; }
-.cal-rb-month { font-size: 9.5px; color: var(--muted); height: 12px; line-height: 12px; white-space: nowrap; overflow: visible; }
-.cal-rb-wd { font-size: 9px; color: var(--faint); width: 12px; text-align: center; }
-.cal-rb-cell { aspect-ratio: 1; min-width: 0; max-height: 15px; border-radius: 3px; border: 0; padding: 0; cursor: pointer; background: var(--bg-raised); position: relative; overflow: hidden; }
-.cal-rb-cell:hover { outline: 1px solid var(--line-strong); }
-.cal-rb-cell.future { background: transparent; box-shadow: inset 0 0 0 1px var(--line-soft); cursor: default; }
-.cal-rb-cell.today { outline: 1.5px solid var(--accent); outline-offset: 1px; }
-/* split into the projects' colours, top to bottom, strength = how much got done */
-.cal-rb-fill { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.cal-rb-fill i { display: block; min-height: 2px; }
-.cal-rb-sum { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-2); }
-.cal-rb-key { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
-.cal-rb-key i { width: 8px; height: 8px; border-radius: 2px; display: block; }
-.cal-ribbon.compact .cal-rb-cell { max-height: none; }
-
 /* ---------------------------------------------------------------- P12.4 form */
 .cal-form { display: flex; flex-direction: column; gap: 10px; }
 .cal-title { font-size: 14px; padding: 8px 10px; }
@@ -160,6 +143,8 @@
 .cal-wday { background: var(--bg-pane); min-width: 0; min-height: 0; overflow: hidden; display: flex; gap: 4px; padding: 6px; position: relative; }
 .cal-week.cols .cal-wday { flex-direction: column; }
 .cal-week.rows .cal-wday { flex-direction: row; align-items: flex-start; }
+.cal-week.rows { display: flex; flex-direction: column; overflow-y: auto; }
+.cal-week.rows .cal-wday { flex: 1 0 auto; min-height: var(--row, 60px); overflow: visible; }
 .cal-wday:hover { background: color-mix(in srgb, var(--bg-hover) 70%, var(--bg-pane)); }
 .cal-wday.wkend { background: color-mix(in srgb, var(--bg-canvas) 70%, var(--bg-pane)); }
 .cal-wday.today { background: color-mix(in srgb, var(--accent) 6%, var(--bg-pane)); }

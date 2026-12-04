@@ -753,20 +753,28 @@ next week or few weeks; months ahead work, years ahead are rare.
 P12
 ├─ P12.1 Entry    icon of its type · time (or none: all day) · title; the project's colour down its left edge and as a
 │                 faint tint (none: account-wide); ticket deadlines ⚑ (red when overdue), ticket reminders 🔔 (yellow
-│                 while ringing), done tickets ✓ (history); an all-day span shows on each of its days (↳ carries on)
-├─ P12.2 Weeks    this week and the next four, Monday first (default) · Month · [‹ Today ›] by a week (a month);
-│                 today marked, tomorrow labelled, past days dimmed; click a day → new event on it; click an entry →
-│                 P12.4 / P12.6; drag an entry to another day → moved, keeping its time (not repeats)
+│                 while ringing), done tickets ✓ (history); an all-day span shows on each of its days (↳ carries on);
+│                 right-click (laptop) → a bin there: deletes the event (to calendar\_trash\) or takes the deadline /
+│                 reminder off its ticket
+├─ P12.2 Week     the next seven days from today (default), a double line where a new week starts (before Monday);
+│                 wide → seven columns, tall (portrait, phone) → seven bars; what each entry shows follows the room:
+│                 icon, time, title → the title under its time → a card (time range, two-line title, project, ticket,
+│                 notes), chosen by the column width and the busiest day · Month · [‹ Today ›] by seven days (a
+│                 month); the wheel / trackpad scrolls through time (week: a day per notch; month: a month per flick);
+│                 today marked, past days dimmed; click a day → new event on it; click an entry → P12.4 / P12.6
+│                 (selecting an event only highlights it); drag an entry to another day → moved, keeping its time
 ├─ P12.3 Agenda   day by day from today ("Today", "Tomorrow", "This Sunday", "Next Monday" + date), empty days folded
 │                 into "3 days with nothing on"; the phone's main view
 ├─ P12.4 Event    title box that reads times ("Lunch with Sam fri 1pm", "Paper due 12 jan", "Group meeting tue 10 for
 │                 2h": day, time, length and type follow, with a live preview) · type {Meeting | Call | Social |
-│                 Deadline | Talk | Teaching | Focus time | Travel | Admin | Health | Birthday | Reminder | Other},
-│                 each with its icon, colour and defaults (length, reminder, all day) · three weeks of days (‹ ›),
-│                 a bar under busy days · All day / times / hh:mm · Length (or Days for all day) · Remind {None | At
+│                 Deadline | Exam | Talk | Teaching | Focus time | Travel | Admin | Sport | Health | Music | Art |
+│                 Birthday | Reminder | Other}, each with its icon, colour and defaults (length, reminder, all day) ·
+│                 three weeks of days (‹ ›), a bar under busy days · {All day | Morning 8–12 | Afternoon 12–17 |
+│                 Evening 17–21 | Night 21–24 | 9:00 | 12:00 | 14:00 | 17:00 | 20:00} · Length (or Days for all day) ·
+│                 exact: date · start time · length ("45", "1h30", "2.5h") → end shown · Remind {None | At
 │                 the time (On the day: the working day's start) | 10 / 30 min | 1 h | 1 day | 1 week before} ·
 │                 Repeat {Once | day | weekday | week | two weeks | month} until … · Skip this one · Project {None |
-│                 each, in its colour} · notes · [Delete] (to calendar\_trash\) [Cancel] [Add ↵ / Save Ctrl+↵]
+│                 each, in its colour} · notes · [bin] (to calendar\_trash\) [Cancel] [Add ↵ / Save Ctrl+↵]
 ├─ P12.5 Done     (H, the ribbon button) what got done, as a density graph: x = time up to now (today at the right),
 │                 y = tickets done per day, smoothed (Gaussian, ~½ / 1½ / 7 days wide); each project a stacked band in
 │                 its colour, so the top edge is the total; a tick along the bottom per ticket; weekends shaded ·
@@ -776,9 +784,12 @@ P12
 │                 of ticks in project colours; done tickets list on their day
 ├─ P12.6 Ticket   a ticket's deadline / reminder from any project: when, project, [+1 day] [+1 week] [Tomorrow]
 │                 [−1 day] [Remove] · [Open the ticket] (switches project on the laptop)
-└─ P12.7 Toolbar  quick add box (Enter adds it straight away when it has a time, otherwise opens P12.4) ·
-                  ‹ Today › · range · {Weeks | Month | Agenda} · Done · project filter chips (hide / show each)
-keys (calendar active, not typing): N type an event · T today · [ ] earlier / later · W weeks · M month · A agenda ·
+└─ P12.7 Toolbar  quick add box (Enter adds it straight away when it has a time and stays put, highlighted; otherwise
+                  opens P12.4); while a new event's form is open the box isn't shown, and + Event carries what's
+                  typed into the form's box (one box) · ‹ Today › · range · {Week | Month | Agenda} · Done · project
+                  filter chips (hide / show each). Phone: {Week | List} (the week as seven bars, or two weeks over
+                  the day-by-day list)
+keys (calendar active, not typing): N type an event · T today · [ ] earlier / later · W week · M month · A agenda ·
 H done history · Esc close the panel; anywhere: Ctrl+Alt+E new event · leader a: a open · n new · h history
 ```
 Events are one JSON file each in `<research root>\calendar\<id>.json` (OneDrive syncs them; phone edits never clash

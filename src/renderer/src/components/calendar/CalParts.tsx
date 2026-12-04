@@ -1,9 +1,9 @@
 // P12 · The calendar's parts, for the laptop pane and the phone/iPad apps alike (no app state here: data in,
-// callbacks out). P12.2 the week (the next seven days) and the month grid, P12.3 the agenda, P12.5 the done ribbon,
-// the chips, and scrolling through time with the wheel.
+// callbacks out). P12.2 the week (the next seven days) and the month grid, P12.3 the agenda, the chips, and
+// scrolling through time with the wheel. (P12.5, the done graph, is DoneGraph.tsx.)
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/iconSet'
-import { byDay, calEntries, dayKey, doneHistory, EVENT_TYPE, fromDayKey, startOfDay, weekStart, type CalData, type CalEntry, type DoneDay } from '@shared/calendar'
+import { byDay, calEntries, dayKey, EVENT_TYPE, startOfDay, weekStart, type CalData, type CalEntry } from '@shared/calendar'
 import { NO_PROJECT, projectColour, type ProjectColour } from '@shared/projectColours'
 import { MONTHS, WEEKDAYS, clock, dayDiff, dayLabel } from '@shared/when'
 import './calendar.css'
@@ -229,71 +229,6 @@ export function Agenda({ data, from, days, now, history, only, sel, onEntry, onD
   return <div className="cal-agenda" data-spec-id="P12.3">{out}</div>
 }
 
-// ------------------------------------------------------------------------------------------------ P12.5 ribbon
-
-/**
- * What got done, week by week: a column per week (Monday at the top), a square per day. Like a contribution graph,
- * but each square is split into the colours of the projects things got done in, its strength the number done.
- */
-export function DoneRibbon({ data, weeks, now, only, onDay, compact }: { data: CalData; weeks: number; now: Date; only?: Set<string> | null; onDay?: (d: Date) => void; compact?: boolean }): ReactNode {
-  const colour = useColours(data)
-  const h = useMemo(() => doneHistory(data.tickets, weeks, now, only), [data.tickets, weeks, dayKey(now), only])
-  const today = dayKey(now)
-  const strength = (n: number): number => (n <= 0 ? 0 : Math.min(1, 0.4 + (0.6 * n) / Math.max(3, h.max)))
-  const projects = [...new Set(h.days.flat().flatMap((d) => Object.keys(d.per)))]
-  return (
-    <div className={`cal-ribbon${compact ? ' compact' : ''}`} data-spec-id="P12.5">
-      <div className="cal-rb-grid" style={{ gridTemplateColumns: `auto repeat(${weeks}, 1fr)` }}>
-        <span />
-        {h.days.map((col, w) => {
-          const d = fromDayKey(col[0].day)
-          const newMonth = w === 0 || d.getDate() <= 7
-          return <span key={w} className="cal-rb-month">{newMonth ? MONTHS[d.getMonth()] : ''}</span>
-        })}
-        {[0, 1, 2, 3, 4, 5, 6].map((row) => (
-          <RibbonRow key={row} row={row} days={h.days.map((c) => c[row])} today={today} colour={colour} strength={strength} onDay={onDay} />
-        ))}
-      </div>
-      <div className="cal-rb-sum">
-        <span><strong>{h.total}</strong> done in {weeks} weeks</span>
-        {h.streak > 1 && <span>· {h.streak}-day streak</span>}
-        {h.best && h.total >= 5 && <span className="muted">· most on {h.best}s</span>}
-        <span className="grow" />
-        {projects.slice(0, compact ? 3 : 6).map((p) => (
-          <span key={p} className="cal-rb-key"><i style={{ background: colour(p).accent }} />{projectName(data, p)}</span>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function RibbonRow({ row, days, today, colour, strength, onDay }: { row: number; days: DoneDay[]; today: string; colour: (s?: string) => ProjectColour; strength: (n: number) => number; onDay?: (d: Date) => void }): ReactNode {
-  return (
-    <>
-      <span className="cal-rb-wd">{row % 2 === 0 ? ['M', '', 'W', '', 'F', '', 'S'][row] : ''}</span>
-      {days.map((d) => {
-        const future = d.day > today
-        const parts = Object.entries(d.per).sort((a, b) => b[1] - a[1])
-        return (
-          <button
-            key={d.day}
-            className={`cal-rb-cell${d.day === today ? ' today' : ''}${future ? ' future' : ''}`}
-            disabled={future}
-            onClick={() => onDay?.(fromDayKey(d.day))}
-            title={`${dayLabel(fromDayKey(d.day))}: ${d.total ? `${d.total} done` : 'nothing done'}${parts.length > 1 ? ` · ${parts.map(([, n]) => n).join(' + ')}` : ''}`}
-          >
-            {d.total > 0 && (
-              <span className="cal-rb-fill" style={{ opacity: strength(d.total) }}>
-                {parts.map(([s, n]) => <i key={s} style={{ flex: n, background: colour(s).accent }} />)}
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </>
-  )
-}
-
 // ------------------------------------------------------------------------------------------------ ranges
 
 export type CalView = 'week' | 'month' | 'agenda'
@@ -372,7 +307,8 @@ export function WeekView({ data, from, now, history, only, sel, onDay, onEntry, 
       ref={box}
       className={`cal-week ${cols ? 'cols' : 'rows'} d${detail}`}
       data-spec-id="P12.2"
-      style={cols ? { gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` } : { gridTemplateRows: `repeat(${days}, minmax(0, 1fr))` }}
+      // bars grow to what's on the day (the week scrolls when it doesn't fit); columns share the height
+      style={cols ? { gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` } : { '--row': `${Math.max(44, Math.floor(h / days) - 1)}px` } as CSSProperties}
     >
       {w > 0 &&
         Array.from({ length: days }, (_, i) => {
@@ -380,7 +316,7 @@ export function WeekView({ data, from, now, history, only, sel, onDay, onEntry, 
           const k = dayKey(d)
           const n = dayDiff(d, now)
           const es = (list.get(k) ?? []).filter((e) => e.kind !== 'done')
-          const shown = es.slice(0, es.length > max ? max - 1 : max)
+          const shown = !cols ? es : es.slice(0, es.length > max ? Math.max(1, max - 1) : max)
           const dd = done?.get(k)
           const cls = ['cal-wday', n === 0 ? 'today' : '', n < 0 ? 'past' : '', d.getDay() % 6 === 0 ? 'wkend' : '', i > 0 && d.getDay() === 1 ? 'newweek' : ''].filter(Boolean).join(' ')
           return (
@@ -430,6 +366,9 @@ export function useTimeWheel(view: CalView, step: (n: number) => void): (e: Reac
   return (e) => {
     if (view === 'agenda') return
     const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+    // the week as bars may scroll itself: that goes first, then on into the next (or last) days
+    const list = (e.target as Element).closest?.('.cal-week.rows') as HTMLElement | null
+    if (list && list.scrollHeight > list.clientHeight + 2 && ((raw > 0 && list.scrollTop + list.clientHeight < list.scrollHeight - 1) || (raw < 0 && list.scrollTop > 0))) return
     const d = raw * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1)
     const s = st.current
     const t = performance.now()
