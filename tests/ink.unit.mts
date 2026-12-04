@@ -3,7 +3,7 @@
 // open arrowheads.
 import assert from 'node:assert/strict'
 import { PenFilter, settle, squiggle, type RawSample } from '../src/shared/penInput.ts'
-import { ARROW_HEAD, arrowArm, arrowHead, centreLine, dashArray, strokeGeometry } from '../src/shared/ink.ts'
+import { ARROW_HEAD, arrowArm, arrowHead, centreLine, dashArray, strokeGeometry, trimEnds } from '../src/shared/ink.ts'
 
 // --- repeats: Safari hands over A B A (the sample before, again) and samples out of order
 {
@@ -155,6 +155,40 @@ import { ARROW_HEAD, arrowArm, arrowHead, centreLine, dashArray, strokeGeometry 
 {
   const s: RawSample[] = [0, 1, 2, 3, 4].map((i) => ({ t: i * 4, x: i, y: i % 2, p: 0.05 }))
   assert.deepEqual(settle(s, {}, 0).map((p) => [p[0], p[1]]), s.map((r) => [r.x, r.y]), 'k 0: the samples as they are')
+}
+
+// --- the end of a line on a small curve is the line, full width, to its tip (perfect-freehand's 3-unit end trim
+// once made it a pinched straight bridge with a dot on the end)
+{
+  const r = 4
+  const pts: [number, number, number][] = []
+  for (let i = 0; i <= 40; i++) {
+    const a = (4.2 * i) / 40
+    pts.push([(400 + r * Math.cos(a)) / 800, (400 + r * Math.sin(a)) / 1040, 0.06])
+  }
+  for (const live of [true, false]) {
+    const g = strokeGeometry({ points: pts, tool: 'pen', v: 2 }, 800, 1040, live)
+    const nums = g.fill!.match(/-?[\d.]+/g)!.map(Number)
+    const half = g.width / 2
+    let lo = Infinity
+    let hi = 0
+    for (let i = 0; i < nums.length; i += 2) {
+      const d = Math.hypot(nums[i] - 400, nums[i + 1] - 400)
+      lo = Math.min(lo, d)
+      hi = Math.max(hi, d)
+    }
+    assert.ok(lo > r - half * 1.1 - 0.12 && hi < r + half * 1.1 + 0.12, `${live ? 'live' : 'saved'}: the outline follows the curve to its tip (${lo.toFixed(2)}-${hi.toFixed(2)} around ${r})`)
+  }
+}
+
+// --- a wobble back at either end (the pen landing or lifting) is dropped, not drawn as a dot
+{
+  const line: [number, number, number][] = Array.from({ length: 10 }, (_, i) => [10 + i, 20, 0.5])
+  const hooked: [number, number, number][] = [[10.6, 20.2, 0.5], ...line, [18.6, 20.2, 0.5]]
+  const t = trimEnds(hooked, 2.8)
+  assert.deepEqual([t[0], t[t.length - 1]], [line[0], line[line.length - 1]], 'both hooks trimmed')
+  const zig: [number, number, number][] = [[0, 0, 0.5], [5, 0, 0.5], [0, 0.5, 0.5], [5, 1, 0.5]]
+  assert.equal(trimEnds(zig, 2.8).length, 4, 'a long turn back is drawing, not a wobble')
 }
 
 console.log('ink: all passed')

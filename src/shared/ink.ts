@@ -190,8 +190,8 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     const c = centreLine(pts)
     return { line: c.d, dash: dashArray(c.length, width), head: heads.join('') || undefined, width }
   }
-  const outline = getStroke(
-    pts,
+  const outline = freehand(
+    trimEnds(pts, width),
     hl
       ? { size: width, thinning: 0, smoothing: 0.65, streamline: v2 ? 0.35 : 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: v2 || !live }
       : v2
@@ -199,6 +199,28 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
         : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live }
   )
   return { fill: outlinePath(outline), head: heads.join('') || undefined, width }
+}
+
+/** perfect-freehand leaves out the last 3 units of a line (to hide jitter at the tip) and bridges them straight to
+ *  the end; in page units (800 wide) that's 4-7 screen px, so on a curve (small writing, or the look-ahead) the end
+ *  was a pinched straight bridge with the round cap on it like a dot, while drawing and after. Worked out in a space
+ *  FINE times larger, those 3 units are a fraction of a unit; everything else it does scales with the size. */
+const FINE = 8
+function freehand(pts: Pt[], o: NonNullable<Parameters<typeof getStroke>[1]> & { size: number }): number[][] {
+  return getStroke(pts.map((p) => [p[0] * FINE, p[1] * FINE, p[2]]), { ...o, size: o.size * FINE }).map((q) => [q[0] / FINE, q[1] / FINE])
+}
+
+/** A last (or first) step that turns back on the line and is shorter than its width, dropped: perfect-freehand puts a
+ *  round cap wherever the line reverses, which at an end shows as a dot (a wobble as the pen lands or lifts). */
+export function trimEnds(pts: Pt[], width: number): Pt[] {
+  const back = (a: Pt, b: Pt, c: Pt): boolean => {
+    const [ux, uy, vx, vy] = [b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]]
+    return ux * vx + uy * vy < 0 && Math.hypot(vx, vy) < width
+  }
+  let out = pts
+  while (out.length > 3 && back(out[out.length - 3], out[out.length - 2], out[out.length - 1])) out = out.slice(0, -1)
+  while (out.length > 3 && back(out[2], out[1], out[0])) out = out.slice(1)
+  return out
 }
 
 /** The filled path for a freehand stroke (kept for callers that only draw outlines). */
