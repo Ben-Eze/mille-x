@@ -9,6 +9,16 @@ export interface RootsConfig {
   configuredAt: string
 }
 
+/** DV.6 · a message from Claude Code (scripts/notify.mjs → <settings>/messages/<id>.json) */
+export interface DevMessage {
+  id: string
+  at: string
+  from?: string
+  text: string
+  branch?: string
+  repo?: string
+}
+
 export interface AppConfig {
   version: 1
   roots?: RootsConfig

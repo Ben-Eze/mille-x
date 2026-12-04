@@ -18,6 +18,7 @@ import { NewTicket } from './overlays/NewTicket'
 import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './overlays/Keyboard'
 import { ImgLatex } from './overlays/ImgLatex'
 import { Tips } from './components/Tip'
+import { Messages } from './components/Messages'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
@@ -171,6 +172,7 @@ function MainShell(): ReactNode {
       {focusMode ? <FocusStrip /> : <Shelf />}
       {Overlay && <Overlay />}
       <Toasts />
+      <Messages />
       <HintBubble />
       <Tips />
       <FocusPill />

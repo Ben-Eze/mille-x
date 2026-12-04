@@ -865,8 +865,13 @@ DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
 │   [Save for later] report list; optional GitHub issue
 ├─ DV.3 Report this now  Ctrl+Alt+R anywhere: freeze screenshot + state, then open DV.2
 ├─ DV.4 Dev view    spec-ID tags over the real app
-└─ DV.5 Safe self-editing  stable build (research) + Dev build (repo, hot reload); promote with one command;
-                           Dev backs up the index before schema changes
+├─ DV.5 Safe self-editing  stable build (research) + Dev build (repo, hot reload); promote with one command;
+│                          Dev backs up the index before schema changes
+└─ DV.6 Messages from Claude Code  a card at the top right (Claude mark · from · time · branch · text
+                           · [Open VS Code] · ×), kept until dismissed; a system notification too when mille-X
+                           isn't in front. Claude runs `node scripts/notify.mjs "…"` (e.g. "Feature implemented,
+                           ready to merge/build"), which drops <settings>/messages/<id>.json; dismissed → seen/.
+                           So VS Code can stay closed while Claude works.
 ```
 
 ## 9. Integration matrix

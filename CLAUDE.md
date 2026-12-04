@@ -71,6 +71,11 @@ Fastify (HTTPS) for companion PWAs; Tailscale for the secure address (fallback m
 
 ## Working with the user
 
+- **Tell the user in mille-X when something is ready** (DV.6): when a feature or fix is committed on its branch and
+  ready to merge/build, when a build is installed, or when you are blocked on their answer, run
+  `node scripts/notify.mjs "Feature implemented: <what>, ready to merge/build"` (one short line; `--to=dev` /
+  `--to=sandbox` for those builds). They keep VS Code closed while you work and rely on this.
+
 - The user sends reports from the developer panel (`.millex/dev/reports/*.md` + screenshot) once DV exists: they contain
   the screen, spec IDs, source files, recent actions and errors. Start from the report.
 - Unanswered open questions (Q2, Q4–Q11 in `docs/03`): build the default, keep it easy to change, and list what you
