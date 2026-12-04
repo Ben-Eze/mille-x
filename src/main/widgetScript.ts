@@ -6,11 +6,13 @@
 export function widgetScript(base: string, token: string): string {
   return `// mille-X · Home Screen widget (DS.9). Made by mille-X for this laptop; paste into a new Scriptable script.
 // Add a Scriptable widget to the Home Screen (or Lock Screen), long-press › Edit Widget › Script: this one.
+// Parameter: empty = the board (what's pressing) · calendar = the calendar's next two weeks.
 const BASE = ${JSON.stringify(base)}
 const TOKEN = ${JSON.stringify(token)}
 
 const C = { bg: '#15181D', text: '#E6E9EE', muted: '#8B95A3', faint: '#5B6573', accent: '#F2A541' }
 const fam = config.widgetFamily || 'large'
+let MODE = /^\s*cal/i.test(args.widgetParameter || '') ? 'calendar' : 'board'
 const fm = FileManager.local()
 const cache = fm.joinPath(fm.documentsDirectory(), 'mille-x-widget.json')
 
@@ -29,6 +31,7 @@ async function load() {
 }
 
 const open = (it) => BASE + '/companion.html?t=' + encodeURIComponent(TOKEN) + '&section=board' + (it ? '&ticket=' + encodeURIComponent(it.id) : '')
+const openCal = (e) => (e && e.kind !== 'event' ? open(e) : BASE + '/companion.html?t=' + encodeURIComponent(TOKEN) + '&section=calendar')
 const ago = (iso) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000)
   return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'
@@ -84,8 +87,9 @@ function header(w, d) {
   const a = s.addText('mille-X')
   a.font = Font.boldSystemFont(13)
   a.textColor = new Color(C.accent)
-  if (fam !== 'small' && d && d.project) {
-    const p = s.addText('  ' + d.project)
+  const sub = MODE === 'calendar' ? 'Calendar' : d && d.project
+  if (fam !== 'small' && sub) {
+    const p = s.addText('  ' + sub)
     p.font = Font.systemFont(12)
     p.textColor = new Color(C.muted)
     p.lineLimit = 1
@@ -99,11 +103,113 @@ function header(w, d) {
   w.addSpacer(6)
 }
 
+
+// ---------------------------------------------------------------- calendar (Parameter: calendar)
+
+function calRow(parent, e, size, icons) {
+  const s = parent.addStack()
+  s.layoutHorizontally()
+  s.centerAlignContent()
+  s.spacing = 6
+  if (fam !== 'small') s.url = openCal(e)
+  const bar = s.addText('▍')
+  bar.font = Font.systemFont(size)
+  bar.textColor = new Color(e.colour)
+  const t = s.addText(e.time)
+  t.font = Font.mediumMonospacedSystemFont(size - 2)
+  t.textColor = new Color(e.alert || C.muted)
+  t.lineLimit = 1
+  const n = s.addText((icons ? e.icon + ' ' : '') + e.title)
+  n.font = Font.mediumSystemFont(size)
+  n.textColor = new Color(e.alert || C.text)
+  n.lineLimit = 1
+  s.addSpacer()
+}
+
+function agendaList(parent, days, maxRows, size, icons) {
+  const total = days.reduce((n, d) => n + d.entries.length, 0)
+  if (!total) {
+    const e = parent.addText('Nothing on in the next two weeks')
+    e.font = Font.systemFont(size - 1)
+    e.textColor = new Color(C.faint)
+    return
+  }
+  let rows = 0
+  for (const day of days) {
+    if (rows >= maxRows - 1) break
+    const h = parent.addText(day.label)
+    h.font = Font.semiboldSystemFont(size - 3)
+    h.textColor = new Color(day.label === 'Today' ? C.accent : C.muted)
+    h.lineLimit = 1
+    parent.addSpacer(2)
+    for (const e of day.entries) {
+      if (rows >= maxRows) break
+      calRow(parent, e, size, icons)
+      parent.addSpacer(2)
+      rows++
+    }
+    parent.addSpacer(4)
+  }
+  if (total > rows) {
+    const m = parent.addText('+' + (total - rows) + ' more')
+    m.font = Font.systemFont(size - 3)
+    m.textColor = new Color(C.faint)
+  }
+}
+
+function calendarBody(w, d) {
+  const days = d.days || []
+  if (fam === 'small') agendaList(w, days, 4, 12, false)
+  else if (fam === 'medium') agendaList(w, days, 4, 13, true)
+  else if (fam === 'extraLarge') {
+    // two columns: the days split where the rows are about even
+    const all = days.reduce((n, x) => n + x.entries.length, 0)
+    let acc = 0
+    let cut = days.length
+    for (let i = 0; i < days.length; i++) {
+      acc += days[i].entries.length
+      if (acc >= all / 2) { cut = i + 1; break }
+    }
+    const s = w.addStack()
+    s.layoutHorizontally()
+    s.spacing = 18
+    const l = s.addStack()
+    l.layoutVertically()
+    const r = s.addStack()
+    r.layoutVertically()
+    agendaList(l, days.slice(0, cut), 12, 14, true)
+    l.addSpacer()
+    if (cut < days.length) agendaList(r, days.slice(cut), 12, 14, true)
+    r.addSpacer()
+  } else agendaList(w, days, 11, 13, true)
+}
+
+function calendarAccessory(w, d) {
+  const next = d ? (d.days || []).flatMap((x) => x.entries.map((e) => Object.assign({ day: x.label }, e))) : []
+  if (fam === 'accessoryCircular') {
+    const today = d && d.days && d.days[0] && d.days[0].label === 'Today' ? d.days[0].entries.length : 0
+    const t = w.addText(String(d ? today : '–'))
+    t.font = Font.boldSystemFont(22)
+    t.centerAlignText()
+    return
+  }
+  if (!next.length) w.addText(d ? 'Nothing on' : 'mille-X: laptop away')
+  for (const e of next.slice(0, fam === 'accessoryInline' ? 1 : 3)) {
+    const t = w.addText((e.day === 'Today' ? '' : e.day.split(' (')[0] + ' ') + (e.allDay ? '' : e.time.split('–')[0] + ' ') + e.title)
+    t.font = Font.systemFont(12)
+    t.lineLimit = 1
+  }
+}
+
 async function build() {
   const d = await load()
   const w = new ListWidget()
-  w.url = open(null)
+  w.url = MODE === 'calendar' ? openCal(null) : open(null)
   w.refreshAfterDate = new Date(Date.now() + 15 * 60000)
+  if (MODE === 'calendar' && fam.startsWith('accessory')) {
+    calendarAccessory(w, d)
+    return w
+  }
   if (fam === 'accessoryInline' || fam === 'accessoryRectangular' || fam === 'accessoryCircular') {
     // Lock Screen: the top one or two, no colours
     const top = d ? d.now.concat(d.soon) : []
@@ -130,7 +236,8 @@ async function build() {
     t.textColor = new Color(C.muted)
     return w
   }
-  if (fam === 'small') {
+  if (MODE === 'calendar') calendarBody(w, d)
+  else if (fam === 'small') {
     section(w, 'Now', d.now, d.counts.now, 4, 12, false)
   } else if (fam === 'medium') {
     const both = d.now.slice(0, 4)
@@ -156,9 +263,23 @@ async function build() {
   return w
 }
 
-const widget = await build()
-if (config.runsInWidget) Script.setWidget(widget)
-else await widget.presentLarge()
+let show = true
+if (!config.runsInWidget) {
+  // run in Scriptable: preview either
+  const a = new Alert()
+  a.title = 'mille-X widget preview'
+  a.addAction('Board')
+  a.addAction('Calendar')
+  a.addCancelAction('Cancel')
+  const i = await a.presentSheet()
+  if (i === 1) MODE = 'calendar'
+  show = i !== -1
+}
+if (show) {
+  const widget = await build()
+  if (config.runsInWidget) Script.setWidget(widget)
+  else await widget.presentLarge()
+}
 Script.complete()
 `
 }

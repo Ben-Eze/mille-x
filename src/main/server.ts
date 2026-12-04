@@ -22,8 +22,9 @@ import { checkCode, openCode, type PairCode } from './pairCode'
 import * as C from './companionApi'
 import { trackRoute } from './track'
 import { buildVsix } from './vsix'
-import { pressing } from '@shared/widget'
+import { agenda, pressing } from '@shared/widget'
 import { widgetScript } from './widgetScript'
+import { calendarData } from './calendar'
 import { execFile } from 'node:child_process'
 
 // The sandbox (testing) uses its own port so it never clashes with the app you're using.
@@ -439,7 +440,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname === '/api/widget') {
       const cur = D.currentProject().slug
       const projects = D.listProjects().map((p) => ({ name: p.name, slug: p.slug, tickets: D.listTickets(p.slug) }))
-      return json(res, 200, pressing(projects, cur))
+      // the calendar's next two weeks (P12), for a widget with Parameter "calendar"
+      let days: ReturnType<typeof agenda> = []
+      try {
+        days = agenda(calendarData())
+      } catch (e) {
+        log('warn', 'DS.9', `widget: calendar unreadable: ${(e as Error).message}`)
+      }
+      return json(res, 200, { ...pressing(projects, cur), days })
     }
     if (url.pathname === '/api/widget.js') {
       // the address this device reached the laptop at (Tailscale's ….ts.net is HTTPS)
