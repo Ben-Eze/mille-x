@@ -80,7 +80,7 @@ interface ServerInfo {
   build: string
 }
 
-type TS = { state: 'missing' } | { state: 'stopped'; detail: string } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean }
+type TS = { mode?: 'app' | 'userspace' } & ({ state: 'missing'; go?: boolean; building?: boolean; buildLog?: string } | { state: 'stopped'; detail: string } | { state: 'login'; url: string | null } | { state: 'ready'; host: string; serving: boolean; httpsEnabled: boolean })
 
 interface RootsHealth {
   root: string | null
@@ -163,8 +163,28 @@ function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
   const [err, setErr] = useState<string | null>(null)
   const load = (): void => void api<TS>('tailscale:state').then(setTs).catch(() => setTs({ state: 'missing' }))
   useEffect(load, [])
+  // Userspace: keep checking while it builds, starts or waits for you to sign in.
+  const waiting = ts?.mode === 'userspace' && ((ts.state === 'missing' && ts.building) || ts.state === 'login' || (ts.state === 'stopped' && ts.detail !== 'not started'))
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(load, 2000)
+    return () => clearInterval(t)
+  }, [waiting])
   const open = (u: string): void => void api('shell:openExternal', u)
+  const us = async (action: string): Promise<void> => {
+    setBusy(true)
+    setErr(null)
+    try {
+      setTs(await api<TS>('tailscale:userspace', action))
+      onChange()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   if (!ts) return <span className="muted" style={{ fontSize: 11 }}>Checking Tailscale…</span>
+  const userspace = ts.mode === 'userspace'
   const Step = ({ n, children }: { n: number; children: ReactNode }): ReactNode => (
     <div className="row-flex" style={{ alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5 }}>
       <span className="k">{n}</span>
@@ -174,7 +194,50 @@ function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
   return (
     <div className="col-flex" style={{ gap: 6, padding: 10, border: '1px solid var(--line)', borderRadius: 10 }}>
       <strong style={{ fontSize: 12 }}>Secure address (HTTPS) · lets the phone/iPad work offline and use the clipboard</strong>
-      {ts.state === 'missing' && (
+      {/* DS.3: two ways to have Tailscale; the app (needs admin to install) or mille-X's own, without admin. */}
+      <Seg
+        spec="DS.3"
+        options={['app', 'userspace'] as const}
+        value={userspace ? 'userspace' : 'app'}
+        onChange={async (m) => { setBusy(true); setErr(null); try { setTs(await api<TS>('tailscale:mode', m)); onChange() } finally { setBusy(false) } }}
+        labels={{ app: 'Tailscale app', userspace: 'Without admin' }}
+        titles={{ app: 'Use the Tailscale app installed on this computer (installing it needs admin)', userspace: "mille-X runs its own Tailscale as you, in userspace mode: no admin, no driver or network extension. It starts and stops with mille-X." }}
+      />
+      {userspace && ts.state === 'missing' && (
+        <>
+          {ts.building ? (
+            <span style={{ fontSize: 12 }}>Building Tailscale with Go… (a few minutes the first time) <span className="muted mono" style={{ fontSize: 10.5 }}>{ts.buildLog ?? ''}</span></span>
+          ) : ts.go ? (
+            <>
+              <Step n={1}>mille-X builds its own copy of Tailscale with Go (found on this computer): no admin needed. <button className="btn sm pri" disabled={busy} onClick={() => void us('build')}>Build Tailscale</button></Step>
+              <span className="muted" style={{ fontSize: 11 }}>Or <a className="md-link" href="#" onClick={(e) => { e.preventDefault(); void us('folder') }}>choose a folder</a> that already has <code>tailscale</code> and <code>tailscaled</code>.</span>
+            </>
+          ) : (
+            <>
+              <Step n={1}>Get Go (no admin: download the archive, not the installer, and unpack it into your home folder as <code>go-sdk</code>). <button className="btn sm" onClick={() => open('https://go.dev/dl/')}>Download Go</button></Step>
+              <Step n={2}>Come back and press Check again: mille-X then builds Tailscale itself. <button className="btn sm" onClick={load}>Check again</button></Step>
+              <span className="muted" style={{ fontSize: 11 }}>Or <a className="md-link" href="#" onClick={(e) => { e.preventDefault(); void us('folder') }}>choose a folder</a> that already has <code>tailscale</code> and <code>tailscaled</code>.</span>
+            </>
+          )}
+        </>
+      )}
+      {userspace && ts.state === 'stopped' && (
+        <div className="row-flex">
+          <span style={{ fontSize: 12 }}>mille-X's Tailscale is {ts.detail === 'not started' ? 'not running' : ts.detail}.</span>
+          <span className="grow" />
+          {ts.detail === 'not started' && <button className="btn sm pri" disabled={busy} onClick={() => void us('start')}>Start</button>}
+        </div>
+      )}
+      {userspace && ts.state === 'login' && (
+        <>
+          <span style={{ fontSize: 12 }}>Running. Sign in to Tailscale with the account your phone/iPad uses{ts.url ? '' : ' (press Sign in to get the link)'}.</span>
+          <div className="row-flex">
+            {ts.url ? <button className="btn sm pri" onClick={() => open(ts.url!)}>Sign in</button> : <button className="btn sm pri" disabled={busy} onClick={() => void us('login')}>Sign in</button>}
+            <button className="btn sm" onClick={load}>Check again</button>
+          </div>
+        </>
+      )}
+      {!userspace && ts.state === 'missing' && (
         <>
           <Step n={1}>Install Tailscale (free for personal use) on this laptop and on your phone/iPad, signed in with the same account. <button className="btn sm" onClick={() => open('https://tailscale.com/download')}>Download</button></Step>
           <Step n={2}>In the Tailscale admin console › DNS, turn on MagicDNS and HTTPS certificates. <button className="btn sm" onClick={() => open('https://login.tailscale.com/admin/dns')}>Open</button></Step>
@@ -182,7 +245,7 @@ function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
           <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={load}>Check again</button>
         </>
       )}
-      {ts.state === 'stopped' && (
+      {!userspace && ts.state === 'stopped' && (
         <>
           <span style={{ fontSize: 12 }}>Tailscale is installed but not connected ({ts.detail}). Open Tailscale and sign in.</span>
           <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={load}>Check again</button>
