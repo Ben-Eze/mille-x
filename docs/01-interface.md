@@ -717,31 +717,44 @@ What each app is for, and so what it shows first, is in `docs/05-companion.md`.
 D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [Capture] · ⋯ (folds away while reading)
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
-├─ D1.3 Reader        laid out like GoodNotes, fewer buttons. Top: sidebar · title · search · undo · redo · page n/N
-│                     (insert blank / lined / squared pages after any page; remove inserted ones) · GoodNotes.
-│                     Tool row: pen · highlighter · eraser · lasso · text · ∑ Maths ▾, then the tool's settings:
-│                     colours (tap to use; tap the one in use to change it), three sizes (tap to use; tap the one
-│                     in use for a slider showing the size in mm on the paper's page), and for the pen
-│                     solid/dashed and plain/arrow/double arrow (each shows every option, the one in use in
-│                     orange; a tap moves on; hold the arrow button for the arrowhead length, in mm, default 40%
-│                     of the first heads). Dashes are fitted to the line (it starts and ends on a whole dash);
-│                     arrowheads are open (two strokes from the tip), on pen arrows and graph edges alike (graph
-│                     edges keep the full length). Eraser: three sizes, a dotted ring shows its area while
-│                     erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or rectangle (tap
-│                     the lasso again to switch) → Copy, Duplicate, Colour, Delete (they act on lift, Pencil or
-│                     finger), drag to move; Paste. Text boxes ($maths$). Search: every match marked, ‹ ›.
+├─ D1.3 Reader        laid out like GoodNotes, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
+│                     redo · page n/N (insert blank / lined / squared pages after any page; remove inserted ones) ·
+│                     GoodNotes (icon). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
+│                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
+│                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
+│                     second tap). Settings: colours (tap to use; tap the one in use to change it), three sizes
+│                     (tap to use; tap the one in use for a slider showing the size in mm on the paper's page; no
+│                     Done button, tap anywhere to close), and for the pen solid/dashed and plain/arrow/double
+│                     arrow (each shows every option, the one in use in orange; a tap moves on; hold the arrow
+│                     button for the arrowhead length, in mm, ↺ back to 40% of the first heads). Pen dashes run
+│                     from the start of the line with a fixed dash and gap, so the dashes already drawn never
+│                     change while drawing (the last may be cut short); graph edges fit theirs to the length.
+│                     Arrowheads are open (two strokes from the tip). Eraser: three sizes, a dotted ring shows its
+│                     area while erasing. Hold still at the end of a stroke → straight line. Lasso: freeform or
+│                     rectangle (two icons beside it); a freeform lasso stays open (no line back to the start)
+│                     until the pen lifts. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
+│                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
+│                     drag inside to move; Paste (icon beside the lasso's kinds).
+│                     Transform: handles on the selection: corners scale evenly (from the opposite corner), the
+│                     side handles in one direction, the round handle below turns it (snaps to each 45°, the angle
+│                     shown); the selection is drawn as it will be while dragging, saved on lift (one undo). Its
+│                     bar adds: line thickness scales too (on by default; off keeps line widths, point sizes and
+│                     text size) · mirror left–right · mirror top–bottom. Text boxes ($maths$). Search: every
+│                     match marked, ‹ ›.
 │                     Pencil draws: its samples are cleaned as they come (repeats dropped, Safari's whole-pixel
 │                     steps smoothed, faster when the pen moves fast; pressure smoothed), the stroke is painted
 │                     straight into its own layer in the same frame (no app redraw while drawing), drawn on a
 │                     little to where the nib is going (along the curve it's on; less on small, squiggly writing,
 │                     where a guess would stray), and smoothed both ways when the pen lifts (perfect-freehand
-│                     draws it); one finger scrolls, two pinch and
-│                     pan together. The laptop draws all of it the same.
-├─ D1.6 Graph mode    ∑ Maths › Graph mode: Point · Edge (tap two points, or drag between them; empty space makes a
+│                     draws it); one finger scrolls, two pinch and pan together. After a zoom, pages are drawn
+│                     again one or two at a time, the one in view first; zooming out keeps a drawing that's
+│                     already sharp enough. The laptop draws all of it the same.
+├─ D1.6 Graph mode    Maths ▾ › Graph: Point · Edge (tap two points, or drag between them; empty space makes a
 │                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·
-│                     Delete (a point takes its edges) · → (directed) · size slider (five stops, no words: points
-│                     and edges together, and it resizes the cluster in hand) · Tidy (the points glide into place). Points are solid dots. A hint
-│                     for the tool in hand floats over the page.
+│                     Delete (a point takes its edges) · → (directed) · size slider (five stops: points and edges
+│                     together, and it resizes the cluster in hand) · Tidy (the points glide into place), all as
+│                     icons. Points are solid dots. A hint for the tool shows for a moment when it's picked. Tap
+│                     Maths again (or a tool) to leave.
 ├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
 │                     watched folder; the laptop attaches it as the annotated copy (status shown)
 ├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here

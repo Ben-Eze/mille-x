@@ -87,7 +87,8 @@ const frozenLive = new WeakMap<SVGSVGElement, { cut: number; first: unknown; par
 export type LivePaint =
   | { kind: 'stroke'; s: StrokeLike }
   | { kind: 'ring'; x: number; y: number; r: number }
-  | { kind: 'lasso'; poly: [number, number][] }
+  /** `open`: a freeform lasso while it's drawn (no line back to the start until the pen lifts) */
+  | { kind: 'lasso'; poly: [number, number][]; open?: boolean }
 export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: number): void {
   const W = INK_BASE_WIDTH
   const H = baseHeight(aspect)
@@ -129,7 +130,12 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
   } else if (what?.kind === 'ring') {
     els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: String(what.r * W), fill: 'rgba(255,255,255,.25)', stroke: '#555', 'stroke-width': '1.2', 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke' } })
   } else if (what?.kind === 'lasso') {
-    els.push({ tag: 'polygon', attrs: { points: what.poly.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' '), fill: 'rgba(127,184,255,.08)', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke' } })
+    const points = what.poly.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' ')
+    els.push(
+      what.open
+        ? { tag: 'polyline', attrs: { points, fill: 'none', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } }
+        : { tag: 'polygon', attrs: { points, fill: 'rgba(127,184,255,.08)', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke' } }
+    )
   }
   // reuse the elements there (same tag in the same place), drop the rest
   els.forEach((e, i) => {

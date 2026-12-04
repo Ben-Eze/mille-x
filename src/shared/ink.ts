@@ -6,8 +6,9 @@
 // the pen) is kept light, the end is exactly where the pen is, and pressure moves the width only a little (a ball
 // pen, as GoodNotes draws by default). Older strokes keep the heavier smoothing they were drawn with.
 //
-// Dashed strokes are a stroked centre line whose dashes are fitted to its length, so a line starts and ends on a
-// whole dash (as tldraw does). Arrowheads are open: two short strokes from the tip, the line's own width, their
+// Dashed strokes are a stroked centre line with a fixed dash and gap from its start: the last dash may be cut short,
+// but the dashes already drawn never shift while the line is being drawn (a graph's edges, drawn whole, fit theirs
+// to the length instead). Arrowheads are open: two short strokes from the tip, the line's own width, their
 // length set per stroke (hold the arrow button on the iPad).
 import { getStroke } from 'perfect-freehand'
 import type { InkPoint, InkStroke } from './types'
@@ -99,12 +100,14 @@ export function centreLine(pts: [number, number, ...number[]][]): { d: string; l
   return { d: `${d}L${f(l[0])} ${f(l[1])}`, length }
 }
 
-/** Dashes for a round-capped line of this length and width: each dash about 3½ widths long, gaps about 2½ (as they
- *  look, caps included), stretched a little so the line starts and ends on a whole dash. Undefined: too short for
- *  more than one dash (drawn solid). */
-export function dashArray(length: number, width: number): string | undefined {
+/** Dashes for a round-capped line of this width: each dash about 3½ widths long, gaps about 2½ (as they look, caps
+ *  included). `fit` (a line drawn whole): stretched a little so the line starts and ends on a whole dash, undefined
+ *  when it's too short for more than one (drawn solid). Unfitted, the pattern runs from the start and only the last
+ *  dash changes as the line grows. */
+export function dashArray(length: number, width: number, fit = true): string | undefined {
   const dash = Math.max(3.4 * width, width + 5) - width // the round caps add half a width at each end
   const gap = Math.max(2.4 * width, 4) + width
+  if (!fit) return `${f(dash)} ${f(gap)}`
   const n = Math.round((length + gap) / (dash + gap))
   if (n < 2) return undefined
   const k = length / (n * dash + (n - 1) * gap)
@@ -169,7 +172,7 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
       heads.push(arrowHead(x1, y1, x2, y2, width, hs))
       if (arrow === 'both') heads.push(arrowHead(x2, y2, x1, y1, width, hs))
     }
-    return { line: `M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}`, dash: s.dash ? dashArray(Math.hypot(x2 - x1, y2 - y1), width) : undefined, head: heads.join('') || undefined, width }
+    return { line: `M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}`, dash: s.dash ? dashArray(Math.hypot(x2 - x1, y2 - y1), width, false) : undefined, head: heads.join('') || undefined, width }
   }
   const v2 = s.v === 2
   // Older strokes: slow strokes brought many points a fraction of a pixel apart, whose jitter shows, so points are
@@ -187,7 +190,7 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
   }
   if (s.dash && !hl) {
     const c = centreLine(pts)
-    return { line: c.d, dash: dashArray(c.length, width), head: heads.join('') || undefined, width }
+    return { line: c.d, dash: dashArray(c.length, width, false), head: heads.join('') || undefined, width }
   }
   const outline = freehand(
     trimEnds(pts, width),

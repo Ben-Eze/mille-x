@@ -110,6 +110,69 @@ export function moved(sel: Selection, strokes: InkStroke[], objects: AnnObject[]
   }
 }
 
+/**
+ * D1.3 Transform: an affine map in square page units (x as a share of the page's width, y × the page's aspect, so a
+ * turn is a true turn): (x, y) → (a·x + c·y + e, b·x + d·y + f), as [a, b, c, d, e, f].
+ */
+export type Affine = [number, number, number, number, number, number]
+export const IDENTITY: Affine = [1, 0, 0, 1, 0, 0]
+/** Scaled by (sx, sy) about (cx, cy). */
+export const scaleAbout = (sx: number, sy: number, cx: number, cy: number): Affine => [sx, 0, 0, sy, cx - sx * cx, cy - sy * cy]
+/** Turned by `t` radians (clockwise on the page: y points down) about (cx, cy). */
+export function turnAbout(t: number, cx: number, cy: number): Affine {
+  const [c, s] = [Math.cos(t), Math.sin(t)]
+  return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy]
+}
+/** A point in square units through the map. */
+export const mapXY = (m: Affine, x: number, y: number): XY => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+/** How much lengths grow (the square root of the area's growth): 1 for a turn or a mirror. */
+export const growth = (m: Affine): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
+/** An angle snapped to the nearest 45° when it's within `slack` of it. */
+export function snap45(t: number, slack = (6 * Math.PI) / 180): number {
+  const q = Math.round(t / (Math.PI / 4)) * (Math.PI / 4)
+  return Math.abs(t - q) <= slack ? q : t
+}
+
+/** A selection through a transform (page fractions in, page fractions out; `aspect`: the page's height / width).
+ *  `thick`: line widths, node sizes and text grow with it (as when scaling a picture); otherwise they stay. Text
+ *  keeps reading left to right: its box's middle goes where the map takes it. */
+export function transformed(sel: Selection, strokes: InkStroke[], objects: AnnObject[], m: Affine, aspect: number, thick: boolean): { strokes: InkStroke[]; objects: AnnObject[] } {
+  const k = thick ? growth(m) : 1
+  const map = (x: number, y: number): XY => {
+    const [X, Y] = mapXY(m, x, y * aspect)
+    return [X, Y / aspect]
+  }
+  const r4 = (v: number): number => Math.round(v * 1e5) / 1e5
+  return {
+    strokes: strokes
+      .filter((s) => sel.strokes.includes(s.id))
+      .map((s) => ({
+        ...s,
+        points: s.points.map((p) => {
+          const [x, y] = map(p[0], p[1])
+          return (p.length > 2 ? [r4(x), r4(y), p[2]!] : [r4(x), r4(y)]) as InkStroke['points'][number]
+        }),
+        ...(k !== 1 ? { width: Math.round((s.width ?? 1) * k * 1000) / 1000 } : {})
+      })),
+    objects: objects
+      .filter((o) => sel.objects.includes(o.id))
+      .map((o): AnnObject => {
+        if (o.kind === 'node') {
+          const [x, y] = map(o.x, o.y)
+          return { ...o, x, y, r: o.r * k }
+        }
+        if (o.kind === 'text') {
+          const w = o.size * Math.max(2, o.text.length * 0.55)
+          const h = o.size * 1.4
+          const [cx, cy] = map(o.x + w / 2, o.y + h / 2)
+          return { ...o, size: o.size * k, x: cx - (w * k) / 2, y: cy - (h * k) / 2 }
+        }
+        if (o.kind === 'edge') return k !== 1 ? { ...o, width: (o.width ?? 1) * k } : o
+        return o
+      })
+  }
+}
+
 /** A copy of a selection, offset and on `page`, with new ids (copied edges join the copied nodes). */
 export function duplicated(sel: Selection, strokes: InkStroke[], objects: AnnObject[], dx: number, dy: number, page?: number): { strokes: InkStroke[]; objects: AnnObject[] } {
   const ids = new Map<string, string>()

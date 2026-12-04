@@ -243,7 +243,16 @@ Easy wins may be pulled earlier (quick capture, download catch).
   `navigator.clipboard.readText` (iOS permission prompt).
 - Apple Shortcut "Send to mille-X": opens `https://<laptop>/capture?text=…` (the PWA handles it offline).
 - iPad reader: PDF.js + pointer events for Pencil (pressure), tools: pen, highlighter, eraser, lasso → clip;
-  Follow laptop via WebSocket.
+  Follow laptop via WebSocket. Its icons are data (`companion/readerIcons.ts`, SVG markup on a 24-unit grid) so a
+  mockup page can draw the same set. Lasso Transform (`shared/graph.ts`: `Affine`, `scaleAbout`, `turnAbout`,
+  `transformed`) works in square page units (y × the page's aspect) so a turn is a true turn on a non-square page;
+  thickness scaling multiplies stroke `width`, node `r`, edge `width` and text `size` by √|det|; text is re-anchored
+  on its box's middle (it isn't turned). Page drawings go through one queue (two at a time, nearest the middle of
+  the screen first); a canvas already ≥ the needed resolution (and ≤ 2.6× it) is kept on zoom-out.
+- **Accept (D1.3 tools):** a dashed pen stroke's `stroke-dasharray` is the same at every point while drawing; tapping
+  the tool in hand leaves no tool on and the Pencil scrolls; a freeform lasso shows an open polyline until lift;
+  Transform: corner drag scales evenly, side drag one axis, the turn handle snaps within 6° of each 45°, mirror
+  flips about the selection's middle, all one undo step each.
 - T.5 device registry: last seen, queue length, connection state.
 - **Accept:** capture on phone in airplane mode, reconnect, item appears on laptop with no duplicates; erase on iPad
   removes the stroke on the laptop.

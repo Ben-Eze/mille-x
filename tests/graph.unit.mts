@@ -79,3 +79,33 @@ console.log('graph: all passed')
   assert.equal((g.head?.match(/M/g) ?? []).length, 2, 'two arrowheads')
   console.log('graph clusters: all passed')
 }
+
+// D1.3 Transform: scale, turn, mirror a selection
+{
+  const { scaleAbout, turnAbout, transformed, snap45, growth, IDENTITY } = await import('../src/shared/graph.ts')
+  const s = stroke('s', [[0.2, 0.2], [0.4, 0.2]])
+  const n = node('n', 0.3, 0.3, 0.01)
+  const sel = { strokes: ['s'], objects: ['n'] }
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-4
+  // twice the size about (0.2, 0.2·A): thickness along when asked
+  const big = transformed(sel, [s], [n], scaleAbout(2, 2, 0.2, 0.2 * A), A, true)
+  assert.ok(near(big.strokes[0].points[1][0], 0.6) && near(big.strokes[0].points[1][1], 0.2), 'the far end moves twice as far')
+  assert.equal(big.strokes[0].width, 2, 'thicker with it')
+  assert.ok(near((big.objects[0] as Node).r, 0.02))
+  const thin = transformed(sel, [s], [n], scaleAbout(2, 2, 0.2, 0.2 * A), A, false)
+  assert.equal(thin.strokes[0].width, undefined, 'thickness kept')
+  // a quarter turn about the stroke's start: (0.4, 0.2) → straight down, the same length on the page
+  const t = transformed(sel, [s], [n], turnAbout(Math.PI / 2, 0.2, 0.2 * A), A, true)
+  const [x, y] = t.strokes[0].points[1]
+  assert.ok(near(x, 0.2) && near((y - 0.2) * A, 0.2), 'turned a true quarter, page aspect allowed for')
+  assert.equal(t.strokes[0].width, undefined, 'a turn changes no thickness')
+  // mirrored left-right about x = 0.3
+  const m = transformed(sel, [s], [n], scaleAbout(-1, 1, 0.3, 0), A, true)
+  assert.ok(near(m.strokes[0].points[0][0], 0.4) && near(m.strokes[0].points[1][0], 0.2), 'mirrored')
+  assert.equal(growth(scaleAbout(-1, 1, 0, 0)), 1)
+  assert.equal(growth(IDENTITY), 1)
+  // 45° snapping, only when close
+  assert.ok(near(snap45((47 * Math.PI) / 180), Math.PI / 4))
+  assert.ok(near(snap45((60 * Math.PI) / 180), (60 * Math.PI) / 180))
+  console.log('graph transform: all passed')
+}
