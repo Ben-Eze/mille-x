@@ -312,7 +312,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     }
   }, [id])
 
-  // DS.2 · The drawings, from the laptop: when the paper opens, then again every few seconds and when the app comes
+  // DS.2 · The drawings (and highlights), from the laptop: when the paper opens, then again every few seconds and when the app comes
   // back (unchanged → the laptop answers 204), so what's on the laptop is what's here: nothing drawn here can hide on
   // the laptop only. Changes not sent yet are laid over what comes back, and a reply that crossed a change made or
   // sent meanwhile is skipped (the next one has it). Only ever reads: nothing is deleted on either side by this.
@@ -329,7 +329,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       try {
         const r = await fetch(`/api/annot/${id}`, { headers: { ...headers(), 'X-Have': tag } })
         if (r.status === 200 && !stop) {
-          const a = (await r.json()) as { ink?: InkStroke[]; objects?: AnnObject[] }
+          const a = (await r.json()) as { ink?: InkStroke[]; objects?: AnnObject[]; highlights?: Hl[] }
+          // The laptop's highlights: only it changes them, so what comes back is what to show
+          if (a.highlights) setHls((cur) => (same(cur, a.highlights!) ? cur : a.highlights!))
           const q = mine()
           if (localGen.current === gen && q.length === q0.length && q.every((op, i) => op === q0[i])) {
             const m = withPending(a.ink ?? [], a.objects ?? [], q)

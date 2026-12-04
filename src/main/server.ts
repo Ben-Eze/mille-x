@@ -452,11 +452,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return void createReadStream(p).pipe(res)
     }
     if (url.pathname.startsWith('/api/ann/')) return json(res, 200, C.highlights(url.pathname.slice(9)))
-    // D1.3: a paper's ink and page objects (graph, text boxes, inserted pages) in one go
+    // D1.3: a paper's ink, page objects (graph, text boxes, inserted pages) and highlights in one go
     if (url.pathname.startsWith('/api/annot/')) {
       // Asked again every few seconds while a paper is open: unchanged since the iPad's copy → 204
       const a = D.annotations(url.pathname.slice(11))
-      const s = JSON.stringify({ ink: a.ink, objects: a.objects ?? [] })
+      // …and the highlights (the laptop's text highlights), so one made while the paper is open on the iPad shows there
+      const s = JSON.stringify({ ink: a.ink, objects: a.objects ?? [], highlights: C.highlights(url.pathname.slice(11)) })
       const tag = C.etag(s)
       if (req.headers['x-have'] === tag) {
         res.writeHead(204, { 'X-Etag': tag, 'Cache-Control': 'no-store' })
