@@ -368,10 +368,27 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       inner.style.transformOrigin = `${p.q[0]}px ${p.q[1]}px`
       inner.style.transform = `translate(${p.m[0] - p.m0[0]}px, ${p.m[1] - p.m0[1]}px) scale(${p.k})`
     }
+    // With a tool in hand the stage has touch-action: none (the Pencil draws, never scrolls), and a finger scrolls it
+    // here instead, with a glide when it lets go. Safari never starts a scroll of its own then: once it has one going
+    // (a finger on the page), it keeps every new touch for it, and the Pencil couldn't draw until the finger lifted.
+    const fingers = (l: TouchList): Touch[] => [...l].filter((t) => (t as Touch & { touchType?: string }).touchType !== 'stylus')
+    let pan: { id: number; x: number; y: number; t: number; vx: number; vy: number } | null = null
+    let glide = 0
+    const stopGlide = (): void => {
+      cancelAnimationFrame(glide)
+      glide = 0
+    }
     const start = (e: TouchEvent): void => {
+      stopGlide()
       // The Pencil mustn't scroll while it draws; but a Pencil tap on a button (the lasso's Copy, Delete…) must still
       // click it. With no tool in hand it scrolls like a finger.
-      if (stylus(e)) return void (drawingRef.current && !(e.target as Element).closest?.('button, input, label, .r-selbar, .r-xh') && e.preventDefault())
+      if (stylus(e)) {
+        pan = null
+        return void (drawingRef.current && !(e.target as Element).closest?.('button, input, label, .r-selbar, .r-xh') && e.preventDefault())
+      }
+      const f = fingers(e.touches)
+      if (drawingRef.current && f.length === 1) pan = { id: f[0].identifier, x: f[0].clientX, y: f[0].clientY, t: e.timeStamp, vx: 0, vy: 0 }
+      else pan = null
       if (e.touches.length !== 2 || !pagesEl.current) return
       e.preventDefault()
       const m0 = mid(e)
@@ -379,7 +396,19 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       pinch.current = { d0: span(e), m0, q: [m0[0] - r.left, m0[1] - r.top], z0: zoomRef.current, k: 1, m: m0 }
     }
     const move = (e: TouchEvent): void => {
+      // While the Pencil is on the page the page holds still under it (a resting finger doesn't move it)
       if (stylus(e)) return void (drawingRef.current && !(e.target as Element).closest?.('button, input, label, .r-selbar, .r-xh') && e.preventDefault())
+      const f = pan && !pinch.current ? fingers(e.touches).find((t) => t.identifier === pan!.id) : undefined
+      if (pan && f) {
+        const dt = Math.max(1, e.timeStamp - pan.t)
+        const dx = f.clientX - pan.x
+        const dy = f.clientY - pan.y
+        el.scrollLeft -= dx
+        el.scrollTop -= dy
+        // px per ms, smoothed over the last few moves
+        pan = { ...pan, x: f.clientX, y: f.clientY, t: e.timeStamp, vx: 0.8 * (dx / dt) + 0.2 * pan.vx, vy: 0.8 * (dy / dt) + 0.2 * pan.vy }
+        return
+      }
       const p = pinch.current
       if (!p || e.touches.length !== 2) return
       e.preventDefault()
@@ -388,6 +417,26 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       show(p)
     }
     const end = (e: TouchEvent): void => {
+      if (pan && [...e.changedTouches].some((t) => t.identifier === pan!.id)) {
+        // Let go while moving: glide on, slowing down (as a native scroll does)
+        let { vx, vy } = pan
+        const fresh = e.timeStamp - pan.t < 80
+        pan = null
+        if (fresh && Math.hypot(vx, vy) > 0.15) {
+          let last = performance.now()
+          const step = (now: number): void => {
+            const dt = Math.min(32, now - last)
+            last = now
+            el.scrollLeft -= vx * dt
+            el.scrollTop -= vy * dt
+            const k = Math.pow(0.996, dt)
+            vx *= k
+            vy *= k
+            glide = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0
+          }
+          glide = requestAnimationFrame(step)
+        }
+      }
       const p = pinch.current
       if (!p || e.touches.length >= 2) return
       pinch.current = null
@@ -408,6 +457,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     el.addEventListener('gesturestart', gesture)
     el.addEventListener('gesturechange', gesture)
     return () => {
+      stopGlide()
       el.removeEventListener('touchstart', start)
       el.removeEventListener('touchmove', move)
       el.removeEventListener('touchend', end)
@@ -1162,7 +1212,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             )}
           </div>
         )}
-        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
+        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" data-tool={drawing ? '1' : '0'} onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
