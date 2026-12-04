@@ -36,6 +36,9 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
 ### Data on disk (research root)
 - `papers\<citekey>.pdf` · `web\<id>\snapshot.html|mhtml` · `web\<id>\transcript.json` · `inbox\*.json`
 - `projects\<slug>\project.json`: `{ id, name, size, created, members: [itemId], codeFolders: [path], themes }`
+  `codeFolders` are stored relative to the code root (`rom`, with `/`), so a project opens the same folder on every
+  computer; a full path from another computer (`C:\Users\…\code\mille-x\rom`) is read as the same place in this
+  computer's code root, and stored relative the next time the project is saved.
 - `projects\<slug>\map.json` (node positions, groups/themes, manual links, accepted/dismissed suggestions)
 - `projects\<slug>\trails.json` (ordered opened-from events with time and method)
 - `projects\<slug>\shelf.json` + `clips\` (clip payloads, images)

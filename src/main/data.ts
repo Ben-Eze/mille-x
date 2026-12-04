@@ -5,7 +5,7 @@ import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'n
 import { randomUUID } from 'node:crypto'
 import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote, TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
-import { storedToAbs, toPortable } from '@shared/paths'
+import { isAbs, storedToAbs, toPortable } from '@shared/paths'
 import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
@@ -150,6 +150,26 @@ export function findDuplicate(it: Partial<Item>): Item | undefined {
 
 const projDir = (slug: string): string => join(researchRoot(), 'projects', slug)
 
+/** P6 · A project's code folders are stored relative to the code root (`rom`), so the project (synced through
+ *  OneDrive) opens the same folder on every computer. Older projects hold the full path from the computer that added
+ *  the folder (C:\Users\…\code\mille-x\rom): when that isn't on this computer, it's read as the same place in this
+ *  computer's code root (the part after the code root's own folder name), or a folder of that name in it. */
+export function localCodeFolder(f: string): string {
+  if (!isAbs(f)) return join(codeRoot(), ...f.split(/[\\/]+/).filter(Boolean))
+  if (existsSync(f)) return f
+  const parts = f.split(/[\\/]+/).filter(Boolean)
+  const at = parts.map((x) => x.toLowerCase()).lastIndexOf(basename(codeRoot()).toLowerCase())
+  const byName = at >= 0 && at < parts.length - 1 ? join(codeRoot(), ...parts.slice(at + 1)) : null
+  // the first that's here: after the code root's name, then the path's tails (longest first)
+  const tails = parts.slice(1).map((_, i) => join(codeRoot(), ...parts.slice(i + 1)))
+  return [byName, ...tails].find((c): c is string => !!c && existsSync(c)) ?? byName ?? f
+}
+export function storedCodeFolder(abs: string): string {
+  const rel = relative(codeRoot(), abs)
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? toPortable(rel) : abs
+}
+const localFolders = (p: Project): Project => ({ ...p, codeFolders: [...new Set((p.codeFolders ?? []).map(localCodeFolder))] })
+
 export function listProjects(): Project[] {
   const dir = join(researchRoot(), 'projects')
   if (!existsSync(dir)) return []
@@ -157,17 +177,18 @@ export function listProjects(): Project[] {
     .filter((d) => !d.startsWith('_') && existsSync(join(dir, d, 'project.json')))
     .map((d) => readJson<Project>(join(dir, d, 'project.json'), null as unknown as Project))
     .filter(Boolean)
+    .map(localFolders)
 }
 
 export function getProject(slug: string): Project {
   const p = readJson<Project | null>(join(projDir(slug), 'project.json'), null)
   if (!p) throw new Error(`No project ${slug}`)
   p.themes ??= DEFAULT_THEMES
-  return p
+  return localFolders(p)
 }
 
 export function saveProject(p: Project): Project {
-  writeJsonAtomic(join(projDir(p.slug), 'project.json'), p)
+  writeJsonAtomic(join(projDir(p.slug), 'project.json'), { ...p, codeFolders: [...new Set(p.codeFolders.map(storedCodeFolder))] })
   return p
 }
 
