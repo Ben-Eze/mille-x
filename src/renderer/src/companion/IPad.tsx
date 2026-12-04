@@ -29,7 +29,8 @@ export function IPad(): ReactNode {
     const id = localStorage.getItem('millex.doc')
     return id ? { id } : null
   })
-  const [side, setSide] = useState(true)
+  // With a paper open the sidebar starts closed (it slides over the paper when opened)
+  const [side, setSide] = useState(() => !(localStorage.getItem('millex.doc') && (localStorage.getItem('millex.section') ?? 'read') === 'read'))
   const [menu, setMenu] = useState(false)
   const [adding, setAdding] = useState(false)
   const go = (s: Section): void => {
@@ -67,12 +68,16 @@ export function IPad(): ReactNode {
     else if (section !== 'read') go('read')
   }, [track?.id, track?.item])
 
+  // Reading: the sidebar slides over the paper instead of narrowing it, so the paper keeps its size and its place
+  const over = section === 'read' && !!doc
+
   if (!paired) return <div className="cmp ipad" style={{ position: 'relative' }}><Unpaired />{toast && <div className="m-toast fadein">{toast}</div>}</div>
   const reading = remote?.reading ?? []
   return (
     <div className="cmp ipad" data-spec-id="D1" style={{ position: 'relative', flexDirection: 'row' }}>
+      {side && over && <div className="ip-scrim" onPointerDown={() => setSide(false)} />}
       {side && (
-        <aside className="ip-nav safe-top">
+        <aside className={`ip-nav safe-top${over ? ' over' : ''}`}>
           <div className="row-flex" style={{ padding: '4px 8px 10px', gap: 8 }}>
             <strong className="grow">mille-X</strong>
             <SyncDot />

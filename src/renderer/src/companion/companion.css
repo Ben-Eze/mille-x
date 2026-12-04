@@ -94,6 +94,9 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .ip-nav-list { display: flex; flex-direction: column; gap: 2px; }
 .ip-doc { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font-size: 13.5px; cursor: pointer; }
 .ip-doc.on { background: var(--bg-sel); }
+.ip-nav.over { position: absolute; left: 0; top: 0; bottom: 0; z-index: 30; box-shadow: 8px 0 30px rgba(0,0,0,.45); animation: ip-slide .16s ease-out; }
+.ip-scrim { position: absolute; inset: 0; z-index: 29; background: rgba(0,0,0,.28); }
+@keyframes ip-slide { from { transform: translateX(-24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .ip-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .ip-side-btn { position: absolute; left: 6px; top: max(10px, env(safe-area-inset-top)); z-index: 3; }
 .ip-main > .c-view:has(.ip-side-btn) .c-bar { padding-left: 52px; }
@@ -228,8 +231,9 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-root .c-icon.live-on { color: #50C878; background: rgba(80,200,120,.14); animation: live-pulse 1.6s ease-in-out infinite; }
 .r-root .c-icon[data-spec-id="D1.7"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(80,200,120,0); } 50% { box-shadow: 0 0 0 4px rgba(80,200,120,.35); } }
-/* the strip's "are you sure" (D1.3) */
-.r-strip-ask { position: absolute; z-index: 5; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; border-radius: 10px; background: #1F2329; border: 1px solid #3a4049; color: #e6e8eb; font-size: 13px; white-space: nowrap; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
-.r-strip-ask button { border: 0; border-radius: 7px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+/* the strip's "are you sure" (D1.3): a small dark bubble, a red bin and a cancel ×, round touch targets */
+.r-strip-ask { position: absolute; z-index: 5; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 26px; background: rgba(31,35,41,.96); border: 1px solid #3a4049; color: #e6e8eb; font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: r-ask-in .14s ease-out; }
+.r-strip-ask button { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .r-strip-yes { background: #C0392B; color: #fff; }
 .r-strip-no { background: rgba(255,255,255,.12); color: #e6e8eb; }
+@keyframes r-ask-in { from { opacity: 0; transform: translateY(-50%) scale(.94); } to { opacity: 1; transform: translateY(-50%) scale(1); } }

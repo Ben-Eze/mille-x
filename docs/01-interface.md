@@ -738,7 +738,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
-│                     put), × removes it after an "are you sure" (Remove / Keep; Undo also brings it back); strips aren't counted as pages) · page n/N (insert blank / lined /
+│                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (insert blank / lined /
 │                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
@@ -771,6 +771,9 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     already sharp enough. The laptop draws all of it the same. Only the Pencil draws; a finger
 │                     never does (buttons take either). With a tool in hand the reader scrolls the page for a
 │                     finger itself (with a glide), so a finger resting on the page never stops the Pencil.
+│                     What's in hand is remembered (tool, colour and size of each, dashed, arrows, text size).
+│                     With a paper open the sidebar slides over it (tap the paper to close) rather than narrowing
+│                     it; a real change of width (turning the iPad) keeps the same place in view.
 ├─ D1.6 Graph mode    Maths ▾ › Graph: Point · Edge (tap two points, or drag between them; empty space makes a
 │                     point, as Fusion's lines) · Move (edges follow) · Label ($maths$, beside the point) · Paint ·
 │                     Delete (a point takes its edges) · → (directed) · size slider (five stops: points and edges
