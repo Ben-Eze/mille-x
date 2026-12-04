@@ -29,6 +29,8 @@ import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
 import { charAt, matchRects, search, textIndex, wordsBetween, type Match, type PageText } from '../panes/reader/find'
 import { mergeRects, padBlock } from '../panes/reader/highlights'
+import { chapters as readChapters, type Chapter } from '../panes/reader/outline'
+import { CHAPTER_AT, PageScrubber } from '@/components/PageScrubber'
 import { fetchCached, headers, pdfUrl, reportError, send, useCmp, type InkOp } from './state'
 import { I, Sheet, SyncDot } from './ui'
 import { HOLD_MS as TRACK_HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from './track'
@@ -201,6 +203,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>(() => load('millex.lassoKind', 'free'))
   /** the highlighter: freehand ink (the iPad's way) or on the text, word by word (the laptop's way) */
   const [markMode, setMarkMode] = useState<'free' | 'text'>(() => load('millex.markMode', 'free'))
+  /** the paper's chapters (its bookmarks, or the headings in its text): Pages sheet and the scrubber's marks */
+  const [chapterList, setChapterList] = useState<Chapter[]>([])
   /** every page's text, for the highlighter on text (read once the highlighter is set to text) */
   const [texts, setTexts] = useState<PageText[] | null>(null)
   /** the lasso's Transform: handles on the selection; `thick`: line widths scale with it */
@@ -275,6 +279,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   // The page text, read once the highlighter is on text (find reads the same, once per paper)
   useEffect(() => {
     setTexts(null)
+    setChapterList([])
+    if (!doc) return
+    let gone = false
+    // the chapters once the pages are up (reading the text of every page takes a moment)
+    const t = setTimeout(() => void readChapters(doc).then((c) => !gone && setChapterList(c)).catch(() => undefined), 1500)
+    return () => {
+      gone = true
+      clearTimeout(t)
+    }
   }, [doc])
   useEffect(() => {
     if (!doc || texts || tool !== 'highlighter' || markMode !== 'text') return
@@ -1136,6 +1149,13 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
   const insertPage = (after: number, paper: Inserted['paper']): void => addPage('after', after, paper)
   /** The page in view, as a whole page: a strip counts as the page it's set into. */
+  /** a chapter: its heading a little below the top of the view */
+  const goChapter = (p: { page: number; fy: number }): void => {
+    userMoved()
+    const el = stage.current
+    const sp = el && pageSpan(el, p.page)
+    if (el && sp) el.scrollTop = sp.top + p.fy * sp.h - el.clientHeight * CHAPTER_AT
+  }
   const pageInView = (): number => {
     const p = inserted.find((x) => x.page === current)
     return p && isStrip(p) ? Math.floor(current) : current
@@ -1482,6 +1502,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             )}
           </div>
         )}
+        <div className="r-stage-wrap">
         <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" data-tool={drawing ? '1' : '0'} onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
@@ -1524,8 +1545,24 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             </div>
           )}
         </div>
+        {doc && (
+          <PageScrubber
+            variant="ipad"
+            scroller={stage}
+            total={doc.numPages}
+            chapters={chapterList}
+            placeAt={() => (stage.current ? placeAt(stage.current) : null)}
+            yOf={(p) => {
+              const sp = stage.current && pageSpan(stage.current, p.page)
+              return sp ? sp.top + p.fy * sp.h : null
+            }}
+            goTo={goChapter}
+            onStart={userMoved}
+          />
+        )}
+        </div>
       </div>
-      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => { userMoved(); stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView() }} onInsert={insertPage} onRemove={removePage} />}
+      {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} chapters={chapterList} onChapter={(c) => { goChapter({ page: c.page, fy: c.fy ?? 0 }); setJump(false) }} onClose={() => setJump(false)} onGo={(k) => { userMoved(); stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView() }} onInsert={insertPage} onRemove={removePage} />}
       {labelFor && (
         <TextSheet
           title={labelFor.kind === 'edge' ? 'Edge label' : 'Node label'}
@@ -2197,11 +2234,25 @@ function TextSheet({ title, value, hint, multiline, onSave, onClose }: { title: 
   )
 }
 
-function JumpSheet({ order, current, onClose, onGo, onInsert, onRemove }: { order: { key: number; inserted?: Inserted }[]; current: number; onClose: () => void; onGo: (k: number) => void; onInsert: (after: number, paper: Inserted['paper']) => void; onRemove: (k: number) => void }): ReactNode {
+function JumpSheet({ order, current, chapters, onChapter, onClose, onGo, onInsert, onRemove }: { order: { key: number; inserted?: Inserted }[]; current: number; chapters: Chapter[]; onChapter: (c: Chapter) => void; onClose: () => void; onGo: (k: number) => void; onInsert: (after: number, paper: Inserted['paper']) => void; onRemove: (k: number) => void }): ReactNode {
   const [i, setI] = useState(Math.max(0, order.findIndex((p) => p.key === current)))
   const p = order[i]
   return (
     <Sheet title="Pages" onClose={onClose}>
+      {chapters.length > 0 && (
+        <>
+          <span className="label">Chapters</span>
+          <div className="r-chapters">
+            {chapters.map((c, k) => (
+              <button key={k} className={`r-chapter d${Math.min(c.depth, 2)}`} onClick={() => onChapter(c)}>
+                <span className="grow">{c.title}</span>
+                <span className="pg">{c.page}</span>
+              </button>
+            ))}
+          </div>
+          <span className="label">Page</span>
+        </>
+      )}
       <input type="range" min={0} max={order.length - 1} value={i} onChange={(e) => setI(Number(e.target.value))} />
       <div className="row-flex" style={{ gap: 8 }}>
         <span className="grow">Page {i + 1} of {order.length}{p?.inserted ? ` · inserted (${p.inserted.paper})` : ''}</span>

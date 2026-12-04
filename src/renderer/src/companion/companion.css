@@ -237,3 +237,13 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-strip-yes { background: #C0392B; color: #fff; }
 .r-strip-no { background: rgba(255,255,255,.12); color: #e6e8eb; }
 @keyframes r-ask-in { from { opacity: 0; transform: translateY(-50%) scale(.94); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
+
+/* D1.3 · the stage with the page scrubber over its right edge; chapters in the Pages sheet */
+.r-stage-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.r-chapters { display: flex; flex-direction: column; max-height: 42vh; overflow: auto; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 10px; }
+.r-chapter { display: flex; gap: 10px; align-items: baseline; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 15px; }
+.r-chapter:last-child { border-bottom: 0; }
+.r-chapter.d1 { padding-left: 28px; font-size: 14px; color: #C9CDD2; }
+.r-chapter.d2 { padding-left: 44px; font-size: 13px; color: #9AA0A6; }
+.r-chapter .pg { color: #9AA0A6; font-size: 13px; font-variant-numeric: tabular-nums; }
+.r-chapter .grow { flex: 1; }

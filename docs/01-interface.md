@@ -415,7 +415,8 @@ P4
 ├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
 ├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
 │                 (only while the pointer rests on the [n] itself, ~0.25 s; closes ~0.3 s after leaving; ≤ 4 refs)
-├─ P4.3 Left strip pages · outline · your highlights
+├─ P4.3 Left strip pages · outline (chapters: the PDF's bookmarks at every level, or the headings found in its
+│                 text) · your highlights; a chapter opens with its heading near the top
 ├─ P4.4 Status    {Unread | Reading | Read | Key} + progress (p.3 / 9)
 ├─ P4.5 References panel  parsed references; [In library ✓] or [Open] [Save]; Open sets opened-from
 ├─ P4.6 Side notes notes for this item; new note anchored to selection; iPad ink appears here live
@@ -433,6 +434,11 @@ the last two. Ctrl+O opens the Reader first if it isn't in focus.
 (ignoring case, across line ends), marks every match and the current one more strongly, and shows `3 / 17`. Enter /
 Shift+Enter (or ˄ ˅, or F3 / Shift+F3) step through them, wrapping at the ends; the view scrolls only when the
 match is off screen. Esc closes it and clears the marks.
+
+**P4.2 page scrubber:** a handle on the right edge of the pages (also on the iPad, D1.3) shows while you scroll and
+when the mouse is at the edge. Drag it to run through the whole paper: a bubble beside it shows `p. 42 / 81` and the
+chapter you're in. Chapters are marked on the track (sections fainter); let go near a mark and it settles on that
+chapter's heading. A click on the track goes there.
 
 **P4.7 spring:** B (or the spring button) plants a spring where you are reading: a dashed line across the page with a
 spring tag in the margin, and the button shows its page. Scroll or search anywhere; while the spring is off screen a
@@ -738,7 +744,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
-│                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (insert blank / lined /
+│                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (the paper's chapters, tap to go there; insert blank / lined /
 │                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
@@ -775,6 +781,8 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     already sharp enough. The laptop draws all of it the same. Only the Pencil draws; a finger
 │                     never does (buttons take either). With a tool in hand the reader scrolls the page for a
 │                     finger itself (with a glide), so a finger resting on the page never stops the Pencil.
+│                     Page scrubber on the right edge (as P4.2): drag it with a finger or the Pencil to run through
+│                     the paper, page and chapter shown beside it.
 │                     What's in hand is remembered (tool, colour and size of each, dashed, arrows, text size).
 │                     With a paper open the sidebar slides over it (tap the paper to close) rather than narrowing
 │                     it; a real change of width (turning the iPad) keeps the same place in view.

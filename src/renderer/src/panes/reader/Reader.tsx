@@ -14,6 +14,8 @@ import { Keys, Seg } from '@/components/ui'
 import { allText, loadPdf, pdfjs } from './pdf'
 import { inLibrary, parseReferences, type Ref } from './refs'
 import { groupColour, knownGroups, mergeRects, padBlock, rememberGroup } from './highlights'
+import { chapters, type Chapter } from './outline'
+import { CHAPTER_AT, PageScrubber } from '@/components/PageScrubber'
 import { Icon, IconText } from '@/components/icons'
 import { pageOrder, type Inserted } from '@shared/graph'
 import { AnnShapes, Paper } from '@/components/AnnLayer'
@@ -50,7 +52,7 @@ export function Reader(): ReactNode {
   const [landing, setLanding] = useState<(SpringPt & { key: number }) | null>(null)
   const [colour, setColour] = useState(COLOURS[0])
   const [refs, setRefs] = useState<Ref[] | null>(null)
-  const [outline, setOutline] = useState<{ title: string; page: number }[]>([])
+  const [outline, setOutline] = useState<Chapter[]>([])
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -79,21 +81,8 @@ export function Reader(): ReactNode {
         allText(f, d)
           .then((pages) => !cancelled && setRefs(parseReferences(pages)))
           .catch(() => !cancelled && setRefs([]))
-        // P4.3 outline
-        const ol = await d.getOutline()
-        if (ol) {
-          const flat: { title: string; page: number }[] = []
-          for (const o of ol.slice(0, 60)) {
-            try {
-              const dest = typeof o.dest === 'string' ? await d.getDestination(o.dest) : o.dest
-              const idx = dest ? await d.getPageIndex(dest[0]) : -1
-              if (idx >= 0) flat.push({ title: o.title, page: idx + 1 })
-            } catch {
-              /* skip unresolved */
-            }
-          }
-          if (!cancelled) setOutline(flat)
-        }
+        // P4.3 outline: the PDF's bookmarks, or the headings in its text
+        void chapters(d).then((c) => !cancelled && setOutline(c))
       } catch (e) {
         if (cancelled) return
         // Added on another computer from outside the research root: say so, rather than PDF.js's server error.
@@ -478,6 +467,13 @@ export function Reader(): ReactNode {
   }, [it?.id])
   const springMark: SpringMark | undefined = spring ? { ...spring, flash } : undefined
 
+  const gotoChapter = (c: { page: number; fy?: number }): void => {
+    userMoved()
+    const sc = scroller.current
+    if (!sc) return
+    if (c.fy === undefined) return goto(c.page)
+    scrollToPoint(sc, { page: c.page, fy: c.fy }, CHAPTER_AT)
+  }
   const goto = (n: number): void => {
     userMoved()
     const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`)
@@ -592,7 +588,7 @@ export function Reader(): ReactNode {
         {roomForSide && <button className={`btn icon${st.side ? ' on' : ''}`} title={`${tooltip('reader.side')} (P4.5/P4.6)`} onClick={() => set({ side: !st.side })}><Icon name="sidepanel" size={15} /></button>}
       </div>
       <div className="pane-body" style={{ flexDirection: 'row' }}>
-        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
+        {st.strip && <Strip outline={outline} ann={ann} onGo={goto} onChapter={gotoChapter} onDelete={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} tab={st.strip === 'highlights' ? 'highlights' : 'outline'} onTab={(t) => set({ strip: t })} />}
         <div className="grow" style={{ position: 'relative', display: 'flex', minWidth: 0, minHeight: 0 }}>
         {spring && springDir && (
           <div className={`spring-chip ${springDir}`} title="Spring back here · B" onClick={springNow}>
@@ -633,6 +629,21 @@ export function Reader(): ReactNode {
           {!file && <NoFile it={it} />}
           {doc && <Pages doc={doc} zoom={zoom} onZoom={setZoom} ann={ann} spring={springMark} landing={landing ?? undefined} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
         </div>
+        {doc && (
+          <PageScrubber
+            variant="laptop"
+            scroller={scroller}
+            total={doc.numPages}
+            chapters={outline}
+            placeAt={() => (scroller.current ? pointAt(scroller.current) : null)}
+            yOf={(p) => {
+              const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${p.page}"]`)
+              return el ? el.offsetTop + p.fy * el.offsetHeight : null
+            }}
+            goTo={gotoChapter}
+            onStart={userMoved}
+          />
+        )}
         </div>
         {showSide && <SidePanel tab={st.tab} onTab={(t) => set({ tab: t })} onHide={() => set({ side: false })} refs={refs} ann={ann} onAnn={saveAnn} item={it} onGo={goto} />}
       </div>
@@ -1270,7 +1281,7 @@ function CiteCard({ cite, refs, item, onEnter, onLeave }: { cite: CiteAt; refs: 
 
 // ------------------------------------------------------------------------------------------------ strip + side panel
 
-function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title: string; page: number }[]; ann: Annotations; onGo: (n: number) => void; onDelete: (id: string) => void; tab: 'outline' | 'highlights'; onTab: (t: 'outline' | 'highlights') => void }): ReactNode {
+function Strip({ outline, ann, onGo, onChapter, onDelete, tab, onTab }: { outline: Chapter[]; ann: Annotations; onGo: (n: number) => void; onChapter: (c: Chapter) => void; onDelete: (id: string) => void; tab: 'outline' | 'highlights'; onTab: (t: 'outline' | 'highlights') => void }): ReactNode {
   // Filter "Yours" by group (P4.2 groups); only shown once a highlight is in a group.
   const [only, setOnly] = useState<string | null>(null)
   const used = [...new Set(ann.highlights.flatMap((h) => h.groups ?? []))]
@@ -1284,7 +1295,7 @@ function Strip({ outline, ann, onGo, onDelete, tab, onTab }: { outline: { title:
         ))}
       </div>
       <div className="scroll" style={{ padding: '0 8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {tab === 'outline' && (outline.length ? outline.map((o, i) => <div key={i} className="list-row" style={{ fontSize: 12, padding: '4px 6px' }} onClick={() => onGo(o.page)}><span className="grow">{o.title}</span><span className="muted" style={{ fontSize: 10 }}>{o.page}</span></div>) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>This PDF has no outline.</span>)}
+        {tab === 'outline' && (outline.length ? outline.map((o, i) => <div key={i} className="list-row" style={{ fontSize: o.depth ? 11.5 : 12, padding: '4px 6px', paddingLeft: 6 + Math.min(o.depth, 3) * 12, color: o.depth ? 'var(--text-2)' : undefined }} onClick={() => onChapter(o)}><span className="grow">{o.title}</span><span className="muted" style={{ fontSize: 10 }}>{o.page}</span></div>) : <span className="muted" style={{ fontSize: 12, padding: 6 }}>No chapters found in this PDF.</span>)}
         {tab === 'highlights' && used.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
             {[null, ...used].map((g) => (
