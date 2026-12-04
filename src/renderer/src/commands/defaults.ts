@@ -14,6 +14,7 @@ import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import * as TK from '@/state/tickets'
 import * as CAL from '@/panes/calendar/Calendar'
+import { backgroundShown, openImgLatex } from '@/state/imgLatexJobs'
 
 const S = useStore.getState
 const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j', calendar: 'a' }
@@ -373,8 +374,13 @@ export function registerDefaults(): void {
       run: () => {
         const v = NL.activeNotesView()
         if (!v) return S().toast('Open a note in Edit mode first', 'info')
-        S().open({ id: 'imgLatex', props: { view: v } })
+        openImgLatex(v)
       }
+    },
+    {
+      id: 'notes.imgLatexBackground', title: 'Image → LaTeX: keep writing while it reads (to the background)', group: 'Pane keys', keys: ['Ctrl+Alt+T'], spec: 'P5.7.1',
+      when: () => S().overlay?.id === 'imgLatex',
+      run: () => void (backgroundShown() || S().toast('Nothing to wait for: it goes to the background while it’s reading', 'info'))
     },
     { id: 'notes.macros', title: 'Notes: LaTeX macros…', group: 'Pane keys', leader: 'n m', spec: 'P5.6', run: () => S().open({ id: 'settings', props: { tab: 'Macros' } }) },
     { id: 'notes.inlineCode', title: 'Notes: inline code', group: 'Pane keys', keys: ['Ctrl+E'], spec: 'P5.2', run: fmt(NL.insertInlineCode) },

@@ -1,5 +1,5 @@
 // Popovers anchored to a spec-ID element (e.g. the devices panel under T.5) and centred modal dialogs.
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useStore } from '@/state/store'
 
 export function Anchored({ anchor, width, align = 'left', children, spec, style }: { anchor: string; width: number; align?: 'left' | 'right'; children: ReactNode; spec?: string; style?: CSSProperties }): ReactNode {
@@ -23,19 +23,19 @@ export function Anchored({ anchor, width, align = 'left', children, spec, style 
   )
 }
 
-export function Modal({ width = 640, children, spec, style, top = '12vh' }: { width?: number | string; children: ReactNode; spec?: string; style?: CSSProperties; top?: string }): ReactNode {
+export function Modal({ width = 640, children, spec, style, top = '12vh', onClickAway, boxRef, scrimRef }: { width?: number | string; children: ReactNode; spec?: string; style?: CSSProperties; top?: string; onClickAway?: () => void; boxRef?: Ref<HTMLDivElement>; scrimRef?: Ref<HTMLDivElement> }): ReactNode {
   const close = useStore((s) => s.closeOverlay)
   return (
     <>
-      <div className="scrim" onMouseDown={close} />
-      <div className="overlay fadein" data-spec-id={spec} style={{ position: 'fixed', left: '50%', top, transform: 'translateX(-50%)', width: typeof width === 'number' ? `min(${width}px, 94vw)` : width, maxHeight: `calc(100vh - ${top} - 24px)`, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, ...style }}>
+      <div ref={scrimRef} className="scrim" onMouseDown={onClickAway ?? close} />
+      <div ref={boxRef} className="overlay fadein" data-spec-id={spec} style={{ position: 'fixed', left: '50%', top, transform: 'translateX(-50%)', width: typeof width === 'number' ? `min(${width}px, 94vw)` : width, maxHeight: `calc(100vh - ${top} - 24px)`, overflow: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, ...style }}>
         {children}
       </div>
     </>
   )
 }
 
-export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }): ReactNode {
+export function Title({ children, sub, actions }: { children: ReactNode; sub?: ReactNode; actions?: ReactNode }): ReactNode {
   const close = useStore((s) => s.closeOverlay)
   return (
     <div className="row-flex" style={{ alignItems: 'flex-start' }}>
@@ -43,7 +43,8 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
         <strong style={{ fontSize: 16 }}>{children}</strong>
         {sub && <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>{sub}</span>}
       </div>
-      <button className="btn icon ghost" onClick={close}>×</button>
+      {actions}
+      <button className="btn icon ghost" onClick={close} title="Close (Esc)">×</button>
     </div>
   )
 }
