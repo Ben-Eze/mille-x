@@ -1,5 +1,6 @@
 // D2 · the phone app. What it's for, in order (docs/05-companion.md): the board, bringing Claude chats into the
-// project, quick notes, looking things up in the library, capturing. Tabs: Board · Notes · ＋ · Claude · Library.
+// project, quick notes, looking things up in the library, capturing. Tabs: Board · Calendar · ＋ · Notes · Claude ·
+// Library.
 import { useState, type ReactNode } from 'react'
 import { standalone, useCmp } from './state'
 import { PairCode, ScanQr } from './scan'
@@ -7,15 +8,17 @@ import { Board } from './board'
 import { Notes } from './notes'
 import { Claude } from './claude'
 import { Library } from './library'
+import { Calendar } from './calendar'
 import { CaptureSheet } from './capture'
 import { DeviceMenu } from './menu'
 import { I, paneMeta, type CIcon } from './ui'
 
-type Tab = 'board' | 'notes' | 'claude' | 'library'
+type Tab = 'board' | 'calendar' | 'notes' | 'claude' | 'library'
 const TABS: [Tab | 'add', string, CIcon][] = [
   ['board', 'Board', 'board'],
-  ['notes', 'Notes', 'notes'],
+  ['calendar', 'Calendar', 'calendar'],
   ['add', '', 'plus'],
+  ['notes', 'Notes', 'notes'],
   ['claude', 'Claude', 'claude'],
   ['library', 'Library', 'library']
 ]
@@ -34,7 +37,7 @@ export function Phone(): ReactNode {
   return (
     <div className="cmp phone" data-spec-id="D2" style={{ position: 'relative' }}>
       <div className="c-main">
-        {tab === 'board' ? <Board /> : tab === 'notes' ? <Notes /> : tab === 'claude' ? <Claude /> : <Library />}
+        {tab === 'board' ? <Board /> : tab === 'calendar' ? <Calendar /> : tab === 'notes' ? <Notes /> : tab === 'claude' ? <Claude /> : <Library />}
         <button className="c-icon c-more" onClick={() => setMenu(true)} aria-label="More"><I n="more" /></button>
       </div>
       {toast && <div className="m-toast fadein">{toast}</div>}

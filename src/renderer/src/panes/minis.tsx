@@ -7,6 +7,11 @@ import { authorsShort, itemById, shortLabel, useData } from '@/state/data'
 import { host, useTabs } from '@/state/browser'
 import { STATUS_COLOURS } from '@/components/colours'
 import { Lines } from '@/components/ui'
+import { useCal } from '@/state/calendar'
+import { calEntries } from '@shared/calendar'
+import { shortWhen } from '@shared/when'
+import { Icon, type IconName } from '@/components/iconSet'
+import { entryIcon, useColours } from '@/components/calendar/CalParts'
 
 /** Last snapshot of each web view, taken when it stops being visible (shown in side cards). */
 export const useThumbs = create<Record<string, string>>(() => ({}))
@@ -35,6 +40,11 @@ export function paneSubtitle(id: PaneId): string {
       const t = d?.tickets ?? []
       return `${t.filter((x) => x.status === 'doing').length} doing · ${t.filter((x) => x.status === 'todo').length} to do`
     }
+    case 'calendar': {
+      const c = useCal.getState().data
+      const now = new Date()
+      return c ? `${calEntries(c, now, new Date(now.getTime() + 7 * 86_400_000), { now }).length} in the next 7 days` : ''
+    }
   }
 }
 
@@ -51,6 +61,8 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
   const data = useData((s) => s.data)
   const tabs = useTabs()
   const thumbs = useThumbs()
+  const cal = useCal((s) => s.data)
+  const colour = useColours(cal)
   switch (type) {
     case 'reader': {
       const it = itemById(p.reader.doc)
@@ -138,6 +150,26 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
             </div>
           ))}
           {!t.length && <span className="muted" style={{ fontSize: 10 }}>Nothing in To do or Doing</span>}
+        </div>
+      )
+    }
+    case 'calendar': {
+      // P12: what's coming up, soonest first
+      const now = new Date()
+      const list = cal ? calEntries(cal, new Date(now.getFullYear(), now.getMonth(), now.getDate()), new Date(now.getTime() + 21 * 86_400_000), { now }).filter((e) => !e.cont).slice(0, 9) : []
+      return (
+        <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 5 }}>
+          {list.map((e) => {
+            const ic = entryIcon(e)
+            return (
+              <div key={e.id} className="row-flex" style={{ gap: 6, fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', borderLeft: `2px solid ${colour(e.project).accent}`, paddingLeft: 5 }}>
+                <span style={{ color: ic.colour, display: 'grid' }}><Icon name={ic.icon as IconName} size={11} /></span>
+                <span style={{ color: e.overdue ? '#FF8A8A' : 'var(--muted)', flexShrink: 0 }}>{e.allDay ? shortWhen(e.at.toISOString(), now).replace(/ \d+:\d+$/, '') : shortWhen(e.at.toISOString(), now)}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-2)' }}>{e.title}</span>
+              </div>
+            )
+          })}
+          {!list.length && <span className="muted" style={{ fontSize: 10 }}>Nothing in the next three weeks</span>}
         </div>
       )
     }

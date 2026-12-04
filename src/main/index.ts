@@ -26,6 +26,7 @@ import { registerMerge } from './merge'
 import { registerSearch } from './search'
 import { registerBoard } from './board'
 import { registerReminders } from './reminders'
+import { registerCalendar } from './calendar'
 import { registerMessages } from './messages'
 import { registerTrack } from './track'
 
@@ -267,6 +268,7 @@ app.whenReady().then(() => {
   registerMerge()
   registerSearch()
   registerBoard()
+  registerCalendar()
   registerReminders(() => win)
   registerMessages(() => win)
   registerTrack()

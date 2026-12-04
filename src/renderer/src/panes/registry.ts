@@ -2,7 +2,7 @@
 // side columns, Fill the rest, Alt+key to open, Alt+Shift+key to open beside.
 import type { IconName } from '@/components/icons'
 
-export type PaneType = 'library' | 'browser' | 'reader' | 'notes' | 'code' | 'write' | 'claude' | 'bib' | 'outputs' | 'board'
+export type PaneType = 'library' | 'browser' | 'reader' | 'notes' | 'code' | 'write' | 'claude' | 'bib' | 'outputs' | 'board' | 'calendar'
 
 export interface PaneMeta {
   type: PaneType
@@ -28,7 +28,9 @@ export const PANES: PaneMeta[] = [
   { type: 'write', spec: 'P7', name: 'Write', short: 'Write', color: '#7FB8FF', native: false, key: '6', icon: 'overleaf' },
   { type: 'bib', spec: 'P9', name: 'Bibliography', short: 'Bib', color: '#5FD39A', native: true, key: '7', icon: 'shelf' },
   { type: 'outputs', spec: 'P10', name: 'Outputs', short: 'Outputs', color: '#5FD39A', native: true, key: '8', icon: 'easel' },
-  { type: 'claude', spec: 'P8', name: 'Claude', short: 'Claude', color: '#D97757', native: false, key: '9', icon: 'claude' }
+  { type: 'claude', spec: 'P8', name: 'Claude', short: 'Claude', color: '#D97757', native: false, key: '9', icon: 'claude' },
+  // P12 · the key after 0 on the number row (Alt+-)
+  { type: 'calendar', spec: 'P12', name: 'Calendar', short: 'Cal', color: '#7FD3C8', native: true, key: '-', icon: 'calendar' }
 ]
 
 export const META = Object.fromEntries(PANES.map((p) => [p.type, p])) as Record<PaneType, PaneMeta>
@@ -40,7 +42,7 @@ export const META = Object.fromEntries(PANES.map((p) => [p.type, p])) as Record<
 /** A copy of a pane: 'reader' (the first) or 'reader#2'. */
 export type PaneId = string
 
-export const SINGLE_COPY: ReadonlySet<PaneType> = new Set<PaneType>(['library', 'bib', 'board'])
+export const SINGLE_COPY: ReadonlySet<PaneType> = new Set<PaneType>(['library', 'bib', 'board', 'calendar'])
 export const canCopy = (t: PaneType): boolean => !SINGLE_COPY.has(t)
 
 export const typeOf = (id: PaneId): PaneType => id.split('#')[0] as PaneType

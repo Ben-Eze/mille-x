@@ -1,4 +1,5 @@
 // Panels: O3 trail, T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
+import { PROJECT_COLOURS, projectColour } from '@shared/projectColours'
 import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
@@ -418,6 +419,7 @@ export function Settings(): ReactNode {
         <div className="col-flex" style={{ gap: 10 }}>
           <span className="label">Name</span>
           <input className="fld" defaultValue={data.project.name} onBlur={(e) => e.target.value !== data.project.name && api('project:rename', e.target.value)} />
+          <ProjectColourPick slug={data.project.slug} colour={data.project.colour} />
           <span className="label">Code folders</span>
           {data.project.codeFolders.map((f) => <span key={f} className="mono" style={{ fontSize: 12 }}>{pretty(f)}</span>)}
           {data.project.codeFolders.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None linked</span>}
@@ -597,6 +599,32 @@ const Row = ({ k, v, open }: { k: string; v: string; open?: string }): ReactNode
   </div>
 )
 
+/** PR.7 · the project's colour: a dark tint on the top bar, rail and shelf (and the phone's tabs, the iPad's
+ *  sidebar); its bright form marks the project's things on the calendar. */
+function ProjectColourPick({ slug, colour }: { slug: string; colour?: string }): ReactNode {
+  const cur = projectColour({ slug, colour })
+  return (
+    <div className="col-flex" style={{ gap: 6 }} data-spec-id="PR.7">
+      <span className="label">Colour <span className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>· tints the top bar and rail so you can see where you are; marks this project on the calendar</span></span>
+      <div className="row-flex" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {PROJECT_COLOURS.map((c) => (
+          <button
+            key={c.id}
+            className={`btn sm${cur.id === c.id ? ' on' : ''}`}
+            style={{ background: c.frame, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: cur.id === c.id ? c.accent : undefined, color: cur.id === c.id ? 'var(--text)' : undefined }}
+            title={c.id === 'slate' ? 'No tint' : c.name}
+            onClick={() => void api('project:colour', slug, c.id)}
+          >
+            <span className="proj-dot" style={{ background: c.accent, boxShadow: 'none' }} />
+            {c.name}
+          </button>
+        ))}
+        {colour && <button className="btn sm ghost" title="Back to the colour picked from its name" onClick={() => void api('project:colour', slug, null)}>Automatic</button>}
+      </div>
+    </div>
+  )
+}
+
 export function ProjectSwitcher(): ReactNode {
   const s = useStore()
   const projects = useData((d) => d.projects)
@@ -616,6 +644,7 @@ export function ProjectSwitcher(): ReactNode {
               <div className="grp">{size}</div>
               {list.map((p) => (
                 <div key={p.slug} className={`list-row${p.slug === current ? ' sel' : ''}`} onClick={() => s.setProject(p.slug)}>
+                  <span className="proj-dot" style={{ background: projectColour(p).accent, boxShadow: 'none' }} />
                   <span className="grow">{p.name}</span>
                   <span className="muted" style={{ fontSize: 11 }}>{p.members.length} items</span>
                   {p.slug === current && <span style={{ color: 'var(--accent)' }}>✓</span>}

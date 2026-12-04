@@ -3,6 +3,8 @@
 :root {
   --bg: #0e1013;
   --bg-chrome: #0b0d10;
+  /* PR.7 · the current project's colour (set from project.json; --bg-chrome becomes its dark tint) */
+  --project: #9aa3ae;
   --bg-pane: #161a1f;
   --bg-raised: #1c2128;
   --bg-sel: #232a33;

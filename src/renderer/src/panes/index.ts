@@ -10,6 +10,7 @@ import { Claude } from './claude/Claude'
 import { Bibliography } from './bib/Bibliography'
 import { Outputs } from './outputs/Outputs'
 import { Board } from './board/Board'
+import { Calendar } from './calendar/Calendar'
 
 export const PANE_COMPONENTS: Record<PaneType, ComponentType> = {
   library: Library,
@@ -21,5 +22,6 @@ export const PANE_COMPONENTS: Record<PaneType, ComponentType> = {
   claude: Claude,
   bib: Bibliography,
   outputs: Outputs,
-  board: Board
+  board: Board,
+  calendar: Calendar
 }

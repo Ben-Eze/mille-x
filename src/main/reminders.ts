@@ -11,6 +11,7 @@ import { reminderSettings, updateTicket } from './board'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
 import { quiet } from './quiet'
+import { checkEventReminders, notifyEvents } from './calendar'
 
 /** What the renderer gets for an in-app toast, and for opening the ticket. */
 export interface ReminderEvent {
@@ -156,6 +157,8 @@ export function registerReminders(win: () => BrowserWindow | null): void {
   const tick = (): void => {
     try {
       notify(checkReminders())
+      // P12: calendar events' reminders, in the same pass
+      notifyEvents(checkEventReminders(), getWin())
     } catch (e) {
       log('warn', 'P11.6', (e as Error).message)
     }

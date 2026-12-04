@@ -1,0 +1,30 @@
+/* D2.10 · Calendar on the phone and iPad (the shared parts are in components/calendar/calendar.css) */
+.c-cal-add { padding: 0 12px 8px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+.c-cal-add .c-fld { padding: 9px 12px; }
+.c-cal-quick { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 0 4px; }
+.c-icon.cal-on { color: var(--accent); background: var(--bg-sel); }
+
+/* phone: two weeks of days */
+.c-cal-strip { flex-shrink: 0; padding: 0 10px 8px; border-bottom: 1px solid var(--line-soft); }
+.c-cal-strip-head { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); font-weight: 600; }
+.c-cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.c-cal-wd { text-align: center; font-size: 10.5px; color: var(--faint); font-weight: 600; padding-bottom: 2px; }
+.c-cal-day { position: relative; height: 48px; border-radius: 10px; border: 1px solid transparent; background: var(--bg-raised); color: var(--text); font-size: 15px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
+.c-cal-day.wkend { background: var(--bg); color: var(--muted); }
+.c-cal-day.past { opacity: .45; }
+.c-cal-day.today { border-color: var(--accent); color: var(--accent); }
+.c-cal-day:active { background: var(--bg-sel); }
+.c-cal-dots { display: flex; gap: 2px; height: 5px; align-items: center; }
+.c-cal-dots i { --pc: #9aa3ae; width: 5px; height: 5px; border-radius: 3px; background: var(--pc); display: block; }
+.c-cal-dots i.bar { width: 9px; border-radius: 2px; }
+.c-cal-dots b { font-size: 9px; color: var(--muted); line-height: 5px; }
+.c-cal-late { position: absolute; top: 4px; right: 5px; width: 5px; height: 5px; border-radius: 3px; background: #FF5C5C; }
+.phone .cal-agenda { padding: 4px 14px 24px; }
+.phone .cal-ribbon { margin: 0; }
+
+/* iPad: the laptop's grid */
+.c-cal-nav { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; flex-shrink: 0; }
+.c-cal-nav .btn { min-height: 34px; padding: 5px 12px; }
+.c-cal-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ipad .cal-e { font-size: 12.5px; padding: 3px 7px 3px 6px; }
+.ipad .cal-dn { font-size: 13px; }

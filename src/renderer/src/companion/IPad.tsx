@@ -1,5 +1,6 @@
 // D1 · the iPad app. First: read and annotate with the Pencil; then the phone's set with more room
-// (board, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Notes · Library · Claude.
+// (board, calendar, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Calendar · Notes ·
+// Library · Claude.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useCmp } from './state'
 import { useTrack } from './track'
@@ -9,14 +10,16 @@ import { Board } from './board'
 import { Notes } from './notes'
 import { Library } from './library'
 import { Claude } from './claude'
+import { Calendar } from './calendar'
 import { CaptureSheet } from './capture'
 import { DeviceMenu } from './menu'
 import { Empty, I, paneMeta, SyncDot, type CIcon } from './ui'
 
-type Section = 'read' | 'board' | 'notes' | 'library' | 'claude'
+type Section = 'read' | 'board' | 'calendar' | 'notes' | 'library' | 'claude'
 const SECTIONS: [Section, string, CIcon][] = [
   ['read', 'Read', 'read'],
   ['board', 'Board', 'board'],
+  ['calendar', 'Calendar', 'calendar'],
   ['notes', 'Notes', 'notes'],
   ['library', 'Library', 'library'],
   ['claude', 'Claude', 'claude']
@@ -124,7 +127,7 @@ export function IPad(): ReactNode {
         ) : (
           <div className="c-view">
             {!side && <button className="c-icon ip-side-btn" onClick={() => setSide(true)} aria-label="Sidebar"><I n="side" /></button>}
-            {section === 'board' ? <Board /> : section === 'notes' ? <Notes /> : section === 'library' ? <Library onRead={read} /> : <Claude />}
+            {section === 'board' ? <Board /> : section === 'calendar' ? <Calendar /> : section === 'notes' ? <Notes /> : section === 'library' ? <Library onRead={read} /> : <Claude />}
           </div>
         )}
       </main>

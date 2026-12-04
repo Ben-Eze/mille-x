@@ -62,6 +62,8 @@ export interface Project {
   archived?: boolean
   /** P11 ticket key prefix ("MX" → MX-12), fixed on first use */
   ticketPrefix?: string
+  /** PR.7 colour id (shared/projectColours.ts); none = one picked from the slug */
+  colour?: string
 }
 
 export type TrailHow = 'start' | 'cited' | 'link' | 'search' | 'capture' | 'open' | 'phone'

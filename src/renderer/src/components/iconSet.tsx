@@ -105,6 +105,21 @@ const SMALL = {
   up: '<path d="M6 14.5l6-6 6 6"/>',
   tray: '<path d="M3 13.5l2.5-8h13l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/>',
   tree: '<path d="M6 3.5v14A1.5 1.5 0 0 0 7.5 19H11M6 9.5h5"/><rect x="11" y="7" width="9" height="5" rx="1.2"/><rect x="11" y="16.5" width="9" height="5" rx="1.2"/>',
+  // P12 · the calendar, its history ribbon, and the event types (shared/calendar.ts EVENT_TYPES)
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path class="f" d="M7 13h3v2.6H7z"/>',
+  ribbon: '<rect x="3" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1" class="f"/><rect x="17" y="5" width="4" height="4" rx="1"/><rect x="3" y="11" width="4" height="4" rx="1" class="f"/><rect x="10" y="11" width="4" height="4" rx="1"/><rect x="17" y="11" width="4" height="4" rx="1" class="f"/><rect x="3" y="17" width="4" height="4" rx="1"/><rect x="10" y="17" width="4" height="4" rx="1" class="f"/>',
+  people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.5-3.4 3-5.3 6-5.3s5.5 1.9 6 5.3"/><circle cx="16.8" cy="9.3" r="2.5"/><path d="M16.5 14.3c2.4.2 4 1.8 4.5 4.6"/>',
+  phone: '<path d="M6.5 3.5h3l1.5 4.5-2.2 1.4a11 11 0 0 0 5.8 5.8l1.4-2.2 4.5 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/>',
+  glass: '<path d="M6 3.5h12l-1 6a5 5 0 0 1-10 0zM12 14.5v6M8 20.5h8M6.6 7.5h10.8"/>',
+  flag: '<path d="M5.5 21V3.8M5.5 4.5c4-2 7 2 13 0v9c-6 2-9-2-13 0"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  cap: '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.3c1.5 1.4 3.4 2.2 5.5 2.2s4-.8 5.5-2.2v-4.3M21.5 9.5v5"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle class="f" cx="12" cy="12" r="1.5"/>',
+  plane: '<path d="M10.5 13.5l-7-2.5 1.2-1.6 7.3.6 4.2-5.2a1.7 1.7 0 0 1 2.6 2.2l-4.2 5.2 1.5 7.1-1.7 1-2.8-6.7-3.4 3.8.3 2.4-1.3 1-1.4-3.3-3.2-1.6 1-1.2 2.4.4z"/>',
+  clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 10.5l1.5 1.5 2.5-3M14.5 11h2M8.5 16l1.5 1.5 2.5-3M14.5 16.5h2"/>',
+  heart: '<path d="M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.6C20 15.4 12 20 12 20z"/>',
+  cake: '<path d="M4 21h16M5 21v-7.5a1.5 1.5 0 0 1 1.5-1.5h11a1.5 1.5 0 0 1 1.5 1.5V21M5 16.5c1.4 1 2.8 1 4.2 0s2.8-1 4.2 0 2.8 1 4.2 0 1.4-.6 1.4-.6M12 12V8.5M12 6.5c-1-1-.8-2.3 0-3.5.8 1.2 1 2.5 0 3.5z"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>',
 } satisfies Record<string, string>
 
 export type IconName = keyof typeof SMALL

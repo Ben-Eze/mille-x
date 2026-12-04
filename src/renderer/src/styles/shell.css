@@ -1,9 +1,11 @@
 /* T · top bar */
 .topbar {
   height: 40px; display: flex; align-items: center; gap: 10px; padding-right: 150px; /* window buttons */
-  background: var(--bg-chrome); border-bottom: 1px solid var(--line); font-size: 12px; flex-shrink: 0;
-  -webkit-app-region: drag; position: relative; z-index: 20;
+  background: var(--bg-chrome); border-bottom: 1px solid color-mix(in srgb, var(--project) 22%, var(--line)); font-size: 12px; flex-shrink: 0;
+  -webkit-app-region: drag; position: relative; z-index: 20; transition: background-color .25s;
 }
+/* PR.7 · the project's colour: a dot on T.1 (the chrome itself takes its dark tint) */
+.proj-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--project); display: inline-block; flex-shrink: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--project) 22%, transparent); }
 .topbar > * { -webkit-app-region: no-drag; }
 .topbar .spacer { flex: 1; -webkit-app-region: drag; align-self: stretch; }
 .topbar .logo { width: 56px; display: flex; justify-content: center; flex-shrink: 0; cursor: pointer; }
@@ -28,7 +30,7 @@
 
 /* L · launcher rail */
 .rail {
-  width: 56px; background: var(--bg-chrome); border-right: 1px solid var(--line); display: flex; flex-direction: column;
+  width: 56px; background: var(--bg-chrome); border-right: 1px solid var(--line); transition: background-color .25s; display: flex; flex-direction: column;
   align-items: center; gap: 2px; padding-top: 8px; flex-shrink: 0; overflow: hidden;
 }
 .rail-item {

@@ -38,7 +38,8 @@ const P: Record<string, string> = {
   // D1.7 (the laptop's drawings are used; these are stand-ins)
   tolaptop: 'M3 4h11v7H3zM14 12h7v9h-7zM17 8l-2-2 2-2',
   toipad: 'M3 4h11v7H3zM14 12h7v9h-7zM5 15v2a2 2 0 0 0 2 2h4',
-  spring: 'M12 2.5v3l-4.5 1.6 9 2.1-9 2.1 9 2.1-9 2.1 9 2.1L12 18.5v3'
+  spring: 'M12 2.5v3l-4.5 1.6 9 2.1-9 2.1 9 2.1-9 2.1 9 2.1L12 18.5v3',
+  calendar: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4'
 }
 export type CIcon = keyof typeof P
 
@@ -47,7 +48,7 @@ const LAPTOP: Partial<Record<CIcon, IconName>> = {
   board: 'kanban', notes: 'notepad', library: 'graph', read: 'page', claude: 'claude', plus: 'plus', more: 'more', back: 'back',
   close: 'close', search: 'search', side: 'sidepanel', pen: 'pencil', marker: 'marker', eraser: 'eraser', share: 'export',
   copy: 'copy', send: 'send', follow: 'follow', sync: 'sync', camera: 'capture', shelf: 'shelf', edit: 'pencil',
-  tolaptop: 'tolaptop', toipad: 'toipad', spring: 'spring'
+  tolaptop: 'tolaptop', toipad: 'toipad', spring: 'spring', calendar: 'calendar'
 }
 /** Pane icons drawn large (the detailed version the laptop's rail uses) at tab and sidebar sizes */
 const PANE_ICON = new Set<CIcon>(['board', 'notes', 'library', 'read', 'claude'])
@@ -63,7 +64,7 @@ export function I({ n, s = 20, fill }: { n: CIcon; s?: number; fill?: boolean })
 }
 
 /** The laptop's pane (name, colour, icon) for a companion section. */
-export type Pane = 'board' | 'notes' | 'library' | 'reader' | 'claude'
+export type Pane = 'board' | 'notes' | 'library' | 'reader' | 'claude' | 'calendar'
 export const paneMeta = (p: Pane): { name: string; color: string; icon: IconName } => {
   const m = META[p]
   return { name: m.name, color: m.color, icon: m.icon }
