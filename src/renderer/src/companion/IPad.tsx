@@ -1,4 +1,4 @@
-// D1 · the iPad app. First: read and annotate with the Pencil (and GoodNotes); then the phone's set with more room
+// D1 · the iPad app. First: read and annotate with the Pencil; then the phone's set with more room
 // (board, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Notes · Library · Claude.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useCmp } from './state'
@@ -24,7 +24,7 @@ const SECTIONS: [Section, string, CIcon][] = [
 export function IPad(): ReactNode {
   const { remote, follow, set, paired, toast } = useCmp()
   const [section, setSection] = useState<Section>(() => (localStorage.getItem('millex.section') as Section | null) ?? 'read')
-  const [doc, setDoc] = useState<{ id: string; annotated?: boolean } | null>(() => {
+  const [doc, setDoc] = useState<{ id: string } | null>(() => {
     const id = localStorage.getItem('millex.doc')
     return id ? { id } : null
   })
@@ -35,8 +35,8 @@ export function IPad(): ReactNode {
     setSection(s)
     localStorage.setItem('millex.section', s)
   }
-  const read = (id: string, annotated?: boolean): void => {
-    setDoc({ id, annotated })
+  const read = (id: string): void => {
+    setDoc({ id })
     localStorage.setItem('millex.doc', id)
     go('read')
     setSide(false)
@@ -53,7 +53,7 @@ export function IPad(): ReactNode {
   useEffect(() => {
     if (!goto || localStorage.getItem('millex.gotoSeen') === goto.id || Date.now() - Date.parse(goto.at) > 120000) return
     localStorage.setItem('millex.gotoSeen', goto.id)
-    if (doc?.id !== goto.item || doc.annotated) read(goto.item)
+    if (doc?.id !== goto.item) read(goto.item)
     else go('read')
     setPlace({ page: goto.page, fy: goto.fy, id: goto.id })
   }, [goto?.id])
@@ -101,7 +101,7 @@ export function IPad(): ReactNode {
       )}
       <main className="ip-main">
         {section === 'read' ? (
-          doc ? <Reader key={`${doc.id}-${doc.annotated}`} id={doc.id} annotated={doc.annotated} onSide={() => setSide(!side)} place={place} /> : (
+          doc ? <Reader key={doc.id} id={doc.id} onSide={() => setSide(!side)} place={place} /> : (
             <div className="c-view">
               {!side && <button className="c-icon" style={{ margin: 12 }} onClick={() => setSide(true)}><I n="side" /></button>}
               <Empty>Choose a paper from the reading list, or from Library.</Empty>

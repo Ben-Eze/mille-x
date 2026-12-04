@@ -1,4 +1,4 @@
-// D1.3 · The iPad reader, laid out like GoodNotes (fewer buttons): a tool row with the current tool's colours and
+// D1.3 · The iPad reader, laid out like a notes app (fewer buttons): a tool row with the current tool's colours and
 // sizes beside it; tap the tool in use again to put it down (then the Pencil scrolls, as a finger does). Pen (four
 // colours you set, solid or dashed, thickness; straight lines and arrows), highlighter (colour, size), eraser, lasso
 // (rectangle or freeform: cut, copy, duplicate, colour, delete, move, and Transform: scale from the corners or one
@@ -13,7 +13,7 @@
 // sharp when it ends); the Pencil draws. Ink and page objects sync as operations merged by id (DS.2) and are drawn
 // the same on the laptop (components/AnnLayer.tsx).
 //
-// Drawing has to keep up with the Pencil (GoodNotes is the bar): its samples are cleaned as they come
+// Drawing has to keep up with the Pencil (a dedicated notes app is the bar): its samples are cleaned as they come
 // (shared/penInput.ts), and the stroke being drawn (the eraser's ring, the lasso) is painted straight into the
 // page's own live SVG, with no React render at all until the pen lifts. The line is drawn a little ahead, to where
 // the nib is going (less on small, squiggly writing).
@@ -28,8 +28,8 @@ import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/compo
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
 import { ARROW_HEAD, INK_BASE_WIDTH, arrowArm, strokeWidth } from '@shared/ink'
 import { matchRects, search, textIndex, type Match, type PageText } from '../panes/reader/find'
-import { authed, fetchCached, headers, pdfUrl, reportError, send, useCmp } from './state'
-import { I, Seg, Sheet, SyncDot } from './ui'
+import { fetchCached, headers, pdfUrl, reportError, send, useCmp } from './state'
+import { I, Sheet, SyncDot } from './ui'
 import { READER_ICONS, type ReaderIcon, type ReaderIconName } from './readerIcons'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -141,10 +141,8 @@ function scrollToPlace(stage: HTMLElement, p: { page: number; fy: number }): boo
   return true
 }
 
-export function Reader({ id, annotated: startAnnotated = false, onSide, place }: { id: string; annotated?: boolean; onSide?: () => void; place?: { page: number; fy: number; id: string } }): ReactNode {
+export function Reader({ id, onSide, place }: { id: string; onSide?: () => void; place?: { page: number; fy: number; id: string } }): ReactNode {
   const item = useCmp((s) => s.remote?.library.find((i) => i.id === id) ?? s.remote?.reading.find((r) => r.id === id))
-  const hasAnnotated = !!(item && 'annotated' in item && item.annotated)
-  const [annotated, setAnnotated] = useState(startAnnotated && hasAnnotated)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [aspect, setAspect] = useState<number[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -166,7 +164,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
   const [penHead, setPenHead] = useState<number>(() => load('millex.penHead', ARROW_HEAD))
   const [headEdit, setHeadEdit] = useState(false)
   const headHold = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false })
-  /** the first page's width in mm (sizes are shown in mm on it, as GoodNotes does); A4 until it's known */
+  /** the first page's width in mm (sizes are shown in mm on it); A4 until it's known */
   const [pageMm, setPageMm] = useState(210)
   const [markColours, setMarkColours] = useState<string[]>(() => load('millex.markColours', ['#F7D046', '#7FD18B', '#F59CC0', '#8EC5FF']))
   const [markIdx, setMarkIdx] = useState(0)
@@ -221,7 +219,6 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
   const [fit, setFit] = useState(800)
   const [current, setCurrent] = useState(1)
   const [jump, setJump] = useState(false)
-  const [gn, setGn] = useState(false)
   const [find, setFind] = useState<{ q: string; matches: Match[]; at: number; pages: PageText[] | null } | null>(null)
   const undo = useRef<Change[]>([])
   const redo = useRef<Change[]>([])
@@ -233,12 +230,12 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   /** a tool (or a maths mode) is in hand: the Pencil draws rather than scrolls */
-  const drawing = !annotated && (graph || tool !== null || splitPaper !== null)
+  const drawing = graph || tool !== null || splitPaper !== null
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
   const queueInk = useCmp((s) => s.queueInk)
   const say = useCmp((s) => s.say)
-  const placeKey = `millex.page:${id}:${annotated ? 'gn' : 'pdf'}`
+  const placeKey = `millex.page:${id}:pdf`
 
   useEffect(() => save('millex.penColours', penColours), [penColours])
   useEffect(() => save('millex.markColours', markColours), [markColours])
@@ -258,7 +255,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
     setDoc(null)
     setErr(null)
     pdfjs
-      .getDocument({ url: pdfUrl(id, annotated) })
+      .getDocument({ url: pdfUrl(id) })
       .promise.then(async (d) => {
         if (cancelled) return
         const first = await d.getPage(1)
@@ -289,7 +286,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
     return () => {
       cancelled = true
     }
-  }, [id, annotated])
+  }, [id])
 
   useEffect(() => {
     if (!stage.current) return
@@ -301,9 +298,9 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
 
   // Pages in reading order (the PDF's and inserted ones), and what's on each
   const inserted = useMemo(() => objects.filter((o): o is Inserted => o.kind === 'page'), [objects])
-  const order = useMemo(() => (doc ? pageOrder(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
+  const order = useMemo(() => (doc ? pageOrder(doc.numPages, inserted) : []), [doc, inserted])
   // What's on the scroll: pages, and the pieces of pages that strips split
-  const layout = useMemo(() => (doc ? pageLayout(doc.numPages, annotated ? [] : inserted) : []), [doc, inserted, annotated])
+  const layout = useMemo(() => (doc ? pageLayout(doc.numPages, inserted) : []), [doc, inserted])
   /** whole pages (strips aren't counted: they're part of their page) */
   const pages = useMemo(() => order.filter((p) => !p.inserted || !isStrip(p.inserted)), [order])
   const aspectOf = useCallback((key: number): number => inserted.find((p) => p.page === key)?.aspect ?? aspect[Math.round(key) - 1] ?? aspect[0] ?? 1.3, [inserted, aspect])
@@ -586,7 +583,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
         }
         if (l.kind === 'ink') {
           if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], last] }) : undefined
-          // Hold still ~0.7 s → a straight line (GoodNotes); moving restarts the wait
+          // Hold still ~0.7 s → a straight line; moving restarts the wait
           if (pts.length && dist(hold.current.at, xy, 1) > 0.004) {
             hold.current.at = xy
             if (hold.current.t) clearTimeout(hold.current.t)
@@ -892,7 +889,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
   const n = pages.length
   const curIndex = Math.max(1, pages.findIndex((p) => p.key === current || (Number.isInteger(p.key) && p.key === Math.floor(current) && !pages.some((q) => q.key === current))) + 1)
   const selected = useMemo(() => new Set([...(sel?.s.strokes ?? []), ...(sel?.s.objects ?? [])]), [sel])
-  const drawable = !annotated
+  const drawable = true
   /** Pick a tool; tapping the one in hand puts it down (nothing in hand: the Pencil scrolls and zooms). */
   const pickTool = (t: Tool): void => {
     const off = !graph && tool === t
@@ -928,7 +925,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
         <button key={i} className="r-sw" style={{ background: c }} onClick={() => pick(i)} aria-label={c} />
       )
     )
-  // Sizes in mm on the paper's page (as GoodNotes gives them), so favourite sizes can be remembered as numbers
+  // Sizes in mm on the paper's page , so favourite sizes can be remembered as numbers
   const mmPerBase = pageMm / INK_BASE_WIDTH
   const penMm = (v: number): number => strokeWidth({ tool: 'pen', width: v }, INK_BASE_WIDTH) * mmPerBase
   const markMm = (v: number): number => strokeWidth({ tool: 'highlighter', width: v }, INK_BASE_WIDTH) * mmPerBase
@@ -954,14 +951,13 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
         <div className="c-bar-title" style={{ minWidth: 0 }}>
           <strong className="ellipsis">{item?.title ?? 'Paper'}</strong>
         </div>
-        {hasAnnotated && <Seg options={['pdf', 'gn'] as const} value={annotated ? 'gn' : 'pdf'} onChange={(v) => setAnnotated(v === 'gn')} labels={{ pdf: 'Original', gn: 'GoodNotes' }} />}
         <button className="c-icon" onClick={() => setFind(find ? null : { q: '', matches: [], at: 0, pages: null })} aria-label="Search"><I n="search" /></button>
         <button className="c-icon" disabled={!undo.current.length} onClick={undoOne} aria-label="Undo"><I n="undo" /></button>
         <button className="c-icon" disabled={!redo.current.length} onClick={redoOne} aria-label="Redo"><I n="redo" /></button>
         {drawable && n > 0 && <button className={`c-icon${menu === 'pages' || splitPaper ? ' on' : ''}`} onClick={() => (splitPaper ? setSplitPaper(null) : setMenu(menu === 'pages' ? null : 'pages'))} aria-label="Pages" title="Add a page, or split this one"><RI n="addPage" /></button>}
         {n > 0 && <button className="btn mono" onClick={() => setJump(true)}>{curIndex} / {n}</button>}
         <button className="c-icon" data-spec-id="D1.7" onClick={showOnLaptop} aria-label="Show on the laptop" title="Show this place on the laptop"><I n="tolaptop" /></button>
-        <button className="c-icon" onClick={() => setGn(true)} aria-label="GoodNotes" title="GoodNotes"><RI n="goodnotes" /></button>
+        <button className="c-icon" onClick={() => open(pdfUrl(id))} aria-label="Open the PDF" title="Open the PDF (to save or share it)"><I n="share" /></button>
         <SyncDot text={false} />
       </div>
       {drawable && (
@@ -976,7 +972,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
             <svg className="r-caret" width={9} height={6} viewBox="0 0 9 6" aria-hidden><path d="M1 1l3.5 3.5L8 1" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
           <span className="r-sep-v" />
-          {/* the current tool's colours and sizes, beside it (GoodNotes) */}
+          {/* the current tool's colours and sizes, beside it */}
           {(graph || tool === 'pen' || tool === 'text') && swatches(penColours, penIdx, setPenIdx, setPenColours)}
           {!graph && tool === 'pen' && (
             <>
@@ -1173,7 +1169,7 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
             <div ref={pagesEl} className="r-pages" style={{ gap: GAP * zoom, padding: `${PAD * zoom}px ${24 * zoom}px ${60 * zoom}px` }}>
               {layout.map((p) => (
                 <Page
-                  key={`${annotated}-${p.key}${p.clip ? `-${p.piece}` : ''}`}
+                  key={`${p.key}${p.clip ? `-${p.piece}` : ''}`}
                   doc={doc}
                   pageKey={p.key}
                   paper={p.inserted?.paper ?? null}
@@ -1185,9 +1181,9 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
                   width={width}
                   zoomed={zoom > 1.2}
                   aspect={aspectOf(p.key)}
-                  strokes={annotated ? NONE_S : strokesBy.get(p.key) ?? NONE_S}
-                  objects={annotated ? NONE_O : objectsBy.get(p.key) ?? NONE_O}
-                  hls={annotated ? NONE_H : hlBy.get(p.key) ?? NONE_H}
+                  strokes={strokesBy.get(p.key) ?? NONE_S}
+                  objects={objectsBy.get(p.key) ?? NONE_O}
+                  hls={hlBy.get(p.key) ?? NONE_H}
                   marks={marks.get(p.key)}
                   live={live && live.page === p.key ? live : null}
                   liveColour={live && live.page === p.key ? penColour : null}
@@ -1210,7 +1206,6 @@ export function Reader({ id, annotated: startAnnotated = false, onSide, place }:
         </div>
       </div>
       {jump && n > 0 && <JumpSheet order={pages} current={pageInView()} onClose={() => setJump(false)} onGo={(k) => stage.current?.querySelector(`[data-page="${k}"]`)?.scrollIntoView()} onInsert={insertPage} onRemove={removePage} />}
-      {gn && <GoodNotesSheet id={id} onClose={() => setGn(false)} />}
       {labelFor && (
         <TextSheet
           title={labelFor.kind === 'edge' ? 'Edge label' : 'Node label'}
@@ -1878,29 +1873,6 @@ function JumpSheet({ order, current, onClose, onGo, onInsert, onRemove }: { orde
         {(['blank', 'lined', 'grid'] as const).map((paper) => <button key={paper} className="btn grow" onClick={() => { onInsert(p.key, paper); onClose() }}>{{ blank: 'Blank', lined: 'Lined', grid: 'Squared' }[paper]}</button>)}
       </div>
       {p?.inserted && <button className="btn" style={{ color: '#FF8A8A' }} onClick={() => { onRemove(p.key); onClose() }}>Remove this inserted page (and what's on it)</button>}
-    </Sheet>
-  )
-}
-
-/** D1 · GoodNotes round trip: open the PDF there (named with its citation key), annotate, export to the folder the
- *  laptop watches; it comes back attached as this paper's annotated copy. */
-export function GoodNotesSheet({ id, onClose }: { id: string; onClose: () => void }): ReactNode {
-  const item = useCmp((s) => s.remote?.library.find((i) => i.id === id))
-  const folder = useCmp((s) => s.remote?.goodnotes)
-  return (
-    <Sheet title="GoodNotes" onClose={onClose}>
-      <div className="row-flex" style={{ gap: 8 }}>
-        <span className="dot" style={{ background: item?.annotated ? 'var(--green)' : 'var(--faint)' }} />
-        <span>{item?.annotated ? 'An annotated copy from GoodNotes is attached: switch Original | GoodNotes at the top.' : 'No GoodNotes copy attached yet.'}</span>
-      </div>
-      {!folder && <span style={{ fontSize: 13, color: '#FFB070', lineHeight: 1.5 }}>The laptop isn't watching a GoodNotes export folder yet. On the laptop: Settings › Storage › GoodNotes export folder. Pick a folder this iPad can save to (for example one in OneDrive).</span>}
-      <ol className="c-steps">
-        <li><button className="btn pri" onClick={() => open(pdfUrl(id))}><I n="share" s={16} /> Open the PDF</button> then tap <b>Share</b> › <b>GoodNotes</b> (import as a new document). Its name starts with the citation key{item?.key ? ` (${item.key})` : ''}: keep it.</li>
-        <li>Annotate in GoodNotes.</li>
-        <li>In GoodNotes: <b>Share › Export › PDF</b> › <b>Save to Files</b> › {folder ? <b>{folder}</b> : 'the watched folder'}.</li>
-        <li>The laptop attaches it to this paper (Library shows <i>GoodNotes</i>) and it appears here.</li>
-      </ol>
-      <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Ink drawn here in mille-X goes to the laptop directly; GoodNotes is for when you'd rather annotate there. <a href={authed(`/api/pdf/${id}`)} target="_blank" rel="noreferrer">Download link</a></span>
     </Sheet>
   )
 }

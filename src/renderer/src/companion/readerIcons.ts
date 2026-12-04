@@ -39,7 +39,6 @@ export const READER_ICONS = {
   label: { label: 'Label', svg: '<path d="M3.5 4.5v7.3L13 21.3l7.8-7.8-9.5-9z"/><circle cx="8" cy="9" r="1.4"/>' },
   paint: { label: 'Paint', svg: '<path d="M12 3c3.6 4.6 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2.4-6.4 6-11z"/>' },
   arrow: { label: 'Arrowheads on new edges', svg: '<path d="M4 12h15.5M14.5 7l5 5-5 5"/>' },
-  goodnotes: { label: 'GoodNotes', svg: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7zM7 3v18M4 7.5h3M4 12h3M4 16.5h3M11 12h5M13.5 9.5L16 12l-2.5 2.5"/>' },
   reset: { label: 'Back to the default', svg: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4v4.5H9"/>' },
   addPage: { label: 'Pages', svg: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>' },
   pageBefore: { label: 'Page before this one', svg: '<rect x="5" y="2.5" width="14" height="8" rx="1.2" stroke-dasharray="2.4 2"/><path d="M12 4.6v3.8M10.1 6.5h3.8"/><rect x="5" y="13.5" width="14" height="8" rx="1.2"/>' },

@@ -132,11 +132,6 @@ export const dataHandlers: Record<string, Handler> = {
     broadcast()
     return D.itemFile(out)
   },
-  'item:annotatedFile': (id: string) => {
-    const it = D.getItem(id)
-    if (!it?.annotated) return null
-    return D.fromStoredPath(it.annotated)
-  },
   'item:showInFolder': (id: string) => {
     const it = D.getItem(id)
     const f = it && D.itemFile(it)

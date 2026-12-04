@@ -22,7 +22,6 @@ import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
 import { registerOutputs } from './outputs'
 import { serverInfo, startServer } from './server'
-import { registerGoodNotes } from './goodnotes'
 import { registerMerge } from './merge'
 import { registerSearch } from './search'
 import { registerBoard } from './board'
@@ -264,7 +263,6 @@ app.whenReady().then(() => {
   registerOutputs()
   registerDecks()
   registerStage()
-  registerGoodNotes()
   registerMerge()
   registerSearch()
   registerBoard()

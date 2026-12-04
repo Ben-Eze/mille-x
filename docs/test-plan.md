@@ -184,7 +184,7 @@ your real data (project merge, GoodNotes), use `npx electron . --sandbox` first.
 - [ ] Switcher shows a **Merged** section with **Undo**; Undo restores both projects as they were
 - [ ] Map **Move to theme** works per project (moving in one project doesn't move it in another)
 
-### 7 · GoodNotes (P5.4, D1, `feat/goodnotes`) · try in `--sandbox` first
+### 7 · GoodNotes (P5.4, D1, `feat/goodnotes`) · *removed 4 Dec 2026 (`chore/remove-goodnotes`): skip*
 - [ ] Settings › Storage → choose the GoodNotes export folder
 - [ ] Export an annotated paper from GoodNotes whose file name contains its citation key or title → it attaches
       to that paper; Reader shows an **Original / GoodNotes** toggle
@@ -226,7 +226,7 @@ your real data (project merge, GoodNotes), use `npx electron . --sandbox` first.
 ### 12 · Where the merges touched each other (most likely to break)
 - [ ] **Notes preview with images and maths together:** a note with `![photo](inbox/x.jpg)`, `$x$`, `$$y$$`
       and `$5 and $10` all render correctly in Preview (this was the one real conflict)
-- [ ] **Startup:** GoodNotes watcher, project merge, search index and companion server all start
+- [ ] **Startup:** project merge, search index and companion server all start
       (no errors in the developer panel, Ctrl+Shift+D)
 - [ ] **Search after a project merge:** merged notes are found under the big project's scope
 - [ ] **Search finds YouTube transcript text?** (probably not indexed yet; say if you want it)

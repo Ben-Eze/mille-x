@@ -33,7 +33,6 @@ export interface CItem {
   key?: string
   url?: string
   pdf: boolean
-  annotated: boolean
   ipad: boolean
   venue?: string
   added: string
@@ -61,8 +60,6 @@ export interface Snapshot {
   prefix: string
   notes: CNote[]
   library: CItem[]
-  /** the watched GoodNotes export folder's name, if one is set (D1, P5.4) */
-  goodnotes: string | null
   /** Claude Code is running in the laptop's Claude terminal */
   claude: boolean
   /** what was opened on the laptop lately (the trail), newest first */

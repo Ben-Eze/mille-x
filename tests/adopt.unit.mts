@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createRootFolders, initConfig, readConfig, writeConfig } from '../src/main/config.ts'
+import { createRootFolders, initConfig, writeConfig } from '../src/main/config.ts'
 import { getItem, itemFile, newItem, putItem } from '../src/main/data.ts'
 import { addLocalFile, adoptAllFiles, adoptFiles } from '../src/main/ingest.ts'
 import { isAbs } from '../src/shared/paths.ts'
@@ -34,15 +34,7 @@ try {
   // Another computer's path: left as it is (adopted there)
   const mac = putItem(newItem({ type: 'pdf', title: 'mac', key: 'mac', file: '/Users/someone/Downloads/x.pdf' }))
   const win = putItem(newItem({ type: 'pdf', title: 'win', key: 'win', file: String.raw`C:\Users\someone\Downloads\x.pdf` }))
-  // The GoodNotes export folder stays referenced (D1)
-  const gn = join(base, 'GoodNotes')
-  mkdirSync(gn)
-  writeFileSync(join(gn, 'Notes.pdf'), '%PDF-1.4 gn')
-  writeConfig({ ...readConfig(), goodnotesFolder: gn })
-  const g = addLocalFile(join(gn, 'Notes.pdf'))
-  assert.equal(g.file, join(gn, 'Notes.pdf'))
   adoptAllFiles()
-  assert.equal(getItem(g.id)!.file, join(gn, 'Notes.pdf'))
   const otherOS = process.platform === 'win32' ? mac : win
   assert.equal(getItem(otherOS.id)!.file, otherOS.file)
   console.log('adopt: all passed')

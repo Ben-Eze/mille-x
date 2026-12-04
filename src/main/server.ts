@@ -510,9 +510,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return json(res, 200, { ok: true })
     }
     if (url.pathname.startsWith('/api/pdf/')) {
-      const f = C.pdfFor(url.pathname.slice(9), url.searchParams.get('annotated') === '1')
+      const f = C.pdfFor(url.pathname.slice(9))
       if (!f) return json(res, 404, { error: 'No PDF' })
-      // Named by citation key: "Open in GoodNotes" keeps the name, so its export finds the paper again (D1, P5.4)
+      // Named by citation key, so a copy saved or shared from the iPad is recognisable
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(f.path).size, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}` })
       return void createReadStream(f.path).pipe(res)
     }

@@ -52,7 +52,7 @@ Notation: `[Button]`, `{segmented | control}`, `Ctrl+K` shortcut, `→` "opens /
 ## 1. Principles
 
 1. **Never make you leave.** Browsing, reading, notes, code, writing and Claude all open as panes inside one
-   desktop. Tools that can't be embedded (real VS Code, GoodNotes) are still tracked.
+   desktop. Tools that can't be embedded (real VS Code) are still tracked.
 2. **Capture is one gesture.** Any URL, file, selection or clipboard item gets in with one key or one drag, from any
    pane or device.
 3. **Provenance is automatic.** Everything records where it came from. The rabbit-hole map builds itself from that;
@@ -474,7 +474,7 @@ P5
 ├─ P5.2 Editor   markdown + LaTeX maths, preview toggle, code blocks, images
 │                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
 ├─ P5.3 Backlinks what links here; map location
-├─ P5.4 Ink page  iPad pages (D1.4), searchable once handwriting OCR exists
+├─ P5.4 Ink page  iPad pages (D1.3), searchable once handwriting OCR exists
 ├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
 ├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
@@ -733,12 +733,12 @@ What each app is for, and so what it shows first, is in `docs/05-companion.md`.
 D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [Capture] · ⋯ (folds away while reading)
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
-├─ D1.3 Reader        laid out like GoodNotes, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
+├─ D1.3 Reader        laid out like a notes app, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
 │                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
 │                     put), × removes it; strips aren't counted as pages) · page n/N (insert blank / lined /
-│                     squared pages after any page; remove inserted ones) · GoodNotes (icon). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
+│                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
 │                     second tap). Settings: colours (tap to use; tap the one in use to change it), three sizes
@@ -774,8 +774,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     together, and it resizes the cluster in hand) · Tidy (the points glide into place), all as
 │                     icons. Points are solid dots. A hint for the tool shows for a moment when it's picked. Tap
 │                     Maths again (or a tool) to leave.
-├─ D1.4 GoodNotes     [GoodNotes]: open the PDF (named <key> - <title>.pdf) › Share › GoodNotes; export into the
-│                     watched folder; the laptop attaches it as the annotated copy (status shown)
+├─ D1.4 (removed 4 Dec 2026) GoodNotes round trip: not needed; a PDF can be opened, shared or imported instead
 ├─ D1.5 [Follow laptop] what the laptop's Reader opens, opens here
 ├─ D1.7 Same place   [tolaptop] in the Reader's top bar: the laptop's Reader opens this paper at the same page and
 │                     height (flash where it lands). Mirrored by [On iPad] / I in the laptop Reader (P4): the iPad goes
@@ -890,7 +889,6 @@ DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
 | VS Code | Bridged | Open at file:line + small extension | P6.3 |
 | GitHub repos | Inside | Items; browse or clone | P6.1 |
 | Snippets | Inside | Snippets folder | P6.1 |
-| GoodNotes | Import | Watched export folder | D1, P5.4 |
 | iPad | Inside | Companion PWA | D1 |
 | Clipboard | Inside | Shelf, persistent, with source, synced | SH, DS.5 |
 | Zotero / Research Rabbit | Import | .bib / RIS import | P2.1 |

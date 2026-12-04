@@ -180,7 +180,7 @@ export function headers(): Record<string, string> {
   }
 }
 
-export const pdfUrl = (id: string, annotated = false): string => `/api/pdf/${id}?t=${token()}${annotated ? '&annotated=1' : ''}`
+export const pdfUrl = (id: string): string => `/api/pdf/${id}?t=${token()}`
 /** An error on this device, sent to the laptop's log (D1/D2: there's no console to look at on an iPad). A few a
  *  minute at most; the same message once. */
 const reported = new Set<string>()

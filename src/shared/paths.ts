@@ -1,4 +1,4 @@
-// Paths stored in the research root (item.file, item.annotated, note images) must work on every computer that
+// Paths stored in the research root (item.file, note images) must work on every computer that
 // syncs it through OneDrive, Windows and macOS alike. They are stored relative to the root with '/' separators;
 // older files written on Windows use '\', so reading accepts either.
 

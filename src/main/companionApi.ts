@@ -10,7 +10,7 @@ import { checklist, STATUSES, type Ticket } from '@shared/tickets'
 import type { CItem, CNote, CTicket, Op, Snapshot } from '@shared/companion'
 export type { Op } from '@shared/companion'
 import * as D from './data'
-import { readConfig, writeJsonAtomic } from './config'
+import { writeJsonAtomic } from './config'
 import { createTicket, getTicket, updateTicket } from './board'
 import { toBibtex } from './bib'
 import { askClaude, terminalTail } from './terminals'
@@ -23,15 +23,14 @@ const CLAUDE_TERMINAL = 'claude-code'
 
 const short = (i: Item): string => (i.authors.length ? `${i.authors[0].split(/[\s,]+/).filter(Boolean).pop()}${i.authors.length > 1 ? ' et al.' : ''}` : i.site ?? '')
 
-export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' | 'library' | 'goodnotes' | 'claude' | 'recent'> {
+export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' | 'library' | 'claude' | 'recent'> {
   const d = D.projectData()
   const tickets = d.tickets.map((t) => {
     const c = checklist(t.body)
     return { key: t.key, title: t.title, status: t.status, type: t.type, rank: t.rank, star: t.star, high: t.high, labels: t.labels, updated: t.updated, done: t.done, check: c.total ? c : undefined, body: !!t.body.trim() }
   })
   const notes = d.notes.map((n) => ({ name: n.name, title: n.title, updated: n.updated, claude: n.name.startsWith('claude-') }))
-  const library = d.items.map((i) => ({ id: i.id, title: i.title, authors: short(i), year: i.year, type: i.type, status: i.status, key: i.key, url: i.url, pdf: !!i.file, annotated: !!i.annotated, ipad: i.tags.includes('ipad'), venue: i.venue, added: i.added }))
-  const gn = readConfig().goodnotesFolder
+  const library = d.items.map((i) => ({ id: i.id, title: i.title, authors: short(i), year: i.year, type: i.type, status: i.status, key: i.key, url: i.url, pdf: !!i.file, ipad: i.tags.includes('ipad'), venue: i.venue, added: i.added }))
   const seen = new Set<string>()
   const recent: Snapshot['recent'] = []
   for (const e of [...d.trails].reverse()) {
@@ -40,7 +39,7 @@ export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' 
     const it = D.getItem(e.item)
     if (it) recent.push({ id: it.id, title: it.title, url: it.url, pdf: !!it.file, at: e.t })
   }
-  return { recent, tickets, prefix: d.tickets[0]?.key.replace(/-\d+$/, '') ?? '', notes, library, goodnotes: gn ? basename(gn) : null, claude: !!terminalTail(CLAUDE_TERMINAL)?.claude }
+  return { recent, tickets, prefix: d.tickets[0]?.key.replace(/-\d+$/, '') ?? '', notes, library, claude: !!terminalTail(CLAUDE_TERMINAL)?.claude }
 }
 
 /** A short hash of a snapshot, so an unchanged one isn't sent again. */
@@ -72,12 +71,11 @@ export function claudeTail(): { text: string; claude: boolean } | null {
   return terminalTail(CLAUDE_TERMINAL, 80)
 }
 
-/** The PDF to send for an item: the file, or the annotated (GoodNotes) copy; named with the citation key so a copy
- *  opened in GoodNotes exports back under a name the watched folder recognises (D1, P5.4). */
-export function pdfFor(id: string, annotated: boolean): { path: string; name: string } | null {
+/** The PDF to send for an item, named with its citation key and title (so a saved or shared copy is recognisable). */
+export function pdfFor(id: string): { path: string; name: string } | null {
   const it = D.getItem(id)
   if (!it) return null
-  const path = annotated && it.annotated ? D.fromStoredPath(it.annotated) : D.itemFile(it)
+  const path = D.itemFile(it)
   if (!path || !existsSync(path)) return null
   const title = it.title.replace(/[^\w\s-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
   return { path, name: `${it.key ? `${it.key} - ` : ''}${title || 'paper'}.pdf` }

@@ -71,8 +71,7 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
 - **Board** (Alt+0): Backlog / To do / Doing / Done tickets as `.md` files; Ctrl+Alt+N from anywhere quotes the
   selection with a link back to it; starred tickets stay in the top bar; commits mentioning the key are linked and
   "fixes KEY" closes it; tickets from the phone.
-- **Also**: YouTube transcripts beside videos, merging a small project into a big one (undoable), GoodNotes export
-  folder, app icon.
+- **Also**: YouTube transcripts beside videos, merging a small project into a big one (undoable), app icon.
 
 ## Not yet
 

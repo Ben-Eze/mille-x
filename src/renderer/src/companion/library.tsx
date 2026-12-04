@@ -19,7 +19,7 @@ function useLibrary(): CItem[] {
   })
 }
 
-export function Library({ onRead }: { onRead?: (id: string, annotated?: boolean) => void }): ReactNode {
+export function Library({ onRead }: { onRead?: (id: string) => void }): ReactNode {
   const items = useLibrary()
   const recent = useCmp((s) => s.remote?.recent) ?? []
   const [tab, setTab] = useState<'papers' | 'recent' | 'bib'>('papers')
@@ -80,7 +80,6 @@ function ItemRow({ i, onOpen }: { i: CItem; onOpen: () => void }): ReactNode {
         <span className="muted" style={{ fontSize: 12 }}>
           {[i.authors, i.year].filter(Boolean).join(' · ')}
           {i.pdf && <span className="c-chip" style={{ marginLeft: 6 }}>PDF</span>}
-          {i.annotated && <span className="c-chip" style={{ marginLeft: 4 }}>GoodNotes</span>}
           {i.ipad && <span className="c-chip" style={{ marginLeft: 4 }}>iPad</span>}
         </span>
       </div>
@@ -88,17 +87,17 @@ function ItemRow({ i, onOpen }: { i: CItem; onOpen: () => void }): ReactNode {
   )
 }
 
-export function ItemSheet({ id, onClose, onRead }: { id: string; onClose: () => void; onRead?: (id: string, annotated?: boolean) => void }): ReactNode {
+export function ItemSheet({ id, onClose, onRead }: { id: string; onClose: () => void; onRead?: (id: string) => void }): ReactNode {
   const i = useLibrary().find((x) => x.id === id)
   const say = useCmp((s) => s.say)
   const [bib, setBib] = useState<string | null>(null)
   useEffect(() => void (i?.key && fetchCached<{ bibtex: string | null }>(`/api/bib/${id}`).then((r) => setBib(r?.bibtex ?? null))), [id, i?.key])
   if (!i) return <Sheet title="Not in this project" onClose={onClose}><Empty>This item isn't in the current project's library.</Empty></Sheet>
-  const read = (annotated = false): void => {
+  const read = (): void => {
     if (onRead) {
-      onRead(i.id, annotated)
+      onRead(i.id)
       onClose()
-    } else open(pdfUrl(i.id, annotated))
+    } else open(pdfUrl(i.id))
   }
   return (
     <Sheet title={i.authors || 'Item'} onClose={onClose}>
@@ -106,8 +105,7 @@ export function ItemSheet({ id, onClose, onRead }: { id: string; onClose: () => 
       <span className="muted" style={{ fontSize: 13 }}>{[i.year, i.venue, i.key].filter(Boolean).join(' · ')}</span>
       <Seg options={['unread', 'reading', 'read', 'key'] as const} value={i.status} onChange={(status) => send({ kind: 'item.update', item: i.id, patch: { status } })} labels={{ unread: 'Unread', reading: 'Reading', read: 'Read', key: 'Key' }} />
       <div className="row-flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {i.pdf && <button className="btn big pri grow" onClick={() => read(false)}><I n="read" s={18} /> Read PDF</button>}
-        {i.annotated && <button className="btn big grow" onClick={() => read(true)}>GoodNotes copy</button>}
+        {i.pdf && <button className="btn big pri grow" onClick={read}><I n="read" s={18} /> Read PDF</button>}
         {i.url && <button className="btn big grow" onClick={() => open(i.url!)}><I n="link" s={18} /> Open link</button>}
       </div>
       {!i.pdf && !i.url && <span className="muted" style={{ fontSize: 13 }}>No PDF or link yet: add one on the laptop.</span>}
