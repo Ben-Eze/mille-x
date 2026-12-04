@@ -140,7 +140,9 @@ export type AnnObject =
   | { id: string; kind: 'node'; page: number; x: number; y: number; r: number; colour: string; fill?: string; label?: string }
   | { id: string; kind: 'edge'; page: number; from: string; to: string; colour: string; arrow?: boolean; dash?: boolean; label?: string; width?: number }
   | { id: string; kind: 'text'; page: number; x: number; y: number; text: string; size: number; colour: string }
-  | { id: string; kind: 'page'; page: number; paper: 'blank' | 'lined' | 'grid'; aspect: number }
+  /** an inserted page (D1.3); `cut`: a strip set into the PDF page before it (Math.floor(page)) at that height
+   *  (a fraction of it), splitting it there; `aspect` is its height / width */
+  | { id: string; kind: 'page'; page: number; paper: 'blank' | 'lined' | 'grid'; aspect: number; cut?: number }
 
 export interface Annotations {
   highlights: Highlight[]

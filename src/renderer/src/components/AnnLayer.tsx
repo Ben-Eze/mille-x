@@ -253,14 +253,15 @@ const SelectedStroke = memo(function SelectedStroke({ s, W, H }: { s: InkStroke;
   return <StrokeShape s={{ ...s, colour: '#7FB8FF', width: (s.width ?? 1) * 2.4, tool: 'pen', dash: false, arrow: undefined }} w={W} h={H} faded />
 })
 
-/** The paper of an inserted page: blank, lined (ruled like a notebook) or squared. */
-export function Paper({ paper, w, h }: { paper: 'blank' | 'lined' | 'grid'; w: number; h: number }): ReactNode {
+/** The paper of an inserted page: blank, lined (ruled like a notebook) or squared. `strip`: a strip set into a page
+ *  (ruled from near the top, no margin line). */
+export function Paper({ paper, w, h, strip = false }: { paper: 'blank' | 'lined' | 'grid'; w: number; h: number; strip?: boolean }): ReactNode {
   if (paper === 'blank') return null
   const step = w / 28
   const lines: ReactNode[] = []
   if (paper === 'lined') {
-    for (let y = step * 3; y < h - step; y += step) lines.push(<line key={`h${y}`} x1={0} x2={w} y1={y} y2={y} stroke="#B9CDE6" strokeWidth={0.8} />)
-    lines.push(<line key="m" x1={step * 3} x2={step * 3} y1={0} y2={h} stroke="#E8A9A9" strokeWidth={0.8} />)
+    for (let y = strip ? step : step * 3; y < h - (strip ? step / 2 : step); y += step) lines.push(<line key={`h${y}`} x1={0} x2={w} y1={y} y2={y} stroke="#B9CDE6" strokeWidth={0.8} />)
+    if (!strip) lines.push(<line key="m" x1={step * 3} x2={step * 3} y1={0} y2={h} stroke="#E8A9A9" strokeWidth={0.8} />)
   } else {
     for (let y = step; y < h; y += step) lines.push(<line key={`h${y}`} x1={0} x2={w} y1={y} y2={y} stroke="#D3DCE6" strokeWidth={0.6} />)
     for (let x = step; x < w; x += step) lines.push(<line key={`v${x}`} x1={x} x2={x} y1={0} y2={h} stroke="#D3DCE6" strokeWidth={0.6} />)

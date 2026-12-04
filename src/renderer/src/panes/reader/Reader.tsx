@@ -722,7 +722,7 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
         // D1.3: the PDF's pages and the pages inserted on the iPad (blank, lined, squared), in reading order
         pageOrder(doc.numPages, (ann.objects ?? []).filter((o): o is Inserted => o.kind === 'page')).map(({ key, inserted }) =>
           inserted ? (
-            <InsertedPage key={`ins-${key}`} paper={inserted.paper} w={base.w * scale} h={base.w * scale * inserted.aspect} ink={ann.ink.filter((s) => s.page === key)} objects={(ann.objects ?? []).filter((o) => o.page === key && o.kind !== 'page')} />
+            <InsertedPage key={`ins-${key}`} paper={inserted.paper} strip={inserted.cut !== undefined} w={base.w * scale} h={base.w * scale * inserted.aspect} ink={ann.ink.filter((s) => s.page === key)} objects={(ann.objects ?? []).filter((o) => o.page === key && o.kind !== 'page')} />
           ) : (
             <Page key={key - 1} doc={doc} n={key} scale={scale} w={base.w * scale} h={base.h * scale} hls={ann.highlights.filter((h) => h.page === key)} ink={ann.ink.filter((s) => s.page === key)} objects={(ann.objects ?? []).filter((o) => o.page === key && o.kind !== 'page')} spring={spring?.page === key ? spring : undefined} landing={landing?.page === key ? landing : undefined} pulse={pulse} onDeleteHl={onDeleteHl} onClickHl={(id, x, y) => { setSelBar(null); setHlMenu({ id, x, y }) }} />
           )
@@ -759,12 +759,13 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
   )
 }
 
-/** D1.3 · A page inserted on the iPad between the PDF's pages: its paper, ink and objects (it has no number). */
-function InsertedPage({ paper, w, h, ink, objects }: { paper: Inserted['paper']; w: number; h: number; ink: Annotations['ink']; objects: AnnObject[] }): ReactNode {
+/** D1.3 · A page inserted on the iPad between the PDF's pages: its paper, ink and objects (it has no number). A strip
+ *  the iPad sets into a page (splitting it) shows here as a thin page just after that page. */
+function InsertedPage({ paper, strip, w, h, ink, objects }: { paper: Inserted['paper']; strip: boolean; w: number; h: number; ink: Annotations['ink']; objects: AnnObject[] }): ReactNode {
   return (
     <div className="pdf-page" data-inserted style={{ width: w, height: h }}>
       <svg className="ink-layer" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-        <Paper paper={paper} w={w} h={h} />
+        <Paper paper={paper} w={w} h={h} strip={strip} />
         <AnnShapes strokes={ink} objects={objects} w={w} h={h} />
       </svg>
     </div>

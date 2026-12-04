@@ -733,8 +733,11 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like GoodNotes, fewer buttons, icons not words. Top: sidebar · title · search · undo ·
-│                     redo · page n/N (insert blank / lined / squared pages after any page; remove inserted ones) ·
-│                     GoodNotes (icon). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
+│                     redo · Pages (icon menu: a blank or lined page before / after the one in view, or Split: tap
+│                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
+│                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
+│                     put), × removes it; strips aren't counted as pages) · page n/N (insert blank / lined /
+│                     squared pages after any page; remove inserted ones) · GoodNotes (icon). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
 │                     second tap). Settings: colours (tap to use; tap the one in use to change it), three sizes

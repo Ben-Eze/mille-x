@@ -249,6 +249,50 @@ export function insertKey(after: number, keys: number[]): number {
 }
 
 /** All pages in reading order: the PDF's (1…n) and the inserted ones (by key). */
+/** A strip set into a PDF page (split there), rather than a whole page between two. */
+export const isStrip = (p: Inserted, numPages = Infinity): boolean => p.cut !== undefined && Math.floor(p.page) >= 1 && Math.floor(p.page) <= numPages
+
+/** One thing on the iPad reader's scroll: a whole page (the PDF's or inserted), or a piece of a PDF page that strips
+ *  split (`clip`: the part of it shown, top to bottom fractions), or a strip. */
+export interface PagePiece {
+  key: number
+  inserted?: Inserted
+  clip?: [number, number]
+  /** which piece of its page (0 = the top) */
+  piece?: number
+}
+/** Reading order with strips set into their pages: page 3 split at 40% → page 3 [0, 0.4], the strip, page 3
+ *  [0.4, 1], then the pages inserted after page 3. */
+export function pageLayout(numPages: number, inserted: Inserted[]): PagePiece[] {
+  const strips = new Map<number, Inserted[]>()
+  for (const p of inserted) if (isStrip(p, numPages)) strips.set(Math.floor(p.page), [...(strips.get(Math.floor(p.page)) ?? []), p])
+  const out: PagePiece[] = []
+  for (const { key, inserted: ins } of pageOrder(numPages, inserted.filter((p) => !isStrip(p, numPages)))) {
+    const ss = ins ? [] : (strips.get(key) ?? []).sort((a, b) => a.cut! - b.cut!)
+    if (!ss.length) {
+      out.push(ins ? { key, inserted: ins } : { key })
+      continue
+    }
+    let y0 = 0
+    ss.forEach((s, i) => {
+      out.push({ key, clip: [y0, s.cut!], piece: i }, { key: s.page, inserted: s })
+      y0 = s.cut!
+    })
+    out.push({ key, clip: [y0, 1], piece: ss.length })
+  }
+  return out
+}
+/** Where a page goes: before or after `key` (after a PDF page means after its strips too), or a strip into PDF page
+ *  `key` at height `cut`. Returns the new page's key. */
+export function newPageKey(where: 'before' | 'after' | 'split', key: number, inserted: Inserted[], keys: number[], cut = 0): number {
+  const sorted = [...keys].sort((a, b) => a - b)
+  const strips = inserted.filter((p) => p.cut !== undefined && Math.floor(p.page) === key && Number.isInteger(key)).sort((a, b) => a.cut! - b.cut!)
+  if (where === 'before') return insertKey([...sorted].reverse().find((k) => k < key) ?? 0, sorted)
+  if (where === 'after') return insertKey(strips.length ? strips[strips.length - 1].page : key, sorted)
+  const above = strips.filter((s) => s.cut! < cut)
+  return insertKey(above.length ? above[above.length - 1].page : key, sorted)
+}
+
 export function pageOrder(numPages: number, inserted: Inserted[]): { key: number; inserted?: Inserted }[] {
   const out: { key: number; inserted?: Inserted }[] = Array.from({ length: numPages }, (_, i) => ({ key: i + 1 }))
   for (const p of inserted) out.push({ key: p.page, inserted: p })
