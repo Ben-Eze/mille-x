@@ -1,7 +1,8 @@
 // P12 · Calendar pane (Alt+-): one calendar for the whole account. Events (typed or picked), every project's ticket
-// deadlines and reminders, and (H) the history of what got done. Weeks view first: this week and the next four, as
-// that's where nearly everything is; Month and Agenda for the rest. Click a day to add, an entry to change it, drag
-// an entry to another day to move it. Type "Lunch with Sam fri 1pm" in the box and Enter adds it straight away.
+// deadlines and reminders, and (H) the history of what got done. Week view first: the next seven days, as that's
+// where nearly everything is; Month and Agenda for the rest; the wheel scrolls through time. Click a day to add, an
+// entry to change it, drag an entry to another day to move it, right-click it for the bin. Type "Lunch with Sam fri
+// 1pm" in the box and Enter adds it straight away; + Event (or no time) carries what's typed into the form.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { calEntries, dayKey, draftEvent, parseQuickAdd, type CalEntry, type CalEvent } from '@shared/calendar'
 import { dayDiff, whenLabel } from '@shared/when'
@@ -13,7 +14,8 @@ import { deleteEvent, installCalendarSync, revealTicket, saveEvent, setTicketWhe
 import { run, tooltip } from '@/commands/registry'
 import { Keys, Seg } from '@/components/ui'
 import { Icon } from '@/components/icons'
-import { Agenda, DoneRibbon, WeeksGrid, addDays, offsetFor, useColours, viewRange } from '@/components/calendar/CalParts'
+import { DoneGraph } from '@/components/calendar/DoneGraph'
+import { Agenda, WeekView, WeeksGrid, addDays, offsetFor, useColours, useTimeWheel, viewRange, type EntryContext } from '@/components/calendar/CalParts'
 import { EventForm, TicketWhen } from '@/components/calendar/EventForm'
 import './calendar-pane.css'
 
@@ -43,7 +45,12 @@ export async function quickAdd(text: string): Promise<boolean> {
   const e = await saveEvent({ ...draftEvent(q), title: q.title })
   const when = q.allDay ? whenLabel(e.start).replace(/, \d+:\d+$/, '') : whenLabel(e.start)
   S().toast(`Added ${EVENT_TYPE[e.type].label.toLowerCase()}: ${e.title} · ${when}`, 'ok')
-  calSet({ offset: offsetFor(S().panes.calendar.view, new Date(e.start), new Date()), sel: `${e.id}@${dayKey(new Date(e.start))}` })
+  // show it (highlighted, not opened: the side panel is for changing it)
+  const c = S().panes.calendar
+  const r = viewRange(c.view, c.offset, new Date())
+  const at = new Date(e.start)
+  const inView = at.getTime() >= r.from.getTime() && at.getTime() < addDays(r.from, r.weeks * 7).getTime()
+  calSet({ ...(inView ? {} : { offset: offsetFor(c.view, at, new Date()) }), sel: `${e.id}@${dayKey(at)}` })
   return true
 }
 
@@ -65,11 +72,48 @@ export function Calendar(): ReactNode {
   const r = viewRange(st.view, st.offset, now)
   const entries = useMemo(() => (data ? calEntries(data, addDays(r.from, -7), addDays(r.from, r.weeks * 7 + 7), { history: st.history, now, only }) : []), [data, r.from.getTime(), r.weeks, st.history, only, now])
   const selEntry = st.sel ? entries.find((e) => e.id === st.sel) ?? null : null
+  // a ticket's date opens its panel; an event is only highlighted until it's clicked (which opens the form)
+  const ticketSel = selEntry && selEntry.kind !== 'event' ? selEntry : null
+  const [binAt, setBinAt] = useState<{ e: CalEntry; x: number; y: number } | null>(null)
+  const onContext: EntryContext = (e, x, y) => setBinAt({ e, x, y })
+  useEffect(() => {
+    if (!binAt) return
+    const close = (): void => setBinAt(null)
+    const key = (ev: KeyboardEvent): void => void (ev.key === 'Escape' && setBinAt(null))
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', key)
+    window.addEventListener('wheel', close)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('wheel', close)
+    }
+  }, [binAt])
+  /** The bin: an event goes to calendar\_trash; a ticket's deadline or reminder is taken off it. */
+  const binIt = async (e: CalEntry): Promise<void> => {
+    setBinAt(null)
+    if (e.kind === 'event' && e.event) {
+      await deleteEvent(e.event.id)
+      if (st.form?.draft.id === e.event.id) calSet({ form: null, sel: null })
+      S().toast(`Deleted “${e.title}”${e.event.repeat ? ' (every repeat)' : ''} · kept in calendar\\_trash`, 'ok')
+    } else if ((e.kind === 'deadline' || e.kind === 'remind') && e.project && e.key) {
+      await setTicketWhen(e.project, e.key, e.kind === 'deadline' ? { deadline: null } : { remind: null })
+      S().toast(`${e.key}: ${e.kind === 'deadline' ? 'deadline' : 'reminder'} removed`, 'ok')
+    }
+  }
+  const wheel = useTimeWheel(st.view, (n) => calSet({ offset: S().panes.calendar.offset + n }))
   const thisWeek = data ? calEntries(data, addDays(now, 0), addDays(now, 7), { now, only }).filter((e) => e.kind !== 'done').length : 0
   const side = ctx.width >= 900
-  const panel = st.form || selEntry
+  const panel = st.form || ticketSel
+  // + Event while something's typed in the small box: it goes into the form's (one box, not two)
+  const newFromBox = (): void => {
+    const t = text.trim()
+    if (!t) return run('calendar.new')
+    newEvent({ title: t, type: parseQuickAdd(t).type })
+    setText('')
+  }
+  const formOpenNew = !!st.form && !st.form.draft.id
   const showMain = side || !panel
-  const ribbonWeeks = ctx.width >= 1100 ? 26 : ctx.width >= 700 ? 20 : 14
 
   // Esc closes the panel when nothing else is open
   useEffect(() => {
@@ -121,12 +165,15 @@ export function Calendar(): ReactNode {
         research={false}
         spec="P12"
         actions={
-          <button className="btn pri" title={tooltip('calendar.new')} onClick={() => run('calendar.new')}>
+          <button className="btn pri" title={tooltip('calendar.new')} onClick={newFromBox}>
             + Event {!ctx.narrow && <Keys k="Ctrl+Alt+E" style={{ opacity: 0.7, transform: 'scale(.9)' }} />}
           </button>
         }
       />
       <div className="toolbar cal-toolbar" data-spec-id="P12.7">
+        {formOpenNew ? (
+          <span className="cal-quick-gone" />
+        ) : (
         <input
           ref={box}
           className="fld cal-quick"
@@ -141,13 +188,14 @@ export function Calendar(): ReactNode {
           }}
           placeholder={ctx.narrow ? 'Add: lunch fri 1pm' : 'Add: “Lunch with Sam fri 1pm”, “Paper due 12 jan”, “Group meeting tue 10 for 2h”'}
         />
-        {text.trim() && <QuickPreview text={text} />}
+        )}
+        {text.trim() && !formOpenNew && <QuickPreview text={text} />}
         <span className="spacer" />
-        <button className="btn sm icon" title="Earlier ([)" onClick={() => calSet({ offset: st.offset - 1 })}>‹</button>
+        <button className="btn sm icon" title="Earlier ([) · or scroll" onClick={() => calSet({ offset: st.offset - (st.view === 'week' ? 7 : 1) })}>‹</button>
         <button className="btn sm" title="Back to today (T)" disabled={st.offset === 0} onClick={() => calSet({ offset: 0 })}>Today</button>
-        <button className="btn sm icon" title="Later (])" onClick={() => calSet({ offset: st.offset + 1 })}>›</button>
+        <button className="btn sm icon" title="Later (]) · or scroll" onClick={() => calSet({ offset: st.offset + (st.view === 'week' ? 7 : 1) })}>›</button>
         {!ctx.tiny && <span className="cal-range">{r.label}</span>}
-        <Seg options={['weeks', 'month', 'agenda'] as const} value={st.view} onChange={(v) => calSet({ view: v, offset: v === st.view ? st.offset : offsetFor(v, addDays(r.from, st.view === 'month' ? 7 : 0), now) })} labels={{ weeks: 'Weeks', month: 'Month', agenda: 'Agenda' }} titles={{ weeks: 'This week and the next four (W)', month: 'A month (M)', agenda: 'Day by day (A)' }} />
+        <Seg options={['week', 'month', 'agenda'] as const} value={st.view} onChange={(v) => calSet({ view: v, offset: v === st.view ? st.offset : st.offset === 0 ? 0 : offsetFor(v, addDays(r.from, st.view === 'month' ? 7 : 0), now) })} labels={{ week: 'Week', month: 'Month', agenda: 'Agenda' }} titles={{ week: 'The next seven days (W)', month: 'A month (M)', agenda: 'Day by day (A)' }} />
         <button className={`btn sm${st.history ? ' on' : ''}`} title={`${tooltip('calendar.history')} · what got done, day by day`} onClick={() => run('calendar.history')}>
           <Icon name="ribbon" size={14} /> {!ctx.narrow && 'Done'}
         </button>
@@ -163,16 +211,18 @@ export function Calendar(): ReactNode {
       )}
       <div className="pane-body cal-body" style={{ flexDirection: 'row' }}>
         {showMain && (
-          <div className="cal-main">
-            {data && st.history && <DoneRibbon data={data} weeks={ribbonWeeks} now={now} only={only} onDay={(d) => calSet({ offset: offsetFor(st.view, d, now) })} />}
+          <div className="cal-main" onWheel={wheel}>
+            {data && st.history && <DoneGraph data={data} now={now} only={only} compact={ctx.width < 560} onDay={(d) => calSet({ offset: offsetFor(st.view, d, now) })} />}
             {!data ? (
               <div className="muted" style={{ padding: 20 }}>Loading…</div>
             ) : st.view === 'agenda' ? (
               <div className="cal-ag-scroll">
-                <Agenda data={data} from={st.offset === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : r.from} days={r.weeks * 7} now={now} history={st.history} only={only} sel={st.sel} onEntry={openEntry} onDay={onDay} />
+                <Agenda data={data} from={st.offset === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : r.from} days={r.weeks * 7} now={now} history={st.history} only={only} sel={st.sel} onEntry={openEntry} onDay={onDay} onContext={onContext} />
               </div>
+            ) : st.view === 'week' ? (
+              <WeekView data={data} from={r.from} now={now} history={st.history} only={only} sel={st.sel} onDay={onDay} onEntry={openEntry} onMove={onMove} canDrag={(e) => e.kind !== 'done' && !e.doneTicket && !e.event?.repeat && !e.cont} onContext={onContext} />
             ) : (
-              <WeeksGrid data={data} from={r.from} weeks={r.weeks} month={r.month} now={now} history={st.history} only={only} sel={st.sel} onDay={onDay} onEntry={openEntry} onMove={onMove} canDrag={(e) => e.kind !== 'done' && !e.doneTicket && !e.event?.repeat && !e.cont} max={ctx.width < 700 ? 3 : r.weeks > 5 ? 4 : 6} />
+              <WeeksGrid data={data} from={r.from} weeks={r.weeks} month={r.month} now={now} history={st.history} only={only} sel={st.sel} onDay={onDay} onEntry={openEntry} onMove={onMove} canDrag={(e) => e.kind !== 'done' && !e.doneTicket && !e.event?.repeat && !e.cont} max={ctx.width < 700 ? 3 : r.weeks > 5 ? 4 : 6} onContext={onContext} />
             )}
             {data && !data.events.length && !data.tickets.some((t) => t.deadline || t.remind) && !st.history && (
               <div className="cal-empty muted">
@@ -185,7 +235,7 @@ export function Calendar(): ReactNode {
         {panel && data && (
           <div className={`cal-side${side ? '' : ' full'}`} data-spec-id={st.form ? 'P12.4' : 'P12.6'}>
             <div className="td-head">
-              <strong className="grow">{st.form ? (st.form.draft.id ? 'Event' : 'New event') : selEntry?.kind === 'deadline' ? 'Ticket deadline' : selEntry?.kind === 'remind' ? 'Ticket reminder' : 'Done'}</strong>
+              <strong className="grow">{st.form ? (st.form.draft.id ? 'Event' : 'New event') : ticketSel?.kind === 'deadline' ? 'Ticket deadline' : ticketSel?.kind === 'remind' ? 'Ticket reminder' : 'Done'}</strong>
               <button className="btn sm ghost" onClick={() => calSet({ form: null, sel: null })} title="Close (Esc)">×</button>
             </div>
             <div className="td-scroll">
@@ -214,13 +264,13 @@ export function Calendar(): ReactNode {
                   }}
                   onClose={() => calSet({ form: null, sel: null })}
                 />
-              ) : selEntry ? (
+              ) : ticketSel ? (
                 <TicketWhen
                   data={data}
-                  entry={selEntry}
-                  onMove={(iso) => void setTicketWhen(selEntry.project!, selEntry.key!, selEntry.kind === 'deadline' ? { deadline: iso } : { remind: iso }).then(() => calSet({ sel: `${selEntry.project}|${selEntry.key}|${selEntry.kind === 'deadline' ? 'd' : 'r'}` })).catch((err) => S().toast((err as Error).message, 'warn'))}
-                  onClear={() => void setTicketWhen(selEntry.project!, selEntry.key!, selEntry.kind === 'deadline' ? { deadline: null } : { remind: null }).then(() => calSet({ sel: null }))}
-                  onOpen={() => void revealTicket(selEntry.project!, selEntry.key!)}
+                  entry={ticketSel}
+                  onMove={(iso) => void setTicketWhen(ticketSel.project!, ticketSel.key!, ticketSel.kind === 'deadline' ? { deadline: iso } : { remind: iso }).then(() => calSet({ sel: `${ticketSel.project}|${ticketSel.key}|${ticketSel.kind === 'deadline' ? 'd' : 'r'}` })).catch((err) => S().toast((err as Error).message, 'warn'))}
+                  onClear={() => void setTicketWhen(ticketSel.project!, ticketSel.key!, ticketSel.kind === 'deadline' ? { deadline: null } : { remind: null }).then(() => calSet({ sel: null }))}
+                  onOpen={ticketSel.key ? () => void revealTicket(ticketSel.project!, ticketSel.key!) : undefined}
                   onClose={() => calSet({ sel: null })}
                 />
               ) : null}
@@ -228,6 +278,13 @@ export function Calendar(): ReactNode {
           </div>
         )}
       </div>
+      {binAt && (
+        <div className="cal-bin" style={{ left: Math.min(binAt.x, window.innerWidth - 60), top: Math.min(binAt.y, window.innerHeight - 50) }} onPointerDown={(e) => e.stopPropagation()} data-spec-id="P12.1">
+          <button title={binAt.e.kind === 'event' ? `Delete “${binAt.e.title}”` : `Remove the ${binAt.e.kind === 'deadline' ? 'deadline' : 'reminder'}`} aria-label="Delete" onClick={() => void binIt(binAt.e)}>
+            <Icon name="bin" size={17} />
+          </button>
+        </div>
+      )}
     </>
   )
 }

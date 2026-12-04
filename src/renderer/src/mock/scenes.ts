@@ -201,9 +201,9 @@ export const SCENES: Scene[] = [
   { id: 'C1', title: 'Board: four columns with a ticket open (P11)', apply: () => { base(focus(['board'])); const t = useData.getState().data?.tickets.find((x) => x.star) ?? useData.getState().data?.tickets[0]; useStore.getState().setPane('board', { sel: t?.key ?? null, detail: t?.key ?? null }) } },
   { id: 'C3', title: 'Board: columns only (P11.1)', apply: () => { base(focus(['board'])); const t = useData.getState().data?.tickets.find((x) => x.status === 'todo'); useStore.getState().setPane('board', { sel: t?.key ?? null, detail: null }) } },
   // P12 · Calendar
-  { id: 'K1', title: 'Calendar: this week and the next four (P12.2)', apply: () => { base(focus(['calendar'])); calSet({ view: 'weeks', offset: 0, history: false, form: null, sel: null }) } },
-  { id: 'K2', title: 'Calendar: with the done history ribbon (P12.5)', apply: () => { base(focus(['calendar'])); calSet({ view: 'weeks', offset: 0, history: true, form: null, sel: null }) } },
-  { id: 'K3', title: 'Calendar: new event, typed (P12.4)', apply: () => { base(focus(['calendar'])); calSet({ view: 'weeks', offset: 0, history: false, sel: null }); newEvent({ title: 'Lunch with Sam fri 1pm' }) } },
+  { id: 'K1', title: 'Calendar: the next seven days (P12.2)', apply: () => { base(focus(['calendar'])); calSet({ view: 'week', offset: 0, history: false, form: null, sel: null }) } },
+  { id: 'K2', title: 'Calendar: with the done history ribbon (P12.5)', apply: () => { base(focus(['calendar'])); calSet({ view: 'week', offset: 0, history: true, form: null, sel: null }) } },
+  { id: 'K3', title: 'Calendar: new event, typed (P12.4)', apply: () => { base(focus(['calendar'])); calSet({ view: 'week', offset: 0, history: false, sel: null }); newEvent({ title: 'Lunch with Sam fri 1pm' }) } },
   { id: 'K4', title: 'Calendar: agenda (P12.3)', apply: () => { base(focus(['calendar'])); calSet({ view: 'agenda', offset: 0, history: true, form: null, sel: null }) } },
   { id: 'K5', title: 'Calendar: month (P12.2)', apply: () => { base(focus(['calendar'])); calSet({ view: 'month', offset: 0, history: false, form: null, sel: null }) } },
   { id: 'C2', title: 'Board beside the Reader, new ticket from a selection (O9)', apply: () => { base(focus(['reader', 'board'])); useStore.getState().open({ id: 'newTicket', props: { draft: { title: 'Implement this', body: '> Half the stations are enough to recover the full state.\n>\n> — Lam 2023 p.4\n', refs: [{ kind: 'item', label: 'Lam 2023 p.4', page: 4 }], from: 'Lam 2023 p.4' } } }) } },

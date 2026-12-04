@@ -1,0 +1,54 @@
+/* ---------------------------------------------------------------- P12.5 done graph */
+.done-graph { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); background: var(--bg-canvas); user-select: none; }
+.dg-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dg-head .grow { flex: 1; }
+.dg-total { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.dg-total strong { font-size: 18px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.dg-delta { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dg-delta.up { color: #5fd39a; }
+.dg-delta.down { color: #e58360; }
+.dg-vs { font-weight: 400; color: var(--faint); }
+
+.dg-seg { display: inline-flex; align-self: center; border: 1px solid var(--line-soft); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
+.dg-seg > button { font: 500 11.5px var(--font, inherit); color: var(--muted); background: transparent; border: 0; padding: 3px 9px; cursor: pointer; }
+.dg-seg > button + button { border-left: 1px solid var(--line-soft); }
+.dg-seg > button:hover { color: var(--text); }
+.dg-seg > button.on { background: var(--bg-raised); color: var(--text); }
+
+.dg-plot { position: relative; width: 100%; cursor: crosshair; touch-action: pan-y; }
+.dg-plot svg { display: block; overflow: visible; }
+.dg-weekend { fill: rgba(255, 255, 255, 0.018); }
+.dg-grid { stroke: var(--line-soft); stroke-width: 1; stroke-dasharray: 2 3; }
+.dg-base { stroke: var(--line-strong); stroke-width: 1; }
+.dg-tick { stroke: var(--line-strong); stroke-width: 1; }
+.dg-ylab, .dg-xlab, .dg-empty { font: 10px var(--font, sans-serif); fill: var(--faint); }
+.dg-xlab { fill: var(--muted); }
+.dg-xlab.today { fill: var(--accent); }
+.dg-empty { font-size: 11px; }
+.dg-band { fill-opacity: 0.2; transition: fill-opacity 0.15s; }
+.dg-edge { fill: none; stroke-width: 1.5; stroke-linejoin: round; transition: stroke-opacity 0.15s; }
+.dg-totline { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-opacity: 0.85; stroke-linejoin: round; }
+.dg-band.dim { fill-opacity: 0.05; }
+.dg-edge.dim, .dg-rug.dim { stroke-opacity: 0.2; }
+.dg-rug { stroke-width: 1.25; stroke-opacity: 0.75; }
+.dg-now { fill: var(--accent); stroke: var(--bg-canvas); stroke-width: 2; }
+.dg-cross line { stroke: var(--text-2); stroke-width: 1; stroke-opacity: 0.6; }
+.dg-cross circle { stroke: var(--bg-canvas); stroke-width: 2; }
+
+.dg-tip { position: absolute; top: 0; margin-left: 10px; min-width: 96px; max-width: 200px; padding: 6px 8px; border-radius: 7px; background: var(--bg-raised); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); font-size: 11.5px; color: var(--text-2); pointer-events: none; z-index: 2; }
+.dg-tip.left { transform: translateX(-100%); margin-left: -10px; }
+.dg-tip-day { color: var(--muted); font-size: 11px; margin-bottom: 2px; white-space: nowrap; }
+.dg-tip-n strong { color: var(--text); font-size: 13px; }
+.dg-tip-n .faint { color: var(--faint); }
+.dg-tip-p { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.dg-tip-p i, .dg-key-p i { width: 8px; height: 8px; border-radius: 2px; display: block; flex-shrink: 0; }
+.dg-tip-p .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-tip-p .dg-n, .dg-key-p .dg-n { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.dg-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); }
+.dg-key-p { display: inline-flex; align-items: center; gap: 5px; cursor: default; transition: opacity 0.15s; }
+.dg-key-p.dim { opacity: 0.45; }
+.dg-key-more { color: var(--faint); }
+
+.done-graph.compact { padding: 8px 10px; }
+.done-graph.compact .dg-total strong { font-size: 16px; }

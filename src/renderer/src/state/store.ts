@@ -65,8 +65,9 @@ export interface PaneStates {
   outputs: { sel: string; newMenu: boolean; deck?: string | null; trash?: boolean }
   /** P11: selected card, open detail, filter text, show every Done card */
   board: { sel: string | null; detail: string | null; filter: string; allDone: boolean }
-  /** P12: view, weeks from this week shown first, the history ribbon, the open entry, projects hidden ('' = no project) */
-  calendar: { view: 'weeks' | 'month' | 'agenda'; offset: number; history: boolean; sel: string | null; hidden: string[]; /** the form: a draft or the event being changed, and the occurrence opened */ form?: { draft: Partial<CalEvent>; occ?: string } | null }
+  /** P12: view, how far from now it's scrolled (days for the week, months, weeks for the agenda), the history, the
+   *  open entry, projects hidden ('' = no project) */
+  calendar: { view: 'week' | 'month' | 'agenda'; offset: number; history: boolean; sel: string | null; hidden: string[]; /** the form: a draft or the event being changed, and the occurrence opened */ form?: { draft: Partial<CalEvent>; occ?: string } | null }
 }
 
 export const DEFAULT_PANES: PaneStates = {
@@ -80,7 +81,7 @@ export const DEFAULT_PANES: PaneStates = {
   bib: { style: 'BibTeX', fixed: false },
   outputs: { sel: 'deck', newMenu: false },
   board: { sel: null, detail: null, filter: '', allDone: false },
-  calendar: { view: 'weeks', offset: 0, history: false, sel: null, hidden: [] }
+  calendar: { view: 'week', offset: 0, history: false, sel: null, hidden: [] }
 }
 
 export const DEFAULT_LAYOUT: L.Layout = {
@@ -228,7 +229,7 @@ export const useStore = create<State>((set, get) => ({
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
     notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
     // P12: the view, the history ribbon and hidden projects are kept; where you'd scrolled to isn't
-    calendar: { ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null },
+    calendar: ((c) => ({ ...c, view: c.view === 'month' || c.view === 'agenda' ? c.view : 'week' }))({ ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null }),
     ...(isWorkspace ? {} : loadCopies())
   } as State['panes'],
   lastOf: {},

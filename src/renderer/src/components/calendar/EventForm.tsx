@@ -1,6 +1,7 @@
 // P12.4 · Adding or changing an event, the same on the laptop, the phone and the iPad. Made for the next few weeks:
 // type it ("Lunch with Sam fri 1pm") and the day, time, length and type follow; or pick a type, a day from three
-// weeks of days (‹ › for later), a time and a length. Optional: reminder, repeat, project, notes.
+// weeks of days (‹ › for later), a time (all day, a part of the day, or a common hour) and a length. Anything else:
+// type the date, time and length in their boxes. Optional: reminder, repeat, project, notes.
 // P12.6 · A ticket's date on the calendar: move it a day or a week, or open the ticket.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/iconSet'
@@ -10,7 +11,14 @@ import { relTime } from '@shared/tickets'
 import { addDays, projectName, useColours } from './CalParts'
 import '../when.css'
 
-const TIMES: [number, number][] = [[8, 0], [9, 0], [10, 0], [11, 0], [12, 0], [13, 0], [14, 0], [15, 0], [16, 0], [17, 0], [18, 0], [19, 30]]
+/** Parts of the day: a start and a length together */
+const PARTS: { label: string; h: number; minutes: number }[] = [
+  { label: 'Morning', h: 8, minutes: 4 * 60 },
+  { label: 'Afternoon', h: 12, minutes: 5 * 60 },
+  { label: 'Evening', h: 17, minutes: 4 * 60 },
+  { label: 'Night', h: 21, minutes: 3 * 60 }
+]
+const TIMES: number[] = [9, 12, 14, 17, 20]
 const LENGTHS: [number, string][] = [[0, 'none'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 h'], [90, '1½ h'], [120, '2 h'], [180, '3 h']]
 const SPANS = [1, 2, 3, 4, 5, 7]
 const WEEKS = 3
@@ -169,10 +177,20 @@ export function EventForm({ data, initial, occurrence, defaultProject, onSave, o
         </div>
         <div className="when-times">
           <button type="button" className={`when-chip${shownAllDay ? ' on' : ''}`} onClick={() => { touched.current.when = true; setStart(shown); setAllDay(!shownAllDay) }}>All day</button>
-          {TIMES.map(([h, m]) => (
-            <button key={`${h}:${m}`} type="button" className={`when-chip${!shownAllDay && shown.getHours() === h && shown.getMinutes() === m ? ' on' : ''}`} onClick={() => { setStart(shown); pickTime(h, m) }}>{clock(new Date(2000, 0, 1, h, m))}</button>
+          {PARTS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className={`when-chip${!shownAllDay && shown.getHours() === p.h && shown.getMinutes() === 0 && minutes === p.minutes ? ' on' : ''}`}
+              title={`${clock(new Date(2000, 0, 1, p.h))}–${clock(new Date(2000, 0, 1, p.h + p.minutes / 60))}`}
+              onClick={() => { setStart(shown); pickTime(p.h, 0); touched.current.length = true; setMinutes(p.minutes) }}
+            >
+              {p.label}
+            </button>
           ))}
-          <TimeField value={shownAllDay ? null : shown} onTime={(h, m) => { setStart(shown); pickTime(h, m) }} touch={touch} />
+          {TIMES.map((h) => (
+            <button key={h} type="button" className={`when-chip${!shownAllDay && shown.getHours() === h && shown.getMinutes() === 0 && !PARTS.some((p) => p.h === h && p.minutes === minutes) ? ' on' : ''}`} onClick={() => { setStart(shown); pickTime(h, 0) }}>{clock(new Date(2000, 0, 1, h, 0))}</button>
+          ))}
         </div>
         {!shownAllDay ? (
           <div className="when-times">
@@ -185,6 +203,28 @@ export function EventForm({ data, initial, occurrence, defaultProject, onSave, o
             {SPANS.map((n) => <button key={n} type="button" className={`when-chip${span === n ? ' on' : ''}`} onClick={() => setSpan(n)}>{n === 1 ? 'one day' : `${n} days`}</button>)}
           </div>
         )}
+        {/* anything the presets don't cover: type it */}
+        <div className="cal-exact">
+          <label title="Date">
+            <Icon name="calendar" size={13} />
+            <input type="date" className={touch ? 'c-fld' : 'fld'} value={dayKey(shown)} onChange={(e) => e.target.value && pickDay(new Date(e.target.value + 'T12:00'))} />
+          </label>
+          {!shownAllDay && (
+            <label title="Start time">
+              <Icon name="clock" size={13} />
+              <TimeField value={shown} onTime={(h, m) => { setStart(shown); pickTime(h, m) }} touch={touch} />
+            </label>
+          )}
+          <label title={shownAllDay ? 'Days' : 'Length: 45, 1h, 1h30, 2.5h'}>
+            <Icon name="hourglass" size={13} />
+            {shownAllDay ? (
+              <input type="number" min={1} max={60} className={`fld cal-num${touch ? ' touch' : ''}`} value={span} onChange={(e) => setSpan(Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))))} />
+            ) : (
+              <LengthField value={minutes} onLength={(m) => { touched.current.length = true; setMinutes(m) }} touch={touch} />
+            )}
+          </label>
+          {!shownAllDay && minutes > 0 && <span className="muted cal-ends">→ {clock(new Date(shown.getTime() + minutes * 60_000))}</span>}
+        </div>
       </div>
 
       <div className="when-times">
@@ -218,7 +258,11 @@ export function EventForm({ data, initial, occurrence, defaultProject, onSave, o
       <textarea className={touch ? 'c-fld' : 'fld cal-notes'} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (where, a link, what to bring)" rows={touch ? 3 : 2} />
 
       <div className="cal-form-foot">
-        {onDelete && <button type="button" className="btn ghost cal-del" onClick={onDelete}>Delete{initial.repeat ? ' all' : ''}</button>}
+        {onDelete && (
+          <button type="button" className="btn ghost cal-del" onClick={onDelete} aria-label={initial.repeat ? 'Delete every repeat' : 'Delete'} title={initial.repeat ? 'Delete (every repeat)' : 'Delete'}>
+            <Icon name="bin" size={16} />
+          </button>
+        )}
         {onSkip && initial.repeat && occurrence && <button type="button" className="btn ghost" onClick={() => onSkip(dayKey(occurrence))} title="Take just this one out of the repeat">Skip this one</button>}
         <span className="grow" />
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
@@ -235,6 +279,46 @@ function busyDays(data: CalData, d: Date): number {
   for (const e of data.events) if (!e.repeat && dayKey(new Date(e.start)) === k) n++
   for (const t of data.tickets) if (t.status !== 'done' && t.deadline && dayKey(new Date(t.deadline)) === k) n++
   return n
+}
+
+/** "45" (minutes), "1h", "1h30", "1:30", "2.5h", "90m" → minutes; null when it can't be read. */
+export function parseLength(s: string): number | null {
+  const t = s.trim().toLowerCase().replace(/\s+/g, '')
+  if (!t) return null
+  let m = t.match(/^(\d{1,2}):(\d{2})$/)
+  if (m) return Number(m[1]) * 60 + Number(m[2])
+  m = t.match(/^(\d+(?:\.\d+)?)(?:h|hr|hrs|hours?)(\d{1,2})?(?:m|min|mins)?$/)
+  if (m) return Math.round(Number(m[1]) * 60 + Number(m[2] ?? 0))
+  m = t.match(/^(\d+)(?:m|min|mins|minutes?)?$/)
+  if (m) return Number(m[1])
+  return null
+}
+export const lengthLabel = (m: number): string => (m <= 0 ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`)
+
+function LengthField({ value, onLength, touch }: { value: number; onLength: (m: number) => void; touch?: boolean }): ReactNode {
+  const [v, setV] = useState(lengthLabel(value))
+  useEffect(() => setV(lengthLabel(value)), [value])
+  const commit = (): void => {
+    const m = parseLength(v)
+    if (m !== null && m <= 24 * 60) onLength(m)
+    else setV(lengthLabel(value))
+  }
+  return (
+    <input
+      className={`fld when-time cal-len${touch ? ' touch' : ''}`}
+      value={v}
+      placeholder="1h 30"
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.stopPropagation()
+          e.preventDefault()
+          commit()
+        }
+      }}
+    />
+  )
 }
 
 function TimeField({ value, onTime, touch }: { value: Date | null; onTime: (h: number, m: number) => void; touch?: boolean }): ReactNode {
