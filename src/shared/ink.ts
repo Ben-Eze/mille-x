@@ -182,7 +182,7 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
     hl
       ? { size: width, thinning: 0, smoothing: 0.65, streamline: v2 ? 0.35 : 0.6, simulatePressure: false, start: { cap: false }, end: { cap: false }, last: v2 || !live }
       : v2
-        ? { size: width, thinning: pressure ? 0.3 : 0, smoothing: 0.55, streamline: 0.28, simulatePressure: false, last: true }
+        ? { size: width, thinning: pressure ? 0.3 : 0, smoothing: 0.38, streamline: 0.28, simulatePressure: false, last: true }
         : { size: width, thinning: pressure ? 0.42 : 0.4, smoothing: 0.7, streamline: 0.55, simulatePressure: !pressure, last: !live }
   )
   return { fill: outlinePath(outline), head: heads.join('') || undefined, width }

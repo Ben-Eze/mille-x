@@ -79,6 +79,9 @@ export const StrokeShape = memo(function StrokeShape({ s, w, h, live = false, fa
 })
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+const LIVE_CHUNK = 400
+/** The frozen start of the long stroke being drawn, per live SVG. */
+const frozenLive = new WeakMap<SVGSVGElement, { cut: number; first: unknown; parts: StrokePart[] }>()
 /** What's being drawn right now, straight into the page's live SVG (whose viewBox is the stroke space): a stroke,
  *  the eraser's ring or the lasso. No React: this runs for every Pencil event. */
 export type LivePaint =
@@ -97,7 +100,24 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
   let opacity = 1
   let multiply = false
   if (what?.kind === 'stroke') {
-    const sp = strokeParts(what.s, W, H, true)
+    // A long solid pen stroke: the start is worked out once (frozen in chunks of 400 points) and only the rest
+    // again on each event, so a long scribble costs no more per event than a short one. Solid ink over solid ink
+    // looks the same, so the join doesn't show; the saved stroke is drawn whole.
+    const s = what.s
+    const n = s.points.length
+    const chunked = n > LIVE_CHUNK + 200 && s.tool === 'pen' && !s.dash && !s.shape
+    const cut = chunked ? Math.floor((n - 200) / LIVE_CHUNK) * LIVE_CHUNK : 0
+    let frozen: StrokePart[] = []
+    if (cut) {
+      const memo = frozenLive.get(svg)
+      if (memo && memo.cut === cut && memo.first === s.points[0]) frozen = memo.parts
+      else {
+        frozen = strokeParts({ ...s, arrow: undefined, points: s.points.slice(0, cut + 1) }, W, H, true).parts
+        frozenLive.set(svg, { cut, first: s.points[0], parts: frozen })
+      }
+    }
+    const sp = strokeParts(cut ? { ...s, points: s.points.slice(cut) } : s, W, H, true)
+    sp.parts.unshift(...frozen)
     opacity = sp.opacity
     multiply = sp.multiply
     for (const p of sp.parts) {
