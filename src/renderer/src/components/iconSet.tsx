@@ -126,6 +126,11 @@ const SMALL = {
   art: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.4 0 2-.9 2-1.8 0-1.3-1.1-1.7-1.1-2.9 0-1 .8-1.8 1.9-1.8h2.4a3.3 3.3 0 0 0 3.3-3.4C20.5 6.9 16.7 3.5 12 3.5z"/><circle class="f" cx="7.8" cy="11.2" r="1.2"/><circle class="f" cx="10" cy="7.4" r="1.2"/><circle class="f" cx="14.6" cy="7.5" r="1.2"/>',
   bin: '<path d="M4 7h16M9.5 3.5h5M6.2 7l.9 13h9.8l.9-13M10 11v5.5M14 11v5.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  link: '<path d="M10 14a4.2 4.2 0 0 0 6 0l3.2-3.2a4.2 4.2 0 0 0-6-6L11.6 6.4"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3.2 3.2a4.2 4.2 0 0 0 6 6l1.6-1.6"/>',
+  unlink: '<path d="M14.5 15.5l-2 2a4.2 4.2 0 0 1-6-6l2-2M9.5 8.5l2-2a4.2 4.2 0 0 1 6 6l-2 2M4 4l16 16"/>',
+  bold: '<path d="M7 4.5h6a3.6 3.6 0 0 1 0 7.2H7zM7 11.7h7a3.9 3.9 0 0 1 0 7.8H7z" stroke-width="2.3"/>',
+  italic: '<path d="M10.5 4.5h7M6.5 19.5h7M14 4.5l-4 15"/>',
+  heading: '<path d="M5.5 4.5v15M15.5 4.5v15M5.5 12h10"/><path d="M18.5 13.5l2-1.5v7.5" stroke-width="1.5"/>',
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 4 5.5 4 8.5s-4 4-4 8.5M16 3.5c0 4.5-4 5.5-4 8.5s4 4 4 8.5"/>',
 } satisfies Record<string, string>
 

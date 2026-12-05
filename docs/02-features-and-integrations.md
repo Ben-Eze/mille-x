@@ -169,6 +169,10 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - `@` autocomplete over library → inserts `@citekey`; `[[` links to items/notes; clip embeds as fenced blocks with a
   source link.
 - Backlinks from the index.
+- Links (P5.9): `[name](url)` rendered as the name while editing (`components/noteLinks.ts`, decorations in
+  `notesLive.ts`); the link box and the right-click menu (P5.10) are `panes/notes/NoteMenus.tsx`. Names come from the
+  library, then a guess from the address, then `ingest:linkTitle` (main: arXiv / Crossref / YouTube / GitHub / the
+  page's title, 8 s limit). Pasting a URL over selected text links it.
 - **Accept:** notes round-trip as plain .md readable in VS Code.
 
 ### ST.4 / FM / K · Layout and keyboard

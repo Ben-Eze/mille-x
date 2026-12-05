@@ -60,7 +60,7 @@ function math(src: string, display: boolean): ReactNode {
 
 // Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
 // digit straight after (so "$5 and $10" stays text).
-const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<https?:\/\/[^\s>]+>|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -85,7 +85,8 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
       // Web links open in mille-X (hover for the default browser); file links open with their app, as before.
       out.push(isWebUrl(mm[2]) ? webLink(mm[2], mm[1], k) : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
-    } else if (t.startsWith('http')) out.push(webLink(t, t, k))
+    } else if (t.startsWith('<')) out.push(webLink(t.slice(1, -1), t.slice(1, -1), k))
+    else if (t.startsWith('http')) out.push(webLink(t, t, k))
     else if (t.startsWith('@')) {
       const key = t.slice(1)
       const ok = h.citeExists?.(key) ?? true

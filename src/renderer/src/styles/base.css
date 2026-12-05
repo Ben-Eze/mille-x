@@ -410,3 +410,17 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .ilx-link { color: var(--accent); cursor: pointer; }
 .ilx-link:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .ilx-chip, .ilx-chip::before, .ilx-mark i, .ilx-flash, .ilx-label::after { animation: none !important; } }
+
+/* P5.9 link box and P5.10 right-click menu in the notes editor (panes/notes/NoteMenus.tsx) */
+.note-linkbox { width: 360px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.note-linkbox-row { display: flex; align-items: center; gap: 7px; padding-left: 5px; color: var(--text-2); }
+.note-linkbox-row .fld { flex: 1; min-width: 0; padding: 5px 8px; font-size: 12.5px; }
+.note-linkbox-t { width: 14px; text-align: center; font: 600 13px Georgia, serif; }
+.note-linkbox-busy { display: inline-flex; animation: pulse-op 1s ease-in-out infinite alternate; }
+@keyframes pulse-op { from { opacity: 0.35; } to { opacity: 1; } }
+.note-ctx { min-width: 220px; padding: 5px; }
+.note-ctx-row { display: flex; gap: 1px; padding: 1px 2px; }
+.note-ctx-row .btn { padding: 5px 6px; }
+.note-ctx-h { font-size: 12px; font-weight: 600; min-width: 30px; }
+.note-ctx-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+.note-ctx .menu-item { padding: 6px 9px; font-size: 12.5px; }

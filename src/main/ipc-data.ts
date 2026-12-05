@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
-import { detect, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
+import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
 import { mergeItems } from './dedupe'
 import { watchResearchRoot } from './watch'
 import { writeBib, toBibtex } from './bib'
@@ -65,6 +65,7 @@ export const dataHandlers: Record<string, Handler> = {
   },
 
   'ingest:detect': (text: string) => detect(text),
+  'ingest:linkTitle': (url: string) => linkTitle(url),
   'ingest:save': async (text: string, opts: SaveOptions) => {
     const it = await save(text, opts)
     broadcast()

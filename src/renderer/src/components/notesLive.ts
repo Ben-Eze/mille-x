@@ -8,6 +8,8 @@
 // Formatting commands (bullets, tasks, code, maths) are exported for the Notes toolbar and the command registry.
 //   - *bold* (single asterisks) is bold, like **bold**; _underscores_ are italic
 //   - images: ![alt](path) shows the picture; paste or drop an image to save it next to the note and embed it
+//   - links (P5.9): [text](url) shows as the linked text, bare URLs are underlined; Ctrl+click opens in mille-X;
+//     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
@@ -24,6 +26,8 @@ import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
+import { openUrl } from '@/state/open'
+import { linkAt, linkDecorations, linkTheme, looksLikeUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
 
@@ -399,6 +403,17 @@ async function insertImages(view: EditorView, files: File[], at: number | null):
 
 const imageInput = EditorView.domEventHandlers({
   paste(e, view) {
+    // P5.9: a URL pasted over selected text (not a URL itself) links the text.
+    const pasted = e.clipboardData?.getData('text/plain') ?? ''
+    const r = view.state.selection.main
+    if (!r.empty && looksLikeUrl(pasted) && view.state.selection.ranges.length === 1) {
+      const sel = view.state.sliceDoc(r.from, r.to)
+      if (!sel.includes('\n') && !looksLikeUrl(sel) && !linkAt(view.state, r.from)) {
+        e.preventDefault()
+        writeLink(view, r.from, r.to, sel, pasted)
+        return true
+      }
+    }
     const files = imageFiles(e.clipboardData)
     // Office apps put a picture of copied text on the clipboard too: when there's text, paste the text.
     if (!files.length || e.clipboardData?.getData('text/plain').trim()) return false
@@ -412,6 +427,38 @@ const imageInput = EditorView.domEventHandlers({
     e.preventDefault()
     void insertImages(view, files, view.posAtCoords({ x: e.clientX, y: e.clientY }))
     return true
+  }
+})
+
+// ------------------------------------------------------------------ links (P5.9)
+
+/** Ctrl+click a link: open it in mille-X's Browser. */
+const linkClicks = EditorView.domEventHandlers({
+  mousedown(e, view) {
+    if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false
+    const url = urlAtEvent(view, e)
+    if (!url) return false
+    e.preventDefault()
+    openUrl(url)
+    return true
+  }
+})
+
+/** While Ctrl is held, links show a hand (cm-ctrl on the editor). */
+const ctrlHeld = ViewPlugin.define((view) => {
+  const set = (e: KeyboardEvent | MouseEvent): void => void view.dom.classList.toggle('cm-ctrl', e.ctrlKey || e.metaKey)
+  const off = (): void => void view.dom.classList.remove('cm-ctrl')
+  window.addEventListener('keydown', set, true)
+  window.addEventListener('keyup', set, true)
+  view.dom.addEventListener('mousemove', set)
+  window.addEventListener('blur', off)
+  return {
+    destroy: () => {
+      window.removeEventListener('keydown', set, true)
+      window.removeEventListener('keyup', set, true)
+      view.dom.removeEventListener('mousemove', set)
+      window.removeEventListener('blur', off)
+    }
   }
 })
 
@@ -517,6 +564,8 @@ function build(state: EditorState): Built {
     if (inSkip(from, to) || blocks.some(([f, t]) => from < t && to > f) || touches(state, from, to)) continue
     out.push(Decoration.replace({ widget: new MathWidget(m[1] ?? m[2], false) }).range(from, to))
   }
+
+  out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f)))
 
   if (images) {
     const seen = new Set<number>()
@@ -630,6 +679,7 @@ const liveTheme = EditorView.theme({
     padding: '4px 9px', cursor: 'pointer'
   },
   '.cm-md-img-tex button:hover': { background: 'rgba(242,165,65,.18)', color: '#F2A541' },
+  ...linkTheme,
   '.cm-md-math': { cursor: 'text', padding: '0 1px' },
   '.cm-md-math .katex': { fontSize: '1.08em' },
   '.cm-md-math-block': { cursor: 'text', padding: '6px 0', overflowX: 'auto', overflowY: 'hidden' },
@@ -640,7 +690,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
