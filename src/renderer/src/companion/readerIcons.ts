@@ -47,6 +47,8 @@ export const READER_ICONS = {
   paperBlank: { label: 'Blank', svg: '<rect x="5" y="3" width="14" height="18" rx="1.5"/>' },
   paperLined: { label: 'Lined', svg: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8 8h8M8 11.5h8M8 15h8" stroke-width="1.3"/>' },
   resize: { label: 'Height', svg: '<path d="M12 4v16M8.5 7.5L12 4l3.5 3.5M8.5 16.5L12 20l3.5-3.5"/>' },
+  selWhole: { label: 'Whole items only', svg: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.5"/><path d="M8.5 13c1.5-3 2.5-3 3.5-1s2 2 3.5-1" stroke-width="2"/>' },
+  selTouch: { label: 'Anything touched', svg: '<circle cx="10" cy="12" r="6.5" stroke-dasharray="3 2.5"/><path d="M7 13c2-3 4-3 6-1s4 2 8.5-2" stroke-width="2"/>' },
   laser: { label: 'Laser', svg: '<path d="M4.5 19.5l7-7"/><rect x="10.2" y="6.8" width="8" height="4.4" rx="1.2" transform="rotate(-45 14.2 9)"/><circle cx="20" cy="4" r="1.6" fill="currentColor"/><path d="M17.3 3.2l-1 -1M21.8 6.7l1 1" stroke-width="1.3"/>' },
   laserDot: { label: 'Laser dot', svg: '<circle cx="12" cy="12" r="6.5" stroke-opacity=".35"/><circle cx="12" cy="12" r="3" fill="currentColor"/>' },
   laserLine: { label: 'Laser line (fades)', svg: '<path d="M3.5 17c3-6 6 2 9-4s4.5-5 6-5" stroke-opacity=".45"/><circle cx="19.5" cy="8" r="2.6" fill="currentColor"/>' },

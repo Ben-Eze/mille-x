@@ -90,7 +90,7 @@ export type LivePaint =
   /** `open`: a freeform lasso while it's drawn (no line back to the start until the pen lifts) */
   | { kind: 'lasso'; poly: [number, number][]; open?: boolean }
   /** the laser: a dot where the pen is, and the line behind it (if any); `fade` 1 → 0 as it goes */
-  | { kind: 'laser'; x: number; y: number; trail?: [number, number][]; fade?: number }
+  | { kind: 'laser'; x: number; y: number; trail?: [number, number][][]; fade?: number }
 export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: number): void {
   const W = INK_BASE_WIDTH
   const H = baseHeight(aspect)
@@ -140,13 +140,14 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
     )
   } else if (what?.kind === 'laser') {
     const f = what.fade ?? 1
-    if (what.trail && what.trail.length > 1) {
-      const points = what.trail.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' ')
-      els.push({ tag: 'polyline', attrs: { points, fill: 'none', stroke: '#FF3B30', 'stroke-opacity': String(0.25 * f), 'stroke-width': '10', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
-      els.push({ tag: 'polyline', attrs: { points, fill: 'none', stroke: '#FF453A', 'stroke-opacity': String(0.9 * f), 'stroke-width': '3.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
+    // the line: each time the Pencil went down, a piece of its own
+    const d = (what.trail ?? []).filter((t) => t.length > 1).map((t) => 'M' + t.map(([x, y]) => `${(x * W).toFixed(1)} ${(y * H).toFixed(1)}`).join('L')).join('')
+    if (d) {
+      els.push({ tag: 'path', attrs: { d, fill: 'none', stroke: '#FF3B30', 'stroke-opacity': String(0.25 * f), 'stroke-width': '9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
+      els.push({ tag: 'path', attrs: { d, fill: 'none', stroke: '#FF453A', 'stroke-opacity': String(0.9 * f), 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
     }
-    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '11', fill: '#FF3B30', 'fill-opacity': String(0.22 * f) } })
-    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '5', fill: '#FF453A', 'fill-opacity': String(f), stroke: '#fff', 'stroke-opacity': String(0.8 * f), 'stroke-width': '1.2', 'vector-effect': 'non-scaling-stroke' } })
+    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '5.5', fill: '#FF3B30', 'fill-opacity': String(0.22 * f) } })
+    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '2.4', fill: '#FF453A', 'fill-opacity': String(f), stroke: '#fff', 'stroke-opacity': String(0.8 * f), 'stroke-width': '0.8', 'vector-effect': 'non-scaling-stroke' } })
   }
   // reuse the elements there (same tag in the same place), drop the rest
   els.forEach((e, i) => {
@@ -241,14 +242,16 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
 /** Strokes and objects of a page, unchanged unless they change (pages that aren't being drawn on don't redraw).
  *  Strokes are worked out in stroke space (800 × baseHeight) and scaled to the page's w × h; `aspect`, when given,
  *  fixes that space exactly (otherwise it's taken from w and h). */
-export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspect, selected, pending, faded }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; aspect?: number; selected?: Set<string>; pending?: string | null; faded?: Set<string> }): ReactNode {
+export const AnnShapes = memo(function AnnShapes({ strokes, objects, w, h, aspect, selected, pending, faded, shift }: { strokes: InkStroke[]; objects: AnnObject[]; w: number; h: number; aspect?: number; selected?: Set<string>; pending?: string | null; faded?: Set<string>; shift?: [number, number] }): ReactNode {
   const W = INK_BASE_WIDTH
   const H = baseHeight(aspect ?? h / w)
+  // `shift`: the selected strokes slide by it as they are (while being moved: smooth, nothing worked out again)
+  const slide = shift ? `translate(${shift[0] * W} ${shift[1] * H})` : undefined
   return (
     <>
       <g transform={`scale(${w / W} ${h / H})`}>
         {strokes.map((s) => (
-          <g key={s.id}>
+          <g key={s.id} transform={slide && selected?.has(s.id) ? slide : undefined}>
             {selected?.has(s.id) && <SelectedStroke s={s} W={W} H={H} />}
             <StrokeShape s={s} w={W} h={H} faded={faded?.has(s.id)} />
           </g>

@@ -40,8 +40,10 @@ import { READER_ICONS, type ReaderIcon, type ReaderIconName } from './readerIcon
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 type Tool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'text' | 'laser'
-/** D1.3 laser: a red dot under the Pencil, or a red line that fades behind it (nothing is kept) */
-const LASER_MS = 650
+/** D1.3 laser: a red dot under the Pencil, or a red line behind it; it fades once the Pencil lifts (the line waits a
+ *  moment first, and comes back whole if the Pencil goes down again before it's gone). Nothing is kept. */
+const LASER_HOLD = 450
+const LASER_FADE = 500
 type GraphTool = 'point' | 'edge' | 'move' | 'label' | 'paint' | 'delete'
 type XY = [number, number]
 const ZOOM_MIN = 0.6
@@ -83,7 +85,7 @@ type Live =
   | { page: number; kind: 'node'; id: string; d: XY; from: XY }
   | { page: number; kind: 'edge'; from: XY; to: XY; a: string | null }
   | { page: number; kind: 'eraser'; at: XY; r: number }
-  | { page: number; kind: 'laser'; at: XY; trail: [number, number, number][] | null }
+  | { page: number; kind: 'laser'; at: XY; trail: [number, number][][] | null }
   /** the selection being scaled, turned or mirrored (square page units, see shared/graph.ts Affine) */
   | { page: number; kind: 'xform'; m: Affine; turn?: number }
   /** the highlighter on text: the words from the character it landed on to the one it's on now */
@@ -99,7 +101,7 @@ const livePaint = (l: Live): LivePaint | null =>
       : l.kind === 'lasso'
         ? { kind: 'lasso', poly: l.poly, open: !l.rect }
         : l.kind === 'laser'
-          ? { kind: 'laser', x: l.at[0], y: l.at[1], trail: l.trail?.map(([x, y]) => [x, y] as [number, number]) }
+          ? { kind: 'laser', x: l.at[0], y: l.at[1], trail: l.trail ?? undefined }
           : null
 
 const load = <T,>(k: string, d: T): T => {
@@ -209,6 +211,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const [laserKind, setLaserKind] = useState<'dot' | 'line'>(() => load('millex.laserKind', 'dot'))
   /** the laser's fade after the pen lifts (a newer stroke cancels it) */
   const laserFade = useRef(0)
+  /** the laser line that's fading (it comes back if the Pencil goes down again on that page) */
+  const laserLast = useRef<{ page: number; trail: [number, number][][] } | null>(null)
+  const [selMode, setSelMode] = useState<'whole' | 'touch'>(() => load('millex.selMode', 'whole'))
   /** the highlighter: freehand ink (the iPad's way) or on the text, word by word (the laptop's way) */
   const [markMode, setMarkMode] = useState<'free' | 'text'>(() => load('millex.markMode', 'free'))
   /** the paper's chapters (its bookmarks, or the headings in its text): Pages sheet and the scrubber's marks */
@@ -307,6 +312,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }, [doc, texts, tool, markMode])
   useEffect(() => save('millex.xformThick', thick), [thick])
   useEffect(() => save('millex.laserKind', laserKind), [laserKind])
+  useEffect(() => save('millex.selMode', selMode), [selMode])
   // What's in hand is kept too (the tool, which colour and size of each, dashed, arrows, text size), so the next paper
   // or the next visit starts as you left it rather than with the middle size. Putting the tool down isn't kept.
   useEffect(() => void (tool && save('millex.tool', tool)), [tool])
@@ -859,8 +865,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy })
-  st.current = { laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy }
+  const st = useRef({ selMode, laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy })
+  st.current = { selMode, laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
   const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -928,20 +934,13 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         }
         if (c.tool === 'laser') {
           laserFade.current++
+          const prev = laserLast.current
+          laserLast.current = null
+          if (prev && prev.page !== page) paintOn(prev.page, null)
           const line = c.laserKind === 'line'
-          setL({ page, kind: 'laser', at: xy, trail: line ? [[xy[0], xy[1], performance.now()]] : null })
-          // the line's tail shortens while the pen is held still too
-          if (line) {
-            const tick = (): void => {
-              const cur = liveRef.current
-              if (!cur || cur.kind !== 'laser' || !cur.trail) return
-              const t = performance.now()
-              const keep = cur.trail.filter((q, i) => t - q[2] < LASER_MS || i === cur.trail!.length - 1)
-              if (keep.length !== cur.trail.length) setL({ ...cur, trail: keep })
-              requestAnimationFrame(tick)
-            }
-            requestAnimationFrame(tick)
-          }
+          // a line still fading on this page comes back whole and carries on
+          const kept = line && prev && prev.page === page ? prev.trail : []
+          setL({ page, kind: 'laser', at: xy, trail: line ? [...kept, [xy]] : null })
           return
         }
         if (c.tool === 'eraser') {
@@ -977,8 +976,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         }
         if (l.kind === 'laser') {
           if (!l.trail) return setL({ ...l, at: xy })
-          const t = performance.now()
-          return setL({ ...l, at: xy, trail: [...l.trail.filter((q) => t - q[2] < LASER_MS), ...pts.map((p) => [p[0], p[1], t] as [number, number, number])] })
+          const trail = l.trail.slice()
+          trail[trail.length - 1] = [...trail[trail.length - 1], ...pts.map((p) => [p[0], p[1]] as [number, number])]
+          return setL({ ...l, at: xy, trail })
         }
         if (l.kind === 'ink') {
           if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], last] }) : undefined
@@ -1013,7 +1013,12 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         }
         if (l.kind === 'edge') return setL({ ...l, to: xy })
         if (l.kind === 'lasso') return setL(l.rect ? { ...l, poly: rectPoly(l.rect, xy) } : { ...l, poly: [...l.poly, xy] })
-        if (l.kind === 'move' || l.kind === 'node') return setL({ ...l, d: [xy[0] - l.from[0], xy[1] - l.from[1]] })
+        if (l.kind === 'move' || l.kind === 'node') {
+          // only where the Pencil really is (not the guess ahead of it, which comes and goes between events)
+          const p = pts[pts.length - 1]
+          if (p) setL({ ...l, d: [p[0] - l.from[0], p[1] - l.from[1]] })
+          return
+        }
       },
       up(page: number, final?: InkPoint[]): void {
         if (hold.current.t) clearTimeout(hold.current.t)
@@ -1021,15 +1026,22 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         const c = st.current
         const l = liveRef.current
         if (l && l.kind === 'laser' && l.page === page) {
-          // the laser fades out where it was (a new stroke cancels the fade)
+          // the laser fades out where it was, only now the Pencil has lifted (going down again stops the fade)
           liveRef.current = null
           const token = ++laserFade.current
+          laserLast.current = l.trail ? { page, trail: l.trail } : null
+          const hold = l.trail ? LASER_HOLD : 0
+          const dur = l.trail ? LASER_FADE : 250
           const t0 = performance.now()
           const fade = (): void => {
             if (laserFade.current !== token) return
-            const k = 1 - (performance.now() - t0) / 380
-            if (k <= 0) return paintOn(page, null)
-            paintOn(page, { ...(livePaint(l) as Extract<LivePaint, { kind: 'laser' }>), fade: k })
+            const e = performance.now() - t0 - hold
+            const k = e <= 0 ? 1 : 1 - e / dur
+            if (k <= 0) {
+              laserLast.current = null
+              return paintOn(page, null)
+            }
+            if (e > 0) paintOn(page, { ...(livePaint(l) as Extract<LivePaint, { kind: 'laser' }>), fade: k })
             requestAnimationFrame(fade)
           }
           requestAnimationFrame(fade)
@@ -1096,7 +1108,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         }
         if (l.kind === 'lasso') {
           if (l.poly.length < 3) return
-          const s = lassoSelect(l.poly, c.strokesBy.get(page) ?? [], objs)
+          const s = lassoSelect(l.poly, c.strokesBy.get(page) ?? [], objs, c.selMode)
           if (s.strokes.length || s.objects.length) setSel({ page, s })
           return
         }
@@ -1525,6 +1537,12 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
               {(['free', 'rect'] as const).map((k) => (
                 <button key={k} className={`r-size${lassoKind === k ? ' on' : ''}`} onClick={() => setLassoKind(k)} aria-label={READER_ICONS[k === 'free' ? 'lassoFree' : 'lassoRect'].label} title={READER_ICONS[k === 'free' ? 'lassoFree' : 'lassoRect'].label}>
                   <RI n={k === 'free' ? 'lassoFree' : 'lassoRect'} />
+                </button>
+              ))}
+              <span className="r-sep-v" />
+              {(['whole', 'touch'] as const).map((k) => (
+                <button key={k} className={`r-size${selMode === k ? ' on' : ''}`} onClick={() => setSelMode(k)} aria-label={READER_ICONS[k === 'whole' ? 'selWhole' : 'selTouch'].label} title={READER_ICONS[k === 'whole' ? 'selWhole' : 'selTouch'].label}>
+                  <RI n={k === 'whole' ? 'selWhole' : 'selTouch'} />
                 </button>
               ))}
               {clip && (
@@ -2077,9 +2095,8 @@ const Page = memo(function Page({
   }, [objects, shift, movingNode, selected, xf])
   const shownStrokes = useMemo(() => {
     if (xf) return strokes.map((s) => xf.s.get(s.id) ?? s)
-    if (!shift || movingNode || !selected) return strokes
-    return strokes.map((s) => (selected.has(s.id) ? { ...s, points: s.points.map((p) => [p[0] + shift[0], p[1] + shift[1]] as InkPoint) } : s))
-  }, [strokes, shift, movingNode, selected, xf])
+    return strokes
+  }, [strokes, xf])
   const sb = selBox && shift && !movingNode ? [selBox[0] + shift[0], selBox[1] + shift[1], selBox[2] + shift[0], selBox[3] + shift[1]] : selBox
 
   const body = (
@@ -2183,7 +2200,7 @@ const Page = memo(function Page({
         {hls.flatMap((h) => mergeRects(h.rects).map(padBlock).map(([x, y, w, hh], i) => <rect key={`${h.id}-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={h.colour} opacity={0.35} />))}
         {live?.kind === 'texthl' && live.rects.map(padBlock).map(([x, y, w, hh], i) => <rect key={`live-${i}`} x={x * width} y={y * height} width={w * width} height={hh * height} fill={live.colour} opacity={0.35} />)}
         {marks?.map((m, i) => <rect key={`m${i}`} x={m.r[0] * width - 1} y={m.r[1] * height - 1} width={m.r[2] * width + 2} height={m.r[3] * height + 2} fill={m.cur ? 'rgba(242,165,65,.45)' : 'rgba(255,230,0,.35)'} rx={2} />)}
-        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} />
+        <AnnShapes strokes={shownStrokes} objects={shownObjects} w={width} h={height} aspect={aspect} selected={selected ?? undefined} pending={pending} shift={shift && !movingNode && !xf ? shift : undefined} />
         {liveShape}
         {sb && !xm && <rect x={sb[0] * width - 6} y={sb[1] * height - 6} width={(sb[2] - sb[0]) * width + 12} height={(sb[3] - sb[1]) * height + 12} fill="none" stroke="#2B5DA8" strokeWidth={1.5} strokeDasharray="6 5" rx={4} />}
       </svg>
