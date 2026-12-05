@@ -15,11 +15,6 @@
 }
 .search-box:hover { border-color: var(--line-strong); }
 .search-box span.t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trail { display: flex; gap: 6px; align-items: center; color: var(--muted); min-width: 0; overflow: hidden; padding: 4px 8px; border-radius: 7px; cursor: pointer; flex-shrink: 1; }
-.trail:hover { background: var(--bg-pane); }
-.trail .crumb { white-space: nowrap; }
-.trail .crumb.on { color: var(--text); font-weight: 600; }
-.trail .crumb:hover { color: var(--text); text-decoration: underline; }
 .devices { display: flex; align-items: center; gap: 7px; color: var(--muted); padding: 4px 8px; border-radius: 7px; cursor: pointer; flex-shrink: 0; }
 .devices:hover { background: var(--bg-pane); color: var(--text); }
 .devices .q { font: 700 9px/14px var(--font); background: var(--accent); color: var(--accent-ink); border-radius: 7px; padding: 0 4px; margin-left: 3px; }
@@ -141,33 +136,27 @@
 .ph .drag:active { cursor: grabbing; }
 .pane.drop-target::after { content: 'Drop clip here'; position: absolute; inset: 0; border: 2px dashed var(--accent); border-radius: 10px; background: rgba(242, 165, 65, 0.08); display: flex; align-items: center; justify-content: center; color: var(--accent); font-weight: 600; z-index: 50; pointer-events: none; }
 
-/* SH · shelf */
-.shelf { flex-shrink: 0; background: var(--bg-chrome); border-top: 1px solid var(--line); display: flex; flex-direction: column; transition: height 0.15s; }
-.shelf-bar { height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 66px; font-size: 12px; flex-shrink: 0; min-width: 0; }
-.shelf-drop {
-  width: 104px; height: 44px; border: 1.5px dashed var(--line-strong); border-radius: 9px; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; color: var(--muted); font-size: 11px; flex-shrink: 0; gap: 2px;
-}
-.shelf-drop.over { border-color: var(--accent); color: var(--accent); background: rgba(242, 165, 65, 0.08); }
-.shelf-cards { display: flex; gap: 8px; flex: 1; min-width: 0; overflow: hidden; }
-.clip-card {
-  width: 230px; height: 46px; flex-shrink: 0; display: flex; gap: 8px; align-items: center; padding: 0 8px 0 10px; border-radius: 9px;
-  background: var(--bg-pane); border: 1px solid var(--line); cursor: grab; position: relative;
-}
-.clip-card:hover { border-color: var(--line-strong); background: var(--bg-hover); }
-.clip-card.new { border-color: var(--accent); background: var(--bg-hover); }
-.clip-card.hot { border: 2px solid var(--accent); }
-.clip-card .txt { min-width: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.clip-card .txt > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.clip-card .src { font-size: 10px; color: var(--muted); }
-.clip-card .acts { display: none; gap: 2px; }
-.clip-card:hover .acts { display: flex; }
-.clip-card .pinmark { position: absolute; top: -5px; right: 6px; font-size: 10px; color: var(--accent); }
-.clip-card .num { position: absolute; left: -4px; top: -6px; }
-.shelf-open { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.shelf-grid { flex: 1; overflow: auto; padding: 10px 12px 12px 66px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; align-content: start; }
-.shelf-grid .clip-card { width: auto; height: auto; min-height: 58px; align-items: flex-start; padding: 9px 10px; }
-.shelf-grid .clip-card .txt > span:first-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* SH · clipboard history (Ctrl+Shift+V) */
+.clip-hist-q { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: 13px var(--font); padding: 3px 2px; }
+.clip-hist-list { max-height: min(380px, 60vh); overflow: auto; display: flex; flex-direction: column; gap: 1px; }
+.clip-row { display: grid; grid-template-columns: 18px 40px minmax(0, 1fr) 26px; gap: 8px; align-items: center; padding: 5px 6px 5px 8px; border-radius: 7px; cursor: pointer; }
+.clip-row.cur { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.clip-row .kc { font: 600 10px/14px var(--mono); color: var(--muted); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; text-align: center; background: var(--bg-raised); }
+.clip-row .clip-tag { font: 700 9px var(--mono); }
+.clip-row .clip-thumb { width: 34px; height: 26px; object-fit: cover; border-radius: 4px; }
+.clip-row .clip-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12.5px; }
+.clip-row .clip-txt > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-row .src { font-size: 10.5px; color: var(--muted); }
+.clip-row .btn { opacity: 0; }
+.clip-row:hover .btn, .clip-row .btn.on { opacity: 1; }
+.clip-row .btn.on { color: var(--accent); }
+
+/* P4.9 · "from" chip: why this item is here */
+.from-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); background: rgba(242, 165, 65, 0.1); border: 1px solid rgba(242, 165, 65, 0.45); border-radius: 6px; padding: 1px 3px 1px 6px; white-space: nowrap; min-width: 0; overflow: hidden; flex-shrink: 1; cursor: pointer; }
+.from-chip:hover { border-color: var(--accent); color: var(--text); }
+.from-chip .t { overflow: hidden; text-overflow: ellipsis; }
+.from-chip .x { display: grid; color: var(--muted); border-radius: 4px; padding: 1px; }
+.from-chip .x:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 
 /* FM strip + pill */
 .fm-strip { height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-top: 1px solid var(--bg-raised); font-size: 11px; color: var(--muted); }
@@ -228,3 +217,31 @@
 .dev-msg-head strong { white-space: nowrap; }
 .dev-msg-head .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-msg-text { margin-top: 3px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* P1.8 · Journeys */
+.journeys { background: var(--bg-canvas); }
+.jr-day { font: 600 11px var(--font); color: var(--muted); padding: 12px 16px 6px; }
+.jr-sess { margin: 0 12px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); overflow: hidden; }
+.jr-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.jr-row { display: flex; align-items: center; gap: 7px; min-height: 30px; padding-right: 8px; font-size: 12.5px; cursor: pointer; }
+.jr-row:hover { background: var(--bg-hover); }
+.jr-elbow { color: var(--faint); margin-left: -14px; font-family: var(--mono); }
+.jr-ic { color: var(--muted); display: grid; }
+.jr-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.jr-why { font: 500 10.5px var(--mono); color: var(--accent); background: rgba(242, 165, 65, 0.1); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.jr-why.s { color: var(--blue); background: rgba(127, 184, 255, 0.1); }
+.jr-row .jr-x { opacity: 0; }
+.jr-row:hover .jr-x { opacity: 1; }
+
+/* P1.7 · Around */
+.around { flex: 1; min-height: 0; position: relative; background: var(--bg-canvas); overflow: auto; }
+.ar-node { position: absolute; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; cursor: pointer; max-width: 240px; z-index: 2; }
+.ar-node:hover { border-color: var(--line-strong); background: var(--bg-hover); }
+.ar-node .t { overflow: hidden; text-overflow: ellipsis; }
+.ar-node.focus { border: 2px solid var(--accent); font-weight: 600; }
+.ar-node.ghost { border: 1px dashed var(--faint); background: rgba(14, 16, 19, 0.7); color: var(--muted); }
+.ar-col { position: absolute; font: 500 11px var(--font); color: var(--faint); }
+.ar-mini { position: absolute; inset: 0; background: var(--bg-canvas); display: flex; flex-direction: column; }
+.ar-mini .ar-node { height: 22px; font-size: 10px; padding: 0 6px; gap: 4px; border-radius: 6px; max-width: 108px; }
+.ar-mini .ar-node .dot { width: 6px; height: 6px; }
+.ar-missing { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); padding: 4px 10px; }

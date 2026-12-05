@@ -26,8 +26,11 @@ import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
-import { openUrl } from '@/state/open'
-import { api, useData } from '@/state/data'
+import { openItem, openUrl } from '@/state/open'
+import { api, paneFor, useData } from '@/state/data'
+import { useStore } from '@/state/store'
+import { quoteFor } from '@/state/clips'
+import { citationAt } from '@shared/quote'
 import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
@@ -419,6 +422,18 @@ const imageInput = EditorView.domEventHandlers({
       e.preventDefault()
       return true
     }
+    // P5.11: a passage copied from a paper in the Reader goes in as a quote with its citation (Ctrl+Shift+V's history
+    // pastes it plain)
+    const quote = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? quoteFor(pasted) : null
+    if (quote) {
+      e.preventDefault()
+      const line = view.state.doc.lineAt(r.from)
+      const before = view.state.sliceDoc(line.from, r.from).trim() ? '\n' : ''
+      const after = view.state.sliceDoc(r.to, line.to).trim() ? '\n' : ''
+      const insert = `${before}${quote}\n${after}`
+      view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: EditorSelection.cursor(r.from + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
+      return true
+    }
     const files = imageFiles(e.clipboardData)
     // Office apps put a picture of copied text on the clipboard too: when there's text, paste the text.
     if (!files.length || e.clipboardData?.getData('text/plain').trim()) return false
@@ -489,14 +504,26 @@ function pasteUrlNamed(view: EditorView, pasted: string): boolean {
   return true
 }
 
-/** Ctrl+click a link: open it in mille-X's Browser. */
+/** Ctrl+click a link: open it in mille-X's Browser; a citation: open the paper (P5.11). */
 const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
     if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false
     const url = urlAtEvent(view, e)
-    if (!url) return false
+    if (url) {
+      e.preventDefault()
+      openUrl(url)
+      return true
+    }
+    // P5.11: Ctrl+click a citation ([@key, p. 7]) opens the paper, at that page
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
+    if (pos == null) return false
+    const line = view.state.doc.lineAt(pos)
+    const c = citationAt(line.text, pos - line.from)
+    const it = c && useData.getState().data?.allItems.find((i) => i.key === c.key)
+    if (!it) return false
     e.preventDefault()
-    openUrl(url)
+    openItem(it)
+    if (c.page && paneFor(it) === 'reader') useStore.getState().setPane('reader', { gotoPage: c.page })
     return true
   }
 })

@@ -46,9 +46,9 @@ export function Write(): ReactNode {
         {!ctx.tiny && <span style={{ fontSize: 11, color: 'var(--green)' }}>{st.synced}</span>}
         <button className="btn pri" onClick={() => set({ citeMenu: !st.citeMenu })}>Insert cite ▾</button>
         {!ctx.narrow && (
-          <button className="btn" title="Paste the newest shelf clip as a LaTeX quote" onClick={async () => {
+          <button className="btn" title="Paste your latest copy as a LaTeX quote" onClick={async () => {
             const c = data?.shelf[0]
-            if (!c) return toast('The shelf is empty', 'info')
+            if (!c) return toast('Nothing copied yet', 'info')
             const tex = `\\begin{quote}\n${c.text.replace(/([&%$#_{}])/g, '\\$1')}\n\\end{quote}${c.srcItem ? `~\\cite{${data?.allItems.find((i) => i.id === c.srcItem)?.key ?? ''}}` : ''}\n`
             await window.millex?.invoke('view:insertText', VIEW, tex)
           }}>Drop clip as LaTeX</button>

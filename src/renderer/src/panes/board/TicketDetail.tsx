@@ -121,7 +121,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
           </div>
         )}
 
-        <div className="td-sec"><span>References</span><span className="muted" style={{ fontSize: 11 }}>drop a shelf card on the ticket to add one</span></div>
+        <div className="td-sec"><span>References</span><span className="muted" style={{ fontSize: 11 }}>drag a copy from the clipboard history (Ctrl+Shift+V) onto the ticket to add one</span></div>
         {t.refs.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None</span>}
         {t.refs.map((r, i) => (
           <div key={i} className="td-row" onClick={() => openRef(r)} title="Open at the source">

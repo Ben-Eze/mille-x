@@ -1,5 +1,5 @@
-// P8.4 · builds CONTEXT.md for Claude Code from what you're looking at: trail, current item (PDF path, highlights,
-// notes), shelf clips, the open note and the last caught claude.ai reply.
+// P8.4 · builds CONTEXT.md for Claude Code from what you're looking at: how you got here (the follows that led to the
+// current item), the current item (PDF path, highlights, notes), recent copies, the open note and the last caught claude.ai reply.
 import type { Annotations, Clip } from '@shared/types'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { useStore } from '@/state/store'
@@ -22,9 +22,9 @@ export function contextChoices(): ContextChoice[] {
   const star = (d?.tickets ?? []).filter((t) => t.star && t.status !== 'done')
   return [
     { id: 'tickets', label: star.length ? `Working on · ${star.map((t) => t.key).join(', ')}` : 'Working on (no starred ticket)', on: star.length > 0, available: star.length > 0 },
-    { id: 'trail', label: trail.length ? `Current trail · ${trail.map((t) => shortLabel(t!).split(' · ')[0]).join(' › ')}` : 'Current trail (none yet)', on: trail.length > 0, available: trail.length > 0 },
+    { id: 'trail', label: trail.length > 1 ? `How you got here · ${trail.map((t) => shortLabel(t!).split(' · ')[0]).join(' › ')}` : 'How you got here (nothing followed yet)', on: trail.length > 1, available: trail.length > 1 },
     { id: 'item', label: cur ? `Current item · ${shortLabel(cur)}${cur.file ? ' (PDF path, highlights, notes)' : ''}` : 'Current item (nothing open)', on: !!cur, available: !!cur },
-    { id: 'clips', label: `Shelf clips · latest ${clips.length}`, on: clips.length > 0, available: clips.length > 0 },
+    { id: 'clips', label: `Recent copies · latest ${clips.length}`, on: clips.length > 0, available: clips.length > 0 },
     { id: 'note', label: note ? `Open note · ${note.title}` : 'Open note (none)', on: !!note, available: !!note },
     { id: 'reply', label: reply ? `Last Claude reply · “${reply.text.slice(0, 40)}…”` : 'Last Claude reply (none caught)', on: false, available: !!reply }
   ]
@@ -42,7 +42,7 @@ export async function buildContext(on: Set<ContextChoice['id']>): Promise<string
   }
   if (on.has('trail')) {
     const trail = currentTrail(d.trails).map((id) => itemById(id)).filter(Boolean)
-    out.push('## Trail (how I got here)', '', ...trail.map((t, i) => `${i + 1}. ${t!.title}${t!.authors.length ? ` — ${t!.authors.slice(0, 3).join(', ')}${t!.authors.length > 3 ? ' et al.' : ''}` : ''}${t!.year ? ` (${t!.year})` : ''}${t!.url ? ` · ${t!.url}` : ''}`), '')
+    out.push('## How I got here (references and links I followed)', '', ...trail.map((t, i) => `${i + 1}. ${t!.title}${t!.authors.length ? ` — ${t!.authors.slice(0, 3).join(', ')}${t!.authors.length > 3 ? ' et al.' : ''}` : ''}${t!.year ? ` (${t!.year})` : ''}${t!.url ? ` · ${t!.url}` : ''}`), '')
   }
   if (on.has('item')) {
     const it = itemById(useData.getState().current)

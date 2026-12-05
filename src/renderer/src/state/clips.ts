@@ -1,0 +1,90 @@
+// SH · The clipboard history: every copy made inside mille-X (Ctrl+C anywhere in the app) goes into it with where it
+// came from: the paper and page in the Reader, the note, the code file. Copies in other apps aren't caught (Q7: never).
+// P5.11 · the last copy is remembered so Notes can paste a passage from the Reader as a quote with its citation.
+import type { ClipTag } from '@shared/types'
+import { quoteMarkdown, sameText } from '@shared/quote'
+import { typeOf, paneLabel, type PaneId } from '@/panes/registry'
+import { useStore } from './store'
+import { api, itemById, shortLabel, useData } from './data'
+
+export interface LastCopy {
+  text: string
+  item?: string
+  page?: number
+  pane?: string
+}
+
+let last: LastCopy | null = null
+/** The clipboard history's paste is plain text: the next paste skips the quote (P5.11). */
+let plain = false
+export const pastePlainNext = (): void => {
+  plain = true
+  setTimeout(() => (plain = false), 500)
+}
+
+/** The pane state of a copy ('reader#2') or of its type's first copy. */
+function paneState(id: PaneId): Record<string, unknown> {
+  const panes = useStore.getState().panes as unknown as Record<string, Record<string, unknown>>
+  return panes[id] ?? panes[typeOf(id)] ?? {}
+}
+
+/** Where a copy came from, from the element the selection is in. */
+function sourceOf(target: Node | null): { pane?: PaneId; item?: string; page?: number; src: string; tag: ClipTag } {
+  const el = (target instanceof Element ? target : target?.parentElement) ?? null
+  const pane = (el?.closest('[data-pane-id]') as HTMLElement | null)?.dataset.paneId as PaneId | undefined
+  const type = pane ? typeOf(pane) : undefined
+  if (type === 'reader') {
+    const item = itemById(String(paneState(pane!).doc ?? ''))
+    const page = Number((el?.closest('[data-page]') as HTMLElement | null)?.dataset.page) || undefined
+    return { pane, item: item?.id, page, src: item ? `${shortLabel(item).split(' · ')[0]}${page ? ` · p. ${page}` : ''}` : 'Reader', tag: 'TEXT' }
+  }
+  if (type === 'notes') {
+    const note = useData.getState().data?.notes.find((n) => n.name === paneState(pane!).note)
+    return { pane, src: note ? `Notes · ${note.title}` : 'Notes', tag: 'TEXT' }
+  }
+  if (type === 'code') return { pane, src: String(paneState(pane!).file ?? '').split(/[\\/]/).pop() || 'Code', tag: 'CODE' }
+  return { pane, src: pane ? paneLabel(pane) : 'mille-X', tag: 'TEXT' }
+}
+
+/** O2 · the text selected in a paper in the Reader, with the paper and page (Quick capture links it as quoted). */
+export function selectionInPaper(): { text: string; item: string; page?: number } | null {
+  const sel = window.getSelection()
+  const text = sel?.toString().trim()
+  if (!text) return null
+  const src = sourceOf(sel!.anchorNode)
+  return src.item ? { text, item: src.item, page: src.page } : null
+}
+
+/** Catches copies (and cuts) made inside mille-X's own panes. Embedded pages (Browser, claude.ai) keep their own. */
+export function installCopyCatch(): () => void {
+  const onCopy = (e: ClipboardEvent): void => {
+    const sel = window.getSelection()
+    const anchor = sel?.anchorNode ?? (e.target as Node | null)
+    const src = sourceOf(anchor)
+    // read what actually went onto the clipboard (editors such as CodeMirror and xterm write their own text)
+    setTimeout(() => {
+      if (!window.millex) return
+      void api<string>('clipboard:read').then((text) => {
+        if (!text?.trim() || text.length > 20_000) return
+        last = { text, item: src.item, page: src.page, pane: src.pane }
+        const tag: ClipTag = /^https?:\/\/\S+$/.test(text.trim()) ? 'LINK' : src.tag
+        void api('shelf:add', { device: 'laptop', tag, text: text.slice(0, 4000), src: src.src, srcItem: src.item, srcPane: src.pane, page: src.page })
+      })
+    }, 30)
+  }
+  document.addEventListener('copy', onCopy, true)
+  document.addEventListener('cut', onCopy, true)
+  return () => {
+    document.removeEventListener('copy', onCopy, true)
+    document.removeEventListener('cut', onCopy, true)
+  }
+}
+
+/** P5.11 · the markdown to paste instead of `pasted`, when it's the passage last copied from a paper in the Reader. */
+export function quoteFor(pasted: string): string | null {
+  if (plain) return (plain = false), null
+  if (!last?.item || !useData.getState().research.quotePaste || !sameText(pasted, last.text)) return null
+  const it = itemById(last.item)
+  if (!it?.key) return null
+  return quoteMarkdown(last.text, it.key, last.page)
+}

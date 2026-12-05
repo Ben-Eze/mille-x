@@ -15,6 +15,7 @@ import { watchResearchRoot } from './watch'
 import { registerComputers } from './computers'
 import { registerMathOcr } from './mathocr'
 import { captureVisibleViews, registerViews } from './views'
+import { registerLinks } from './links'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerDecks } from './decks'
 import { registerStage } from './stage'
@@ -259,6 +260,7 @@ app.whenReady().then(() => {
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()
   registerDataIpc()
+  registerLinks()
   registerComputers()
   registerTerminals()
   registerVSCodeWeb()
@@ -309,7 +311,7 @@ async function runSelftest(): Promise<void> {
   let prev: string | undefined
   for (const i of inputs) {
     try {
-      const it = await save(i, { openedFrom: prev })
+      const it = await save(i, { openedFrom: prev, how: 'link', why: { url: i } })
       prev = it.id
       console.log(`OK  ${it.type.padEnd(6)} ${it.key} | ${it.title.slice(0, 60)} | ${it.authors.slice(0, 2).join(', ')} | ${it.year} | file=${it.file ?? '-'}`)
     } catch (e) {

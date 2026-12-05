@@ -227,6 +227,7 @@ function PaneSlot({ type: id, style, inCutout, reserve, multi }: { type: PaneId;
         className={`pane in-focus${active ? ' active' : ''}${multi ? ' multi' : ''}${inCutout ? ' cutout-box' : ''}${pulse ? ' pulse' : ''}${clipOver ? ' drop-target' : ''}`}
         style={{ ...style, ...(reserve && !strip ? ({ '--rw': `${reserve.w}px` } as CSSProperties) : {}) }}
         data-spec-id={META[type].spec}
+        data-pane-id={id}
         data-reserve={reserve ? reserve.corner : undefined}
         onMouseDownCapture={() => useStore.getState().setActive(id)}
         onDragOver={(e) => {

@@ -47,7 +47,7 @@ export function Palette(): ReactNode {
       out.push({ group: 'Items', title: `${authorsShort(r)} ${r.year ?? ''} · ${r.title}`, sub: TYPE_LABEL[r.type] + (r.home && r.home !== data?.project.slug ? ` · from ${r.home}` : ''), go: (b) => { s.closeOverlay(); openItem(r, { beside: b }) } })
     }
     for (const n of (data?.notes ?? []).filter((n) => fuzzy(q, n.title))) out.push({ group: 'Notes', title: n.title, sub: n.name, go: (b) => { s.closeOverlay(); s.setPane('notes', { note: n.name }); s.openPane('notes', b ? 'beside' : 'focus') } })
-    for (const c of (data?.shelf ?? []).filter((c) => fuzzy(q, c.text + ' ' + c.src))) out.push({ group: 'Clips', title: c.text, sub: c.src, go: () => { s.closeOverlay(); useStore.setState({ shelfOpen: true, shelfQuery: c.text.slice(0, 20) }) } })
+    for (const c of (data?.shelf ?? []).filter((c) => fuzzy(q, c.text + ' ' + c.src))) out.push({ group: 'Clips', title: c.text, sub: c.src, go: () => s.open({ id: 'clips', props: { q: c.text.slice(0, 20) } }) })
     for (const t of (data?.tickets ?? []).filter((t) => fuzzy(q, `${t.key} ${t.title} ${t.labels.join(' ')}`)).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done')).slice(0, q ? 30 : 6)) {
       out.push({ group: 'Tickets', title: `${t.star ? '★ ' : ''}${t.key} · ${t.title}`, sub: STATUS_LABEL[t.status], go: (b) => { s.closeOverlay(); s.setPane('board', { sel: t.key, detail: t.key }); s.openPane('board', b ? 'beside' : 'focus') } })
     }
@@ -72,7 +72,7 @@ export function Palette(): ReactNode {
           } else if (h.kind === 'note') {
             s.setPane('notes', { note: h.ref.split('/').pop() ?? '' })
             s.openPane('notes', b ? 'beside' : 'focus')
-          } else useStore.setState({ shelfOpen: true, shelfQuery: h.snippet.replace(/\[\[|\]\]/g, '').slice(0, 20) })
+          } else s.open({ id: 'clips', props: { q: h.snippet.replace(/\[\[|\]\]/g, '').slice(0, 20) } })
         }
       })
     }

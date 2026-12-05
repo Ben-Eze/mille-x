@@ -36,7 +36,6 @@ function base(f: Layout['focus'], extra: Partial<State> = {}): void {
     dragging: null,
     focusMode: false,
     devOpen: false,
-    shelfOpen: false,
     hoverClip: null,
     specIds: false,
     picking: false,
@@ -52,7 +51,7 @@ const pane = useStore.getState
 export const SCENES: Scene[] = [
   { id: 'A1', title: 'Shell: Map in focus + Note cutout, stacked side columns', apply: () => base(DEFAULT_LAYOUT.focus) },
   {
-    id: 'A2', title: 'Reader in focus + provenance hover on a shelf clip',
+    id: 'A2', title: 'Reader in focus + provenance hover on a clipboard history row',
     apply: () => {
       base(focus(['reader']))
       pane().setPane('reader', { doc: 'aardvark', hlOutline: true })
@@ -105,14 +104,14 @@ export const SCENES: Scene[] = [
     id: 'A5', title: 'Library: Map view (P1, Themes zoom); List and Tree are its other views',
     apply: () => {
       base(focus(['library']))
-      pane().setPane('library', { view: 'web', zoom: 'Themes' })
+      pane().setPane('library', { view: 'web', lens: 'everything' })
     }
   },
   { id: 'A6', title: 'Code + Claude Code (split focus)', apply: () => base(focus(['code', 'claude'])) },
   { id: 'A7', title: 'Write (Overleaf) + Outputs', apply: () => base(focus(['write', 'outputs'], 'halves', [2, 1])) },
   {
-    id: 'A8', title: 'Notes in focus + command palette + open shelf',
-    apply: () => base(focus(['notes']), { shelfOpen: true, overlay: { id: 'palette', props: { q: 'aard' } } })
+    id: 'A8', title: 'Notes in focus + command palette',
+    apply: () => base(focus(['notes']), { overlay: { id: 'palette', props: { q: 'aard' } } })
   },
   {
     id: 'A9', title: 'iPad and phone companions (opens a preview window)',

@@ -3,10 +3,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Annotations, Clip, Item, MapState, NoteMeta, OutputMeta, Project, ProjectData, Theme, TrailEvent, TrashedNote, TrashedOutput } from '@shared/types'
+import { DEFAULT_RESEARCH, type ActivitySpan, type Annotations, type Clip, type Item, type MapState, type NoteMeta, type OutputMeta, type Project, type ProjectData, type ResearchSettings, type Theme, type TrailEvent, type TrashedNote, type TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
 import { isAbs, storedToAbs, toPortable } from '@shared/paths'
 import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
+import { isFollow } from '@shared/journeys'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
 import { log } from './logger'
 
@@ -234,18 +235,50 @@ export function removeMember(slug: string, itemId: string): void {
 // ------------------------------------------------------------------------------------------------ project files
 
 export const trails = (slug: string): TrailEvent[] => readJson(join(projDir(slug), 'trails.json'), [])
+export const saveTrails = (slug: string, list: TrailEvent[]): void => writeJsonAtomic(join(projDir(slug), 'trails.json'), list)
+/** Appends an open. A `from` is kept only with a follow (isFollow: cited, search, quoted, picked, or a link with a
+ *  reason); anything else is an open of its own, never linked to what happened to be in focus (links-v2). Opening the
+ *  same thing again straight away adds nothing, unless it now comes with the link the first open lacked. */
 export function addTrail(slug: string, e: Omit<TrailEvent, 't'>): void {
+  const ev: Omit<TrailEvent, 't'> = e.from && e.from !== e.item && isFollow(e) ? e : { item: e.item, how: e.how }
   const list = trails(slug)
   const last = list[list.length - 1]
-  if (last && last.item === e.item) return
-  writeJsonAtomic(join(projDir(slug), 'trails.json'), [...list, { ...e, t: now() }])
+  if (last && last.item === ev.item && (!ev.from || last.from === ev.from)) return
+  saveTrails(slug, [...list, { ...ev, t: now() }])
 }
+/** P4.9 × · removes the link between an item and what it was followed from (the opens stay). */
+export function unlinkTrail(slug: string, item: string, from: string): void {
+  saveTrails(slug, trails(slug).map((e) => (e.item === item && e.from === from ? { t: e.t, item: e.item, how: 'open' as const } : e)))
+  const it = getItem(item)
+  if (it?.openedFrom === from) updateItem(item, { openedFrom: undefined })
+}
+
+/** P1.8 · when mille-X was in use, as [start, end] spans (activity.json, kept for 120 days). */
+export const activity = (slug: string): ActivitySpan[] => readJson(join(projDir(slug), 'activity.json'), [])
+/** Extends the latest span to `at` if it ended within `joinMs`, else starts a new one. */
+export function markActive(slug: string, at: string, joinMs: number): void {
+  const list = activity(slug)
+  const last = list[list.length - 1]
+  if (last && Date.parse(at) - Date.parse(last[1]) <= joinMs) last[1] = at
+  else list.push([at, at])
+  const keep = Date.now() - 120 * 86_400_000
+  writeJsonAtomic(join(projDir(slug), 'activity.json'), list.filter(([, e]) => Date.parse(e) >= keep))
+}
+
+/** Settings › Research, with the defaults filled in (per computer). */
+export const researchSettings = (): ResearchSettings => ({ ...DEFAULT_RESEARCH, ...readConfig().research })
 
 export const shelf = (slug: string): Clip[] => readJson(join(projDir(slug), 'shelf.json'), [])
 export const saveShelf = (slug: string, s: Clip[]): void => writeJsonAtomic(join(projDir(slug), 'shelf.json'), s)
-export function addClip(slug: string, c: Omit<Clip, 'id' | 'created'>): Clip {
-  const clip: Clip = { ...c, id: randomUUID().slice(0, 10), created: now() }
-  saveShelf(slug, [clip, ...shelf(slug)].slice(0, 500))
+/** SH · the clipboard history: newest first; the same text copied again moves to the top; pinned clips stay, the
+ *  rest are cut to Settings › Research › history size. */
+export function addClip(slug: string, c: Omit<Clip, 'id' | 'created'>, keep = researchSettings().historySize): Clip {
+  const list = shelf(slug)
+  const same = list.find((x) => x.text === c.text && !x.locator?.startsWith('capture:'))
+  const clip: Clip = { ...same, ...c, id: same?.id ?? randomUUID().slice(0, 10), created: now(), pinned: same?.pinned || c.pinned }
+  const rest = list.filter((x) => x.id !== clip.id)
+  let unpinned = 0
+  saveShelf(slug, [clip, ...rest].filter((x) => x.pinned || ++unpinned <= Math.max(5, keep)))
   return clip
 }
 
@@ -461,6 +494,7 @@ export function projectData(): ProjectData {
     project,
     items: all.filter((i) => members.has(i.id)).sort((a, b) => b.added.localeCompare(a.added)),
     trails: trails(project.slug),
+    activity: activity(project.slug),
     shelf: shelf(project.slug),
     map: mapState(project.slug),
     notes: listNotes(project.slug),

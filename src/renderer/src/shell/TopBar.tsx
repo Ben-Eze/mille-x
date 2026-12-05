@@ -1,9 +1,9 @@
-// T · top bar: project (T.1), search (T.2), trail (T.3), capture (T.4), devices (T.5), settings (T.6), tickets (T.7).
+// T · top bar: project (T.1), search (T.2), back / forward (T.3), capture (T.4), devices (T.5), settings (T.6), tickets (T.7).
 import { useEffect, useState, type ReactNode } from 'react'
 import type { DeviceInfo } from '@shared/types'
 import { useStore } from '@/state/store'
-import { currentTrail, itemById, shortLabel, useData } from '@/state/data'
-import { openItem } from '@/state/open'
+import { itemById, shortLabel, useData } from '@/state/data'
+import { useHistory } from '@/state/open'
 import { run, tooltip } from '@/commands/registry'
 import { Keys, useWindowSize } from '@/components/ui'
 import { getEnv } from '@/state/env'
@@ -56,9 +56,10 @@ export function TopBar(): ReactNode {
   const open = useStore((s) => s.open)
   const { w } = useWindowSize()
   const devices = useDevices()
-  const chain = currentTrail(data?.trails ?? [])
   const words = useWords()
-  const crumbs = chain.slice(-4).map((id) => itemById(id)).filter(Boolean)
+  const hist = useHistory()
+  const prev = itemById(hist.list.slice(0, hist.at).reverse().find((id) => itemById(id)))
+  const next = itemById(hist.list.slice(hist.at + 1).find((id) => itemById(id)))
 
   return (
     <div className="topbar" data-spec-id="T">
@@ -69,29 +70,19 @@ export function TopBar(): ReactNode {
         {data && <span className="proj-dot" data-spec-id="PR.7" />}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{data?.project.name ?? 'mille-X'}</span> <span className="muted">▾</span>
       </button>
+      {/* T.3 · back / forward through what you've opened: the Reader reopens a paper where you left it */}
+      <div className="row-flex" data-spec-id="T.3" style={{ gap: 3, flexShrink: 0 }}>
+        <button className="btn icon" disabled={!prev} title={`${tooltip('nav.back')}${prev ? ` · ${shortLabel(prev)}` : ''}`} onClick={() => run('nav.back')}>
+          <IconText icon="back" label="Back" />
+        </button>
+        <button className="btn icon" disabled={!next} title={`${tooltip('nav.forward')}${next ? ` · ${shortLabel(next)}` : ''}`} onClick={() => run('nav.forward')}>
+          <IconText icon="forward" label="Forward" />
+        </button>
+      </div>
       <div className="search-box" data-spec-id="T.2" onClick={() => run('palette')} title={tooltip('palette')}>
         <Icon name="search" size={14} />
         <span className="t">{words ? 'Search items, notes, clips, or run a command' : ''}</span>
         <Keys k="Ctrl+K" />
-      </div>
-      <div className="trail" data-spec-id="T.3" title="Current trail · click to expand (O3)" onClick={() => open('trail')}>
-        <span style={{ color: 'var(--accent)' }}><Icon name="feet" size={15} /></span>
-        {crumbs.length === 0 && <span className="muted">No trail yet · open something</span>}
-        {crumbs.map((it, i) => (
-          <span key={it!.id} style={{ display: 'contents' }}>
-            {i > 0 && <span style={{ color: 'var(--faint)' }}>›</span>}
-            <span
-              className={`crumb${i === crumbs.length - 1 ? ' on' : ''}`}
-              title={it!.title}
-              onClick={(e) => {
-                e.stopPropagation()
-                openItem(it!)
-              }}
-            >
-              {shortLabel(it!).split(' · ')[0]}
-            </span>
-          </span>
-        ))}
       </div>
       <span className="spacer" />
       <ActiveTickets />

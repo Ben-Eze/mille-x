@@ -9,8 +9,12 @@ export interface Tab {
   title: string
   /** tab this one was opened from (TG trail grouping) */
   opener?: string
-  /** library item this tab was opened from (the map's opened-from link) */
+  /** library item this tab was followed from (a link on its page, or the Reader): saving links to it (links-v2) */
   from?: string
+  /** the page it was followed from (P4.9 why) */
+  fromUrl?: string
+  /** the search this tab came through (a search page, then a result): saving records `search “…”` */
+  search?: string
   /** library item this tab's page was saved as */
   itemId?: string
   detected?: ViewState['detected']
@@ -22,7 +26,7 @@ export interface Tab {
 interface BrowserState {
   tabs: Tab[]
   active: string | null
-  open(url: string, o?: { opener?: string; from?: string; itemId?: string; background?: boolean }): string
+  open(url: string, o?: { opener?: string; from?: string; fromUrl?: string; search?: string; itemId?: string; background?: boolean }): string
   close(id: string): void
   activate(id: string): void
   update(id: string, patch: Partial<Tab>): void
@@ -53,7 +57,7 @@ export const useTabs = create<BrowserState>((set, get) => ({
       get().activate(existing.id)
       return existing.id
     }
-    const tab: Tab = { id: `tab-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, url, title: url.replace(/^https?:\/\/(www\.)?/, ''), opener: o.opener, from: o.from, itemId: o.itemId }
+    const tab: Tab = { id: `tab-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, url, title: url.replace(/^https?:\/\/(www\.)?/, ''), opener: o.opener, from: o.from, fromUrl: o.fromUrl, search: o.search ?? searchQuery(url), itemId: o.itemId }
     set((s) => ({ tabs: [...s.tabs, tab], active: o.background ? s.active : tab.id }))
     persist(get())
     return tab.id
@@ -89,6 +93,18 @@ export function rootOf(tabs: Tab[], t: Tab): Tab {
     cur = p
   }
   return cur
+}
+
+/** The query of a search page (Google, Scholar, Bing, DuckDuckGo, arXiv, Semantic Scholar), if it is one. */
+export function searchQuery(url: string): string | undefined {
+  try {
+    const u = new URL(url)
+    if (!/(^|\.)(google\.[a-z.]+|scholar\.google\.[a-z.]+|bing\.com|duckduckgo\.com|arxiv\.org|semanticscholar\.org)$/.test(u.hostname)) return undefined
+    if (u.hostname.endsWith('arxiv.org') && !u.pathname.startsWith('/search')) return undefined
+    return (u.searchParams.get('q') ?? u.searchParams.get('query') ?? '').trim() || undefined
+  } catch {
+    return undefined
+  }
 }
 
 export const host = (url: string): string => {

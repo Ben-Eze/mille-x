@@ -8,7 +8,7 @@ import { focusPanes } from '@/state/layout'
 import { paneLabel } from '../registry'
 import { api, itemById, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
-import { host, rootOf, useTabs, type Tab } from '@/state/browser'
+import { host, rootOf, searchQuery, useTabs, type Tab } from '@/state/browser'
 import { WebView, viewSend } from '@/components/WebView'
 import { run, tooltip } from '@/commands/registry'
 import { Menu } from '@/components/ui'
@@ -91,7 +91,8 @@ export function Browser(): ReactNode {
       if ((useTabs.getState().shownBy[from] ?? resolveCopy('browser')) !== me) return
       const src = useTabs.getState().tabs.find((t) => t.id === from)
       const srcItem = src ? itemForUrl(useData.getState().data?.allItems ?? [], src) : undefined
-      open(url, { opener: from, from: srcItem?.id ?? src?.from })
+      // a link followed from this page: linked to its item (or what the page was followed from), and its search
+      open(url, { opener: from, from: srcItem?.id ?? src?.from, fromUrl: src?.url, search: src?.search })
     })
     const offDl = window.millex?.on<DownloadEvent>('download:done', (e) => resolveCopy('browser') === me && setDl(e))
     const onOpen = (e: Event): void => {
@@ -100,7 +101,7 @@ export function Browser(): ReactNode {
       const cur = useTabs.getState()
       const existing = cur.tabs.find((t) => t.url === d.url)
       if (existing) activate(existing.id)
-      else open(d.url, { from: d.from, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
+      else open(d.url, { from: d.from, fromUrl: d.from ? itemById(d.from)?.url : undefined, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
     }
     window.addEventListener('millex:browser-open', onOpen)
     return () => {
@@ -119,7 +120,8 @@ export function Browser(): ReactNode {
     setBusy(true)
     try {
       const page = (await window.millex?.invoke<{ meta: Record<string, string[]> } | undefined>('view:meta', tab.id))?.meta
-      const it = await api<Item>('ingest:save', tab.url, { openedFrom: tab.from, meta: page, how: tab.from ? 'link' : 'open' })
+      // links-v2: linked only when the page was followed from something (P4.9 why), or came from a search
+      const it = await api<Item>('ingest:save', tab.url, tab.from ? { openedFrom: tab.from, meta: page, how: 'link', why: tab.fromUrl ? { url: tab.fromUrl } : {} } : { meta: page, how: tab.search ? 'search' : 'open', why: tab.search ? { query: tab.search } : undefined })
       update(tab.id, { itemId: it.id })
       useData.getState().setCurrent(it.id)
       toast(`Saved · ${shortLabel(it)}${it.file ? ' · PDF in papers\\' : ''}`, 'ok')
@@ -138,12 +140,12 @@ export function Browser(): ReactNode {
       const u = new URL(tab.url)
       u.searchParams.set('t', `${t}s`)
       useStore.getState().addClip({ tag: 'VIDEO', text: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · ${tab.title}`, src: host(tab.url), url: u.toString(), locator: String(t), srcPane: 'browser', srcItem: item?.id })
-      return toast('Moment clipped to the shelf (timestamped link)', 'ok')
+      return toast('Moment pinned to the clipboard history (timestamped link)', 'ok')
     }
     const sel = String((await window.millex?.invoke('view:exec', tab.id, 'window.getSelection().toString()')) ?? '').trim()
     if (!sel) return toast('Select some text on the page first', 'info')
     useStore.getState().addClip({ tag: 'TEXT', text: sel.slice(0, 4000), src: item ? shortLabel(item) : host(tab.url), url: tab.url, srcPane: 'browser', srcItem: item?.id })
-    toast('Clipped to the shelf', 'ok')
+    toast('Pinned to the clipboard history', 'ok')
   }
 
   // Commands routed here (Ctrl+S, Ctrl+Shift+C, Ctrl+T, Ctrl+Shift+G).
@@ -154,7 +156,7 @@ export function Browser(): ReactNode {
       if (c === 'save') void save()
       if (c === 'clip') void clip()
       if (c === 'newTab') {
-        open(START, { from: useData.getState().current ?? undefined })
+        open(START)
         setEditing(true)
         setAddr('')
       }
@@ -167,7 +169,7 @@ export function Browser(): ReactNode {
     return () => window.removeEventListener('millex:browser-cmd', onCmd)
   })
 
-  // The page you're looking at is the current item (default "opened from" for captures).
+  // The page you're looking at is the current item (Around follows it).
   useEffect(() => {
     if (item && useData.getState().current !== item.id) useData.getState().setCurrent(item.id)
   }, [item?.id, active])
@@ -176,7 +178,9 @@ export function Browser(): ReactNode {
     const t = useTabs.getState().tabs.find((x) => x.id === s.id)
     if (!t) return
     const urlChanged = !!s.url && s.url !== t.url
-    update(s.id, { url: s.url || t.url, title: s.title || t.title, loading: s.loading, canBack: s.canBack, canForward: s.canForward, ...(s.detected ? { detected: s.detected } : {}), ...(urlChanged ? { itemId: undefined } : {}) })
+    // a search page sets the tab's search; the result you click next keeps it
+    const q = urlChanged ? searchQuery(s.url) : undefined
+    update(s.id, { url: s.url || t.url, title: s.title || t.title, loading: s.loading, canBack: s.canBack, canForward: s.canForward, ...(s.detected ? { detected: s.detected } : {}), ...(urlChanged ? { itemId: undefined } : {}), ...(q ? { search: q } : {}) })
   }
 
   const maxTabs = ctx.width < 700 ? 3 : 7
@@ -203,7 +207,7 @@ export function Browser(): ReactNode {
           <Menu align="right" width={160} trigger={(o) => <button className="btn" data-spec-id="TG.3" onClick={o}>{st.groupBy} ▾</button>}>
             {(close2) => (['Trail', 'Site', 'Type'] as const).map((g) => <div key={g} className={`menu-item${g === st.groupBy ? ' sel' : ''}`} onClick={() => { set({ groupBy: g }); close2() }}>{g}</div>)}
           </Menu>
-          <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" title="Trail tree" onClick={() => run('group.tree')}><IconText icon="tree" label="Tree" /></button>
+          <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" title="Tab tree" onClick={() => run('group.tree')}><IconText icon="tree" label="Tree" /></button>
         </div>
       )}
       <div data-spec-id="TG.2" style={{ display: 'flex', gap: 3, padding: '5px 8px 0', background: 'var(--bg-canvas)', flexShrink: 0, overflow: 'hidden' }}>
@@ -233,10 +237,11 @@ export function Browser(): ReactNode {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               const url = toUrl(addr)
+              // an address you type starts afresh: not linked to what this tab was followed from (links-v2)
               if (tab) {
-                update(tab.id, { url, itemId: undefined })
+                update(tab.id, { url, itemId: undefined, from: undefined, fromUrl: undefined, search: searchQuery(url) })
                 viewSend('view:navigate', tab.id, url)
-              } else open(url, { from: useData.getState().current ?? undefined })
+              } else open(url)
               ;(e.target as HTMLInputElement).blur()
             }
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur()
@@ -251,11 +256,14 @@ export function Browser(): ReactNode {
           </div>
         )}
       </div>
-      {tab && fromItem && (
-        <div className="row-flex muted" style={{ padding: '4px 12px', borderBottom: '1px solid var(--line)', fontSize: 11, flexShrink: 0 }}>
-          Opened from:
-          <span className="chip" style={{ color: 'var(--text)', cursor: 'pointer' }} onClick={() => update(tab.id, { from: undefined })} title="Clear for a fresh trail">{shortLabel(fromItem)} ×</span>
-          {!ctx.narrow && 'Links you follow from here inherit it.'}
+      {tab && (fromItem || tab.search) && !item && (
+        <div className="row-flex" data-spec-id="P4.9" style={{ padding: '4px 12px', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
+          {/* P4.9 · what saving this page will link it to */}
+          <span className="from-chip" title={fromItem ? `Followed from ${fromItem.title} · saving links it` : `From your search · saving records it`} onClick={() => fromItem && openItem(fromItem)}>
+            <Icon name="back" size={11} />
+            <span className="t">{fromItem ? `${shortLabel(fromItem).split(' · ')[0]} · link` : `search “${tab.search}”`}</span>
+            <span className="x" title="Don't link this page" onClick={(e) => { e.stopPropagation(); update(tab.id, { from: undefined, fromUrl: undefined, search: undefined }) }}><Icon name="close" size={10} /></span>
+          </span>
         </div>
       )}
       {dl && (
@@ -265,7 +273,7 @@ export function Browser(): ReactNode {
           {dl.pdf && (item && !item.file ? (
             // P2.5 one work, one item: the PDF of the page you saved joins that item (link + PDF)
             <>
-              <button className="btn" title="A separate item, opened from this one" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item.id, separate: true }); setDl(null); toast(`Added · ${shortLabel(it)}`, 'ok') }}>Add as a new item</button>
+              <button className="btn" title="A separate item, opened from this one" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, openedFrom: item.id, how: 'link', why: { url: dl.url }, separate: true }); setDl(null); toast(`Added · ${shortLabel(it)}`, 'ok') }}>Add as a new item</button>
               <button className="btn pri" title="One item with both: read online, or the PDF offline with highlights" onClick={async () => { const it = await api<Item>('ingest:file', dl.path, { move: true, attachTo: item.id }); setDl(null); toast(`PDF saved to ${shortLabel(it)} · offline and highlights`, 'ok'); openItem(it) }}>Save as this item's PDF</button>
             </>
           ) : (
@@ -340,7 +348,7 @@ function Start({ onGo }: { onGo: (u: string) => void }): ReactNode {
       <div className="row-flex" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
         {sites.map(([n, u]) => <button key={u} className="btn" onClick={() => onGo(u)}>{n}</button>)}
       </div>
-      <span className="muted" style={{ fontSize: 12, maxWidth: 480, textAlign: 'center', lineHeight: 1.5 }}>Sign in once (university SSO, Overleaf, LinkedIn): the session is kept. Links you open become tabs grouped by the trail they came from.</span>
+      <span className="muted" style={{ fontSize: 12, maxWidth: 480, textAlign: 'center', lineHeight: 1.5 }}>Sign in once (university SSO, Overleaf, LinkedIn): the session is kept. Links you open become tabs grouped by the page they came from.</span>
     </div>
   )
 }

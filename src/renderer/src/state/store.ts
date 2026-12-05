@@ -10,7 +10,7 @@ import { action, log } from './logs'
 import { claim, isLocal, isRemote, isWorkspace, returnToMain, useWindows } from './windows'
 
 export type OverlayId =
-  | 'palette' | 'capture' | 'trail' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
+  | 'palette' | 'capture' | 'clips' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
   | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket' | 'imgLatex'
 
 export interface Overlay {
@@ -47,10 +47,15 @@ export interface PaneStates {
     sel: string | null
     scope: 'project' | 'all'
     downloadToast: boolean
-    view: 'list' | 'tree' | 'web'
-    zoom: 'Themes' | 'Threads' | 'Items' | 'Detail'
+    /** P1.1 · 'tree' is the old name of Journeys (read as 'journeys') */
+    view: 'list' | 'journeys' | 'web' | 'tree'
+    /** P1.7 / P1.2 · the Map's two views */
+    lens: 'around' | 'everything'
+    /** P1.7 · the paper Around is about; null = the one you're reading (follows the Reader) */
+    focus: string | null
+    /** P1.2 · themes folded to one line in Everything */
+    closed: string[]
     detail: string | null
-    focusTrail: boolean
   }
   browser: { group: number; tab: number; groupBy: 'Trail' | 'Type' | 'Site' | 'Manual'; tree: boolean; saved: string[]; /** ST.5: the tab this copy shows (copies share one set of tabs) */ tabId?: string }
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
@@ -71,7 +76,7 @@ export interface PaneStates {
 }
 
 export const DEFAULT_PANES: PaneStates = {
-  library: { filter: 'All', sel: null, scope: 'project', downloadToast: true, view: 'list', zoom: 'Items', detail: null, focusTrail: false },
+  library: { filter: 'All', sel: null, scope: 'project', downloadToast: true, view: 'list', lens: 'around', focus: null, closed: [], detail: null },
   browser: { group: 0, tab: 0, groupBy: 'Trail', tree: false, saved: [] },
   reader: { doc: '', tab: 'refs', side: true, status: 'Reading', hover: false, strip: null, hlOutline: false },
   notes: { note: 'toy', preview: true, kind: 'All', atMenu: false, list: true },
@@ -137,10 +142,6 @@ export interface State {
   panes: PaneStates & Record<PaneId, unknown>
   /** the copy of each type you used last: where 'open a paper' etc. go when you're not looking at one */
   lastOf: Partial<Record<PaneType, PaneId>>
-  trailPos: number | null
-  shelfOpen: boolean
-  shelfFilter: string
-  shelfQuery: string
   hoverClip: Clip | null
   overlay: Overlay | null
   toasts: Toast[]
@@ -212,7 +213,6 @@ export interface State {
   togglePinClip(id: string): void
   removeClip(id: string): void
   setProject(id: string): void
-  trailJump(i: number): void
   setKey(command: string, keys: string | null): void
   setDev(open: boolean): void
 }
@@ -233,10 +233,6 @@ export const useStore = create<State>((set, get) => ({
     ...(isWorkspace ? {} : loadCopies())
   } as State['panes'],
   lastOf: {},
-  trailPos: null,
-  shelfOpen: false,
-  shelfFilter: 'All',
-  shelfQuery: '',
   hoverClip: null,
   overlay: null,
   toasts: [],
@@ -467,7 +463,6 @@ export const useStore = create<State>((set, get) => ({
     set({ overlay: null })
     api('project:switch', slug).then(() => get().toast(`Switched project · panes show this project only`, 'info'))
   },
-  trailJump: (i) => set({ trailPos: i }),
   setKey: (command, keys) => {
     const km = { ...get().keymap }
     if (keys === null) delete km[command]

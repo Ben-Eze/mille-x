@@ -1,4 +1,5 @@
-// P2 · Library: everything you've saved, as a list (P2.3), a tree by "opened from", or the map (P1, Web view).
+// P2 · Library: everything you've saved, as a list (P2.3), your Journeys (P1.8: what you followed, by session), or
+// the Map (P1: Around one paper, or Everything).
 // Add (P2.1), filters (P2.2), drawer (P2.4), duplicates (P2.5), bulk actions, scope (PR.3).
 // P2.5 one work, one item: a paper can be a link (light reading), a PDF (offline, highlights), or both.
 // P2.3 columns: Last opened (the default sort, most recent first) and widths you drag, remembered on this computer.
@@ -16,7 +17,8 @@ import { run } from '@/commands/registry'
 import { Menu, Seg } from '@/components/ui'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
 import { IconText } from '@/components/icons'
-import { TreeView, WebView, depthOf, treeOrder } from '../map/Map'
+import { WebView, depthOf, treeOrder } from '../map/Map'
+import { Journeys } from '../map/Journeys'
 
 const isDoc = (r: Item): boolean => r.type === 'paper' || r.type === 'pdf' || r.type === 'web'
 
@@ -103,7 +105,7 @@ export function Library(): ReactNode {
         : matching.sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'status' ? a.status.localeCompare(b.status) : b.added.localeCompare(a.added)))
   const sel = st.sel ? itemById(st.sel) : undefined
   const members = new Set(data?.project.members ?? [])
-  const view = st.view ?? 'list'
+  const view = st.view === 'tree' ? 'journeys' : st.view ?? 'list'
 
   const bulk = async (patch: Partial<Item>): Promise<void> => {
     await Promise.all(checked.map((id) => api('item:update', id, patch)))
@@ -198,9 +200,9 @@ export function Library(): ReactNode {
         }
       />
       <div className="toolbar">
-        <Seg spec="P1.1" options={['list', 'tree', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: <IconText icon="list" label="List" />, tree: <IconText icon="tree" label="Tree" />, web: <IconText icon="graph" label="Map" /> }} titles={{ list: 'List', tree: 'Tree', web: 'Map' }} />
+        <Seg spec="P1.1" options={['list', 'journeys', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: <IconText icon="list" label="List" />, journeys: <IconText icon="feet" label="Journeys" />, web: <IconText icon="graph" label="Map" /> }} titles={{ list: 'List · L', journeys: 'Journeys: what you followed, by session · J', web: 'Map · M' }} />
         <Seg spec="PR.3" options={['project', 'all'] as const} value={st.scope} onChange={(v) => set({ scope: v })} labels={{ project: ctx.tbNarrow ? 'Project' : `This project · ${data?.items.length ?? 0}`, all: ctx.tbNarrow ? 'All' : `All projects · ${data?.allItems.length ?? 0}` }} />
-        {view !== 'web' && <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />}
+        {view === 'list' && <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />}
         <span className="grow" />
         {view === 'list' && checked.length > 0 && (
           <>
@@ -228,6 +230,10 @@ export function Library(): ReactNode {
         <div className="pane-body">
           <WebView />
         </div>
+      ) : view === 'journeys' ? (
+        <div className="pane-body">
+          <Journeys />
+        </div>
       ) : (
         <div className="pane-body" style={{ flexDirection: 'row', outline: dropOver ? '2px dashed var(--accent)' : undefined, outlineOffset: -4 }} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list')) { e.preventDefault(); setDropOver(true) } }} onDragLeave={() => setDropOver(false)} onDrop={onDrop}>
           {!ctx.tiny && (
@@ -244,8 +250,6 @@ export function Library(): ReactNode {
             {pairs.length > 0 && (st.filter === 'Duplicates' ? <DupList pairs={pairs} onNotSame={notSame} /> : <DupBanner n={pairs.length} onReview={() => set({ filter: 'Duplicates' })} />)}
             {pool.length === 0 ? (
               <Empty />
-            ) : view === 'tree' ? (
-              <TreeView items={matching} />
             ) : st.filter === 'Duplicates' ? null : (
               <table className="grid cols" style={titleFixed ? { width: fixedSum, minWidth: '100%' } : { minWidth: fixedSum + 160 }}>
                 <thead>

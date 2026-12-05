@@ -66,7 +66,7 @@ export function openRef(r: TicketRef): void {
     s.setPane('code', { file: r.file, sel: r.line ? [r.line, r.line] : null })
     return s.openPane('code')
   }
-  if (r.kind === 'clip') return useStore.setState({ shelfOpen: true, shelfQuery: r.label.slice(0, 20) })
+  if (r.kind === 'clip') return s.open({ id: 'clips', props: { q: r.label.slice(0, 20) } })
 }
 
 const quote = (text: string, src: string): string => `> ${text.trim().replace(/\r?\n/g, '\n> ')}\n>\n> — ${src}\n`

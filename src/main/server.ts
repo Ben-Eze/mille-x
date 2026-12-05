@@ -517,8 +517,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const isUrl = /^(https?:\/\/|10\.\d{4,}|arxiv:|\d{4}\.\d{4,5})/i.test(b.text.trim())
       D.addClip(slug, { tag: isUrl ? 'LINK' : 'PHONE', text: b.text.slice(0, 4000), src: `From ${devices.get(device)?.name ?? 'phone'}`, device: devices.get(device)?.kind === 'ipad' ? 'ipad' : 'phone', locator: `capture:${b.id}`, srcItem: b.attach === 'Pick item' ? b.item : undefined })
       if (isUrl) {
-        const trailFrom = b.attach === 'Current trail' ? D.trails(slug).slice(-1)[0]?.item : b.attach === 'Pick item' ? b.item : undefined
-        save(b.text.trim(), { openedFrom: trailFrom, how: 'phone', tags: ['phone', ...(b.attach === 'Inbox' ? ['inbox'] : [])] }).then(broadcast).catch((e) => log('warn', 'D2', `capture ingest failed: ${(e as Error).message}`))
+        // links-v2: only an item you picked on the phone links it; never what happens to be open on the laptop
+        const picked = b.attach === 'Pick item' ? b.item : undefined
+        save(b.text.trim(), { openedFrom: picked, how: picked ? 'picked' : 'phone', tags: ['phone', ...(b.attach === 'Inbox' ? ['inbox'] : [])] }).then(broadcast).catch((e) => log('warn', 'D2', `capture ingest failed: ${(e as Error).message}`))
       }
       log('info', 'D2', `capture from ${devices.get(device)?.name}: ${b.text.slice(0, 40)}`)
       broadcast()

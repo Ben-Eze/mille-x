@@ -129,8 +129,8 @@ export function Claude(): ReactNode {
           )}
           <div className="row-flex">
             <button className="btn pri" title={tooltip('claude.handover')} onClick={() => set({ ctxOpen: !st.ctxOpen })}>Hand over context ▾</button>
-            <button className="btn" title={tooltip('claude.catch')} onClick={() => run('claude.catch')}>Catch reply → shelf</button>
-            {!ctx.narrow && <span className="muted" style={{ fontSize: 11, marginLeft: 'auto' }}>Copy a reply, then Catch · drop shelf cards here to paste</span>}
+            <button className="btn" title={tooltip('claude.catch')} onClick={() => run('claude.catch')}>Catch reply</button>
+            {!ctx.narrow && <span className="muted" style={{ fontSize: 11, marginLeft: 'auto' }}>Copy a reply, then Catch · Ctrl+Shift+V pastes from your clipboard history</span>}
           </div>
         </div>
       </div>

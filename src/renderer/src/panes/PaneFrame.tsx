@@ -83,14 +83,16 @@ interface HeaderProps {
   chip?: ReactNode
   /** pane-specific buttons, shown before the standard ones */
   actions?: ReactNode
-  /** standard research buttons: Add to map, Cite, Clip → shelf */
+  /** P4.9 · shown after the chip (the "from" chip) */
+  extra?: ReactNode
+  /** standard research buttons: Add to map, Cite */
   research?: boolean
   /** extra items for the ⋯ menu */
   more?: { label: string; run: () => void; keys?: string }[]
   spec?: string
 }
 
-export function PaneHeader({ title, chip, actions, research = true, more = [], spec }: HeaderProps): ReactNode {
+export function PaneHeader({ title, chip, extra, actions, research = true, more = [], spec }: HeaderProps): ReactNode {
   const ctx = usePaneCtx()
   const m = META[ctx.type]
   const s = useStore.getState
@@ -98,8 +100,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
   const n = copyNo(ctx.id)
   const std = [
     { label: 'Add to map', id: 'map.add', icon: 'addmap' },
-    { label: 'Cite', id: 'cite.copy', icon: 'quote' },
-    { label: 'Clip → shelf', id: 'clip', icon: 'scissors' }
+    { label: 'Cite', id: 'cite.copy', icon: 'quote' }
   ] satisfies { label: string; id: string; icon: IconName }[]
   const folded = ctx.narrow && research
   return (
@@ -122,6 +123,7 @@ export function PaneHeader({ title, chip, actions, research = true, more = [], s
         {n > 1 && <span className="copy-no" title={`${m.name} ${n}: another copy of ${m.name} (ST.5)`}>{n}</span>}
         {typeof title === 'string' || typeof title === 'number' ? <strong>{title}</strong> : title}
         {chip && !ctx.tiny && <span className="chip" style={{ minWidth: 0 }}>{chip}</span>}
+        {extra}
       </div>
       <div className="ph-actions">
         {actions}

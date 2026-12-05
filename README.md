@@ -41,7 +41,7 @@ and the Python/Jupyter extensions once (shared by every mille-X copy, in `%LOCAL
 this computer only. **VS Code | Simple** in the pane header switches to the built-in lightweight editor.
 
 **Your normal VS Code:** Ctrl+K › “Install the VS Code extension” (installs it properly, as a .vsix), then reload
-VS Code. Select code and press Ctrl+Alt+Shift+C (or right-click › Clip selection) to put it on the mille-X shelf with
+VS Code. Select code and press Ctrl+Alt+Shift+C (or right-click › Clip selection) to put it in the mille-X clipboard history with
 file:line; the Code pane shows your active file. It finds mille-X by itself (installed app or Dev).
 
 **Try it without touching your real folders:** `npx electron . --sandbox` uses a throwaway research folder in your
@@ -53,19 +53,22 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
   Crossref, YouTube, GitHub or the page itself; open-access PDFs downloaded to `papers\<citekey>.pdf`.
 - **Library and bibliography**: items as plain JSON, editable, filters, BibTeX import/export, APA/IEEE/Harvard.
 - **Reader**: PDF.js with selectable text, highlights and notes saved as sidecar files, reference list parsing,
-  hover a citation `[n]` to see and open it (the opened paper joins your trail).
-- **Browser**: real tabs with persistent sign-ins, tab groups by trail, Save / Clip on any page, download catch.
-- **Trail and map**: every "opened from" is recorded; the map builds itself, with themes, threads, manual links,
-  drag to arrange, and suggestions (papers cited by several of yours).
+  hover a citation `[n]` to see and open it (the opened paper records why: `ref [n] · p. N`).
+- **Browser**: real tabs with persistent sign-ins, tab groups by opener, Save / Clip on any page, download catch.
+- **Journeys and map**: a link is made only when you follow one (a citation, a link, a search result, a quote), with
+  why; ← → (Ctrl+← →) step back through what you read. Journeys shows your reading by session; the Map shows
+  Around one paper (what it cites, what cites it, what's Missing; also live in a side column) or Everything by topic.
+- **Clipboard history**: Ctrl+Shift+V pastes any recent copy, with where it came from; a passage copied from a paper
+  pastes into a note as a quote with its citation.
 - **Notes**: markdown files edited live in CodeMirror 6 (bullets, checklists, code blocks, KaTeX maths), `@cite`,
   `[[links]]`, clip embeds, backlinks, photos from the phone.
 - **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai
-  embedded, Hand over context writes CONTEXT.md, Catch reply puts Claude's answer on the shelf.
-- **Code**: VS Code inside the pane (Explorer, editor, terminal, notebooks; file:line links from the shelf open in
+  embedded, Hand over context writes CONTEXT.md, Catch reply puts Claude's answer in the clipboard history.
+- **Code**: VS Code inside the pane (Explorer, editor, terminal, notebooks; file:line clips open in
   it), or the simple editor: project code folders, CodeMirror 6 editor with save, clip lines, Open in VS Code at the line, run, clone repos.
 - **Write**: Overleaf embedded, Insert cite, references.bib sync.
 - **Outputs**: web pages and PDFs from notes, slide decks from a thread, present full screen.
-- **Companions**: phone capture with an offline queue, voice notes and photos, shared shelf, iPad reading list with
+- **Companions**: phone capture with an offline queue, voice notes and photos, shared clipboard history, iPad reading list with
   Pencil ink that appears in the laptop's Reader; secure address via Tailscale so they work offline and over HTTPS.
 - **Search**: full-text index of papers, notes and clips (SQLite FTS5, a per-computer cache) in the palette.
 - **Board** (Alt+0): Backlog / To do / Doing / Done tickets as `.md` files; Ctrl+Alt+N from anywhere quotes the
@@ -109,7 +112,7 @@ Search doesn't index tickets or YouTube transcripts yet (the palette finds ticke
 | `design/` | Mockup sources (`.dc.html`) and the HTML renderer the demo videos were made with |
 | `src/main/` | Electron main process: storage (`data.ts`), ingest, web views, terminals, outputs, companion server |
 | `src/preload/` | The typed bridge exposed to the UI as `window.millex` (types in `src/shared/api.ts`) |
-| `src/renderer/src/shell/` | Top bar (T), rail (L), stage + layouts (ST, ST.4), shelf (SH) |
+| `src/renderer/src/shell/` | Top bar (T), rail (L), stage + layouts (ST, ST.4), clipboard history overlay is in `overlays/Clips.tsx` (SH) |
 | `src/renderer/src/panes/` | P1–P10, one folder each |
 | `src/renderer/src/overlays/` | O1–O8 and the panels (devices, settings, projects) |
 | `src/renderer/src/commands/` | Command registry and default keys (K) |
