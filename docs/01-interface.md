@@ -561,7 +561,10 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
     Crossref, YouTube, GitHub or the page); type to rename it;
   - cursor on a link → edit its address or name, open it, or remove it (keeps the text).
   Enter writes the link, Esc leaves the note as it was, a click outside keeps what's typed. A DOI or arXiv id typed as
-  the address becomes its link. **Fastest:** select text and paste a URL over it: the text becomes the link.
+  the address becomes its link. **Fastest:** select text and paste a URL over it: the text becomes the link. Paste a
+  web address on its own and it names itself: it goes in as pasted (pulsing while the title is read), then becomes
+  `[Page title](url)` (the library's title, or the page's own). `Ctrl+Z` gives back the bare address; if you edit it
+  meanwhile, or the title can't be read, it's left as it is. Not inside code, maths or hand-written `(…` / `[…`.
 - **P5.10 Right-click menu (Edit mode):** the top bar's formatting as icons (bold and italic too when text is selected:
   list, tasks, code, inline / block maths, image → LaTeX), headings H1 H2 H3 ¶, Link (or, on a link: open in mille-X /
   default browser, edit, copy address, remove), cut / copy / paste. Each entry is a registered command, so its key is

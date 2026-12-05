@@ -144,5 +144,8 @@ export function urlAtEvent(view: EditorView, e: MouseEvent): string | null {
 
 export const linkTheme = {
   '.cm-md-link': { color: '#7FB8FF', textDecoration: 'underline', textDecorationColor: 'rgba(127,184,255,.45)', textUnderlineOffset: '3px', cursor: 'text' },
-  '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: '#7FB8FF' }
+  '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: '#7FB8FF' },
+  // a pasted address while its page's title is being read
+  '.cm-md-link-pending': { animation: 'millex-link-wait 1s ease-in-out infinite alternate' },
+  '@keyframes millex-link-wait': { from: { opacity: '1' }, to: { opacity: '0.45' } }
 }
