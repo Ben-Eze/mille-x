@@ -1032,6 +1032,8 @@ DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
                            · [Open VS Code] · ×), kept until dismissed; a system notification too when mille-X
                            isn't in front. Claude runs `node scripts/notify.mjs "…"` (e.g. "Feature implemented,
                            ready to merge/build"), which drops <settings>/messages/<id>.json; dismissed → seen/.
+                           Several stack in one card's space: newest on top, older ones peek out under it;
+                           [2/4] steps to the next older one, the bin clears them all.
                            So VS Code can stay closed while Claude works.
 ```
 

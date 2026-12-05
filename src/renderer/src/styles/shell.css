@@ -214,7 +214,11 @@
 .away .label { padding: 0 4px; }
 
 /* DV.6 · messages from Claude Code */
-.dev-msgs { position: fixed; top: 52px; right: 16px; z-index: 96; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; width: 340px; }
+.dev-msgs { position: fixed; top: 52px; right: 16px; z-index: 96; width: 340px; }
+.dev-msgs .dev-msg { position: relative; z-index: 1; }
+.dev-msg-peek { position: absolute; left: 0; right: 0; height: 24px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-left: 3px solid #D97757; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.dev-msg-tools { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+.dev-msg-count { font-size: 10.5px; padding: 1px 4px; min-width: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .dev-msg {
   width: 100%; display: flex; gap: 10px; align-items: flex-start; background: var(--bg-pane); border: 1px solid var(--line-strong);
   border-left: 3px solid #D97757; border-radius: 10px; padding: 10px 10px 10px 12px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); font-size: 13px;
