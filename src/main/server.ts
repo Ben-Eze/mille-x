@@ -22,7 +22,7 @@ import { checkCode, openCode, type PairCode } from './pairCode'
 import * as C from './companionApi'
 import { trackRoute } from './track'
 import { buildVsix } from './vsix'
-import { agenda, pressing } from '@shared/widget'
+import { agenda, pressing, runway, weekLine } from '@shared/widget'
 import { widgetScript, widgetScriptVersion } from './widgetScript'
 import { calendarData } from './calendar'
 import { execFile } from 'node:child_process'
@@ -440,14 +440,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (url.pathname === '/api/widget') {
       const cur = D.currentProject().slug
       const projects = D.listProjects().map((p) => ({ name: p.name, slug: p.slug, colour: p.colour, tickets: D.listTickets(p.slug) }))
-      // the calendar's next two weeks (P12), for a widget with Parameter "calendar"
+      // the calendar's next two weeks (P12), for a widget with Parameter "calendar"; the board's week runway
       let days: ReturnType<typeof agenda> = []
+      let week: ReturnType<typeof runway> = []
       try {
-        days = agenda(calendarData())
+        const cal = calendarData()
+        days = agenda(cal)
+        week = runway(cal)
       } catch (e) {
         log('warn', 'DS.9', `widget: calendar unreadable: ${(e as Error).message}`)
       }
-      return json(res, 200, { ...pressing(projects, cur), days, script: widgetScriptVersion() })
+      return json(res, 200, { ...pressing(projects, cur), days, week, weekLine: week.length ? weekLine(week) : '', script: widgetScriptVersion() })
     }
     if (url.pathname === '/api/widget.js') {
       // the address this device reached the laptop at (Tailscale's ….ts.net is HTTPS)

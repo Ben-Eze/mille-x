@@ -948,18 +948,23 @@ DS
 │                              Doing (★ first) › high priority › the top 3 of To do; a deadline still to come
 │                              shows beside it
 │                   Coming up  deadlines and reminders in the next 14 days not already in Now, soonest first
-│                   Summaries  every project with something on it, most pressing first (overdue › ringing / due ›
-│                              dated › doing), in its colour: "1 overdue · 3 reminders · 1 deadline · 1 doing"
-│                              (reminders and deadlines = the next 14 days; "2 to do" only when nothing is dated);
-│                              red when something's overdue or due, yellow when a reminder rings; the same line for
-│                              all projects together. Header: "All projects" (one project: its name)
-│                   sizes: small = the total + a line per project (3, or 2 and "+N more projects"); one project:
-│                   its counts + top 3 titles · medium = the total + a row per project (counts on the right), room
-│                   left = the most pressing tickets · large = the total, Now grouped under each project's row,
-│                   then Coming up · extra large (iPad) = the total + a column per project (top 3; the rest as a
-│                   line below), each its Now and Coming up · Lock Screen: inline = the total · rectangular =
-│                   "Project: counts" per project · circular = count of Now. Tap a row = that ticket (in Safari:
-│                   ?section=board&ticket=KEY; iOS can't open a Home Screen web app from a link)
+│                   Runway     the board widget at every size (Home Screen): a "late" column (overdue deadlines),
+│                              then today and the next 6 days, every project and the calendar together. Ticket
+│                              deadlines = squares, reminders = rings (the project's colour; ringing = filled yellow,
+│                              overdue = red), events = bars (the event type's colour); what's over today left out;
+│                              a ringing reminder from an earlier day sits on today; too many for a column: "+N"
+│                   sizes: small = the most pressing line (late / ringing / due › the next timed thing › what
+│                   you're doing) + the runway + "Nothing late · 2 ROM reminders Mon" · medium = the top ticket
+│                   of Now large (label, title up to 3 lines, project) and "Next" on the left, the runway with
+│                   dates on the right · large = header "This week", the runway with day names, what you're doing,
+│                   then the days listed (Late, Today, Sun 6…) · extra large (iPad) = the runway across, the days
+│                   on the left, Now on the right · small and medium leave out the header (room) · Lock Screen:
+│                   inline = the total ("3 reminders · 1 doing") · rectangular = "Project: counts" per project ·
+│                   circular = count of Now. Tap a row = that ticket (in Safari: ?section=board&ticket=KEY; iOS
+│                   can't open a Home Screen web app from a link), an event = the calendar
+│                   Summaries  every project with something on it, most pressing first, in its colour ("1 overdue ·
+│                              3 reminders · 1 deadline · 1 doing"; reminders and deadlines = the next 14 days):
+│                              used by the Lock Screen
 │                   Calendar   the same script with Parameter "calendar": the calendar's next 14 days (P12.3 agenda:
 │                              "Today", "Tomorrow", "This Sunday (6th Dec)"…, days with nothing left out, what's over
 │                              today left out): time · type mark (👥 📞 ⚑ 🔔…) · title, the project's colour as a bar;

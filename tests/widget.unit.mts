@@ -92,3 +92,49 @@ import { agenda } from '../src/shared/widget.ts'
   assert.notEqual(days[0].entries[0].colour, days[2].entries[0].colour, 'a project event takes its colour')
   console.log('agenda ok')
 }
+
+// DS.9 week runway
+import { runway, weekLine } from '../src/shared/widget.ts'
+{
+  const now = new Date(2026, 11, 4, 22, 0) // Fri 4 Dec, 22:00 (local)
+  const at = (d: number, h: number, m = 0): string => new Date(2026, 11, d, h, m).toISOString()
+  const ev = (id: string, o: Record<string, unknown>) => ({ id, title: id, type: 'other', created: at(1, 9), updated: at(1, 9), ...o })
+  const data = {
+    events: [
+      ev('pub', { type: 'social', start: at(4, 20), end: at(4, 21) }), // over
+      ev('cake', { type: 'birthday', start: at(4, 23) }),
+      ev('lab social', { type: 'social', start: new Date(2026, 11, 5).toISOString(), end: new Date(2026, 11, 6).toISOString(), allDay: true }),
+      ev('Diana', { start: at(5, 17, 30), end: at(5, 18, 30) }),
+      ev('next fortnight', { start: at(20, 9) })
+    ],
+    tickets: [
+      { slug: 'rom', key: 'R-1', title: 'Clean up', status: 'backlog', remind: at(7, 9) },
+      { slug: 'rom', key: 'R-2', title: 'Benchmark', status: 'backlog', remind: at(7, 12) },
+      { slug: 'm', key: 'M-1', title: 'Abstract', status: 'todo', deadline: at(2, 17) }, // overdue, before today
+      { slug: 'm', key: 'M-2', title: 'Old ping', status: 'todo', remind: at(3, 9) }, // still ringing from yesterday
+      { slug: 'm', key: 'M-3', title: 'Seen', status: 'todo', remind: at(3, 9), remindSeen: at(3, 10) },
+      { slug: 'm', key: 'M-4', title: 'Done one', status: 'done', deadline: at(8, 9) }
+    ],
+    projects: [{ slug: 'rom', name: 'ROM', colour: 'slate' }, { slug: 'm', name: 'Misc' }]
+  } as never
+  const wk = runway(data, now)
+  assert.equal(wk.length, 8, 'late + 7 days')
+  assert.deepEqual(wk.map((c) => c.letter), ['!', 'F', 'S', 'S', 'M', 'T', 'W', 'T'])
+  assert.deepEqual(wk[0].marks.map((m) => [m.title, m.alert]), [['Abstract', '#FF8A8A']])
+  assert.deepEqual(wk[1].marks.map((m) => m.title), ['Old ping', 'cake'], 'ringing first; the pub is over')
+  assert.equal(wk[1].marks[0].alert, '#F2D16B')
+  assert.equal(wk[1].name, 'Today')
+  assert.equal(wk[1].short, 'Fri')
+  assert.deepEqual(wk[2].marks.map((m) => [m.title, m.time]), [['lab social', 'all day'], ['Diana', '17:30–18:30']])
+  assert.equal(wk[2].marks[0].colour, '#EA7FA0', 'events take their type colour')
+  assert.deepEqual(wk[4].marks.map((m) => [m.kind, m.title, m.project]), [['remind', 'Clean up', 'ROM'], ['remind', 'Benchmark', 'ROM']])
+  assert.equal(wk[4].marks[0].colour, '#9AA3AE', 'tickets take their project colour')
+  assert.ok(wk.every((c) => c.marks.every((m) => m.title !== 'Done one' && m.title !== 'Seen' && m.title !== 'next fortnight')))
+  assert.equal(weekLine(wk), '1 late · 1 Misc reminder today')
+  const calm = runway({ ...(data as object), tickets: (data as { tickets: { key: string }[] }).tickets.filter((t) => t.key.startsWith('R')) } as never, now)
+  assert.equal(weekLine(calm), 'Nothing late · 2 ROM reminders Mon')
+  const mixed = runway({ events: [], tickets: [{ slug: 'rom', key: 'R-1', title: 'a', status: 'todo', remind: at(8, 9) }, { slug: 'm', key: 'M-1', title: 'b', status: 'todo', deadline: at(8, 17) }], projects: [] } as never, now)
+  assert.equal(weekLine(mixed), 'Nothing late · 1 reminder, 1 deadline Tue')
+  assert.equal(weekLine(runway({ events: [], tickets: [], projects: [] } as never, now)), 'Clear week')
+  console.log('runway ok')
+}

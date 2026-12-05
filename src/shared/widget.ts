@@ -5,7 +5,7 @@
 // The list is made of generic items (kind 'ticket' today), so calendar events can join the same two sections later
 // without changing the script: it only draws title, label, colour and link.
 import { relTime, STATUS_COLOUR, ticketAlert, type Ticket } from './tickets'
-import { byDay, calEntries, dayKey, fromDayKey, startOfDay, type CalData } from './calendar'
+import { byDay, calEntries, dayKey, EVENT_TYPE, fromDayKey, startOfDay, type CalData, type EventType } from './calendar'
 import { clock, dayLabel } from './when'
 import { NO_PROJECT, projectColour } from './projectColours'
 
@@ -46,6 +46,10 @@ export interface WidgetData {
   total: SummaryCounts & { line: string; alert?: string }
   /** P12 · the calendar's next two weeks (the calendar widget: Parameter "calendar") */
   days?: WidgetDay[]
+  /** the board widget's week runway: late, then today and the next six days */
+  week?: RunDay[]
+  /** under the small runway: "Nothing late · 2 ROM reminders Mon" */
+  weekLine?: string
 }
 
 /** What's on a project's board, counted. Deadlines and reminders: the next UPCOMING_DAYS days (a ringing reminder
@@ -208,7 +212,7 @@ export interface WidgetDay {
 }
 
 export const AGENDA_DAYS = 14
-const TYPE_ICON: Record<string, string> = { meeting: '👥', call: '📞', social: '🍷', deadline: '⚑', talk: '🎤', teaching: '🎓', focus: '🎯', travel: '✈️', admin: '📋', health: '❤️', birthday: '🎂', reminder: '🔔', other: '•' }
+const TYPE_ICON: Record<string, string> = { meeting: '👥', call: '📞', social: '🍷', deadline: '⚑', talk: '🎤', teaching: '🎓', focus: '🎯', travel: '✈️', sport: '🏃', exam: '📝', music: '🎵', art: '🎨', admin: '📋', health: '❤️', birthday: '🎂', reminder: '🔔', other: '•' }
 
 /** The next AGENDA_DAYS days of the calendar (P12), days with nothing left out; today without what's already over. */
 export function agenda(data: CalData, now = new Date(), days = AGENDA_DAYS, max = 40): WidgetDay[] {
@@ -240,4 +244,115 @@ export function agenda(data: CalData, now = new Date(), days = AGENDA_DAYS, max 
     if (entries.length) out.push({ label: dayLabel(fromDayKey(day), now), day, entries })
   }
   return out
+}
+
+// ------------------------------------------------------------------------------------------------ DS.9 week runway
+
+/** One mark in a runway column: a ticket's deadline (square) or reminder (ring), in its project's colour, or an event
+ *  (bar), in its type's colour. */
+export interface RunMark {
+  kind: 'deadline' | 'remind' | 'event'
+  /** the ticket's key or the event's id */
+  id: string
+  title: string
+  /** "9:00", "9:00–10:30", "all day" */
+  time: string
+  /** ISO start */
+  at: string
+  allDay: boolean
+  colour: string
+  /** red: overdue; yellow: a reminder ringing */
+  alert?: string
+  /** the project's name (tickets, and events that have one) */
+  project?: string
+}
+
+export interface RunDay {
+  /** "late" or the day key */
+  key: string
+  /** "!" for late, else "M", "T"… */
+  letter: string
+  /** "Late", "Fri", "Sat"… (today too) */
+  short: string
+  /** "Late", "Today", "Sat", "Mon"… */
+  name: string
+  /** the day of the month (none for late) */
+  date?: number
+  today?: boolean
+  late?: boolean
+  marks: RunMark[]
+}
+
+export const RUNWAY_DAYS = 7
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** The board widget's week: a "late" column (overdue deadlines), then today and the next RUNWAY_DAYS - 1 days.
+ *  A reminder that's ringing sits on today, whenever it was set for; what's over today (an ended event, a reminder
+ *  already seen) is left out. */
+export function runway(data: CalData, now = new Date(), days = RUNWAY_DAYS, perDay = 12): RunDay[] {
+  const from = startOfDay(now)
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days)
+  const pname = new Map(data.projects.map((p) => [p.slug, p.name]))
+  const pcolour = new Map(data.projects.map((p) => [p.slug, projectColour(p).accent]))
+  const late: RunDay = { key: 'late', letter: '!', short: 'Late', name: 'Late', late: true, marks: [] }
+  const cols: RunDay[] = []
+  for (let i = 0; i < days; i++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)
+    cols.push({ key: dayKey(d), letter: DAY_NAMES[d.getDay()][0], short: DAY_NAMES[d.getDay()], name: i === 0 ? 'Today' : DAY_NAMES[d.getDay()], date: d.getDate(), today: i === 0, marks: [] })
+  }
+  const time = (at: Date, end: Date | undefined, allDay: boolean): string =>
+    allDay ? 'all day' : end && end.getTime() - at.getTime() >= 15 * 60_000 && dayKey(end) === dayKey(at) ? `${clock(at)}–${clock(end)}` : clock(at)
+  const ticketMark = (kind: 'deadline' | 'remind', t: CalData['tickets'][number], at: Date, alert?: string): RunMark => ({
+    kind, id: t.key, title: t.title, time: clock(at), at: at.toISOString(), allDay: false,
+    colour: pcolour.get(t.slug) ?? NO_PROJECT.accent, alert, project: pname.get(t.slug)
+  })
+  // deadlines and reminders from before today that still matter
+  for (const t of data.tickets) {
+    if (t.status === 'done') continue
+    const dl = t.deadline ? new Date(t.deadline) : null
+    if (dl && dl < from) late.marks.push(ticketMark('deadline', t, dl, RED))
+    const rm = t.remind ? new Date(t.remind) : null
+    if (rm && rm < from && !(t.remindSeen && Date.parse(t.remindSeen) >= rm.getTime())) cols[0].marks.push(ticketMark('remind', t, rm, YELLOW))
+  }
+  const byKey = new Map(cols.map((c) => [c.key, c]))
+  const tickets = new Map(data.tickets.map((t) => [`${t.slug}|${t.key}`, t]))
+  for (const e of calEntries(data, from, to, { now })) {
+    if (e.kind === 'event') {
+      if (!e.allDay && (e.end ?? e.at).getTime() < now.getTime()) continue
+      byKey.get(dayKey(e.at))?.marks.push({
+        kind: 'event', id: e.event!.id, title: e.title, time: time(e.at, e.end, e.allDay), at: e.at.toISOString(), allDay: e.allDay,
+        colour: EVENT_TYPE[e.type as EventType]?.colour ?? NO_PROJECT.accent, project: e.project ? pname.get(e.project) : undefined
+      })
+      continue
+    }
+    const t = tickets.get(`${e.project}|${e.key}`)
+    if (!t || (e.kind !== 'deadline' && e.kind !== 'remind')) continue
+    if (e.overdue) late.marks.push(ticketMark('deadline', t, e.at, RED))
+    else byKey.get(dayKey(e.at))?.marks.push(ticketMark(e.kind, t, e.at, e.ringing ? YELLOW : undefined))
+  }
+  late.marks.sort((a, b) => a.at.localeCompare(b.at))
+  // ringing first on today, then by time (whole days first)
+  for (const c of cols) c.marks.sort((a, b) => Number(!!b.alert) - Number(!!a.alert) || Number(b.allDay) - Number(a.allDay) || a.at.localeCompare(b.at))
+  return [late, ...cols].map((c) => ({ ...c, marks: c.marks.slice(0, perDay) }))
+}
+
+/** The line under the small runway: what's late, then the next day with tickets on it.
+ *  "Nothing late · 2 ROM reminders Mon", "1 late · 1 deadline today", "Nothing late · 3 events this week". */
+export function weekLine(week: RunDay[]): string {
+  const [late, ...cols] = week
+  const head = late.marks.length ? `${late.marks.length} late` : 'Nothing late'
+  const next = cols.find((c) => c.marks.some((m) => m.kind !== 'event'))
+  if (next) {
+    const ms = next.marks.filter((m) => m.kind !== 'event')
+    const rem = ms.filter((m) => m.kind === 'remind').length
+    const dl = ms.length - rem
+    const projects = new Set(ms.map((m) => m.project))
+    const one = projects.size === 1 ? [...projects][0] : undefined
+    const when = next.today ? 'today' : next.name
+    // "2 ROM reminders Mon"; both kinds: "ROM: 2 reminders, 1 deadline Mon"
+    if (!dl || !rem) return `${head} · ${plural(rem || dl, `${one ? `${one} ` : ''}${rem ? 'reminder' : 'deadline'}`)} ${when}`
+    return `${head} · ${one ? `${one}: ` : ''}${plural(rem, 'reminder')}, ${plural(dl, 'deadline')} ${when}`
+  }
+  const events = cols.reduce((n, c) => n + c.marks.length, 0)
+  return events ? `${head} · ${plural(events, 'event')} this week` : late.marks.length ? head : 'Clear week'
 }
