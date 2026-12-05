@@ -89,6 +89,8 @@ export type LivePaint =
   | { kind: 'ring'; x: number; y: number; r: number }
   /** `open`: a freeform lasso while it's drawn (no line back to the start until the pen lifts) */
   | { kind: 'lasso'; poly: [number, number][]; open?: boolean }
+  /** the laser: a dot where the pen is, and the line behind it (if any); `fade` 1 → 0 as it goes */
+  | { kind: 'laser'; x: number; y: number; trail?: [number, number][]; fade?: number }
 export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: number): void {
   const W = INK_BASE_WIDTH
   const H = baseHeight(aspect)
@@ -136,6 +138,15 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
         ? { tag: 'polyline', attrs: { points, fill: 'none', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } }
         : { tag: 'polygon', attrs: { points, fill: 'rgba(127,184,255,.08)', stroke: '#2B5DA8', 'stroke-width': '1.5', 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke' } }
     )
+  } else if (what?.kind === 'laser') {
+    const f = what.fade ?? 1
+    if (what.trail && what.trail.length > 1) {
+      const points = what.trail.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' ')
+      els.push({ tag: 'polyline', attrs: { points, fill: 'none', stroke: '#FF3B30', 'stroke-opacity': String(0.25 * f), 'stroke-width': '10', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
+      els.push({ tag: 'polyline', attrs: { points, fill: 'none', stroke: '#FF453A', 'stroke-opacity': String(0.9 * f), 'stroke-width': '3.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
+    }
+    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '11', fill: '#FF3B30', 'fill-opacity': String(0.22 * f) } })
+    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '5', fill: '#FF453A', 'fill-opacity': String(f), stroke: '#fff', 'stroke-opacity': String(0.8 * f), 'stroke-width': '1.2', 'vector-effect': 'non-scaling-stroke' } })
   }
   // reuse the elements there (same tag in the same place), drop the rest
   els.forEach((e, i) => {

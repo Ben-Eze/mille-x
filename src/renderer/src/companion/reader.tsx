@@ -39,7 +39,9 @@ import { READER_ICONS, type ReaderIcon, type ReaderIconName } from './readerIcon
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
-type Tool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'text'
+type Tool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'text' | 'laser'
+/** D1.3 laser: a red dot under the Pencil, or a red line that fades behind it (nothing is kept) */
+const LASER_MS = 650
 type GraphTool = 'point' | 'edge' | 'move' | 'label' | 'paint' | 'delete'
 type XY = [number, number]
 const ZOOM_MIN = 0.6
@@ -81,11 +83,12 @@ type Live =
   | { page: number; kind: 'node'; id: string; d: XY; from: XY }
   | { page: number; kind: 'edge'; from: XY; to: XY; a: string | null }
   | { page: number; kind: 'eraser'; at: XY; r: number }
+  | { page: number; kind: 'laser'; at: XY; trail: [number, number, number][] | null }
   /** the selection being scaled, turned or mirrored (square page units, see shared/graph.ts Affine) */
   | { page: number; kind: 'xform'; m: Affine; turn?: number }
   /** the highlighter on text: the words from the character it landed on to the one it's on now */
   | { page: number; kind: 'texthl'; a: number; b: number; rects: [number, number, number, number][]; colour: string; from: XY; moved: boolean }
-const PAINTED = new Set<Live['kind']>(['ink', 'eraser', 'lasso'])
+const PAINTED = new Set<Live['kind']>(['ink', 'eraser', 'lasso', 'laser'])
 /** A page's live painter: what to paint, or 'commit' (the stroke is being saved: clear once it's drawn below). */
 type Painter = (what: LivePaint | null | 'commit') => void
 const livePaint = (l: Live): LivePaint | null =>
@@ -95,7 +98,9 @@ const livePaint = (l: Live): LivePaint | null =>
       ? { kind: 'ring', x: l.at[0], y: l.at[1], r: l.r }
       : l.kind === 'lasso'
         ? { kind: 'lasso', poly: l.poly, open: !l.rect }
-        : null
+        : l.kind === 'laser'
+          ? { kind: 'laser', x: l.at[0], y: l.at[1], trail: l.trail?.map(([x, y]) => [x, y] as [number, number]) }
+          : null
 
 const load = <T,>(k: string, d: T): T => {
   try {
@@ -201,6 +206,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const eraserR = eraserSizes[eraserIdx] ?? 0.016
   const [sizeEdit, setSizeEdit] = useState<{ tool: 'pen' | 'highlighter' | 'eraser'; i: number } | null>(null)
   const [lassoKind, setLassoKind] = useState<'rect' | 'free'>(() => load('millex.lassoKind', 'free'))
+  const [laserKind, setLaserKind] = useState<'dot' | 'line'>(() => load('millex.laserKind', 'dot'))
+  /** the laser's fade after the pen lifts (a newer stroke cancels it) */
+  const laserFade = useRef(0)
   /** the highlighter: freehand ink (the iPad's way) or on the text, word by word (the laptop's way) */
   const [markMode, setMarkMode] = useState<'free' | 'text'>(() => load('millex.markMode', 'free'))
   /** the paper's chapters (its bookmarks, or the headings in its text): Pages sheet and the scrubber's marks */
@@ -298,6 +306,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     return () => void (gone = true)
   }, [doc, texts, tool, markMode])
   useEffect(() => save('millex.xformThick', thick), [thick])
+  useEffect(() => save('millex.laserKind', laserKind), [laserKind])
   // What's in hand is kept too (the tool, which colour and size of each, dashed, arrows, text size), so the next paper
   // or the next visit starts as you left it rather than with the middle size. Putting the tool down isn't kept.
   useEffect(() => void (tool && save('millex.tool', tool)), [tool])
@@ -850,8 +859,8 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
 
   // ---------------------------------------------------------------------------------------------- pointer handling
-  const st = useRef({ splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy })
-  st.current = { splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy }
+  const st = useRef({ laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy })
+  st.current = { laserKind, splitPaper, tool, graph, gtool, sel, pending, strokesBy, objectsBy, penColours, penIdx, penWidth, penDash, penArrow, penHead, markColours, markIdx, markSize, lassoKind, graphStop, arrows, aspectOf, textSize, eraserR, markMode, texts, hlBy }
   const hold = useRef<{ t: ReturnType<typeof setTimeout> | null; at: XY }>({ t: null, at: [0, 0] })
   const aheadT = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -917,6 +926,24 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           setL({ page, kind: 'ink', points: [p], style })
           return
         }
+        if (c.tool === 'laser') {
+          laserFade.current++
+          const line = c.laserKind === 'line'
+          setL({ page, kind: 'laser', at: xy, trail: line ? [[xy[0], xy[1], performance.now()]] : null })
+          // the line's tail shortens while the pen is held still too
+          if (line) {
+            const tick = (): void => {
+              const cur = liveRef.current
+              if (!cur || cur.kind !== 'laser' || !cur.trail) return
+              const t = performance.now()
+              const keep = cur.trail.filter((q, i) => t - q[2] < LASER_MS || i === cur.trail!.length - 1)
+              if (keep.length !== cur.trail.length) setL({ ...cur, trail: keep })
+              requestAnimationFrame(tick)
+            }
+            requestAnimationFrame(tick)
+          }
+          return
+        }
         if (c.tool === 'eraser') {
           // the eraser's area follows the Pencil as a dotted circle while erasing
           setL({ page, kind: 'eraser', at: xy, r: c.eraserR })
@@ -947,6 +974,11 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         if (l.kind === 'eraser') {
           for (const p of pts) impl.current.erase(page, [p[0], p[1]])
           return setL({ ...l, at: xy })
+        }
+        if (l.kind === 'laser') {
+          if (!l.trail) return setL({ ...l, at: xy })
+          const t = performance.now()
+          return setL({ ...l, at: xy, trail: [...l.trail.filter((q) => t - q[2] < LASER_MS), ...pts.map((p) => [p[0], p[1], t] as [number, number, number])] })
         }
         if (l.kind === 'ink') {
           if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], last] }) : undefined
@@ -988,6 +1020,21 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         hold.current.t = null
         const c = st.current
         const l = liveRef.current
+        if (l && l.kind === 'laser' && l.page === page) {
+          // the laser fades out where it was (a new stroke cancels the fade)
+          liveRef.current = null
+          const token = ++laserFade.current
+          const t0 = performance.now()
+          const fade = (): void => {
+            if (laserFade.current !== token) return
+            const k = 1 - (performance.now() - t0) / 380
+            if (k <= 0) return paintOn(page, null)
+            paintOn(page, { ...(livePaint(l) as Extract<LivePaint, { kind: 'laser' }>), fade: k })
+            requestAnimationFrame(fade)
+          }
+          requestAnimationFrame(fade)
+          return
+        }
         // A stroke being saved stays painted until it's drawn below with the others (no flicker)
         const saving = !!l && l.kind === 'ink' && l.page === page && (l.straight || l.points.length >= 2)
         setL(null, saving)
@@ -1396,6 +1443,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter"><I n="marker" /></button>
           <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" /></button>
           <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><RI n={lassoKind === 'rect' ? 'lassoRect' : 'lassoFree'} /></button>
+          <button className={`r-tool${!graph && tool === 'laser' ? ' on' : ''}`} onClick={() => pickTool('laser')} aria-label="Laser" title="Laser"><RI n="laser" /></button>
           <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 18px var(--serif, Georgia)' }}>T</span></button>
           <button className={`r-tool wide${graph ? ' on' : ''}`} onClick={() => (graph ? leaveMaths() : setMenu(menu === 'maths' ? null : 'maths'))} aria-label="Maths" title="Maths modes">
             <RI n="maths" s={22} />
@@ -1466,6 +1514,12 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             </>
           )}
           {!graph && tool === 'eraser' && sizes('eraser', eraserSizes, eraserIdx, setEraserIdx, (v) => <span style={{ width: Math.max(6, Math.min(26, v * 900)), height: Math.max(6, Math.min(26, v * 900)), borderRadius: '50%', border: '1.5px dashed var(--text)' }} />)}
+          {!graph && tool === 'laser' &&
+            (['dot', 'line'] as const).map((k) => (
+              <button key={k} className={`r-size${laserKind === k ? ' on' : ''}`} onClick={() => setLaserKind(k)} aria-label={READER_ICONS[k === 'dot' ? 'laserDot' : 'laserLine'].label} title={READER_ICONS[k === 'dot' ? 'laserDot' : 'laserLine'].label}>
+                <RI n={k === 'dot' ? 'laserDot' : 'laserLine'} />
+              </button>
+            ))}
           {!graph && tool === 'lasso' && (
             <>
               {(['free', 'rect'] as const).map((k) => (
