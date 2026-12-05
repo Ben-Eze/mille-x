@@ -941,6 +941,15 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           // a line still fading on this page comes back whole and carries on
           const kept = line && prev && prev.page === page ? prev.trail : []
           setL({ page, kind: 'laser', at: xy, trail: line ? [...kept, [xy]] : null })
+          // the glow breathes while the Pencil is down, even held still
+          const token = laserFade.current
+          const breathe = (): void => {
+            const cur = liveRef.current
+            if (laserFade.current !== token || !cur || cur.kind !== 'laser') return
+            paintOn(cur.page, livePaint(cur))
+            requestAnimationFrame(breathe)
+          }
+          requestAnimationFrame(breathe)
           return
         }
         if (c.tool === 'eraser') {
@@ -1041,7 +1050,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
               laserLast.current = null
               return paintOn(page, null)
             }
-            if (e > 0) paintOn(page, { ...(livePaint(l) as Extract<LivePaint, { kind: 'laser' }>), fade: k })
+            paintOn(page, { ...(livePaint(l) as Extract<LivePaint, { kind: 'laser' }>), fade: k })
             requestAnimationFrame(fade)
           }
           requestAnimationFrame(fade)
