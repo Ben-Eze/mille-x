@@ -857,7 +857,9 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     beside the kinds). Laser (after the lasso): {dot | line}; a small glowing dot under the Pencil
 │                     (white-hot centre, soft halo), or a smoothed line behind it shading from rose to red-orange at
 │                     the nib, the glow breathing slowly; whole until the Pencil lifts, then it fades (going down again before it's
-│                     gone brings the line back and carries on); nothing kept. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
+│                     gone brings the line back and carries on); nothing kept. Pages menu › Fine Pencil (test, off by default; the page
+│                     reloads): the page laid out at half scale and the app drawn at double size, so Safari's whole-pixel
+│                     Pencil positions are twice as fine (the raw ink logs carry `fine`). The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
 │                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
 │                     drag inside to move (smooth: follows the Pencil exactly); Paste (icon beside the lasso's kinds).
 │                     Transform: handles on the selection: corners scale evenly (from the opposite corner), the

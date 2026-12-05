@@ -23,6 +23,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AnnObject, Highlight, InkPoint, InkStroke } from '@shared/types'
+import { fineOn, setFine } from './fine'
 import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, isStrip, lassoSelect, newPageKey, pageLayout, mapXY, moved, newId, nodeAt, pageOrder, rectPoly, scaleAbout, snap45, tidy, transformed, turnAbout, type Affine, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
@@ -1672,6 +1673,10 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
                     ))}
                   </div>
                 ))}
+                {/* D1.3 Fine Pencil: an experiment (the page reloads) */}
+                <button className={`r-menu-row${fineOn() ? ' on' : ''}`} onClick={() => setFine(!fineOn())} title="Finer Pencil positions (test: the page reloads)">
+                  <RI n="laserDot" /> Fine Pencil (test)
+                </button>
               </div>
             )}
             {menu === 'maths' && (
@@ -2195,7 +2200,7 @@ const Page = memo(function Page({
           pn.f.push(sample(e.nativeEvent, pn.r, pn.pencil))
           // the whole stroke, smoothed both ways now it's all known
           const final = settle(pn.f.samples).map((o) => norm(o, pn.r))
-          if (pn.log) sendRawLog(pn.log, { page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
+          if (pn.log) sendRawLog(pn.log, { fine: fineOn(), page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
           ctl.up(pageKey, final)
         }}
         onPointerCancel={() => {

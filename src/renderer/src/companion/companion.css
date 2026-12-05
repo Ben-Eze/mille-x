@@ -1,5 +1,8 @@
 /* Companion apps (D1 iPad, D2 phone). Same tokens as the desktop app; touch-sized targets (44 px). */
 html, body, #root { height: 100%; }
+/* D1.3 Fine Pencil (experiment): the page at half scale, the app drawn at double size inside it */
+html.fine { -webkit-text-size-adjust: 100%; }
+html.fine #root { width: calc(100% / var(--fine-k)); height: calc(100% / var(--fine-k)); transform: scale(var(--fine-k)); transform-origin: 0 0; }
 body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 .cmp { height: 100%; display: flex; flex-direction: column; background: var(--bg-pane); color: var(--text); font-size: 15px; }
 .cmp .btn { font-size: 14px; padding: 9px 12px; border-radius: 10px; min-height: 40px; gap: 6px; }

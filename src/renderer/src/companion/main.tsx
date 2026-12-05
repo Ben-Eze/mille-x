@@ -1,5 +1,6 @@
 // Companion web app entry (D1, D2). Open companion.html on a phone or iPad; ?device=phone|ipad forces one,
 // ?frame=both shows both inside device frames (the desktop app's preview window).
+import './fine' // D1.3 Fine Pencil (experiment): set up before anything measures the page
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'
