@@ -140,14 +140,35 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
     )
   } else if (what?.kind === 'laser') {
     const f = what.fade ?? 1
-    // the line: each time the Pencil went down, a piece of its own
-    const d = (what.trail ?? []).filter((t) => t.length > 1).map((t) => 'M' + t.map(([x, y]) => `${(x * W).toFixed(1)} ${(y * H).toFixed(1)}`).join('L')).join('')
-    if (d) {
-      els.push({ tag: 'path', attrs: { d, fill: 'none', stroke: '#FF3B30', 'stroke-opacity': String(0.25 * f), 'stroke-width': '9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
-      els.push({ tag: 'path', attrs: { d, fill: 'none', stroke: '#FF453A', 'stroke-opacity': String(0.9 * f), 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } })
-    }
-    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '5.5', fill: '#FF3B30', 'fill-opacity': String(0.22 * f) } })
-    els.push({ tag: 'circle', attrs: { cx: String(what.x * W), cy: String(what.y * H), r: '2.4', fill: '#FF453A', 'fill-opacity': String(f), stroke: '#fff', 'stroke-opacity': String(0.8 * f), 'stroke-width': '0.8', 'vector-effect': 'non-scaling-stroke' } })
+    // a slow, faint breathing (1.8 s), so it reads as light rather than ink
+    const pulse = 0.5 + 0.5 * Math.sin((performance.now() / 1800) * 2 * Math.PI)
+    const round = { fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }
+    // the line: each time the Pencil went down, a piece of its own, smoothed; its colour runs from a deep rose at the
+    // tail to a hot red-orange at the nib, and it grows brighter towards the nib
+    const segs = (what.trail ?? []).filter((t) => t.length > 1).map((t) => laserSmooth(t.map(([x, y]) => [x * W, y * H] as [number, number])))
+    const path = (p: [number, number][]): string => 'M' + p.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')
+    segs.forEach((p, si) => {
+      const last = si === segs.length - 1
+      const K = last ? Math.min(14, Math.max(1, Math.floor(p.length / 3))) : 1
+      for (let k = 0; k < K; k++) {
+        const piece = p.slice(Math.floor((k * (p.length - 1)) / K), Math.floor(((k + 1) * (p.length - 1)) / K) + 1)
+        if (piece.length < 2) continue
+        const u = last ? (k + 1) / K : 0.15
+        const d = path(piece)
+        // the pieces meet flat (round ends would overlap and bead the see-through line); the line's own ends stay round
+        const cap = { 'stroke-linecap': K === 1 ? 'round' : k === 0 || k === K - 1 ? 'round' : 'butt' }
+        els.push({ tag: 'path', attrs: { ...round, d, stroke: laserMix(u), 'stroke-opacity': String((0.1 + 0.16 * u + 0.06 * pulse) * f), 'stroke-width': String(7 + 2.5 * pulse), ...cap } })
+        els.push({ tag: 'path', attrs: { ...round, d, stroke: laserMix(u), 'stroke-opacity': String((0.45 + 0.5 * u) * f), 'stroke-width': '2.6', ...cap } })
+        if (u > 0.6) els.push({ tag: 'path', attrs: { ...round, d, stroke: '#FFE3D6', 'stroke-opacity': String((u - 0.6) * 1.5 * 0.7 * f), 'stroke-width': '0.9', ...cap } })
+      }
+    })
+    // the dot: a soft halo (rings fading outwards), the red, a white-hot centre
+    const cx = String(what.x * W)
+    const cy = String(what.y * H)
+    els.push({ tag: 'circle', attrs: { cx, cy, r: String(7 + 1.6 * pulse), fill: '#FF3B5C', 'fill-opacity': String((0.07 + 0.04 * pulse) * f) } })
+    els.push({ tag: 'circle', attrs: { cx, cy, r: String(4.6 + 0.6 * pulse), fill: '#FF4A3D', 'fill-opacity': String(0.2 * f) } })
+    els.push({ tag: 'circle', attrs: { cx, cy, r: '2.4', fill: laserMix(1), 'fill-opacity': String(f) } })
+    els.push({ tag: 'circle', attrs: { cx, cy, r: '1', fill: '#FFF4EE', 'fill-opacity': String(0.9 * f) } })
   }
   // reuse the elements there (same tag in the same place), drop the rest
   els.forEach((e, i) => {
@@ -166,6 +187,28 @@ export function paintLive(svg: SVGSVGElement, what: LivePaint | null, aspect: nu
   svg.style.mixBlendMode = multiply ? 'multiply' : ''
   // (its own compositing layer comes from its page, .ink-live.near, made when the page comes near: making one as the
   // pen lands held back the first frames of every stroke)
+}
+
+/** The laser's colour at u (0 tail → 1 nib): deep rose → hot red-orange. */
+function laserMix(u: number): string {
+  const a = [230, 30, 90]
+  const b = [255, 92, 48]
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`
+}
+
+/** The laser's line, smoothed: a light average, then corners cut twice (Chaikin), ends kept. */
+function laserSmooth(p: [number, number][]): [number, number][] {
+  let q = p.length < 3 ? p : p.map((v, i) => (i === 0 || i === p.length - 1 ? v : ([(p[i - 1][0] + 2 * v[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * v[1] + p[i + 1][1]) / 4] as [number, number])))
+  for (let n = 0; n < 2 && q.length > 2; n++) {
+    const o: [number, number][] = [q[0]]
+    for (let i = 0; i < q.length - 1; i++) {
+      const [a, b] = [q[i], q[i + 1]]
+      o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]])
+    }
+    o.push(q[q.length - 1])
+    q = o
+  }
+  return q
 }
 
 /** A label (maths allowed) centred on (x, y). */
