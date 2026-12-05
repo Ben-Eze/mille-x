@@ -79,11 +79,43 @@ export interface Selection {
 
 /** What a lasso catches on one page: strokes mostly inside (over half their points), nodes and text boxes whose
  *  anchor is inside, and edges between two caught nodes. */
-export function lassoSelect(poly: XY[], strokes: InkStroke[], objects: AnnObject[]): Selection {
-  const s = strokes.filter((st) => st.points.filter((p) => inside([p[0], p[1]], poly)).length > st.points.length / 2).map((st) => st.id)
-  const nodes = new Set(objects.filter((o) => o.kind === 'node' && inside([o.x, o.y], poly)).map((o) => o.id))
+/** Whether segments ab and cd cross. */
+function crosses(a: XY, b: XY, c: XY, d: XY): boolean {
+  const o = (p: XY, q: XY, r: XY): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0
+}
+/**
+ * D1.3 lasso: what's in the loop. `whole`: only what's entirely inside it; `touch`: anything the loop reaches at all
+ * (a point inside, or the line crossing the loop).
+ */
+export function lassoSelect(poly: XY[], strokes: InkStroke[], objects: AnnObject[], mode: 'whole' | 'touch' = 'whole'): Selection {
+  const ring = poly.map((p, i) => [p, poly[(i + 1) % poly.length]] as [XY, XY])
+  const cutBy = (a: XY, b: XY): boolean => ring.some(([c, d]) => crosses(a, b, c, d))
+  /** a line (points in order) */
+  const hit = (pts: XY[]): boolean => {
+    if (mode === 'whole') return pts.length > 0 && pts.every((p) => inside(p, poly)) && !pts.some((p, i) => i > 0 && cutBy(pts[i - 1], p))
+    return pts.some((p) => inside(p, poly)) || pts.some((p, i) => i > 0 && cutBy(pts[i - 1], p))
+  }
+  const s = strokes.filter((st) => hit(st.points.map((p) => [p[0], p[1]] as XY))).map((st) => st.id)
+  const byId = new Map(objects.map((o) => [o.id, o]))
+  const nodeHit = (n: Node): boolean => (mode === 'whole' ? inside([n.x, n.y], poly) && ring.every(([a, b]) => segDist([n.x, n.y], a, b, 1) >= n.r) : inside([n.x, n.y], poly) || ring.some(([a, b]) => segDist([n.x, n.y], a, b, 1) < n.r))
+  const nodes = new Set(objects.filter((o) => o.kind === 'node' && nodeHit(o as Node)).map((o) => o.id))
+  const textHit = (t: TextBox): boolean => {
+    const x1 = t.x + t.size * Math.max(2, t.text.length * 0.55)
+    const y1 = t.y + t.size * 1.4
+    const box: XY[] = [[t.x, t.y], [x1, t.y], [x1, y1], [t.x, y1], [t.x, t.y]]
+    if (mode === 'whole') return hit(box)
+    return hit(box) || poly.some((p) => p[0] >= t.x && p[0] <= x1 && p[1] >= t.y && p[1] <= y1)
+  }
+  const edgeHit = (e: Edge): boolean => {
+    if (mode === 'whole') return nodes.has(e.from) && nodes.has(e.to)
+    if (nodes.has(e.from) || nodes.has(e.to)) return true
+    const a = byId.get(e.from) as Node | undefined
+    const b = byId.get(e.to) as Node | undefined
+    return !!a && !!b && hit([[a.x, a.y], [b.x, b.y]])
+  }
   const o = objects
-    .filter((x) => (x.kind === 'node' && nodes.has(x.id)) || (x.kind === 'text' && inside([x.x, x.y], poly)) || (x.kind === 'edge' && nodes.has(x.from) && nodes.has(x.to)))
+    .filter((x) => (x.kind === 'node' && nodes.has(x.id)) || (x.kind === 'text' && textHit(x)) || (x.kind === 'edge' && edgeHit(x as Edge)))
     .map((x) => x.id)
   return { strokes: s, objects: o }
 }

@@ -850,9 +850,12 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [C
 │                     text get ink). Eraser: three sizes, a dotted ring shows its
 │                     area while erasing; it also removes text highlights (the laptop's too). Hold still at the end of a stroke → straight line. Lasso: freeform or
 │                     rectangle (two icons beside it); a freeform lasso stays open (no line back to the start)
-│                     until the pen lifts. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
+│                     until the pen lifts; what it takes: {Whole items only (default) | Anything touched} (two icons
+│                     beside the kinds). Laser (after the lasso): {dot | line}; a small red dot under the Pencil, or
+│                     a red line behind it, whole until the Pencil lifts, then it fades (going down again before it's
+│                     gone brings the line back and carries on); nothing kept. The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
 │                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
-│                     drag inside to move; Paste (icon beside the lasso's kinds).
+│                     drag inside to move (smooth: follows the Pencil exactly); Paste (icon beside the lasso's kinds).
 │                     Transform: handles on the selection: corners scale evenly (from the opposite corner), the
 │                     side handles in one direction, the round handle below turns it (snaps to each 45°, the angle
 │                     shown); the selection is drawn as it will be while dragging, saved on lift (one undo). Its

@@ -26,6 +26,12 @@ const sel = lassoSelect(poly, st, [...ns, ...es])
 assert.deepEqual(sel.strokes, ['in'])
 assert.deepEqual(sel.objects.sort(), ['a', 'ab', 'b'])
 assert.ok(bounds(sel, st, [...ns, ...es]))
+// whole vs touch: a stroke half in the loop is caught only by touch; one crossing it with no point inside, too
+const half = [stroke('half', [[0.5, 0.2], [0.65, 0.2], [0.8, 0.2], [0.9, 0.2]]), stroke('across', [[0.4, 0.05], [0.4, 0.5]])]
+assert.deepEqual(lassoSelect(poly, half, []).strokes, [])
+assert.deepEqual(lassoSelect(poly, half, [], 'touch').strokes.sort(), ['across', 'half'])
+// touch: an edge reaching into the loop comes along (bc from b), and c only if the loop reaches it
+assert.deepEqual(lassoSelect(poly, [], [...ns, ...es], 'touch').objects.sort(), ['a', 'ab', 'b', 'bc'])
 
 // moving: nodes move, edges follow by id (they aren't moved themselves)
 const m = moved(sel, st, [...ns, ...es], 0.1, 0)
