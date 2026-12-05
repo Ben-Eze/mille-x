@@ -173,6 +173,23 @@ async function fromWeb(url: string): Promise<Meta> {
   return parsePageMeta(await r.text(), r.url || url)
 }
 
+/** P5.9: a name for a link in a note: the paper's / video's / repo's / page's title (null if it can't be read). */
+export async function linkTitle(url: string): Promise<string | null> {
+  try {
+    const d = detect(url)
+    if (!d || d.type === 'Snippet' || d.type === 'Local PDF') return null
+    const ax = arxivId(d.input)
+    const doi = d.input.startsWith('doi:') ? d.input.slice(4) : undefined
+    const gh = d.type === 'Repo' ? d.input.match(GH_RE) : null
+    const work = ax ? fromArxiv(ax) : doi ? fromCrossref(doi) : d.type === 'Video' ? fromYouTube(d.input) : gh ? fromGitHub(gh[1], gh[2]) : fromWeb(d.input)
+    const m = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 8000))])
+    const t = m?.title?.trim()
+    return t && !/^(arXiv:|DOI )/.test(t) ? t.slice(0, 200) : null
+  } catch {
+    return null
+  }
+}
+
 /** Download a PDF into papers\<key>.pdf. Returns the stored path or undefined if it wasn't a PDF. */
 export async function downloadPdf(url: string, key: string): Promise<string | undefined> {
   const dir = join(researchRoot(), 'papers')

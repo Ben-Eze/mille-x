@@ -16,6 +16,7 @@ import { Menu } from '@/components/ui'
 import { Markdown } from '@/components/Markdown'
 import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
+import { NoteMenus } from './NoteMenus'
 
 interface NoteFull {
   name: string
@@ -41,6 +42,7 @@ export function Notes(): ReactNode {
   const setTrashSel = (id: string | null): void => set({ trashSel: id })
   const [trash, setTrash] = useState<TrashedNote[]>([])
   const [trashText, setTrashText] = useState('')
+  const bodyRef = useRef<HTMLDivElement>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Double-click in Preview opens Edit with the cursor on what you clicked (line, and the word if there is one).
   const editAt = useRef<{ line: number; word: string } | null>(null)
@@ -105,7 +107,7 @@ export function Notes(): ReactNode {
     return () => window.removeEventListener('millex:clip-drop', onDrop)
   })
 
-  const title = text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? name
+  const title = text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1') ?? name
   const backlinks = all.filter((n) => n.name !== name && n.text.includes(`[[${title}]]`))
   const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
   const shown = notes.filter((n) => !q || n.title.toLowerCase().includes(q.toLowerCase()))
@@ -231,7 +233,7 @@ export function Notes(): ReactNode {
             )}
           </div>
         )}
-        <div className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}>
+        <div ref={bodyRef} className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}>
           {ctx.reserve && ctx.reserve.corner !== 'strip' && st.preview && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (showList ? 220 : 20)), height: ctx.reserve.h - 70 }} />}
           {trashView ? (
             sel ? (
@@ -278,7 +280,10 @@ export function Notes(): ReactNode {
             />
             </div>
           ) : (
-            <Editor value={text} onChange={write} items={data?.allItems ?? []} noteTitles={notes.map((n) => n.title)} onReady={onEditorReady} />
+            <>
+              <Editor value={text} onChange={write} items={data?.allItems ?? []} noteTitles={notes.map((n) => n.title)} onReady={onEditorReady} />
+              <NoteMenus host={bodyRef} />
+            </>
           )}
         </div>
         {showSide && name && (
@@ -332,6 +337,7 @@ const FORMATS: { id: string; label: string; icon: IconName }[] = [
   { id: 'notes.codeBlock', label: 'Code', icon: 'code' },
   { id: 'notes.inlineMath', label: 'Inline', icon: 'sumin' },
   { id: 'notes.mathBlock', label: 'Block', icon: 'sumblk' },
+  { id: 'notes.link', label: 'Link', icon: 'link' },
   { id: 'notes.imgLatex', label: 'Image', icon: 'imgsum' }
 ]
 

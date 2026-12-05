@@ -494,7 +494,9 @@ P5
 ├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
-└─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
+├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
+├─ P5.9 Links: [name](url) shown as the name; link box (toolbar 🔗, Ctrl+Alt+K, right-click › Link); paste URL on text
+└─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
 
@@ -549,6 +551,22 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
     one at a time; any it reads confidently as maths shine now and then, like a sticker catching the light. Hover
     one for **LaTeX above**, **Convert to LaTeX** (replaces the picture: a `$$` block, or `$…$` inside a line) and
     **LaTeX below**. Undo with `Ctrl+Z`; the image file is kept. The answer is remembered per picture on this computer.
+- **P5.9 Links:** stored as plain markdown `[name](url)`. In Edit mode a link shows as its name (blue, underlined);
+  the markdown comes back when the cursor touches it. `Ctrl+click` opens it in mille-X's Browser; bare URLs are links
+  too. **Make one** with the 🔗 button, `Ctrl+Alt+K` (leader `n l`) or right-click › Link: a small box under the text
+  with the address and the name, filled in for you:
+  - text selected → it becomes the name; a URL on the clipboard becomes the address (Enter accepts);
+  - a URL selected → it becomes the address and gets a name: the library's title if it's saved there, a guess from the
+    address straight away (`Lorenz 96 model`, `arXiv:2101.00001`, `owner/repo`), then the page's own title (arXiv,
+    Crossref, YouTube, GitHub or the page); type to rename it;
+  - cursor on a link → edit its address or name, open it, or remove it (keeps the text).
+  Enter writes the link, Esc leaves the note as it was, a click outside keeps what's typed. A DOI or arXiv id typed as
+  the address becomes its link. **Fastest:** select text and paste a URL over it: the text becomes the link.
+- **P5.10 Right-click menu (Edit mode):** the top bar's formatting as icons (bold and italic too when text is selected:
+  list, tasks, code, inline / block maths, image → LaTeX), headings H1 H2 H3 ¶, Link (or, on a link: open in mille-X /
+  default browser, edit, copy address, remove), cut / copy / paste. Each entry is a registered command, so its key is
+  in the tooltip. Right-click outside the selection moves the cursor there first; the menu key / Shift+F10 opens it at
+  the cursor.
 - **P5.8 Picture size and side by side:** stored as plain markdown, the pandoc way, so it exports as it looks:
   `![alt](images/a.png){width=40%}` sets a width (% of the text width); pictures on the **same line** sit side by
   side (`![](a.png){width=49%} ![](b.png){width=49%}`), in Edit and Preview. Hover a picture: drag the **amber corner**

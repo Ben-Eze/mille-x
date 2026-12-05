@@ -266,7 +266,7 @@ export function listNotes(slug: string): NoteMeta[] {
       const p = join(dir, f)
       const st = statSync(p)
       const first = readFileSync(p, 'utf8').split('\n').find((l) => l.trim())
-      return { name: f, title: first?.replace(/^#+\s*/, '').trim() || f.replace(/\.md$/, ''), updated: st.mtime.toISOString(), size: st.size }
+      return { name: f, title: first?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || f.replace(/\.md$/, ''), updated: st.mtime.toISOString(), size: st.size }
     })
     .sort((a, b) => b.updated.localeCompare(a.updated))
 }
@@ -331,7 +331,7 @@ export function listTrash(slug: string): TrashedNote[] {
     out.push({
       id: f,
       name: m[2],
-      title: first?.replace(/^#+\s*/, '').trim() || m[2].replace(/\.md$/, ''),
+      title: first?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || m[2].replace(/\.md$/, ''),
       deleted: new Date(deleted).toISOString(),
       expires: new Date(deleted + TRASH_MS).toISOString(),
       size: statSync(p).size
