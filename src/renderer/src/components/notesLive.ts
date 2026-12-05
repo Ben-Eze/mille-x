@@ -13,7 +13,7 @@
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
-import { cursorLineBoundaryBackward, cursorLineBoundaryForward, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
+import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import type { SyntaxNode } from '@lezer/common'
@@ -27,7 +27,8 @@ import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
 import { openUrl } from '@/state/open'
-import { linkAt, linkDecorations, linkTheme, looksLikeUrl, urlAtEvent, writeLink } from './noteLinks'
+import { api, useData } from '@/state/data'
+import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
 
@@ -414,6 +415,10 @@ const imageInput = EditorView.domEventHandlers({
         return true
       }
     }
+    if (r.empty && pasteUrlNamed(view, pasted)) {
+      e.preventDefault()
+      return true
+    }
     const files = imageFiles(e.clipboardData)
     // Office apps put a picture of copied text on the clipboard too: when there's text, paste the text.
     if (!files.length || e.clipboardData?.getData('text/plain').trim()) return false
@@ -431,6 +436,58 @@ const imageInput = EditorView.domEventHandlers({
 })
 
 // ------------------------------------------------------------------ links (P5.9)
+
+/** URLs pasted on their own, waiting for their page's title (positions follow edits made meanwhile). */
+const pendingAdd = StateEffect.define<{ from: number; to: number; url: string }>()
+const pendingDone = StateEffect.define<string>()
+const pendingTitles = StateField.define<{ from: number; to: number; url: string }[]>({
+  create: () => [],
+  update(list, tr) {
+    let out = tr.docChanged ? list.map((p) => ({ ...p, from: tr.changes.mapPos(p.from, 1), to: tr.changes.mapPos(p.to, -1) })).filter((p) => p.to > p.from) : list
+    for (const e of tr.effects) {
+      if (e.is(pendingAdd)) out = [...out, e.value]
+      if (e.is(pendingDone)) out = out.filter((p) => p.url !== e.value)
+    }
+    return out
+  },
+  provide: (f) => EditorView.decorations.from(f, (list) => Decoration.set(list.map((p) => Decoration.mark({ class: 'cm-md-link-pending' }).range(p.from, p.to)), true))
+})
+
+/** P5.9: a web address pasted on its own goes in as it is, then becomes [Page title](url) once the title is known
+ *  (the library's title straight away, else the page's own). Ctrl+Z gives back the bare address. */
+function pasteUrlNamed(view: EditorView, pasted: string): boolean {
+  const raw = pasted.trim()
+  if (!/^(https?:\/\/|www\.)\S+$/i.test(raw) || view.state.selection.ranges.length > 1) return false
+  const at = view.state.selection.main.from
+  // not inside code / maths, nor where markdown is being written by hand: (… [… <… or right after a word
+  if (inCodeOrMaths(view.state, at) || /[(\[<\w]$/.test(view.state.sliceDoc(Math.max(0, at - 1), at))) return false
+  view.dispatch({
+    changes: { from: at, insert: raw },
+    selection: EditorSelection.cursor(at + raw.length),
+    effects: pendingAdd.of({ from: at, to: at + raw.length, url: raw }),
+    scrollIntoView: true,
+    userEvent: 'input.paste'
+  })
+  const url = normaliseUrl(raw)
+  const known = useData.getState().data?.allItems.find((i) => i.url && normaliseUrl(i.url) === url)?.title
+  void (known ? Promise.resolve(known) : api<string | null>('ingest:linkTitle', url).catch(() => null)).then((title) => {
+    if (!view.dom.isConnected) return
+    const p = view.state.field(pendingTitles, false)?.find((x) => x.url === raw)
+    // Only if the address is still there, untouched
+    if (!title || !p || view.state.sliceDoc(p.from, p.to) !== raw) return void view.dispatch({ effects: pendingDone.of(raw) })
+    const md = linkMarkdown(title, raw)
+    const head = view.state.selection.main.head
+    view.dispatch({
+      changes: { from: p.from, to: p.to, insert: md },
+      // the cursor stays where it was (after the link if it was at its end)
+      selection: EditorSelection.cursor(head >= p.to ? head + md.length - raw.length : head <= p.from ? head : p.from + md.length),
+      effects: pendingDone.of(raw),
+      userEvent: 'input.link',
+      annotations: isolateHistory.of('before')
+    })
+  })
+  return true
+}
 
 /** Ctrl+click a link: open it in mille-X's Browser. */
 const linkClicks = EditorView.domEventHandlers({
@@ -690,7 +747,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
