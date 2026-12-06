@@ -20,7 +20,7 @@ import { CHAPTER_AT, PageScrubber } from '@/components/PageScrubber'
 import { Icon, IconText } from '@/components/icons'
 import { pageOrder, type Inserted } from '@shared/graph'
 import { AnnShapes, Paper } from '@/components/AnnLayer'
-import { layerDivs, paint, search, textIndex, type Match, type PageText } from './find'
+import { findPassage, layerDivs, matchRects, paint, search, textIndex, type Match, type PageText } from './find'
 import { PaperSwitcher } from './Switcher'
 import { HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from '@/state/track'
 import type { TrackView } from '@shared/companion'
@@ -50,11 +50,15 @@ export function Reader(): ReactNode {
   const [spring, setSpringNow] = useState<SpringPt | null>(null)
   const [springDir, setSpringDir] = useState<'up' | 'down' | null>(null)
   const [flash, setFlash] = useState(0)
-  const [landing, setLanding] = useState<(SpringPt & { key: number }) | null>(null)
+  const [landing, setLanding] = useState<Landing | null>(null)
   const [colour, setColour] = useState(COLOURS[0])
   const [refs, setRefs] = useState<Ref[] | null>(null)
   const [outline, setOutline] = useState<Chapter[]>([])
   const scroller = useRef<HTMLDivElement>(null)
+  /** the item whose PDF `doc` is (a jump waits for the new paper's PDF, not the one being replaced) */
+  const docOf = useRef('')
+  /** the latest jump (P5.13: finding a passage takes a moment; a newer jump or closing the Reader drops it) */
+  const jumpId = useRef(0)
 
   useEffect(() => {
     if (it && it.id !== useData.getState().current) useData.getState().setCurrent(it.id)
@@ -76,6 +80,7 @@ export function Reader(): ReactNode {
       try {
         const d = await loadPdf(f)
         if (cancelled) return
+        docOf.current = it.id
         setDoc(d)
         setAnn(await api<Annotations>('ann:get', it.id))
         if (!it.pages || it.pages !== d.numPages) void api('item:update', it.id, { pages: d.numPages })
@@ -107,18 +112,32 @@ export function Reader(): ReactNode {
 
   // Jump to a page when asked (e.g. a full-text search hit).
   useEffect(() => {
-    if (!doc || !st.gotoPage) return
+    if (!doc || docOf.current !== it?.id || (!st.gotoPage && !st.gotoText)) return
     const p = st.gotoPage
     const fy = st.gotoAt
-    set({ gotoPage: undefined, gotoAt: undefined })
+    const passage = st.gotoText
+    set({ gotoPage: undefined, gotoAt: undefined, gotoText: undefined })
+    // (clearing the request re-runs this effect, so a cleanup can't cancel the jump: a newer jump or leaving does)
+    const my = ++jumpId.current
+    const gone = (): boolean => jumpId.current !== my || docOf.current !== it?.id
     setTimeout(() => {
+      if (gone()) return
       // D1.7: a place from the iPad lands at the same height a spring does, with the same flash
-      if (fy !== undefined && scroller.current) {
+      if (fy !== undefined && p && scroller.current) {
         scrollToPoint(scroller.current, { page: p, fy })
         setLanding({ page: p, fy, key: Date.now() })
-      } else goto(p)
+      } else if (p) goto(p)
+      // P5.13: a quoted passage: find it (on that page first), land on it and light it up
+      if (passage)
+        void textIndex(doc).then((pages) => {
+          const m = gone() ? null : findPassage(pages, passage, p)
+          if (!m || !scroller.current) return
+          scrollToPoint(scroller.current, { page: m.page, fy: m.fy })
+          setLanding({ page: m.page, fy: m.fy, key: Date.now(), rects: mergeRects(matchRects(pages[m.page - 1], m)) })
+        })
     }, 300)
-  }, [doc, st.gotoPage])
+  }, [doc, st.gotoPage, st.gotoText])
+  useEffect(() => () => void jumpId.current++, [])
 
   // iPad ink arrives live (D1.3 → DS.2).
   useEffect(() => {
@@ -163,7 +182,7 @@ export function Reader(): ReactNode {
     if (!doc || !it || restoredFor.current === it.id) return
     restoredFor.current = it.id
     const r = spots.get(it.id) ?? it.resume ?? (it.page && it.page > 1 ? { page: it.page, at: 0 } : null)
-    if (!r || st.gotoPage || (r.page <= 1 && r.at < 0.005)) return
+    if (!r || st.gotoPage || st.gotoText || (r.page <= 1 && r.at < 0.005)) return
     let last = -1
     let stable = 0
     let tries = 0
@@ -604,6 +623,7 @@ export function Reader(): ReactNode {
         <div
           ref={scroller}
           data-reader-scroll
+          data-item-id={it?.id}
           data-spec-id="P4.2"
           className="grow scroll"
           style={{ background: '#1A1E23', padding: '20px 40px', position: 'relative', overflowAnchor: 'none' }}
@@ -702,6 +722,8 @@ type Spot = { page: number; at: number }
 
 // P4.7 · spring: a point in the paper you can spring back to (fractions of a page; the line drawn on the page).
 type SpringPt = { page: number; fy: number }
+/** where a jump landed (flashed briefly): a line at that height, or a found passage's rectangles (P5.13) */
+type Landing = SpringPt & { key: number; rects?: [number, number, number, number][] }
 type SpringMark = SpringPt & { flash: number }
 const springs = new Map<string, SpringPt>()
 /** Where on the page the view is anchored: this far down the view (a spring puts it back at the same height). */
@@ -748,7 +770,7 @@ function spotOf(sc: HTMLElement): Spot | null {
   return null
 }
 
-function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; onZoom: (z: number) => void; ann: Annotations; spring?: SpringMark; landing?: SpringPt & { key: number }; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
+function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteHl, onUpdateHl, onHighlight, item }: { doc: PDFDocumentProxy; zoom: number; onZoom: (z: number) => void; ann: Annotations; spring?: SpringMark; landing?: Landing; refs: Ref[]; pulse?: string; onDeleteHl: (id: string) => void; onUpdateHl: (id: string, patch: Partial<Highlight>) => void; onHighlight: (c?: string) => void; item: Item }): ReactNode {
   const wrap = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null)
   const [width, setWidth] = useState(800)
@@ -907,7 +929,6 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
             <span key={c} className="sw" style={{ background: c }} title="Highlight" onClick={() => { onHighlight(c); setSelBar(null) }} />
           ))}
           <button className="btn sm" title="Copy and pin to the clipboard history · Ctrl+Shift+C" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="pin" label="Pin" size={13} /></button>
-          <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }} title="Quote it in a new note"><IconText icon="pencil" label="Note" size={13} /></button>
         </div>
         )
       })()}
@@ -941,7 +962,7 @@ function InsertedPage({ paper, strip, w, h, ink, objects }: { paper: Inserted['p
   )
 }
 
-function Page({ doc, n, scale, w, h, hls, ink, objects, spring, landing, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; objects: AnnObject[]; spring?: SpringMark; landing?: SpringPt & { key: number }; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
+function Page({ doc, n, scale, w, h, hls, ink, objects, spring, landing, pulse, onDeleteHl, onClickHl }: { doc: PDFDocumentProxy; n: number; scale: number; w: number; h: number; hls: Highlight[]; ink: Annotations['ink']; objects: AnnObject[]; spring?: SpringMark; landing?: Landing; pulse?: string; onDeleteHl: (id: string) => void; onClickHl: (id: string, x: number, y: number) => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
@@ -1083,7 +1104,8 @@ function Page({ doc, n, scale, w, h, hls, ink, objects, spring, landing, pulse, 
           <span className="spring-tag" title="Your spring · B springs here and back · Shift+B removes it"><Icon name="spring" size={13} /></span>
         </div>
       )}
-      {landing && <div key={landing.key} className="spring-landing" style={{ top: `${landing.fy * 100}%` }} />}
+      {landing && !landing.rects && <div key={landing.key} className="spring-landing" style={{ top: `${landing.fy * 100}%` }} />}
+      {landing?.rects?.map(([x, y, rw, rh], i) => <div key={`${landing.key}-${i}`} className="quote-flash" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${rw * 100}%`, height: `${rh * 100}%` }} />)}
       <span className="pnum">{n}</span>
     </div>
   )

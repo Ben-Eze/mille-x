@@ -155,6 +155,44 @@ export function search(pages: PageText[], q: string): Match[] {
   return out
 }
 
+/** P5.13 · Where a quoted passage is: on `page` first (then anywhere), matched on letters and digits only, so line
+ *  breaks, hyphenation and spacing don't matter. The whole passage, else its start (it may run onto the next page). */
+export function findPassage(pages: PageText[], text: string, page?: number): Match | null {
+  const want = text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  if (want.length < 4) return null
+  const squashed: ({ s: string; at: number[] } | undefined)[] = []
+  const squash = (i: number): { s: string; at: number[] } => {
+    let v = squashed[i]
+    if (!v) {
+      const t = pages[i].text
+      v = { s: '', at: [] }
+      for (let k = 0; k < t.length; k++) {
+        if (!/[\p{L}\p{N}]/u.test(t[k])) continue
+        v.s += t[k]
+        v.at.push(k)
+      }
+      squashed[i] = v
+    }
+    return v
+  }
+  const order = pages.map((_, i) => i)
+  if (page && pages[page - 1]) order.unshift(...order.splice(page - 1, 1))
+  for (const len of [want.length, 160, 80, 40]) {
+    if (len > want.length) continue
+    const needle = want.slice(0, len)
+    for (const i of order) {
+      const v = squash(i)
+      const f = v.s.indexOf(needle)
+      if (f < 0) continue
+      const s = v.at[f]
+      const e = v.at[f + needle.length - 1] + 1
+      const [fx, fy] = pages[i].pos[pages[i].item[s]] ?? [0, 0]
+      return { page: i + 1, s, e, fx, fy }
+    }
+  }
+  return null
+}
+
 /** The text layer's elements per text item, kept by Page when it draws a text layer. */
 export const layerDivs = new WeakMap<HTMLElement, HTMLElement[]>()
 

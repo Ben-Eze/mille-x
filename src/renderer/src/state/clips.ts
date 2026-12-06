@@ -34,7 +34,9 @@ function sourceOf(target: Node | null): { pane?: PaneId; item?: string; page?: n
   const pane = (el?.closest('[data-pane-id]') as HTMLElement | null)?.dataset.paneId as PaneId | undefined
   const type = pane ? typeOf(pane) : undefined
   if (type === 'reader') {
-    const item = itemById(String(paneState(pane!).doc ?? ''))
+    // the paper the Reader shows (marked on its pages; its saved `doc` is empty while it shows the first paper)
+    const shown = (el?.closest('[data-item-id]') as HTMLElement | null)?.dataset.itemId
+    const item = itemById(shown || String(paneState(pane!).doc ?? ''))
     const page = Number((el?.closest('[data-page]') as HTMLElement | null)?.dataset.page) || undefined
     return { pane, item: item?.id, page, src: item ? `${shortLabel(item).split(' · ')[0]}${page ? ` · p. ${page}` : ''}` : 'Reader', tag: 'TEXT' }
   }
@@ -58,8 +60,12 @@ export function selectionInPaper(): { text: string; item: string; page?: number 
 /** Catches copies (and cuts) made inside mille-X's own panes. Embedded pages (Browser, claude.ai) keep their own. */
 export function installCopyCatch(): () => void {
   const onCopy = (e: ClipboardEvent): void => {
+    // where the copy came from: the selection, unless the copy is in a text box or terminal (the page's selection may
+    // still be an old one in another pane)
     const sel = window.getSelection()
-    const anchor = sel?.anchorNode ?? (e.target as Node | null)
+    const target = e.target as HTMLElement | null
+    const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    const anchor = !typing && sel && !sel.isCollapsed ? sel.anchorNode : target
     const src = sourceOf(anchor)
     // read what actually went onto the clipboard (editors such as CodeMirror and xterm write their own text)
     setTimeout(() => {
@@ -79,6 +85,10 @@ export function installCopyCatch(): () => void {
     document.removeEventListener('cut', onCopy, true)
   }
 }
+
+/** SH.3 · a copy made without the clipboard's copy event (Ctrl+Shift+C, Pin): remembered all the same, so it pastes
+ *  into a note as a reference card when it's from a paper. */
+export const rememberCopy = (text: string, item?: string, page?: number, pane?: string): void => void (last = { text, item, page, pane })
 
 /** P5.12 · a ticket copied on the board (Ctrl+C, or Copy › Key / Commit prefix): pasting it in a note gives its key. */
 let lastTicket: { key: string; text: string } | null = null

@@ -213,8 +213,8 @@ SH  Ctrl+⇧+V anywhere (a note, the Claude terminal, Overleaf, a web page) → 
 ```
 Every Ctrl+C inside mille-X's own panes goes into the history with its source; copies in other apps are never caught
 (Q7). Embedded pages (Browser, claude.ai) keep their own Ctrl+C; their [Clip] buttons pin to the history. The phone
-and iPad see the same history (DS.5). A copy from the Reader pasted into a note becomes a quote with its citation
-(P5.11).
+and iPad see the same history (DS.5). A copy from the Reader (Ctrl+C, Ctrl+⇧+C or [Pin]) pasted into a note becomes
+a reference card (P5.11, P5.13).
 
 ### ST.4 · Layouts, split screen and cutouts
 
@@ -500,7 +500,8 @@ Resizing never moves you either: showing or hiding the side panel, dragging a di
 resizing the window keeps the same spot at the top of the view.
 
 **P4.2 selection menu:** selecting text (a drag, or a double/triple click) opens a small menu where the selection
-ends: highlight colours, [Clip], [Note]. It stays with its text: it moves as the Reader scrolls and hides while that
+ends: highlight colours and [Pin] (copy and pin, SH.3). There's no [Note]: copy the passage and paste it into a note,
+where it becomes a reference card (P5.13). It stays with its text: it moves as the Reader scrolls and hides while that
 text is scrolled out of view. A plain click never moves it; clicking away, Esc, or a resize closes it.
 
 **P4.1 zoom:** − / + in the toolbar, or Ctrl + wheel, Cmd + wheel (macOS) or a touchpad pinch (Windows and macOS)
@@ -535,9 +536,19 @@ P5
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 ├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
 ├─ P5.9 Links: [name](url) shown as the name; link box (toolbar 🔗, Ctrl+Alt+K, right-click › Link); paste URL on text
-├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C) from a paper in the Reader → `> passage [@key, p. 7]` on its own
-│                  line (PDF line breaks and hyphens joined); the citation counts for the bibliography and backlinks;
-│                  Ctrl+click it → the paper at that page. Plain text via Ctrl+⇧+V (the history) · off in Settings › Research
+├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, Ctrl+⇧+C or [Pin]) from a paper in the Reader → a reference
+│                  card, `> passage [@key, p. 7]` on its own line (PDF line breaks and hyphens joined); the citation
+│                  counts for the bibliography and backlinks. Plain text via Ctrl+⇧+V (the history) · off in Settings ›
+│                  Research
+├─ P5.13 Reference cards and links (what a pasted passage can be; switch any time, the text stays plain markdown)
+│   card        the quote with its paper's chip (P5.12); hover → top right [🔗 Just link] [⛓ Remove context]
+│   just link   `[passage](cite:key#page=7)`: the passage as a link, in the reference colour (lavender, not link
+│               blue); hover → its paper's chip, [❝ Reference card] [⛓ Remove context]
+│   remove context  just the passage, as if pasted without its source
+│   go there    Ctrl+click the card (anywhere on it), its chip or the link, or [Read at p. 7] on the chip's card → the
+│               Reader opens the paper, finds the passage on that page (letters and digits only, so line breaks and
+│               hyphens don't matter; any page if it isn't there), scrolls to it and lights it up for 3 s. In the
+│               preview a plain click on the link does the same
 ├─ P5.12 Smart chips (Confluence / Jira style; in notes, their preview and ticket descriptions)
 │   quotes      `> …` lines show as a block with a bar; the `>` comes back on the line you're editing
 │   citations   `[@key, p. 7]` / `@key` → the paper's chip: kind icon · "Vlachas 2020" · p. 7 (dashed red if it
@@ -547,9 +558,11 @@ P5
 │   click       a card: the paper (kind, status, title, authors, abstract; [Read at p. 7] [Around] [\cite]) or the
 │               ticket (status, labels, due, description, checklist progress; [Open on the board] [Copy key])
 │   Ctrl+click  go there: the paper at that page, the ticket on the board
-│   paste       a passage from the Reader → quote + citation (P5.11); a ticket copied on the board (Ctrl+C with a
-│               ticket selected, or Copy › Key / Commit prefix) → its key, i.e. its chip. Also in a ticket's
-│               description and New ticket. The text stays plain markdown
+│   paste       a passage from the Reader → reference card (P5.11, P5.13); a ticket copied on the board (Ctrl+C with
+│               a ticket selected, or Copy › Key / Commit prefix / Markdown link) → its key, i.e. its chip. Also in a
+│               ticket's description and New ticket. The text stays plain markdown
+│   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
+│               the ticket (Ctrl+click; a click in the preview)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

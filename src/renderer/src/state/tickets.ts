@@ -170,11 +170,12 @@ export function copyTicket(t: Ticket, kind: CopyKind): void {
     key: t.key,
     commit: `${t.key}: ${t.title}`,
     branch: branchName(t),
-    markdown: `[${t.key}: ${t.title}](${path.replace(/\\/g, '/')})`,
+    // <…> keeps a path with spaces (OneDrive - Imperial College London) one link
+    markdown: `[${t.key}: ${t.title.replace(/[[\]]/g, '')}](<${path.replace(/\\/g, '/')}>)`,
     text: ticketAsText(t)
   }[kind]
   void api('clipboard:write', text)
-  if (kind === 'key' || kind === 'commit') rememberTicketCopy(t.key, text) // pastes into a note as the ticket's chip
+  if (kind === 'key' || kind === 'commit' || kind === 'markdown') rememberTicketCopy(t.key, text) // pastes into a note as the ticket's chip
   S().toast(`Copied ${COPY_LABEL[kind].toLowerCase()} · ${text.length > 50 ? text.slice(0, 50) + '…' : text}`, 'ok')
 }
 

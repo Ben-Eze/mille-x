@@ -13,10 +13,11 @@ import { useStore } from '@/state/store'
 import { STATUS_COLOURS, TYPE_LABEL } from './colours'
 import { Icon, iconSvg, type IconName } from './iconSet'
 
-/** `[@key]`, `[@key, p. 7]` (group 1, 2) or a bare `@key` (group 3). */
-export const CITE_RE = /\[@([a-z][\w-]*\d{2,4}[\w-]*)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?[^\]\n]*\]|(?<![\w@[])@([a-z][\w-]*\d{2,4}[\w-]*)/gi
-/** A ticket key (MX-12): a chip only when that ticket exists. */
-export const TICKET_RE = /(?<![\w-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-])/g
+/** `[@key]`, `[@key, p. 7]` (group 1, 2: any key, as PDFs without metadata get keys like anonndterm; not a
+ *  [@text](link)) or a bare `@key` (group 3: needs a year-like number, so @someone stays text). */
+export const CITE_RE = /\[@([a-z][\w:.-]*\w)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?[^\]\n]*\](?!\()|(?<![\w@[])@([a-z][\w-]*\d{2,4}[\w-]*)/gi
+/** A ticket key (MX-12): a chip only when that ticket exists, and not inside a path or file name (tickets/MX-12.md). */
+export const TICKET_RE = /(?<![\w/\\.-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w)/g
 
 const KIND_ICON: Record<string, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code' }
 const KIND_COLOUR: Record<string, string> = { paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8' }
@@ -26,27 +27,29 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 export const itemByKey = (key: string): Item | undefined => useData.getState().data?.allItems.find((i) => i.key === key)
 export const ticketByKey = (key: string): Ticket | undefined => useData.getState().data?.tickets?.find((t) => t.key === key)
 
-/** The chip's markup (data-* carry what to open). */
-export function chipHTML(kind: 'cite' | 'ticket', key: string, page?: number): string {
+/** The chip's markup (data-* carry what to open: the paper, its page, and the passage quoted, to land on it). */
+export function chipHTML(kind: 'cite' | 'ticket', key: string, page?: number, quote?: string): string {
   if (kind === 'cite') {
     const it = itemByKey(key)
     if (!it) return `<span class="sc-chip sc-cite missing" data-sc="cite" data-key="${esc(key)}" title="@${esc(key)} isn't in your library">${iconSvg('page', 12)}<span class="sc-t">@${esc(key)}</span></span>`
     const k = kindOf(it.type)
-    return `<span class="sc-chip sc-cite" data-sc="cite" data-key="${esc(key)}"${page ? ` data-page="${page}"` : ''} title="${esc(it.title)}\nclick: more · Ctrl+click: open${page ? ` at p. ${page}` : ''}"><span class="sc-ic" style="color:${KIND_COLOUR[k]}">${iconSvg(KIND_ICON[k], 12)}</span><span class="sc-t">${esc(shortLabel(it).split(' · ')[0])}</span>${page ? `<span class="sc-sub">p. ${page}</span>` : ''}</span>`
+    const q = quote ? ` data-quote="${esc(quote.slice(0, 400))}"` : ''
+    return `<span class="sc-chip sc-cite" data-sc="cite" data-key="${esc(key)}"${page ? ` data-page="${page}"` : ''}${q} title="${esc(it.title)}\nclick: more · Ctrl+click: open${quote ? ' at the passage' : page ? ` at p. ${page}` : ''}"><span class="sc-ic" style="color:${KIND_COLOUR[k]}">${iconSvg(KIND_ICON[k], 12)}</span><span class="sc-t">${esc(shortLabel(it).split(' · ')[0])}</span>${page ? `<span class="sc-sub">p. ${page}</span>` : ''}</span>`
   }
   const t = ticketByKey(key)
   if (!t) return esc(key)
   return `<span class="sc-chip sc-ticket${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 12)}</span><span class="sc-key">${esc(t.key)}</span><span class="sc-t">${esc(t.title)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span></span>`
 }
 
-/** Go there: the paper (at the page), or the ticket on the board. */
-export function openSmart(kind: 'cite' | 'ticket', key: string, page?: number): void {
+/** Go there: the paper (at the page, and at the passage when there's one: the Reader finds it and lights it up), or
+ *  the ticket on the board. */
+export function openSmart(kind: 'cite' | 'ticket', key: string, page?: number, passage?: string): void {
   const s = useStore.getState()
   if (kind === 'cite') {
     const it = itemByKey(key)
     if (!it) return s.toast(`@${key} isn't in your library`, 'info')
     openItem(it)
-    if (page && paneFor(it) === 'reader') s.setPane('reader', { gotoPage: page })
+    if ((page || passage) && paneFor(it) === 'reader') s.setPane('reader', { gotoPage: page, gotoText: passage })
     return
   }
   if (!ticketByKey(key)) return
@@ -60,6 +63,8 @@ interface CardAt {
   kind: 'cite' | 'ticket'
   key: string
   page?: number
+  /** the passage it was quoted from (a reference card) */
+  text?: string
   x: number
   y: number
 }
@@ -73,19 +78,20 @@ export function chipClick(el: HTMLElement, e: MouseEvent | React.MouseEvent): vo
   e.preventDefault()
   e.stopPropagation()
   const page = el.dataset.page ? Number(el.dataset.page) : undefined
+  const text = el.dataset.quote || undefined
   if (e.ctrlKey || e.metaKey) {
     useSmartCard.setState({ at: null })
-    return openSmart(kind, key, page)
+    return openSmart(kind, key, page, text)
   }
   const r = el.getBoundingClientRect()
   const cur = useSmartCard.getState().at
-  useSmartCard.setState({ at: cur && cur.key === key && cur.kind === kind ? null : { kind, key, page, x: r.left, y: r.bottom + 6 } })
+  useSmartCard.setState({ at: cur && cur.key === key && cur.kind === kind ? null : { kind, key, page, text, x: r.left, y: r.bottom + 6 } })
 }
 
 /** A chip in React (Markdown previews, ticket descriptions): the same markup as in the editor. */
-export function SmartChip({ kind, k, page }: { kind: 'cite' | 'ticket'; k: string; page?: number }): ReactNode {
+export function SmartChip({ kind, k, page, quote }: { kind: 'cite' | 'ticket'; k: string; page?: number; quote?: string }): ReactNode {
   useData((s) => (kind === 'cite' ? s.data?.allItems : s.data?.tickets)) // re-render when they change
-  return <span className="sc-wrap" dangerouslySetInnerHTML={{ __html: chipHTML(kind, k, page) }} onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip'); if (el) chipClick(el, e) }} />
+  return <span className="sc-wrap" dangerouslySetInnerHTML={{ __html: chipHTML(kind, k, page, quote) }} onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip'); if (el) chipClick(el, e) }} />
 }
 
 const LOZ_STATUS: Record<string, string> = { unread: 'UNREAD', reading: 'READING', read: 'READ', key: 'KEY' }
@@ -114,7 +120,7 @@ export function SmartCard(): ReactNode {
   const close = (): void => useSmartCard.setState({ at: null })
   const go = (): void => {
     close()
-    openSmart(at.kind, at.key, at.page)
+    openSmart(at.kind, at.key, at.page, at.text)
   }
   const left = Math.max(8, Math.min(at.x, window.innerWidth - 380))
   const top = at.y + 300 > window.innerHeight ? Math.max(8, at.y - 330) : at.y
@@ -135,7 +141,7 @@ export function SmartCard(): ReactNode {
         <span className="muted" style={{ fontSize: 12 }}>{authorsShort(it)}{it.year ? ` · ${it.year}` : ''}{it.venue ? ` · ${it.venue}` : ''}</span>
         {it.abstract && <span className="sc-card-body">{it.abstract}</span>}
         <div className="row-flex sc-card-foot">
-          <button className="btn pri" onClick={go}>{paneFor(it) === 'reader' ? (at.page ? `Read at p. ${at.page}` : 'Read') : 'Open'}<span className="sc-kbd">Ctrl+click</span></button>
+          <button className="btn pri" onClick={go} title={at.text ? 'Open the paper at the passage you quoted' : undefined}>{paneFor(it) === 'reader' ? (at.page ? `Read at p. ${at.page}` : 'Read') : 'Open'}<span className="sc-kbd">Ctrl+click</span></button>
           <button className="btn" onClick={() => { close(); useStore.getState().setPane('library', { view: 'web', lens: 'around', focus: it.id }); useStore.getState().openPane('library', 'beside') }}>Around</button>
           {it.key && <button className="btn" title="Copy \cite{key}" onClick={() => { void api('clipboard:write', `\\cite{${it.key}}`); useStore.getState().toast(`Copied \\cite{${it.key}}`, 'ok') }}>\cite</button>}
         </div>
@@ -179,7 +185,7 @@ export function SmartCard(): ReactNode {
 }
 
 /** Markdown's chips on the desktop (see setChipRenderer): a ticket key only when the ticket exists. */
-export function renderChip(kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string): ReactNode | null {
+export function renderChip(kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string, quote?: string): ReactNode | null {
   if (kind === 'ticket' && !ticketByKey(key)) return null
-  return <SmartChip key={k} kind={kind} k={key} page={page} />
+  return <SmartChip key={k} kind={kind} k={key} page={page} quote={quote} />
 }
