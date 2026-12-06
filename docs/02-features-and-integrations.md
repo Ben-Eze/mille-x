@@ -183,6 +183,19 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - **Accept:** a paper followed from another shows the reason on its chip, in Journeys and on Around; a capture or a
   Ctrl+K open links to nothing; Around of a paper with a PDF lists what it cites that you have.
 
+### P1.2 · The Web (Everything) and P5.12 smart chips
+- `shared/web.ts` (pure, tests/web.unit.mts): `buildWeb` → nodes (items, notes if shown, Missing) and one edge per pair
+  (yours > followed > cites > note); the view maths (`zoomAt` keeps the point under the cursor, `fitView`, `centreOn`,
+  `labelLevel`).
+- `panes/map/WebGraph.tsx`: d3-force (link 150 / 90 for Missing, charge −420, collide by width, weak x/y centring);
+  starts from `map.json` `web.at` (saved 1.5 s after it settles) and `web.pins` (fixed). The world is one transformed
+  layer; nodes counter-scale (labels readable) and lines use non-scaling strokes. Drag = live simulation, pin on drop.
+  The view is remembered per project on this computer (localStorage).
+- Smart chips (`components/SmartChips.tsx`): `chipHTML()` builds the chip markup for both the note editor
+  (CodeMirror replace widgets, redrawn when papers or tickets change) and Markdown (`setChipRenderer`, plugged in by
+  the desktop only, so the phone keeps plain text); one `SmartCard` popover mounted in the app. Ticket copies are
+  remembered (`rememberTicketCopy`) so pasting turns them into the key.
+
 ### SH · Clipboard history and O4 provenance
 - Clip = `{id, tag, text, src, srcItem?, srcPane?, page?, url?, locator?, created, pinned?, device?}`.
 - Catch: a capture-phase `copy` / `cut` listener (`state/clips.ts`) reads what went onto the clipboard and adds it with

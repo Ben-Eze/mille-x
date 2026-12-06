@@ -36,7 +36,7 @@ export function paneSubtitle(id: PaneId): string {
     case 'library': {
       if (p.library.view !== 'web') return `${d?.items.length ?? 0} items`
       const f = itemById(p.library.focus ?? useData.getState().current)
-      return p.library.lens === 'everything' ? 'map' : f ? `around ${shortLabel(f).split(' · ')[0]}` : 'around'
+      return p.library.lens === 'everything' ? 'web' : f ? `around ${shortLabel(f).split(' · ')[0]}` : 'around'
     }
     case 'bib': return `${d?.items.filter((i) => i.key).length ?? 0} entries`
     case 'outputs': return `${d?.outputs.length ?? 0} files`

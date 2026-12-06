@@ -1,0 +1,185 @@
+// P5.12 · Smart chips, as in Confluence / Jira: a citation (`[@key, p. 7]`, `@key`) shows as the paper's chip
+// ("📄 Vlachas 2020 · p. 7"); a ticket key (MX-12) as the ticket's chip (type, key, title, status lozenge). In notes
+// (the editor and the preview) and in ticket descriptions. Click: a card with more about it; Ctrl+click: go there
+// (the paper at that page, the ticket on the board). One markup builder serves the editor's widgets and React.
+import { useEffect, useRef, type ReactNode } from 'react'
+import { create } from 'zustand'
+import type { Item } from '@shared/types'
+import { STATUS_LABEL, TYPE_COLOUR, type Ticket } from '@shared/tickets'
+import { kindOf } from '@shared/web'
+import { itemById, paneFor, shortLabel, useData, api, authorsShort } from '@/state/data'
+import { openItem } from '@/state/open'
+import { useStore } from '@/state/store'
+import { STATUS_COLOURS, TYPE_LABEL } from './colours'
+import { Icon, iconSvg, type IconName } from './iconSet'
+
+/** `[@key]`, `[@key, p. 7]` (group 1, 2) or a bare `@key` (group 3). */
+export const CITE_RE = /\[@([a-z][\w-]*\d{2,4}[\w-]*)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?[^\]\n]*\]|(?<![\w@[])@([a-z][\w-]*\d{2,4}[\w-]*)/gi
+/** A ticket key (MX-12): a chip only when that ticket exists. */
+export const TICKET_RE = /(?<![\w-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-])/g
+
+const KIND_ICON: Record<string, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code' }
+const KIND_COLOUR: Record<string, string> = { paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8' }
+const TICKET_ICON: Record<Ticket['type'], IconName> = { task: 'tasks', bug: 'bug', idea: 'bulb' }
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+export const itemByKey = (key: string): Item | undefined => useData.getState().data?.allItems.find((i) => i.key === key)
+export const ticketByKey = (key: string): Ticket | undefined => useData.getState().data?.tickets?.find((t) => t.key === key)
+
+/** The chip's markup (data-* carry what to open). */
+export function chipHTML(kind: 'cite' | 'ticket', key: string, page?: number): string {
+  if (kind === 'cite') {
+    const it = itemByKey(key)
+    if (!it) return `<span class="sc-chip sc-cite missing" data-sc="cite" data-key="${esc(key)}" title="@${esc(key)} isn't in your library">${iconSvg('page', 12)}<span class="sc-t">@${esc(key)}</span></span>`
+    const k = kindOf(it.type)
+    return `<span class="sc-chip sc-cite" data-sc="cite" data-key="${esc(key)}"${page ? ` data-page="${page}"` : ''} title="${esc(it.title)}\nclick: more · Ctrl+click: open${page ? ` at p. ${page}` : ''}"><span class="sc-ic" style="color:${KIND_COLOUR[k]}">${iconSvg(KIND_ICON[k], 12)}</span><span class="sc-t">${esc(shortLabel(it).split(' · ')[0])}</span>${page ? `<span class="sc-sub">p. ${page}</span>` : ''}</span>`
+  }
+  const t = ticketByKey(key)
+  if (!t) return esc(key)
+  return `<span class="sc-chip sc-ticket${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 12)}</span><span class="sc-key">${esc(t.key)}</span><span class="sc-t">${esc(t.title)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span></span>`
+}
+
+/** Go there: the paper (at the page), or the ticket on the board. */
+export function openSmart(kind: 'cite' | 'ticket', key: string, page?: number): void {
+  const s = useStore.getState()
+  if (kind === 'cite') {
+    const it = itemByKey(key)
+    if (!it) return s.toast(`@${key} isn't in your library`, 'info')
+    openItem(it)
+    if (page && paneFor(it) === 'reader') s.setPane('reader', { gotoPage: page })
+    return
+  }
+  if (!ticketByKey(key)) return
+  s.setPane('board', { sel: key, detail: key })
+  s.openPane('board')
+}
+
+// ------------------------------------------------------------------ the card (click)
+
+interface CardAt {
+  kind: 'cite' | 'ticket'
+  key: string
+  page?: number
+  x: number
+  y: number
+}
+export const useSmartCard = create<{ at: CardAt | null }>(() => ({ at: null }))
+
+/** A click on a chip element: Ctrl+click goes there, a plain click opens its card under it. */
+export function chipClick(el: HTMLElement, e: MouseEvent | React.MouseEvent): void {
+  const kind = el.dataset.sc as 'cite' | 'ticket' | undefined
+  const key = el.dataset.key
+  if (!kind || !key) return
+  e.preventDefault()
+  e.stopPropagation()
+  const page = el.dataset.page ? Number(el.dataset.page) : undefined
+  if (e.ctrlKey || e.metaKey) {
+    useSmartCard.setState({ at: null })
+    return openSmart(kind, key, page)
+  }
+  const r = el.getBoundingClientRect()
+  const cur = useSmartCard.getState().at
+  useSmartCard.setState({ at: cur && cur.key === key && cur.kind === kind ? null : { kind, key, page, x: r.left, y: r.bottom + 6 } })
+}
+
+/** A chip in React (Markdown previews, ticket descriptions): the same markup as in the editor. */
+export function SmartChip({ kind, k, page }: { kind: 'cite' | 'ticket'; k: string; page?: number }): ReactNode {
+  useData((s) => (kind === 'cite' ? s.data?.allItems : s.data?.tickets)) // re-render when they change
+  return <span className="sc-wrap" dangerouslySetInnerHTML={{ __html: chipHTML(kind, k, page) }} onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip'); if (el) chipClick(el, e) }} />
+}
+
+const LOZ_STATUS: Record<string, string> = { unread: 'UNREAD', reading: 'READING', read: 'READ', key: 'KEY' }
+
+/** The card a chip opens: enough to know what it is without leaving the note. Mounted once in the app. */
+export function SmartCard(): ReactNode {
+  const at = useSmartCard((s) => s.at)
+  const data = useData((s) => s.data)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!at) return
+    const off = (e: MouseEvent): void => {
+      const t = e.target as HTMLElement
+      if (box.current?.contains(t) || t.closest('.sc-chip')) return
+      useSmartCard.setState({ at: null })
+    }
+    const esc2 = (e: KeyboardEvent): void => void (e.key === 'Escape' && useSmartCard.setState({ at: null }))
+    window.addEventListener('mousedown', off, true)
+    window.addEventListener('keydown', esc2, true)
+    return () => {
+      window.removeEventListener('mousedown', off, true)
+      window.removeEventListener('keydown', esc2, true)
+    }
+  }, [at])
+  if (!at || !data) return null
+  const close = (): void => useSmartCard.setState({ at: null })
+  const go = (): void => {
+    close()
+    openSmart(at.kind, at.key, at.page)
+  }
+  const left = Math.max(8, Math.min(at.x, window.innerWidth - 380))
+  const top = at.y + 300 > window.innerHeight ? Math.max(8, at.y - 330) : at.y
+  if (at.kind === 'cite') {
+    const it = itemByKey(at.key) ?? itemById(at.key)
+    if (!it) return null
+    const k = kindOf(it.type)
+    return (
+      <div ref={box} className="sc-card fadein" data-spec-id="P5.12" style={{ left, top }}>
+        <div className="row-flex" style={{ gap: 6 }}>
+          <span style={{ color: KIND_COLOUR[k], display: 'grid' }}><Icon name={KIND_ICON[k]} size={14} /></span>
+          <span className="sc-card-kind">{TYPE_LABEL[it.type]}</span>
+          <span className="sc-loz" style={{ background: `${STATUS_COLOURS[it.status]}26`, color: STATUS_COLOURS[it.status] }}>{LOZ_STATUS[it.status]}</span>
+          <span className="grow" />
+          {at.page && <span className="muted" style={{ fontSize: 11 }}>quoted from p. {at.page}</span>}
+        </div>
+        <strong className="sc-card-title">{it.title}</strong>
+        <span className="muted" style={{ fontSize: 12 }}>{authorsShort(it)}{it.year ? ` · ${it.year}` : ''}{it.venue ? ` · ${it.venue}` : ''}</span>
+        {it.abstract && <span className="sc-card-body">{it.abstract}</span>}
+        <div className="row-flex sc-card-foot">
+          <button className="btn pri" onClick={go}>{paneFor(it) === 'reader' ? (at.page ? `Read at p. ${at.page}` : 'Read') : 'Open'}<span className="sc-kbd">Ctrl+click</span></button>
+          <button className="btn" onClick={() => { close(); useStore.getState().setPane('library', { view: 'web', lens: 'around', focus: it.id }); useStore.getState().openPane('library', 'beside') }}>Around</button>
+          {it.key && <button className="btn" title="Copy \cite{key}" onClick={() => { void api('clipboard:write', `\\cite{${it.key}}`); useStore.getState().toast(`Copied \\cite{${it.key}}`, 'ok') }}>\cite</button>}
+        </div>
+      </div>
+    )
+  }
+  const t = ticketByKey(at.key)
+  if (!t) return null
+  const tasks = [...t.body.matchAll(/^\s*[-*+]\s\[( |x)\]/gim)]
+  const done = tasks.filter((m) => m[1].toLowerCase() === 'x').length
+  const body = t.body.replace(/^\s*[-*+]\s\[( |x)\].*$/gim, '').replace(/[#>*_`]/g, '').trim()
+  return (
+    <div ref={box} className="sc-card fadein" data-spec-id="P5.12" style={{ left, top }}>
+      <div className="row-flex" style={{ gap: 6 }}>
+        <span style={{ color: TYPE_COLOUR[t.type], display: 'grid' }}><Icon name={TICKET_ICON[t.type]} size={14} /></span>
+        <span className="mono" style={{ fontSize: 12, color: 'var(--text-2)', textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.key}</span>
+        <span className={`sc-loz s-${t.status}`}>{STATUS_LABEL[t.status]}</span>
+        {t.star && <span style={{ color: 'var(--accent)' }}>★</span>}
+        {t.high && <span className="sc-loz" style={{ background: 'rgba(255,92,92,.15)', color: '#FF8A8A' }}>HIGH</span>}
+      </div>
+      <strong className="sc-card-title">{t.title}</strong>
+      {(t.labels.length > 0 || t.deadline) && (
+        <div className="row-flex" style={{ gap: 5, flexWrap: 'wrap' }}>
+          {t.labels.map((l) => <span key={l} className="chip" style={{ fontSize: 10.5 }}>{l}</span>)}
+          {t.deadline && <span className="muted" style={{ fontSize: 11 }}>due {new Date(t.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>}
+        </div>
+      )}
+      {body && <span className="sc-card-body">{body}</span>}
+      {tasks.length > 0 && (
+        <div className="row-flex" style={{ gap: 8 }}>
+          <div className="sc-bar"><i style={{ width: `${(done / tasks.length) * 100}%` }} /></div>
+          <span className="muted" style={{ fontSize: 11 }}>{done}/{tasks.length}</span>
+        </div>
+      )}
+      <div className="row-flex sc-card-foot">
+        <button className="btn pri" onClick={go}>Open on the board<span className="sc-kbd">Ctrl+click</span></button>
+        <button className="btn" onClick={() => { void api('clipboard:write', t.key); useStore.getState().toast(`Copied ${t.key}`, 'ok') }}>Copy key</button>
+      </div>
+    </div>
+  )
+}
+
+/** Markdown's chips on the desktop (see setChipRenderer): a ticket key only when the ticket exists. */
+export function renderChip(kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string): ReactNode | null {
+  if (kind === 'ticket' && !ticketByKey(key)) return null
+  return <SmartChip key={k} kind={kind} k={key} page={page} />
+}

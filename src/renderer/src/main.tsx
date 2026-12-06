@@ -10,6 +10,8 @@ import { registerDefaults } from './commands/defaults'
 import { installKeyboard } from './commands/keyboard'
 import { installCopyCatch } from './state/clips'
 import { installRefIndex } from './state/cites'
+import { setChipRenderer } from './components/Markdown'
+import { renderChip } from './components/SmartChips'
 import { installWindows } from './state/windows'
 import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
@@ -26,6 +28,7 @@ registerDefaults()
 installKeyboard()
 installCopyCatch()
 installRefIndex()
+setChipRenderer(renderChip)
 installWindows() // ST.6
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()

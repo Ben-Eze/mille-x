@@ -29,8 +29,9 @@ import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img 
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
-import { quoteFor } from '@/state/clips'
+import { quoteFor, ticketFor } from '@/state/clips'
 import { citationAt } from '@shared/quote'
+import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, ticketByKey } from './SmartChips'
 import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
@@ -163,6 +164,30 @@ interface RowImg {
 /** P5.8: the pictures of one line. A line of only pictures is a row (side by side); pictures inside a line of text
  *  show under it. Each picture has a grip (drag it beside another picture, or onto a line of its own) and a corner
  *  handle (drag to resize; double-click for its own size). */
+/** P5.12 · a citation or ticket shown as its chip (click: card · Ctrl+click: go there); `sig` redraws it when the
+ *  paper or ticket changes (title, status). */
+class ChipWidget extends WidgetType {
+  constructor(readonly kind: 'cite' | 'ticket', readonly key: string, readonly page: number | undefined, readonly sig: string) {
+    super()
+  }
+  eq(o: ChipWidget): boolean {
+    return o.kind === this.kind && o.key === this.key && o.page === this.page && o.sig === this.sig
+  }
+  toDOM(): HTMLElement {
+    const wrap = document.createElement('span')
+    wrap.className = 'sc-wrap'
+    wrap.innerHTML = chipHTML(this.kind, this.key, this.page)
+    wrap.addEventListener('mousedown', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip')
+      if (el && e.button === 0) chipClick(el, e)
+    })
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+
 class ImageRowWidget extends WidgetType {
   constructor(readonly imgs: RowImg[], readonly row: boolean) {
     super()
@@ -424,6 +449,14 @@ const imageInput = EditorView.domEventHandlers({
     }
     // P5.11: a passage copied from a paper in the Reader goes in as a quote with its citation (Ctrl+Shift+V's history
     // pastes it plain)
+    // a ticket copied on the board goes in as its key, which shows as the ticket's chip (P5.12)
+    const tk = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? ticketFor(pasted) : null
+    if (tk) {
+      e.preventDefault()
+      const pad = /\S$/.test(view.state.sliceDoc(Math.max(0, r.from - 1), r.from)) ? ' ' : ''
+      view.dispatch({ changes: { from: r.from, to: r.to, insert: pad + tk + ' ' }, selection: EditorSelection.cursor(r.from + pad.length + tk.length + 1), scrollIntoView: true, userEvent: 'input.paste' })
+      return true
+    }
     const quote = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? quoteFor(pasted) : null
     if (quote) {
       e.preventDefault()
@@ -597,6 +630,17 @@ function build(state: EditorState): Built {
         out.push(inlineCodeMark.range(n.from, n.to))
         return false
       }
+      // P5.12: a quote is a block with a bar (Confluence-style); its "> " shows only on the line you're editing
+      if (n.name === 'Blockquote') {
+        const first = doc.lineAt(n.from).number
+        const last = doc.lineAt(n.to).number
+        for (let l = first; l <= last; l++) out.push(lineDeco(['cm-md-quote', l === first ? 'first' : '', l === last ? 'last' : ''].filter(Boolean).join(' ')).range(doc.line(l).from))
+      }
+      if (n.name === 'QuoteMark') {
+        const line = doc.lineAt(n.from)
+        const end = doc.sliceString(n.to, n.to + 1) === ' ' ? n.to + 1 : n.to
+        if (!touches(state, line.from, line.to)) out.push(Decoration.replace({}).range(n.from, end))
+      }
       // *single asterisks* are bold here (markdown would make them italic); _underscores_ stay italic.
       if (n.name === 'Emphasis' && doc.sliceString(n.from, n.from + 1) === '*') out.push(boldMark.range(n.from, n.to))
       if (n.name === 'ListMark' && n.node.parent?.parent?.name === 'BulletList') {
@@ -651,6 +695,25 @@ function build(state: EditorState): Built {
 
   out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f)))
 
+  // P5.12: citations and ticket keys as chips (their text comes back while the cursor is on them)
+  const taken = (a: number, b: number): boolean => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f) || !!linkAt(state, a) || touches(state, a, b)
+  for (const m of text.matchAll(CITE_RE)) {
+    const from = m.index!
+    const to = from + m[0].length
+    const key = m[1] ?? m[3]
+    if (taken(from, to)) continue
+    const it = itemByKey(key)
+    if (!it && !m[1]) continue // a bare @word that isn't a citation key stays text
+    out.push(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-') }).range(from, to))
+  }
+  for (const m of text.matchAll(TICKET_RE)) {
+    const from = m.index!
+    const to = from + m[0].length
+    const t = ticketByKey(m[1])
+    if (!t || taken(from, to)) continue
+    out.push(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(from, to))
+  }
+
   if (images) {
     const seen = new Set<number>()
     for (const m of text.matchAll(IMAGE)) {
@@ -682,6 +745,20 @@ function build(state: EditorState): Built {
   return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true) }
 }
 
+/** Papers or tickets changed (a title, a status): redraw the chips (P5.12). */
+const chipsChanged = StateEffect.define<null>()
+const chipsWatch = ViewPlugin.define((view) => {
+  let items = useData.getState().data?.allItems
+  let tickets = useData.getState().data?.tickets
+  const off = useData.subscribe((s) => {
+    if (s.data?.allItems === items && s.data?.tickets === tickets) return
+    items = s.data?.allItems
+    tickets = s.data?.tickets
+    view.dispatch({ effects: chipsChanged.of(null) })
+  })
+  return { destroy: off }
+})
+
 /** Macros changed (Settings › Macros): re-render the maths in every open notes editor. */
 const macrosChanged = StateEffect.define<null>()
 const macrosWatch = ViewPlugin.define((view) => {
@@ -698,7 +775,7 @@ interface Built {
 const livePreview = StateField.define<Built>({
   create: build,
   update: (b, tr: Transaction) =>
-    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged)) ? build(tr.state) : b,
+    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged) || e.is(chipsChanged)) ? build(tr.state) : b,
   provide: (f) => [EditorView.decorations.from(f, (b) => b.deco), EditorView.atomicRanges.of((v) => v.state.field(f).atoms)]
 })
 
@@ -717,6 +794,10 @@ const liveTheme = EditorView.theme({
   },
   '.cm-md-task.on': { backgroundColor: '#7FD48A', borderColor: '#7FD48A' },
   '.cm-md-done': { color: '#7D8794', textDecoration: 'line-through' },
+  // P5.12 · quotes: a block with a bar, as in Confluence
+  '.cm-md-quote': { borderLeft: '3px solid #B59CFF', backgroundColor: 'rgba(181,156,255,.07)', paddingLeft: '14px !important', paddingRight: '10px !important', color: '#E6E8EB' },
+  '.cm-md-quote.first': { borderTopRightRadius: '7px', paddingTop: '5px !important', marginTop: '4px' },
+  '.cm-md-quote.last': { borderBottomRightRadius: '7px', paddingBottom: '5px !important', marginBottom: '4px' },
   '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: '#E6E8EB' },
   '.cm-md-bold span': { fontStyle: 'normal' },
   // P5.8: a line's pictures in a row (1% between them, as noteImages.fitRow counts); sized ones take their %.
@@ -774,7 +855,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands

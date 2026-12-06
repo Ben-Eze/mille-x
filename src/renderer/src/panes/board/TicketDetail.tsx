@@ -8,6 +8,7 @@ import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, nextWorkLabel, setDeadline, setRemind, snooze, snoozeTomorrow, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
 import { Markdown } from '@/components/Markdown'
+import { smartPaste } from '@/components/smartPaste'
 import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
 
@@ -92,6 +93,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
             autoFocus
             value={body}
             onChange={(e) => setBody(e.target.value)}
+            onPaste={(e) => smartPaste(e, setBody)}
             onBlur={saveBody}
             onKeyDown={(e) => {
               if (e.key === 'Escape' || (e.key === 'Enter' && e.ctrlKey)) {
@@ -116,7 +118,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
                 }}
               />
             ) : (
-              <span className="muted" style={{ fontSize: 12 }}>No description · double-click to write one (markdown, - [ ] checklists, $maths$)</span>
+              <span className="muted" style={{ fontSize: 12 }}>No description · double-click to write one (markdown, - [ ] checklists, $maths$; paste from a paper or a ticket)</span>
             )}
           </div>
         )}

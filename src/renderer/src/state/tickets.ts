@@ -10,6 +10,7 @@ import { useTabs } from './browser'
 import { clock, whenLabel, type WhenDefaults } from '@shared/when'
 import { create } from 'zustand'
 import { ptyWrite } from '@/components/Terminal'
+import { rememberTicketCopy } from './clips'
 
 const S = useStore.getState
 
@@ -173,6 +174,7 @@ export function copyTicket(t: Ticket, kind: CopyKind): void {
     text: ticketAsText(t)
   }[kind]
   void api('clipboard:write', text)
+  if (kind === 'key' || kind === 'commit') rememberTicketCopy(t.key, text) // pastes into a note as the ticket's chip
   S().toast(`Copied ${COPY_LABEL[kind].toLowerCase()} · ${text.length > 50 ? text.slice(0, 50) + '…' : text}`, 'ok')
 }
 

@@ -132,6 +132,7 @@ const SMALL = {
   italic: '<path d="M10.5 4.5h7M6.5 19.5h7M14 4.5l-4 15"/>',
   heading: '<path d="M5.5 4.5v15M15.5 4.5v15M5.5 12h10"/><path d="M18.5 13.5l2-1.5v7.5" stroke-width="1.5"/>',
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 4 5.5 4 8.5s-4 4-4 8.5M16 3.5c0 4.5-4 5.5-4 8.5s4 4 4 8.5"/>',
+  bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
 } satisfies Record<string, string>
 
 export type IconName = keyof typeof SMALL
@@ -166,3 +167,7 @@ export function Icon({ name, size = 16, large = false, style, className }: { nam
     />
   )
 }
+
+/** The same drawing as markup, for places outside React (editor widgets, smart chips). */
+export const iconSvg = (name: IconName, size = 14): string =>
+  `<svg class="ic-svg" viewBox="0 0 24 24" width="${size}" height="${size}" stroke-width="${size >= 28 ? 1.4 : 1.7}" aria-hidden="true">${SMALL[name]}</svg>`

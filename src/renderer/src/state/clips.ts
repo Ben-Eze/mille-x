@@ -80,6 +80,25 @@ export function installCopyCatch(): () => void {
   }
 }
 
+/** P5.12 · a ticket copied on the board (Ctrl+C, or Copy › Key / Commit prefix): pasting it in a note gives its key. */
+let lastTicket: { key: string; text: string } | null = null
+export const rememberTicketCopy = (key: string, text: string): void => void (lastTicket = { key, text })
+export function ticketFor(pasted: string): string | null {
+  if (plain) return null
+  return lastTicket && sameText(pasted, lastTicket.text) ? lastTicket.key : null
+}
+
+/** For plain text boxes (a ticket's description): what to put in instead of a paste, if anything; a quote comes on
+ *  its own lines. */
+export function smartPasteText(pasted: string, before: string, after: string): string | null {
+  const t = ticketFor(pasted)
+  if (t) return t
+  const q = quoteFor(pasted)
+  if (!q) return null
+  const nl = '\n'
+  return `${before && !before.endsWith(nl) ? nl : ''}${q}${nl}${after && !after.startsWith(nl) ? nl : ''}`
+}
+
 /** P5.11 · the markdown to paste instead of `pasted`, when it's the passage last copied from a paper in the Reader. */
 export function quoteFor(pasted: string): string | null {
   if (plain) return (plain = false), null

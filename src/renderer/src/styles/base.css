@@ -285,7 +285,7 @@ table.grid tr.new td { background: #1e2a22; }
 .md-li { display: flex; gap: 7px; align-items: baseline; }
 .md-li-mark { flex-shrink: 0; min-width: 1.3em; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .md-li-mark.bullet { color: #F2A541; font-weight: 700; text-align: center; }
-.md-quote { margin: 0; border-left: 3px solid var(--line-strong); padding-left: 12px; color: var(--muted); }
+.md-quote { margin: 4px 0; border-left: 3px solid var(--purple); background: rgba(181, 156, 255, 0.07); padding: 6px 12px 6px 14px; border-radius: 0 7px 7px 0; color: var(--text); }
 .md-clip { border: 1px solid #2F4C70; background: #151D27; border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
 .md-pre { margin: 0; background: #0F1216; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 var(--mono); overflow: auto; color: #D4D8DD; }
 .md-pre { position: relative; }
@@ -424,3 +424,28 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .note-ctx-h { font-size: 12px; font-weight: 600; min-width: 30px; }
 .note-ctx-sep { height: 1px; background: var(--line); margin: 4px 2px; }
 .note-ctx .menu-item { padding: 6px 9px; font-size: 12.5px; }
+
+/* P5.12 · smart chips (Confluence inline cards / Jira issue links) and their card */
+.sc-wrap { display: inline; }
+.sc-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: 1px; padding: 0 7px 0 6px; line-height: 20px; font: 500 12.5px var(--font); color: var(--blue); background: rgba(127, 184, 255, 0.1); border: 1px solid rgba(127, 184, 255, 0.22); border-radius: 5px; cursor: pointer; white-space: nowrap; text-decoration: none; user-select: none; }
+.sc-chip:hover { background: rgba(127, 184, 255, 0.18); border-color: rgba(127, 184, 255, 0.45); }
+.sc-chip .sc-ic { display: grid; }
+.sc-chip .sc-t { overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.sc-chip .sc-sub { color: var(--muted); font-weight: 400; }
+.sc-chip.missing { color: #FF8A8A; background: rgba(255, 92, 92, 0.08); border: 1px dashed rgba(255, 92, 92, 0.4); }
+.sc-chip.sc-ticket { color: var(--text); background: var(--bg-raised); border-color: var(--line-strong); }
+.sc-chip.sc-ticket:hover { background: var(--bg-hover); }
+.sc-chip.sc-ticket .sc-key { font: 600 11.5px var(--mono); color: var(--blue); }
+.sc-chip.sc-ticket.done .sc-key { text-decoration: line-through; color: var(--muted); }
+.sc-chip.sc-ticket .sc-t { max-width: 260px; }
+.sc-loz { font: 700 10px/16px var(--font); letter-spacing: 0.03em; text-transform: uppercase; padding: 0 5px; border-radius: 3px; background: rgba(161, 189, 217, 0.12); color: #9fadbc; white-space: nowrap; }
+.sc-loz.s-doing { background: #09326c; color: #85b8ff; }
+.sc-loz.s-done { background: #164b35; color: #7ee2b8; }
+.sc-card { position: fixed; z-index: 92; width: 370px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 12px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55); font-size: 13px; }
+.sc-card-kind { font-size: 11.5px; color: var(--muted); }
+.sc-card-title { font-size: 15px; line-height: 1.35; color: var(--text); }
+.sc-card-body { font-size: 12.5px; line-height: 1.5; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.sc-card-foot { gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+.sc-kbd { font: 500 10px var(--mono); opacity: 0.65; margin-left: 4px; }
+.sc-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-raised); overflow: hidden; }
+.sc-bar > i { display: block; height: 100%; background: var(--green); }

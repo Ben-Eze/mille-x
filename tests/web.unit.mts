@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict'
+import { buildWeb, centreOn, fitView, labelLevel, zoomAt } from '../src/shared/web.ts'
+import type { Item, TrailEvent } from '../src/shared/types.ts'
+
+const item = (id: string, type: Item['type'] = 'paper'): Item => ({ id, type, title: id, authors: [], status: 'unread', added: '2026-12-01T00:00:00Z', tags: [] })
+type R = { k: string }
+const items = [item('a'), item('b'), item('c'), item('v', 'video'), item('w', 'web')]
+const idx = {
+  refsOf: { a: [{ k: 'b' }, { k: 'c' }, { k: 'x' }], b: [{ k: 'c' }, { k: 'x' }, { k: 'b' }] } as Record<string, R[]>,
+  match: (r: R) => (['a', 'b', 'c'].includes(r.k) ? r.k : undefined),
+  key: (r: R) => r.k
+}
+const trails: TrailEvent[] = [{ t: '2026-12-04T10:00:00Z', item: 'b', from: 'a', how: 'cited', why: { ref: '[2]' } }, { t: '2026-12-04T10:05:00Z', item: 'w', from: 'v', how: 'link' }]
+const { nodes, edges } = buildWeb({
+  items, idx, trails, links: [['c', 'v', 'related']], notes: [{ id: 'note:n', title: 'n', cites: ['a', 'zzz'] }],
+  missing: [{ ref: { k: 'x' }, count: 2, citedIn: 'a' }], label: (i) => i.title, missingLabel: (r) => r.k
+})
+const e = (a: string, b: string): string | undefined => edges.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))?.kind
+assert.equal(e('a', 'b'), 'followed', 'a follow beats the reference-list line between the same two')
+assert.equal(e('a', 'c'), 'cites')
+assert.equal(e('b', 'c'), 'cites')
+assert.equal(e('b', 'b'), undefined, 'no self-citation')
+assert.equal(e('c', 'v'), 'yours')
+assert.equal(e('v', 'w'), undefined, 'a guessed link (no reason) is not drawn')
+assert.equal(e('note:n', 'a'), 'note')
+assert.equal(e('a', 'missing:0'), 'missing')
+assert.equal(e('b', 'missing:0'), 'missing', 'Missing links to every paper that cites it')
+assert.deepEqual(nodes.map((n) => n.kind), ['paper', 'paper', 'paper', 'video', 'web', 'note', 'missing'], 'one web, kinds on the nodes, no sections')
+assert.equal(nodes.find((n) => n.id === 'c')!.citedBy, 2)
+
+// Zoom keeps the point under the cursor still
+const v = { x: 100, y: 50, k: 1 }
+const z = zoomAt(v, 2, 300, 200)
+assert.deepEqual([(300 - v.x) / v.k, (200 - v.y) / v.k], [(300 - z.x) / z.k, (200 - z.y) / z.k])
+assert.equal(zoomAt(v, 100, 0, 0).k, 3, 'clamped in')
+assert.equal(zoomAt(v, 0.001, 0, 0).k, 0.15, 'clamped out')
+const f = fitView([{ x: 0, y: 0 }, { x: 1000, y: 500 }], 1000, 600)
+assert.ok(f.k > 0.8 && f.k < 0.9)
+assert.equal(f.x + 500 * f.k, 500, 'centred')
+assert.equal(fitView([{ x: 5, y: 5 }], 800, 600).k, 1, 'one node: not zoomed in absurdly')
+assert.deepEqual(centreOn({ x: 10, y: 10 }, 200, 100, 2), { k: 2, x: 80, y: 30 })
+assert.deepEqual([labelLevel(1), labelLevel(0.5), labelLevel(0.2)], ['full', 'short', 'icon'])
+
+console.log('web: all passed')

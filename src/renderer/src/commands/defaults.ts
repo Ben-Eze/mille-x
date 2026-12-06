@@ -264,7 +264,7 @@ export function registerDefaults(): void {
     { id: 'nav.back', title: 'Back (to the paper and page you left)', group: 'Research', keys: ['Ctrl+Left', 'Ctrl+['], leader: 't b', spec: 'T.3', run: step(-1) },
     { id: 'nav.forward', title: 'Forward', group: 'Research', keys: ['Ctrl+Right', 'Ctrl+]'], leader: 't f', spec: 'T.3', run: step(1) },
     { id: 'journeys.open', title: 'Journeys: what you followed, by session', group: 'Research', leader: 't t', spec: 'P1.8', run: () => { ensureOpen('library'); S().setPane('library', { view: 'journeys' }) } },
-    { id: 'map.around', title: 'Map: around this paper', group: 'Research', leader: 't m', spec: 'P1.7', run: () => { ensureOpen('library'); S().setPane('library', { view: 'web', lens: 'around', focus: null }) } },
+    { id: 'map.around', title: 'Web: around this paper', group: 'Research', leader: 't m', spec: 'P1.7', run: () => { ensureOpen('library'); S().setPane('library', { view: 'web', lens: 'around', focus: null }) } },
     {
       id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1',
       run: () => {
@@ -448,9 +448,9 @@ export function registerDefaults(): void {
   // P2 Library, with the map (P1) as its Map view: zoom keys apply there
   const lib = (patch: Partial<PaneStates['library']>) => () => S().setPane('library', patch)
   cmds.push(
-    { id: 'map.lensAround', title: 'Library map: Around this paper', group: 'Pane keys', keys: ['A'], scope: 'library', spec: 'P1.7', run: lib({ view: 'web', lens: 'around' }) },
-    { id: 'map.lensAll', title: 'Library map: Everything', group: 'Pane keys', keys: ['E'], scope: 'library', spec: 'P1.2', run: lib({ view: 'web', lens: 'everything' }) },
-    { id: 'map.web', title: 'Library: Map view', group: 'Pane keys', keys: ['M'], leader: 'p m', scope: 'library', spec: 'P1.1', run: () => { ensureOpen('library'); lib({ view: 'web' })() } },
+    { id: 'map.lensAround', title: 'Library web: Around this paper', group: 'Pane keys', keys: ['A'], scope: 'library', spec: 'P1.7', run: lib({ view: 'web', lens: 'around' }) },
+    { id: 'map.lensAll', title: 'Library web: Everything (the whole graph)', group: 'Pane keys', keys: ['E'], scope: 'library', spec: 'P1.2', run: lib({ view: 'web', lens: 'everything' }) },
+    { id: 'map.web', title: 'Library: Web view', group: 'Pane keys', keys: ['W', 'M'], leader: 'p w', scope: 'library', spec: 'P1.1', run: () => { ensureOpen('library'); lib({ view: 'web' })() } },
     { id: 'map.journeys', title: 'Library: Journeys view', group: 'Pane keys', keys: ['J'], scope: 'library', spec: 'P1.8', run: lib({ view: 'journeys' }) },
     { id: 'map.list', title: 'Library: List view', group: 'Pane keys', keys: ['L'], scope: 'library', spec: 'P1.1', run: lib({ view: 'list' }) },
     { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },

@@ -93,16 +93,26 @@ function useBox(): [React.RefObject<HTMLDivElement | null>, { w: number; h: numb
   return [ref, box]
 }
 
-async function addMissing(m: Missing<Ref>): Promise<void> {
+/** The words to search for a reference: its title if it was found, else the citation without its number. */
+export const refQuery = (r: Ref): string => (r.title && r.title.length > 12 ? r.title : r.text.replace(/^\s*(\[\d+\]|\d+\.)\s*/, '')).slice(0, 220)
+
+/** P1.5 · add a Missing reference: fetched by its arXiv id or DOI (linked as cited from a paper that cites it). When
+ *  it has neither, or the fetch fails, Google Scholar opens in the Browser with the reference already searched. */
+/** Google Scholar in the Browser with the reference searched (a result you save is linked as found from `from`). */
+export const searchScholar = (r: Ref, from?: string): void => openUrl(`https://scholar.google.com/scholar?q=${encodeURIComponent(refQuery(r))}`, { from })
+
+export async function addMissing(m: Missing<Ref>): Promise<void> {
+  const scholar = (): void => searchScholar(m.ref, m.citedIn)
   const id = m.ref.arxiv ? `arXiv:${m.ref.arxiv}` : m.ref.doi ? `doi:${m.ref.doi}` : null
-  if (!id) return openUrl(`https://scholar.google.com/scholar?q=${encodeURIComponent(m.ref.title ?? m.ref.text.slice(0, 160))}`, { from: m.citedIn })
+  if (!id) return scholar()
   const toast = useStore.getState().toast
   toast('Fetching…', 'info')
   try {
     const it = await saveCapture(id, { openedFrom: m.citedIn, how: 'cited', why: { ref: `[${m.ref.n}]` } })
     toast(`Added ${shortLabel(it)}`, 'ok')
   } catch (e) {
-    toast((e as Error).message, 'warn')
+    toast(`Couldn't fetch it (${(e as Error).message}) · searching Google Scholar instead`, 'warn')
+    scholar()
   }
 }
 
@@ -147,7 +157,7 @@ function Graph({ a, focus, w, h, mini, onPick }: { a: AroundT<Ref>; focus: Item;
           {n.miss && (
             <>
               {!mini && <span style={{ fontSize: 10 }}>{n.miss.count} of yours</span>}
-              <button className="btn sm" title={n.miss.ref.arxiv || n.miss.ref.doi ? 'Add to the library' : 'Look for it'} onClick={(e) => { e.stopPropagation(); void addMissing(n.miss!) }} style={{ padding: '0 4px' }}>
+              <button className="btn sm" title={n.miss.ref.arxiv || n.miss.ref.doi ? 'Add to the library' : 'Search Google Scholar for it'} onClick={(e) => { e.stopPropagation(); void addMissing(n.miss!) }} style={{ padding: '0 4px' }}>
                 <Icon name="plus" size={11} />
               </button>
             </>

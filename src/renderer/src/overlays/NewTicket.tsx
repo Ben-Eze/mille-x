@@ -10,6 +10,7 @@ import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
 import type { TicketDraft } from '@/state/tickets'
 import { Check, Seg } from '@/components/ui'
+import { smartPaste } from '@/components/smartPaste'
 
 const COLS: TicketStatus[] = ['backlog', 'todo', 'doing']
 const TYPE_LABEL: Record<TicketType, string> = { task: 'Task', bug: 'Bug', idea: 'Idea' }
@@ -163,7 +164,7 @@ export function NewTicket(): ReactNode {
               </>
             )}
           </span>
-          <textarea className="fld" style={{ minHeight: 110, maxHeight: '32vh', resize: 'vertical', fontSize: 12.5, lineHeight: 1.5, padding: '8px 10px', fontFamily: 'var(--font)' }} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What needs doing? Select text anywhere (or copy it) before Ctrl+Alt+N to quote it here." />
+          <textarea className="fld" style={{ minHeight: 110, maxHeight: '32vh', resize: 'vertical', fontSize: 12.5, lineHeight: 1.5, padding: '8px 10px', fontFamily: 'var(--font)' }} value={body} onChange={(e) => setBody(e.target.value)} onPaste={(e) => smartPaste(e, setBody)} placeholder="What needs doing? Select text anywhere (or copy it) before Ctrl+Alt+N to quote it here." />
         </div>
         {refs.length > 0 && (
           <div className="row-flex" style={{ flexWrap: 'wrap', gap: 6 }} data-spec-id="P11.3">

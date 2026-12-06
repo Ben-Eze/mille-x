@@ -200,7 +200,7 @@ export function Library(): ReactNode {
         }
       />
       <div className="toolbar">
-        <Seg spec="P1.1" options={['list', 'journeys', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: <IconText icon="list" label="List" />, journeys: <IconText icon="feet" label="Journeys" />, web: <IconText icon="graph" label="Map" /> }} titles={{ list: 'List · L', journeys: 'Journeys: what you followed, by session · J', web: 'Map · M' }} />
+        <Seg spec="P1.1" options={['list', 'journeys', 'web'] as const} value={view} onChange={(v) => set({ view: v })} labels={{ list: <IconText icon="list" label="List" />, journeys: <IconText icon="feet" label="Journeys" />, web: <IconText icon="graph" label="Web" /> }} titles={{ list: 'List · L', journeys: 'Journeys: what you followed, by session · J', web: 'Web: the graph of your papers · W' }} />
         <Seg spec="PR.3" options={['project', 'all'] as const} value={st.scope} onChange={(v) => set({ scope: v })} labels={{ project: ctx.tbNarrow ? 'Project' : `This project · ${data?.items.length ?? 0}`, all: ctx.tbNarrow ? 'All' : `All projects · ${data?.allItems.length ?? 0}` }} />
         {view === 'list' && <input className="fld" style={{ maxWidth: 240, padding: '4px 9px' }} placeholder="Filter by title, author, key, tag" value={q} onChange={(e) => setQ(e.target.value)} />}
         <span className="grow" />

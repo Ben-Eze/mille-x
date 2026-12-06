@@ -56,10 +56,12 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
   hover a citation `[n]` to see and open it (the opened paper records why: `ref [n] · p. N`).
 - **Browser**: real tabs with persistent sign-ins, tab groups by opener, Save / Clip on any page, download catch.
 - **Journeys and map**: a link is made only when you follow one (a citation, a link, a search result, a quote), with
-  why; ← → (Ctrl+← →) step back through what you read. Journeys shows your reading by session; the Map shows
-  Around one paper (what it cites, what cites it, what's Missing; also live in a side column) or Everything by topic.
+  why; ← → (Ctrl+← →) step back through what you read. Journeys shows your reading by session; the Web shows
+  Around one paper (what it cites, what cites it, what's Missing; also live in a side column) or Everything as one
+  zoomable graph you arrange and link yourself.
 - **Clipboard history**: Ctrl+Shift+V pastes any recent copy, with where it came from; a passage copied from a paper
-  pastes into a note as a quote with its citation.
+  pastes into a note as a quote with its citation; citations and ticket keys show as Jira-style chips (click for
+  a card, Ctrl+click to go there).
 - **Notes**: markdown files edited live in CodeMirror 6 (bullets, checklists, code blocks, KaTeX maths), `@cite`,
   `[[links]]`, clip embeds, backlinks, photos from the phone.
 - **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai
