@@ -1,5 +1,6 @@
 // Panels: T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
-import { PROJECT_COLOURS, projectColour } from '@shared/projectColours'
+import { PROJECT_COLOURS, chromeFrame, projectColour } from '@shared/projectColours'
+import { useTheme } from '@/state/theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
@@ -683,6 +684,7 @@ const Row = ({ k, v, open }: { k: string; v: string; open?: string }): ReactNode
  *  sidebar); its bright form marks the project's things on the calendar. */
 function ProjectColourPick({ slug, colour }: { slug: string; colour?: string }): ReactNode {
   const cur = projectColour({ slug, colour })
+  const theme = useTheme((t) => t.theme)
   return (
     <div className="col-flex" style={{ gap: 6 }} data-spec-id="PR.7">
       <span className="label">Colour <span className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>· tints the top bar and rail so you can see where you are; marks this project on the calendar</span></span>
@@ -691,7 +693,7 @@ function ProjectColourPick({ slug, colour }: { slug: string; colour?: string }):
           <button
             key={c.id}
             className={`btn sm${cur.id === c.id ? ' on' : ''}`}
-            style={{ background: c.frame, display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: cur.id === c.id ? c.accent : undefined, color: cur.id === c.id ? 'var(--text)' : undefined }}
+            style={{ background: chromeFrame(c, theme), display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: cur.id === c.id ? c.accent : undefined, color: cur.id === c.id ? 'var(--text)' : undefined }}
             title={c.id === 'slate' ? 'No tint' : c.name}
             onClick={() => void api('project:colour', slug, c.id)}
           >

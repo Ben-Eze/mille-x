@@ -179,6 +179,18 @@ function registerIpc(): void {
   ipcMain.on(IPC.log, (_e, ev: LogEvent) => write(ev, true))
   ipcMain.handle(IPC.mainLogs, () => recentLogs())
   ipcMain.on(IPC.fullScreen, (_e, on: boolean) => win?.setFullScreen(on))
+  // LK.2 · the window buttons (title-bar overlay) take the top bar's colour: the project tint, light or dark
+  ipcMain.on('win:titleBar', (e, o: { color: string; symbol: string }) => {
+    try {
+      const w = BrowserWindow.fromWebContents(e.sender)
+      if (w && /^#[0-9a-f]{6}$/i.test(o.color) && /^#[0-9a-f]{6}$/i.test(o.symbol)) {
+        w.setTitleBarOverlay({ color: o.color, symbolColor: o.symbol })
+        w.setBackgroundColor(o.color)
+      }
+    } catch {
+      /* no overlay on this platform */
+    }
+  })
   ipcMain.handle(IPC.screenshot, async () => (await win!.webContents.capturePage()).toDataURL())
   ipcMain.handle(IPC.writeReport, (_e, slug: string, md: string, png?: string) => {
     // DV.2: reports go into the mille-X repo so Claude Code can read them. Stable builds fall back to user data.
