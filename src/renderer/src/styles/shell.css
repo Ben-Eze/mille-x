@@ -355,3 +355,7 @@
 .lay-pv { position: relative; width: 46px; height: 40px; display: grid; place-items: center; border-radius: 9px; transition: background 0.15s; }
 .lay-pv.moved, .lay-pv.dragging { background: rgba(242, 165, 65, 0.16); }
 .lay-pv-key { position: absolute; top: 2px; left: 5px; font: 600 9px var(--mono); color: var(--faint); }
+/* P1.2 · a note picked in the Web: its text, as the Notes preview shows it */
+.web-note { flex-shrink: 1; min-height: 60px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--bg-raised); border: 1px solid var(--line); }
+.web-note .md { font-size: 13px; line-height: 1.55; gap: 8px; }
+.web-note .md img { max-width: 100%; }

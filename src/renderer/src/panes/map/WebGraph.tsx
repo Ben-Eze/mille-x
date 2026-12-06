@@ -15,6 +15,8 @@ import { useStore } from '@/state/store'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
 import { Icon, type IconName } from '@/components/icons'
 import { Seg } from '@/components/ui'
+import { Markdown } from '@/components/Markdown'
+import { noteImageUrl } from '../notes/Notes'
 import type { Ref } from '../reader/refs'
 import { addMissing, refQuery, searchScholar } from './Around'
 import { refKey } from '@/state/cites'
@@ -389,7 +391,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
       </div>
       <WebLegend />
 
-      {selNode && <WebPanel n={selNode} edges={edges} byId={byId} pinned={!!web.pins[selNode.id]} onUnpin={() => { const pins = { ...web.pins }; delete pins[selNode.id]; saveWeb({ pins }) }} onSelect={(id) => { setSel(id); const p = pos.current.get(id); if (p && box.w) setView(centreOn(p, box.w, box.h, v.k)) }} />}
+      {selNode && <WebPanel n={selNode} edges={edges} byId={byId} pinned={!!web.pins[selNode.id]} onOpen={() => { open(selNode); if (!selNode.item) setSel(null) /* the note opens beside: the panel would cover it */ }} onUnpin={() => { const pins = { ...web.pins }; delete pins[selNode.id]; saveWeb({ pins }) }} onSelect={(id) => { setSel(id); const p = pos.current.get(id); if (p && box.w) setView(centreOn(p, box.w, box.h, v.k)) }} />}
 
       {edgeMenu && (
         <div className="popover fadein web-pop" style={{ left: edgeMenu.x, top: edgeMenu.y, width: 200 }}>
@@ -416,8 +418,21 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
 }
 
 /** The details of the selected node: enough to decide what to do with it (like the List's drawer). */
-function WebPanel({ n, edges, byId, pinned, onUnpin, onSelect }: { n: WebNode; edges: WebEdge[]; byId: Map<string, WebNode>; pinned: boolean; onUnpin: () => void; onSelect: (id: string) => void }): ReactNode {
+function WebPanel({ n, edges, byId, pinned, onOpen, onUnpin, onSelect }: { n: WebNode; edges: WebEdge[]; byId: Map<string, WebNode>; pinned: boolean; onOpen: () => void; onUnpin: () => void; onSelect: (id: string) => void }): ReactNode {
   const it = n.item ? itemById(n.item.id) ?? n.item : undefined
+  // a note: its text, as the Notes preview shows it (read when it's picked, and again when notes change on disk)
+  const noteName = n.kind === 'note' ? n.id.slice(5) : null
+  const noteMeta = useData((d) => (noteName ? d.data?.notes.find((x) => x.name === noteName) : undefined))
+  const [noteText, setNoteText] = useState<string | null>(null)
+  useEffect(() => {
+    if (!noteName) return
+    let live = true
+    setNoteText(null)
+    void api<string>('notes:read', noteName).then((t) => live && setNoteText(t), () => live && setNoteText(''))
+    return () => {
+      live = false
+    }
+  }, [noteName, noteMeta?.updated])
   const nb = (kind: EdgeKind[], dir?: 'out' | 'in'): WebNode[] =>
     edges
       .filter((e) => kind.includes(e.kind) && ((dir !== 'in' && e.a === n.id) || (dir !== 'out' && e.b === n.id)))
@@ -466,11 +481,16 @@ function WebPanel({ n, edges, byId, pinned, onUnpin, onSelect }: { n: WebNode; e
       {it && (it.authors.length > 0 || it.year) && <span className="muted" style={{ fontSize: 12 }}>{[it.authors.length ? authorsShort(it) : '', it.year, it.venue].filter(Boolean).join(' · ')}</span>}
       {it && <Seg options={['unread', 'reading', 'read', 'key'] as const} value={it.status} onChange={(s) => api('item:update', it.id, { status: s })} labels={{ unread: 'Unread', reading: 'Reading', read: 'Read', key: 'Key' }} />}
       {it?.abstract && <span className="web-abs">{it.abstract}</span>}
+      {noteName && (
+        <div className="web-note" title="Double-click to open it in Notes" onDoubleClick={onOpen}>
+          {noteText === null ? <span className="muted">…</span> : noteText.trim() ? <Markdown src={noteText.replace(/^#\s+.*\n+/, '')} h={{ resolveImg: noteImageUrl }} /> : <span className="muted">Empty note</span>}
+        </div>
+      )}
       <div className="row-flex" style={{ flexWrap: 'wrap', marginTop: 2 }}>
-        <button className="btn pri" onClick={() => (it ? openItem(it) : undefined)} disabled={!it}>{it && paneFor(it) === 'reader' ? 'Read' : 'Open'}</button>
+        <button className="btn pri" onClick={onOpen} disabled={!it && !noteName} title={noteName ? 'Open it in Notes, beside' : undefined}>{it && paneFor(it) === 'reader' ? 'Read' : 'Open'}</button>
         {it && <button className="btn" onClick={() => useStore.getState().setPane('library', { lens: 'around', focus: it.id, detail: null })}>Around</button>}
       </div>
-      {[['Cites', nb(['cites', 'missing'], 'out')], ['Cited by', nb(['cites'], 'in')], ['You followed', nb(['followed'])], ['Your links', nb(['yours'])], ['Notes', nb(['note'])]].map(([title, list]) =>
+      {[['Cites', nb(['cites', 'missing'], 'out')], ['Cited by', nb(['cites'], 'in')], ['You followed', nb(['followed'])], ['Your links', nb(['yours'])], [noteName ? 'Mentions' : 'Notes', nb(['note'])]].map(([title, list]) =>
         (list as WebNode[]).length ? (
           <div key={title as string} className="col-flex" style={{ gap: 2 }}>
             <span className="label" style={{ marginTop: 6 }}>{title as string} · {(list as WebNode[]).length}</span>
