@@ -12,6 +12,7 @@ Requires Node 20+ on Windows (macOS should work but isn't tested yet).
 
 ```sh
 npm install
+node node_modules/electron/install.js   # gets Electron if npm skipped it (does nothing otherwise)
 npm run dev          # desktop app (Electron) with hot reload
 npm run dev:web      # the same UI in a browser at http://localhost:5174 (no Electron features)
 npm run typecheck
