@@ -1,5 +1,5 @@
 /* PDF.js text layer (from pdfjs-dist/web/pdf_viewer.css, trimmed) + reader page chrome */
-.pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); border-radius: 2px; flex-shrink: 0; }
+.pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / calc(0.35 * var(--sh))); border-radius: 2px; flex-shrink: 0; }
 .pdf-page canvas { display: block; border-radius: 2px; width: 100%; height: 100%; }
 .pdf-page .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 12px; }
 .pdf-page .pnum { position: absolute; right: -34px; top: 0; font: 11px var(--mono); color: var(--faint); }
@@ -31,7 +31,7 @@
 .hl-chip.filter.on { opacity: 1; outline: 1.5px solid var(--text); outline-offset: 1px; }
 .hl-menu {
   position: fixed; z-index: 60; width: 236px; display: flex; flex-direction: column; gap: 2px; background: var(--bg-pane);
-  border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px; box-shadow: 0 10px 28px rgb(0 0 0 / calc(0.5 * var(--sh)));
 }
 .hl-menu-text { font-size: 11.5px; color: var(--text-2); line-height: 1.4; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .hl-menu-row { display: flex; align-items: center; gap: 7px; padding: 4px 6px; font-size: 12.5px; }
@@ -42,7 +42,7 @@
 /* width/height: a positioned <svg> otherwise stays 300×150 and squeezes iPad ink into the page's top-left corner */
 .ink-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
 
-.sel-bar { position: fixed; z-index: 60; display: flex; gap: 4px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 9px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.sel-bar { position: fixed; z-index: 60; display: flex; gap: 4px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 9px; padding: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / calc(0.45 * var(--sh))); }
 .sel-bar .sw { width: 22px; height: 22px; border-radius: 6px; cursor: pointer; border: 1px solid rgba(0, 0, 0, 0.2); }
 .cite-card { position: fixed; z-index: 70; width: 340px; max-height: 270px; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
 .cite-ref { display: flex; flex-direction: column; gap: 3px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
@@ -55,18 +55,18 @@
 .find-bar { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; height: 28px; border: 1px solid var(--accent); border-radius: 7px; background: var(--bg-raised); color: var(--muted); }
 .find-bar input { width: 150px; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 12.5px; }
 .find-bar .find-count { font-size: 11px; min-width: 44px; text-align: right; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.find-bar .find-count.none { color: #ff8a8a; }
+.find-bar .find-count.none { color: var(--bad); }
 .find-bar .btn.sm { padding: 3px 4px; }
 ::highlight(mx-find) { background-color: rgba(247, 209, 84, 0.55); }
 ::highlight(mx-find-cur) { background-color: rgba(242, 125, 40, 0.85); }
 
 /* P4.7 spring: the line on the page, its tag in the margin, the flash where you land, and the chip at the edge */
 .spring-mark { position: absolute; left: -26px; right: 0; height: 0; border-top: 2px dashed rgba(242, 165, 65, 0.85); pointer-events: none; z-index: 4; animation: spring-in 0.9s ease-out; }
-.spring-tag { position: absolute; left: 0; top: -11px; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #1a1205; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: help; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.spring-tag { position: absolute; left: 0; top: -11px; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #1a1205; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: help; box-shadow: 0 2px 8px rgb(0 0 0 / calc(0.4 * var(--sh))); }
 @keyframes spring-in { 0% { opacity: 0; transform: scaleX(0.2); transform-origin: left; } 40% { opacity: 1; transform: scaleX(1.02); } 100% { transform: scaleX(1); } }
 .spring-landing { position: absolute; left: 0; right: 0; height: 46px; margin-top: -23px; background: linear-gradient(rgba(242, 165, 65, 0), rgba(242, 165, 65, 0.35), rgba(242, 165, 65, 0)); pointer-events: none; z-index: 3; animation: land 1.2s ease-out forwards; }
 @keyframes land { 0% { opacity: 1; } 100% { opacity: 0; } }
-.spring-chip { position: absolute; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--accent); color: #1a1205; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); animation: tip-in 0.15s ease-out; }
+.spring-chip { position: absolute; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--accent); color: #1a1205; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgb(0 0 0 / calc(0.45 * var(--sh))); animation: tip-in 0.15s ease-out; }
 .spring-chip.up { top: 10px; }
 .spring-chip.down { bottom: 10px; }
 .spring-chip .keys, .spring-chip kbd { opacity: 0.75; }

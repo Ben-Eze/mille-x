@@ -3,17 +3,17 @@
 .pscrub.laptop { right: 12px; width: 22px; }
 .pscrub.shown { opacity: 1; }
 .pscrub:not(.shown) .pscrub-thumb { pointer-events: none; }
-.pscrub-line { position: absolute; top: 0; bottom: 0; right: 9px; width: 2px; border-radius: 1px; background: rgba(255,255,255,.08); }
+.pscrub-line { position: absolute; top: 0; bottom: 0; right: 9px; width: 2px; border-radius: 1px; background: var(--hover-veil); }
 .pscrub.laptop .pscrub-line { right: 6px; }
 .pscrub-thumb { position: absolute; right: 3px; width: 14px; display: flex; justify-content: center; cursor: grab; }
 .pscrub.laptop .pscrub-thumb { right: 0; }
-.pscrub-thumb span { width: 8px; height: 100%; border-radius: 5px; background: rgba(210,215,222,.78); box-shadow: 0 1px 6px rgba(0,0,0,.45); }
+.pscrub-thumb span { width: 8px; height: 100%; border-radius: 5px; background: var(--scrub-thumb); box-shadow: 0 1px 6px rgb(0 0 0 / calc(.45 * var(--sh))); }
 .pscrub.dragging .pscrub-thumb span { background: #F2A541; }
 .pscrub.dragging .pscrub-thumb { cursor: grabbing; }
 .pscrub-tick { position: absolute; right: 6px; width: 8px; height: 2px; border-radius: 1px; background: rgba(242,165,65,.75); transform: translateY(-1px); pointer-events: none; }
 .pscrub-tick.d1 { width: 5px; right: 7px; background: rgba(242,165,65,.45); }
 .pscrub.laptop .pscrub-tick { right: 3px; }
-.pscrub-bubble { position: absolute; right: 30px; transform: translateY(-50%); background: rgba(24,27,32,.96); color: #E8EAED; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 7px 11px; font-size: 14px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.45); pointer-events: none; max-width: 300px; }
+.pscrub-bubble { position: absolute; right: 30px; transform: translateY(-50%); background: rgba(24,27,32,.96); color: #E8EAED; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 7px 11px; font-size: 14px; white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / calc(.45 * var(--sh))); pointer-events: none; max-width: 300px; }
 .pscrub-bubble .of { color: #9AA0A6; font-size: 12px; }
 .pscrub-bubble .ch { color: #C9CDD2; font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
 .pscrub.laptop .pscrub-bubble { font-size: 12.5px; padding: 5px 9px; }

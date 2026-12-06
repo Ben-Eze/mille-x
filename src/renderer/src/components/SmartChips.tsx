@@ -14,7 +14,7 @@ import { rememberTicketCopy } from '@/state/clips'
 import { copyEvent, eventAt, eventWhen, revealEvent, useCal } from '@/state/calendar'
 import { EVENT_TYPE, type CalEvent } from '@shared/calendar'
 import { MONTHS, clock } from '@shared/when'
-import { STATUS_COLOURS, TYPE_LABEL } from './colours'
+import { STATUS_COLOURS, TYPE_LABEL, themed } from './colours'
 import { Icon, iconSvg, type IconName } from './iconSet'
 
 /** `[@key]`, `[@key, p. 7]` (group 1, 2: any key, as PDFs without metadata get keys like anonndterm; not a
@@ -24,7 +24,7 @@ export const CITE_RE = /\[@([a-z][\w:.-]*\w)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?[^
 export const TICKET_RE = /(?<![\w/\\.-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w)/g
 
 const KIND_ICON: Record<string, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code' }
-const KIND_COLOUR: Record<string, string> = { paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8' }
+const KIND_COLOUR: Record<string, string> = themed({ paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8' })
 const TICKET_ICON: Record<Ticket['type'], IconName> = { task: 'tasks', bug: 'bug', idea: 'bulb' }
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
@@ -124,7 +124,7 @@ function TicketCardMenu(): ReactNode {
   return (
     <div ref={box} className="popover fadein note-ctx" data-spec-id="P5.12" style={{ position: 'fixed', zIndex: 95, left: Math.min(at.x, window.innerWidth - 170), top: Math.min(at.y, window.innerHeight - 90), minWidth: 150 }} onContextMenu={(e) => e.preventDefault()}>
       <div className="menu-item row-flex" style={{ gap: 8 }} onClick={() => { copyTicketKey(at.key); close() }}><Icon name="copy" size={14} />Copy</div>
-      {at.del && <div className="menu-item row-flex" style={{ gap: 8, color: '#FF8A8A' }} onClick={() => { at.del?.(); close() }}><Icon name="bin" size={14} />Delete</div>}
+      {at.del && <div className="menu-item row-flex" style={{ gap: 8, color: 'var(--bad)' }} onClick={() => { at.del?.(); close() }}><Icon name="bin" size={14} />Delete</div>}
     </div>
   )
 }
@@ -288,7 +288,7 @@ function ChipCard(): ReactNode {
         <span className="mono" style={{ fontSize: 12, color: 'var(--text-2)', textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.key}</span>
         <span className={`sc-loz s-${t.status}`}>{STATUS_LABEL[t.status]}</span>
         {t.star && <span style={{ color: 'var(--accent)' }}>★</span>}
-        {t.high && <span className="sc-loz" style={{ background: 'rgba(255,92,92,.15)', color: '#FF8A8A' }}>HIGH</span>}
+        {t.high && <span className="sc-loz" style={{ background: 'rgba(255,92,92,.15)', color: 'var(--bad)' }}>HIGH</span>}
       </div>
       <strong className="sc-card-title">{t.title}</strong>
       {(t.labels.length > 0 || t.deadline) && (

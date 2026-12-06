@@ -262,7 +262,7 @@ function PhoneCal({ data, now, history, onEntry, onDay }: { data: CalData; now: 
               <button key={i} className={`c-cal-day${n === 0 ? ' today' : ''}${n < 0 ? ' past' : ''}${d.getDay() % 6 === 0 ? ' wkend' : ''}`} onClick={() => jump(d)}>
                 <span>{d.getDate() === 1 ? MONTHS[d.getMonth()] : d.getDate()}</span>
                 <span className="c-cal-dots">
-                  {es.slice(0, 4).map((e) => <i key={e.id} style={{ '--pc': e.kind === 'deadline' ? '#FF8A8A' : colour(e.project).accent } as CSSProperties} className={e.allDay ? 'bar' : ''} />)}
+                  {es.slice(0, 4).map((e) => <i key={e.id} style={{ '--pc': e.kind === 'deadline' ? 'var(--bad)' : colour(e.project).accent } as CSSProperties} className={e.allDay ? 'bar' : ''} />)}
                   {es.length > 4 && <b>+</b>}
                 </span>
                 {late && <span className="c-cal-late" />}

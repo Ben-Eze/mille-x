@@ -31,7 +31,8 @@ import { useTrack, watchTrack } from './state/track'
 import { loadReminderSettings } from './state/tickets'
 import { installCalendarSync, useCal } from './state/calendar'
 import { calSet } from './panes/calendar/Calendar'
-import { projectColour } from '@shared/projectColours'
+import { chromeFrame, projectColour } from '@shared/projectColours'
+import { useTheme } from './state/theme'
 import { SmartCard } from './components/SmartChips'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
@@ -88,13 +89,14 @@ function useProjectChrome(): void {
   const project = useData((s) => s.data?.project)
   const slug = project?.slug
   const colour = project?.colour
+  const theme = useTheme((t) => t.theme)
   useEffect(() => {
     const root = document.documentElement.style
     if (!slug) return
     const c = projectColour({ slug, colour })
-    root.setProperty('--bg-chrome', c.frame)
+    root.setProperty('--bg-chrome', chromeFrame(c, theme))
     root.setProperty('--project', c.accent)
-  }, [slug, colour])
+  }, [slug, colour, theme])
 }
 
 export function App(): ReactNode {

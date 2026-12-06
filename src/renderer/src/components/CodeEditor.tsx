@@ -15,44 +15,44 @@ import { tags as t } from '@lezer/highlight'
 
 const theme = EditorView.theme(
   {
-    '&': { height: '100%', color: '#D4D8DD', backgroundColor: 'transparent', fontSize: '13.5px' },
+    '&': { height: '100%', color: 'var(--code-text)', backgroundColor: 'transparent', fontSize: '13.5px' },
     '.cm-scroller': { fontFamily: "'JetBrains Mono', Consolas, monospace", lineHeight: '1.65' },
-    '.cm-content': { caretColor: '#F2A541', padding: '10px 0' },
-    '.cm-cursor': { borderLeftColor: '#F2A541', borderLeftWidth: '2px' },
+    '.cm-content': { caretColor: 'var(--accent)', padding: '10px 0' },
+    '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(127,184,255,.28) !important' },
-    '.cm-activeLine': { backgroundColor: 'rgba(255,255,255,.03)' },
-    '.cm-gutters': { backgroundColor: 'transparent', color: '#5A636E', border: 'none' },
-    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#9AA3AE' },
-    '.cm-tooltip': { backgroundColor: '#161A1F', border: '1px solid #3A424D', borderRadius: '8px', overflow: 'hidden' },
+    '.cm-activeLine': { backgroundColor: 'var(--line-veil)' },
+    '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--faint)', border: 'none' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--muted)' },
+    '.cm-tooltip': { backgroundColor: 'var(--bg-pane)', border: '1px solid var(--line-strong)', borderRadius: '8px', overflow: 'hidden' },
     '.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px !important', fontFamily: 'Inter, sans-serif', fontSize: '12.5px' },
-    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: '#232A33', color: '#E6E8EB' },
-    '.cm-completionDetail': { color: '#F2A541', fontFamily: "'JetBrains Mono', monospace", fontStyle: 'normal', marginLeft: '10px' },
-    '.cm-panels': { backgroundColor: '#12161A', color: '#E6E8EB', borderTop: '1px solid #2A3038' },
+    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--bg-sel)', color: 'var(--text)' },
+    '.cm-completionDetail': { color: 'var(--accent)', fontFamily: "'JetBrains Mono', monospace", fontStyle: 'normal', marginLeft: '10px' },
+    '.cm-panels': { backgroundColor: 'var(--bg-canvas)', color: 'var(--text)', borderTop: '1px solid var(--line)' },
     '.cm-panels input, .cm-panels button': { fontSize: '12px' },
     '.cm-searchMatch': { backgroundColor: 'rgba(242,165,65,.3)' },
-    '.cm-foldPlaceholder': { backgroundColor: '#232A33', border: 'none', color: '#9AA3AE' }
+    '.cm-foldPlaceholder': { backgroundColor: 'var(--bg-sel)', border: 'none', color: 'var(--muted)' }
   },
   { dark: true }
 )
 
 const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: '#C792EA' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#82AAFF' },
-  { tag: [t.string, t.special(t.string)], color: '#C3E88D' },
-  { tag: [t.number, t.bool, t.null], color: '#F78C6C' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: '#7D8794', fontStyle: 'italic' },
-  { tag: [t.className, t.typeName], color: '#FFCB6B' },
-  { tag: t.heading1, color: '#E6E8EB', fontWeight: '700', fontSize: '1.35em' },
-  { tag: t.heading2, color: '#E6E8EB', fontWeight: '700', fontSize: '1.15em' },
-  { tag: [t.heading3, t.heading4], color: '#E6E8EB', fontWeight: '700' },
-  { tag: t.strong, fontWeight: '700', color: '#E6E8EB' },
+  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: 'var(--tok-kw)' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--tok-prop)' },
+  { tag: [t.string, t.special(t.string)], color: 'var(--tok-str)' },
+  { tag: [t.number, t.bool, t.null], color: 'var(--tok-num)' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--tok-com)', fontStyle: 'italic' },
+  { tag: [t.className, t.typeName], color: 'var(--tok-type)' },
+  { tag: t.heading1, color: 'var(--text)', fontWeight: '700', fontSize: '1.35em' },
+  { tag: t.heading2, color: 'var(--text)', fontWeight: '700', fontSize: '1.15em' },
+  { tag: [t.heading3, t.heading4], color: 'var(--text)', fontWeight: '700' },
+  { tag: t.strong, fontWeight: '700', color: 'var(--text)' },
   { tag: t.emphasis, fontStyle: 'italic' },
-  { tag: [t.link, t.url], color: '#7FB8FF' },
-  { tag: t.quote, color: '#9AA3AE' },
+  { tag: [t.link, t.url], color: 'var(--blue)' },
+  { tag: t.quote, color: 'var(--muted)' },
   // Inline code in notes is styled by notesLive (.cm-md-icode); colouring t.monospace here would also tint every
   // identifier inside fenced code blocks, which have their own language highlighting.
-  { tag: [t.processingInstruction, t.meta], color: '#7D8794' }
+  { tag: [t.processingInstruction, t.meta], color: 'var(--tok-com)' }
 ])
 
 export function languageFor(file: string): Extension {

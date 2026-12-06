@@ -226,7 +226,7 @@ export function Notes(): ReactNode {
                     <span className="muted" style={{ fontSize: 10 }}>deleted {day(t.deleted)} · {daysLeft(t)} days left</span>
                   </div>
                 ))}
-                {trash.length > 1 && <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginTop: 6, color: '#FF8A8A' }} onClick={() => void purgeAll()}>Empty Recently deleted…</button>}
+                {trash.length > 1 && <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginTop: 6, color: 'var(--bad)' }} onClick={() => void purgeAll()}>Empty Recently deleted…</button>}
               </>
             ) : (
               <>
@@ -261,7 +261,7 @@ export function Notes(): ReactNode {
                 <div className="row-flex" style={{ gap: 8, padding: '9px 12px', border: '1px solid var(--line-strong)', borderRadius: 9, background: 'var(--bg-hover)', flexWrap: 'wrap' }}>
                   <span className="grow" style={{ fontSize: 12.5 }}>Deleted {day(sel.deleted)} · removed for good on {day(sel.expires)} ({daysLeft(sel)} days left)</span>
                   <button className="btn pri sm" onClick={() => void restore(sel)}>Restore</button>
-                  <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={() => void purge(sel)}>Delete forever</button>
+                  <button className="btn sm" style={{ color: 'var(--bad)' }} onClick={() => void purge(sel)}>Delete forever</button>
                 </div>
                 <div style={{ opacity: 0.85 }}>
                   <Markdown src={trashText} h={{ resolveImg: imgUrl }} />

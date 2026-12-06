@@ -82,7 +82,7 @@ export function Presenter(): ReactNode {
   }, [])
   if (!on || !url) return null
   return (
-    <div data-spec-id="P10.3" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#0B0D10' }}>
+    <div data-spec-id="P10.3" style={{ position: 'fixed', inset: 0, zIndex: 150, background: 'var(--bg-chrome-0)' }}>
       <iframe src={url} style={{ width: '100%', height: '100%', border: 0 }} onLoad={(e) => (e.currentTarget as HTMLIFrameElement).contentWindow?.focus()} />
       <button className="btn" style={{ position: 'fixed', top: 10, right: 10, opacity: 0.6 }} onClick={() => useStore.setState({ presenting: null, presentUrl: null })}>Esc · exit</button>
     </div>

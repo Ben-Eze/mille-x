@@ -187,7 +187,7 @@ export function Code(): ReactNode {
             </div>
           )}
           {!st.file && <div className="muted" style={{ padding: 24, lineHeight: 1.6 }}>Pick a file on the left. New code for this project goes in {roots ? pretty(roots.folders[0]) : 'its code folder'} (local, never OneDrive).</div>}
-          {err && <div style={{ color: '#FF8A8A', padding: 16 }}>{err}</div>}
+          {err && <div style={{ color: 'var(--bad)', padding: 16 }}>{err}</div>}
           {st.file && !err && (
             <CodeEditor
               value={text}

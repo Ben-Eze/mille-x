@@ -444,11 +444,11 @@ function ImgLatex({ job }: { job: Job }): ReactNode {
           <span className="muted" style={{ fontSize: 11.5 }}>Long one? <a className="ilx-link" onClick={goBackground}>Keep writing</a>; it goes in when it's ready.</span>
         </div>
       )}
-      {err && <span style={{ color: '#FF8A8A', fontSize: 12.5 }}>{err}</span>}
+      {err && <span style={{ color: 'var(--bad)', fontSize: 12.5 }}>{err}</span>}
 
       {/* What the reader made of it */}
       {(phase === 'done' || (phase === 'claude' && latex)) && <Verdict local={local} source={source} />}
-      {claudeNote && <span style={{ fontSize: 12.5, color: '#F2A541' }}>Claude: {claudeNote}</span>}
+      {claudeNote && <span style={{ fontSize: 12.5, color: 'var(--accent)' }}>Claude: {claudeNote}</span>}
 
       {(phase === 'done' || latex) && img && (
         <>
@@ -462,7 +462,7 @@ function ImgLatex({ job }: { job: Job }): ReactNode {
             style={{ fontSize: 12.5, resize: 'vertical' }}
           />
           <div style={{ minHeight: 48, padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 9, overflowX: 'auto' }}>
-            {html ? <div dangerouslySetInnerHTML={{ __html: html }} /> : texErr ? <span style={{ color: '#FF8A8A', fontSize: 12.5 }}>Doesn't render yet: {texErr}</span> : <span className="muted">The preview appears here.</span>}
+            {html ? <div dangerouslySetInnerHTML={{ __html: html }} /> : texErr ? <span style={{ color: 'var(--bad)', fontSize: 12.5 }}>Doesn't render yet: {texErr}</span> : <span className="muted">The preview appears here.</span>}
           </div>
           <div className="row-flex" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className={`btn${source !== 'claude' && local && local.verdict !== 'ok' ? ' pri' : ''}`} disabled={busy} onClick={() => void askClaude()} title="Read the image with Claude (your Claude plan, via Claude Code)">
@@ -479,13 +479,13 @@ function ImgLatex({ job }: { job: Job }): ReactNode {
 }
 
 function Verdict({ local, source }: { local: LocalRead | null; source: 'local' | 'claude' | null }): ReactNode {
-  if (source === 'claude') return <span style={{ fontSize: 12.5, color: '#7FD48A' }}>✓ Read by Claude. Check it against the image; edit if needed.</span>
+  if (source === 'claude') return <span style={{ fontSize: 12.5, color: 'var(--ok)' }}>✓ Read by Claude. Check it against the image; edit if needed.</span>
   if (!local) return null
   const secs = (local.ms / 1000).toFixed(1)
-  if (local.verdict === 'ok') return <span style={{ fontSize: 12.5, color: '#7FD48A' }}>✓ Read on this computer in {secs} s. Check it against the image; edit if needed.</span>
+  if (local.verdict === 'ok') return <span style={{ fontSize: 12.5, color: 'var(--ok)' }}>✓ Read on this computer in {secs} s. Check it against the image; edit if needed.</span>
   if (local.verdict === 'unsure')
     return (
-      <span style={{ fontSize: 12.5, color: '#F2A541' }}>
+      <span style={{ fontSize: 12.5, color: 'var(--accent)' }}>
         Read, but not sure about {local.unsure.map((u, i) => <code key={i} style={{ margin: '0 2px' }}>{u}</code>)}. Check those bits, or Ask Claude.
       </span>
     )
@@ -495,5 +495,5 @@ function Verdict({ local, source }: { local: LocalRead | null; source: 'local' |
     invalid: 'Couldn’t read all of it (is part of the maths cut off?). Below is what it got.',
     empty: 'Couldn’t find any maths in this image.'
   }[local.reason ?? 'unreadable']
-  return <span style={{ fontSize: 12.5, color: '#FF8A8A' }}>{why} Ask Claude, or type the LaTeX yourself.</span>
+  return <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{why} Ask Claude, or type the LaTeX yourself.</span>
 }

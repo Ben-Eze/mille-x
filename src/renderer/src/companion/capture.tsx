@@ -91,7 +91,7 @@ function Voice(): ReactNode {
     void sync()
   }
   return rec ? (
-    <button className="btn big grow" data-spec-id="D2.2" onClick={stop} style={{ borderColor: '#FF5C5C', color: '#FF8A8A', flexDirection: 'column', gap: 2 }}>
+    <button className="btn big grow" data-spec-id="D2.2" onClick={stop} style={{ borderColor: '#FF5C5C', color: 'var(--bad)', flexDirection: 'column', gap: 2 }}>
       ■ Stop · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
       {live && <span style={{ fontSize: 11, color: 'var(--muted)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live}</span>}
     </button>

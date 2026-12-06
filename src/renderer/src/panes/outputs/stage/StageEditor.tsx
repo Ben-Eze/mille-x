@@ -639,7 +639,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
                           <div className="grp">Doctor · {ps.length} problem{ps.length > 1 ? 's' : ''}</div>
                           {ps.slice(0, 40).map((p, i) => (
                             <div key={i} className="menu-item" style={{ whiteSpace: 'normal', fontSize: 12, alignItems: 'flex-start' }} onClick={() => { close(); if (p.n) goto(p.n); else if (p.id) send('select', { ids: [p.id], fly: true }) }}>
-                              <span style={{ color: p.level === 'error' ? '#FF8A8A' : '#F2A541' }}>{p.level === 'error' ? '●' : '▲'}</span>
+                              <span style={{ color: p.level === 'error' ? 'var(--bad)' : '#F2A541' }}>{p.level === 'error' ? '●' : '▲'}</span>
                               <span>{p.msg}</span>
                             </div>
                           ))}
@@ -701,7 +701,7 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
               )
             })}
             <div className="menu-item" onClick={() => { setTab('beat'); goto(beatMenu.n); setBeatMenu(null) }}>Edit in the inspector</div>
-            <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={() => { delBeat(beatMenu.n); setBeatMenu(null) }}>Delete</div>
+            <div className="menu-item" style={{ color: 'var(--bad)' }} onClick={() => { delBeat(beatMenu.n); setBeatMenu(null) }}>Delete</div>
           </div>
         </div>
       )}

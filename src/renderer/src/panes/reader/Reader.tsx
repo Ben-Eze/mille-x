@@ -651,7 +651,7 @@ export function Reader(): ReactNode {
           data-item-id={it?.id}
           data-spec-id="P4.2"
           className="grow scroll"
-          style={{ background: '#1A1E23', padding: '20px 40px', position: 'relative', overflowAnchor: 'none' }}
+          style={{ background: 'var(--reader-bg)', padding: '20px 40px', position: 'relative', overflowAnchor: 'none' }}
           onScroll={(e) => {
             const el = e.currentTarget
             const pages = el.querySelectorAll<HTMLElement>('[data-page]')
@@ -664,7 +664,7 @@ export function Reader(): ReactNode {
         >
           {err === MISSING && it && (
             <div style={{ padding: 20, maxWidth: 620, lineHeight: 1.5 }}>
-              <div style={{ color: '#FF8A8A', marginBottom: 8 }}>This PDF isn't on this computer.</div>
+              <div style={{ color: 'var(--bad)', marginBottom: 8 }}>This PDF isn't on this computer.</div>
               <div className="muted" style={{ marginBottom: 12 }}>
                 It was added from <code>{file}</code>, outside your research folder, so OneDrive never synced it. Open mille-X once on the computer
                 that has it and it copies the file into <code>papers/</code>; it then appears here. Or find a copy on this computer:
@@ -672,7 +672,7 @@ export function Reader(): ReactNode {
               <button className="btn pri" onClick={() => void api('item:locate', it.id)}>Find the file…</button>
             </div>
           )}
-          {err && err !== MISSING && <div style={{ color: '#FF8A8A', padding: 20 }}>Couldn't open the PDF: {err}</div>}
+          {err && err !== MISSING && <div style={{ color: 'var(--bad)', padding: 20 }}>Couldn't open the PDF: {err}</div>}
           {!file && <NoFile it={it} />}
           {doc && <Pages doc={doc} zoom={zoom} onZoom={setZoom} ann={ann} spring={springMark} landing={landing ?? undefined} refs={refs ?? []} pulse={pulseHl} onDeleteHl={(id) => saveAnn({ ...ann, highlights: ann.highlights.filter((h) => h.id !== id) })} onUpdateHl={updateHl} onHighlight={addHighlight} item={it} />}
         </div>
@@ -709,7 +709,7 @@ function NoDoc(): ReactNode {
         <span className="muted">Open a PDF from your library, or add one.</span>
         {pdfs.slice(0, 12).map((i) => (
           <div key={i.id} className="list-row" style={{ border: '1px solid var(--line)' }} onClick={() => openItem(i)}>
-            <span className="tag" style={{ color: '#E58B6B' }}>PDF</span>
+            <span className="tag" style={{ color: 'var(--coral)' }}>PDF</span>
             <span className="grow">{shortLabel(i)}</span>
             {i.page && i.pages && <span className="muted" style={{ fontSize: 11 }}>p.{i.page}/{i.pages}</span>}
           </div>
@@ -1189,7 +1189,7 @@ function HlMenu({ hl, x, y, used, onUpdate, onDelete, onClose }: { hl: Highlight
           <span key={c} className="sw" title="Change colour" style={{ background: c, outline: c === hl.colour ? '2px solid var(--text)' : undefined, outlineOffset: 1 }} onClick={() => onUpdate({ colour: c })} />
         ))}
         <span className="grow" />
-        <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={onDelete}>Remove</button>
+        <button className="btn sm" style={{ color: 'var(--bad)' }} onClick={onDelete}>Remove</button>
       </div>
     </div>
   )

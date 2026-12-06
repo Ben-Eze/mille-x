@@ -275,7 +275,7 @@ export function Library(): ReactNode {
                     return (
                       <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} onContextMenu={onCtx(() => [{ icon: 'bin', label: 'Delete', danger: true, run: () => void deleteItem(r) }], 'P2')} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside · right-click: delete">
                         <td onClick={(e) => { e.stopPropagation(); setChecked(checked.includes(r.id) ? checked.filter((x) => x !== r.id) : [...checked, r.id]) }}>
-                          <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
+                          <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: 'var(--accent)' }} />
                         </td>
                         <td><span className="dot" title={r.status} style={{ background: STATUS_COLOURS[r.status] }} /></td>
                         <td style={{ paddingLeft: 10 + d * 16 }} title={r.title}>
@@ -315,7 +315,7 @@ function Opened({ at }: { at?: string }): ReactNode {
 function Has({ it }: { it: Item }): ReactNode {
   return (
     <span className="row-flex" style={{ gap: 4 }}>
-      {it.file && <span className="chip" style={{ fontSize: 10, color: '#E58B6B' }} title={`PDF · ${pretty(it.file)}`}>PDF</span>}
+      {it.file && <span className="chip" style={{ fontSize: 10, color: 'var(--coral)' }} title={`PDF · ${pretty(it.file)}`}>PDF</span>}
       {it.url && <span className="chip" style={{ fontSize: 10, color: 'var(--blue)' }} title={it.url}>{host(it.url)}</span>}
       {!it.file && !it.url && <span className="muted">—</span>}
     </span>
@@ -332,7 +332,7 @@ const host = (u: string): string => {
 
 function DupBanner({ n, onReview }: { n: number; onReview: () => void }): ReactNode {
   return (
-    <div data-spec-id="P2.5" className="row-flex" style={{ margin: '8px 10px', padding: '8px 10px', borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12 }}>
+    <div data-spec-id="P2.5" className="row-flex" style={{ margin: '8px 10px', padding: '8px 10px', borderRadius: 8, background: 'var(--cite-bg)', border: '1px solid var(--warn-line)', fontSize: 12 }}>
       <span className="grow">{n} possible duplicate{n > 1 ? 's' : ''}: the same work saved twice, e.g. as a link and as a PDF</span>
       <button className="btn sm" onClick={onReview}>Review</button>
     </div>
@@ -426,7 +426,7 @@ function Drawer({ it, pairs, onClose }: { it: Item; pairs: DupPair[]; onClose: (
       </div>
       <Edit v={it.title} onSave={(title) => up({ title })} area />
       {pair && twin && (
-        <div data-spec-id="P2.5" style={{ margin: '6px 0', padding: 8, borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12, lineHeight: 1.45 }}>
+        <div data-spec-id="P2.5" style={{ margin: '6px 0', padding: 8, borderRadius: 8, background: 'var(--cite-bg)', border: '1px solid var(--warn-line)', fontSize: 12, lineHeight: 1.45 }}>
           Looks like the same work as <b>{shortLabel(twin)}</b> ({pair.why}).
           <div className="row-flex" style={{ marginTop: 6 }}>
             <button className="btn sm pri" onClick={() => void merge(pair.keep, pair.drop)}>Merge into one</button>
@@ -448,7 +448,7 @@ function Drawer({ it, pairs, onClose }: { it: Item; pairs: DupPair[]; onClose: (
             )}
           </div>
           <div className="row-flex" style={{ gap: 6 }}>
-            <span className="tag" style={{ color: '#E58B6B', width: 34 }}>PDF</span>
+            <span className="tag" style={{ color: 'var(--coral)', width: 34 }}>PDF</span>
             {it.file ? (
               <>
                 <span className="mono grow" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pretty(it.file)}>{it.file.split(/[\\/]/).pop()}</span>

@@ -79,7 +79,7 @@ export function Claude(): ReactNode {
       <div className="pane-body">
         {st.tab === 'code' ? (
           <>
-            <div className="toolbar" data-spec-id="P8.2" style={{ background: '#0B0D10' }}>
+            <div className="toolbar" data-spec-id="P8.2" style={{ background: 'var(--bg-chrome-0)' }}>
               <button className="btn pri" onClick={() => ptyWrite(TERM, 'claude\r')} title="Runs the claude CLI here, logged in with your Claude plan">Start claude</button>
               <button className="btn" onClick={() => ptyWrite(TERM, 'claude --continue\r')}>Resume</button>
               <button className="btn icon" title="New session" onClick={() => setRestart((r) => r + 1)}><IconText icon="chatplus" label="New session" /></button>

@@ -130,7 +130,7 @@ export function MoreMenu({ items, onClose }: { items: { label: string; run: () =
     <Sheet title="More" onClose={onClose}>
       <div className="c-list">
         {items.map((m) => (
-          <button key={m.label} className="c-row" style={{ color: m.danger ? '#FF8A8A' : undefined }} onClick={() => { onClose(); m.run() }}>
+          <button key={m.label} className="c-row" style={{ color: m.danger ? 'var(--bad)' : undefined }} onClick={() => { onClose(); m.run() }}>
             <span className="grow">{m.label}</span>
             {m.hint && <span className="muted" style={{ fontSize: 12 }}>{m.hint}</span>}
           </button>

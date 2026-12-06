@@ -48,3 +48,15 @@ export function projectColour(p: { slug: string; colour?: string } | null | unde
 
 /** For things that belong to no project (an account-wide calendar event): neutral. */
 export const NO_PROJECT: ProjectColour = { id: 'none', name: 'No project', accent: '#9AA3AE', frame: '#0b0d10' }
+
+/** LK.2 · the chrome's background for a theme: the dark tint (`frame`), or in light a pale tint of the accent over the light chrome. */
+export function chromeFrame(c: ProjectColour, theme: 'dark' | 'light'): string {
+  if (theme === 'dark' || c.id === 'slate' || c.id === 'none') return theme === 'dark' ? c.frame : LIGHT_CHROME
+  const mix = (i: number): string => {
+    const a = parseInt(c.accent.slice(1 + i * 2, 3 + i * 2), 16)
+    const b = parseInt(LIGHT_CHROME.slice(1 + i * 2, 3 + i * 2), 16)
+    return Math.round(a * 0.16 + b * 0.84).toString(16).padStart(2, '0')
+  }
+  return `#${mix(0)}${mix(1)}${mix(2)}`
+}
+const LIGHT_CHROME = '#e1ddd4'
