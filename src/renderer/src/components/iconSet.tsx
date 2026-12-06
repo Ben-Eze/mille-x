@@ -68,6 +68,8 @@ const SMALL = {
   gear: gear(12, 8, 9, 6.6),
   graph: graphSvg([[6, 7, 2.2], [17.5, 5.5, 2.2], [12, 17.5, 2.2], [19, 16, 1.6]], [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3]]),
   imgsum: '<rect x="2.5" y="5" width="11" height="10" rx="1.5"/><path d="M2.5 13.5l3.5-3 3 2.5 4.5-4"/><path d="M21.5 9.5H16l3 3.5-3 3.5h5.5"/>',
+  /** O9: to a ticket (a board with an arrow going into it) */
+  toTicket: '<rect x="10" y="4.5" width="11" height="15" rx="1.8"/><path d="M15.5 4.5v15"/><path d="M12.3 8.5h1.2M17.6 8.5h1.2M17.6 11.5h1.2" stroke-width="2.2"/><path d="M2.5 12h9M8.5 8.8l3.2 3.2-3.2 3.2"/>',
   kanban: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/><path d="M5.2 8h1.6M5.2 11h1.6M11.2 8h1.6M17.2 8h1.6M17.2 11h1.6M17.2 14h1.6" stroke-width="2.4"/>',
   layout: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M11 4.5v15M11 12h9.5"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle class="f" cx="4.8" cy="6.5" r="1.3"/><circle class="f" cx="4.8" cy="12" r="1.3"/><circle class="f" cx="4.8" cy="17.5" r="1.3"/>',

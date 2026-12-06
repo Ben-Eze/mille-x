@@ -192,7 +192,9 @@ export function registerDefaults(): void {
     if (t) void f(t)
   }
   cmds.push(
-    { id: 'board.new', title: 'New ticket (quotes the selection / clipboard)', group: 'Capture', keys: ['Ctrl+Alt+N'], leader: 'b n', spec: 'O9', run: () => void TK.newTicket() },
+    { id: 'board.new', title: 'New ticket (selected text goes in as a quote)', group: 'Capture', keys: ['Ctrl+Alt+N'], leader: 'b n', spec: 'O9', run: () => void TK.newTicket() },
+    // Ctrl+Alt+N pressed in another app (src/main/index.ts): what you copied there is quoted
+    { id: 'board.newFromApp', title: 'New ticket from another app', group: 'Capture', spec: 'O9', hidden: true, run: () => void TK.newTicket(true) },
     { id: 'board.open', title: 'Open the board', group: 'Research', leader: 'b b', spec: 'P11', run: () => S().openPane('board') },
     {
       id: 'board.working', title: 'Working on: open the starred ticket', group: 'Research', leader: 'b w', spec: 'T.7',

@@ -10,6 +10,7 @@ import { kindOf } from '@shared/web'
 import { itemById, paneFor, shortLabel, useData, api, authorsShort } from '@/state/data'
 import { openItem } from '@/state/open'
 import { useStore } from '@/state/store'
+import { rememberTicketCopy } from '@/state/clips'
 import { STATUS_COLOURS, TYPE_LABEL } from './colours'
 import { Icon, iconSvg, type IconName } from './iconSet'
 
@@ -39,6 +40,78 @@ export function chipHTML(kind: 'cite' | 'ticket', key: string, page?: number, qu
   const t = ticketByKey(key)
   if (!t) return esc(key)
   return `<span class="sc-chip sc-ticket${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 12)}</span><span class="sc-key">${esc(t.key)}</span><span class="sc-t">${esc(t.title)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span></span>`
+}
+
+/** P5.12 · a ticket on a line of its own in a note: a card (type, key, status, title, labels, due, checklist). Under the
+ *  hood the line is still just the key. Click: more · Ctrl+click: the board · right-click: Copy, Delete. */
+export function ticketCardHTML(key: string): string {
+  const t = ticketByKey(key)
+  if (!t) return esc(key)
+  const tasks = [...t.body.matchAll(/^\s*[-*+]\s\[( |x)\]/gim)]
+  const done = tasks.filter((m) => m[1].toLowerCase() === 'x').length
+  const foot = [
+    ...t.labels.map((l) => `<span class="tc-lab">${esc(l)}</span>`),
+    t.deadline ? `<span class="tc-due">${iconSvg('clock', 11)}${esc(new Date(t.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span>` : '',
+    tasks.length ? `<span class="tc-prog"><span class="sc-bar"><i style="width:${(done / tasks.length) * 100}%"></i></span>${done}/${tasks.length}</span>` : ''
+  ].join('')
+  return `<div class="tc-card${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(t.key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board · right-click: copy, delete"><div class="tc-top"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 14)}</span><span class="tc-key">${esc(t.key)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span>${t.star ? '<span class="tc-star">★</span>' : ''}${t.high ? '<span class="sc-loz tc-high">HIGH</span>' : ''}</div><div class="tc-title">${esc(t.title)}</div>${foot ? `<div class="tc-foot">${foot}</div>` : ''}</div>`
+}
+
+/** Copy a ticket so that pasting it into a note gives its card again (and its key anywhere else). */
+export function copyTicketKey(key: string): void {
+  void api('clipboard:write', key)
+  rememberTicketCopy(key, key)
+  useStore.getState().toast(`Copied ${key}`, 'ok')
+}
+
+/** The right-click menu of a ticket card in a note. `del` takes the card out of the note (not off the board); without
+ *  it (a card where the text can't be edited) there's only Copy. */
+export const useTicketMenu = create<{ at: { key: string; x: number; y: number; del?: () => void } | null }>(() => ({ at: null }))
+
+/** A ticket's card in React (the notes preview): the same markup as in the editor. */
+function TicketCard({ k, onDelete }: { k: string; onDelete?: () => void }): ReactNode {
+  useData((s) => s.data?.tickets) // re-render when tickets change
+  return (
+    <div
+      className="tc-wrap"
+      data-spec-id="P5.12"
+      dangerouslySetInnerHTML={{ __html: ticketCardHTML(k) }}
+      onClick={(e) => { const el = e.currentTarget.querySelector<HTMLElement>('.tc-card'); if (el) chipClick(el, e) }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useTicketMenu.setState({ at: { key: k, x: e.clientX, y: e.clientY, del: onDelete } }) }}
+    />
+  )
+}
+
+/** Markdown's ticket cards on the desktop (see setCardRenderer): only when the ticket exists. */
+export function renderTicketCard(key: string, k: string, onDelete?: () => void): ReactNode | null {
+  return ticketByKey(key) ? <TicketCard key={k} k={key} onDelete={onDelete} /> : null
+}
+
+function TicketCardMenu(): ReactNode {
+  const at = useTicketMenu((s) => s.at)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!at) return
+    const close = (): void => useTicketMenu.setState({ at: null })
+    const off = (e: MouseEvent): void => void (!box.current?.contains(e.target as Node) && close())
+    const key = (e: KeyboardEvent): void => void (e.key === 'Escape' && close())
+    window.addEventListener('mousedown', off, true)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('mousedown', off, true)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', close)
+    }
+  }, [at])
+  if (!at) return null
+  const close = (): void => useTicketMenu.setState({ at: null })
+  return (
+    <div ref={box} className="popover fadein note-ctx" data-spec-id="P5.12" style={{ position: 'fixed', zIndex: 95, left: Math.min(at.x, window.innerWidth - 170), top: Math.min(at.y, window.innerHeight - 90), minWidth: 150 }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="menu-item row-flex" style={{ gap: 8 }} onClick={() => { copyTicketKey(at.key); close() }}><Icon name="copy" size={14} />Copy</div>
+      {at.del && <div className="menu-item row-flex" style={{ gap: 8, color: '#FF8A8A' }} onClick={() => { at.del?.(); close() }}><Icon name="bin" size={14} />Delete</div>}
+    </div>
+  )
 }
 
 /** Go there: the paper (at the page, and at the passage when there's one: the Reader finds it and lights it up), or
@@ -96,8 +169,18 @@ export function SmartChip({ kind, k, page, quote }: { kind: 'cite' | 'ticket'; k
 
 const LOZ_STATUS: Record<string, string> = { unread: 'UNREAD', reading: 'READING', read: 'READ', key: 'KEY' }
 
-/** The card a chip opens: enough to know what it is without leaving the note. Mounted once in the app. */
+/** The card a chip opens, and a ticket card's right-click menu. Mounted once in the app. */
 export function SmartCard(): ReactNode {
+  return (
+    <>
+      <ChipCard />
+      <TicketCardMenu />
+    </>
+  )
+}
+
+/** The card a chip opens: enough to know what it is without leaving the note. */
+function ChipCard(): ReactNode {
   const at = useSmartCard((s) => s.at)
   const data = useData((s) => s.data)
   const box = useRef<HTMLDivElement>(null)
@@ -105,7 +188,7 @@ export function SmartCard(): ReactNode {
     if (!at) return
     const off = (e: MouseEvent): void => {
       const t = e.target as HTMLElement
-      if (box.current?.contains(t) || t.closest('.sc-chip')) return
+      if (box.current?.contains(t) || t.closest('.sc-chip, .tc-card')) return
       useSmartCard.setState({ at: null })
     }
     const esc2 = (e: KeyboardEvent): void => void (e.key === 'Escape' && useSmartCard.setState({ at: null }))

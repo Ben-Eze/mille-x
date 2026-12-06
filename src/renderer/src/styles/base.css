@@ -452,3 +452,21 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .sc-kbd { font: 500 10px var(--mono); opacity: 0.65; margin-left: 4px; }
 .sc-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-raised); overflow: hidden; }
 .sc-bar > i { display: block; height: 100%; background: var(--green); }
+/* a ticket on a line of its own in a note: its card (the line is just the key underneath) */
+.tc-wrap { padding: 3px 0; }
+.tc-card { display: flex; flex-direction: column; gap: 4px; max-width: 520px; padding: 8px 12px 9px; background: var(--bg-raised); border: 1px solid var(--line-strong); border-left: 3px solid var(--blue); border-radius: 7px; cursor: pointer; user-select: none; font: 13px var(--font); color: var(--text); }
+.tc-card:hover { background: var(--bg-hover); }
+.tc-card.done { border-left-color: var(--green); }
+.tc-card.done .tc-title { color: var(--text-2); }
+.tc-top { display: flex; align-items: center; gap: 7px; }
+.tc-top .sc-ic { display: grid; }
+.tc-key { font: 600 11.5px var(--mono); color: var(--blue); }
+.tc-card.done .tc-key { text-decoration: line-through; color: var(--muted); }
+.tc-star { color: var(--accent); }
+.tc-high { background: rgba(255, 92, 92, 0.15) !important; color: #FF8A8A !important; }
+.tc-title { font-size: 14px; font-weight: 500; line-height: 1.35; }
+.tc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.tc-lab { padding: 0 6px; border-radius: 3px; background: var(--bg-hover); color: var(--text-2); }
+.tc-due { display: inline-flex; align-items: center; gap: 3px; }
+.tc-prog { display: inline-flex; align-items: center; gap: 5px; min-width: 90px; }
+.tc-prog .sc-bar { width: 60px; flex: none; }

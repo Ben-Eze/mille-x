@@ -288,13 +288,15 @@ app.whenReady().then(() => {
     win.webContents.send(IPC.command, 'capture.quick')
   })
   if (!ok) log('warn', 'main', 'Ctrl+Shift+Space is taken by another app; quick capture works inside mille-X only')
-  // O9: New ticket from any app (the text you copied there is quoted); inside mille-X it quotes the selection.
+  // O9: New ticket from any app (the text you copied there is quoted); inside mille-X it quotes the selection, if any.
   const okTicket = globalShortcut.register('CommandOrControl+Alt+N', () => {
     if (!win) return
+    // in mille-X: the selection (if any) is quoted; from another app: what was copied there
+    const inApp = win.isFocused()
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-    win.webContents.send(IPC.command, 'board.new')
+    win.webContents.send(IPC.command, inApp ? 'board.new' : 'board.newFromApp')
   })
   if (!okTicket) log('warn', 'main', 'Ctrl+Alt+N is taken by another app; New ticket works inside mille-X only')
 })

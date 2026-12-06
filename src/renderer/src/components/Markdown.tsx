@@ -46,6 +46,12 @@ let opener: SmartOpener | null = null
 /** P5.13: and how a reference link ([passage](cite:key#page=7)) opens its paper at the passage, and a link to a
  *  ticket's file its ticket. */
 export const setChipRenderer = (f: ChipRenderer, open?: SmartOpener): void => void ((chipRenderer = f), (opener = open ?? null))
+/** P5.12 · a ticket on a line of its own renders as its card (desktop only; null: not a ticket, so it stays text).
+ *  `onDelete` takes the line out of the note, when the note can be edited from here. */
+type CardRenderer = (key: string, k: string, onDelete?: () => void) => ReactNode | null
+let cardRenderer: CardRenderer | null = null
+export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
+const TICKET_LINE = /^\s*([A-Z][A-Z0-9]{1,9}-\d{1,5})\s*$/
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {
@@ -67,6 +73,8 @@ export interface MdHandlers {
   onCite?: (key: string) => void
   onLink?: (title: string) => void
   onToggleTask?: (line: number) => void
+  /** take a line out of the note (a ticket card's Delete) */
+  onDeleteLine?: (line: number) => void
   citeExists?: (key: string) => boolean
   /** resolve a relative image path (e.g. inbox/photo.jpg) to a URL */
   resolveImg?: (path: string) => string
@@ -242,9 +250,12 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     } else if (imageRow(l)) {
       // P5.8: a line of only pictures is a row, side by side, each at its {width=…%}.
       push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => <NoteImg key={j} im={im} h={h} />)}</div>)
+    } else if (cardRenderer && TICKET_LINE.test(l) && cardRenderer(TICKET_LINE.exec(l)![1], k)) {
+      const at = i
+      push(cardRenderer(TICKET_LINE.exec(l)![1], k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1])) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1]))) para.push(lines[++i])
       push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }

@@ -1,5 +1,7 @@
-// O9 · New ticket (Ctrl+Alt+N from anywhere, leader b n): the selection or clipboard arrives as a quote with a reference
-// back to its source (paper + page, web page, note, code line). Title is the only thing you type. Enter → Backlog.
+// O9 · New ticket (Ctrl+Alt+N from anywhere, leader b n; "to ticket" on a Reader selection): selected text arrives as a
+// quote with a reference back to its source (paper + page, web page, note, code line). With nothing selected the ticket
+// starts empty: where you were is only added with the context button, as a ticket is often about something else. From
+// another app, what you copied there is quoted. Title is the only thing you type. Enter → Backlog.
 // Drafts: closing without adding (Esc, Cancel, clicking outside) keeps what you wrote as the draft; New ticket opens
 // it again, with [Clear draft]. One draft per project at most (localStorage, this computer).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -11,6 +13,7 @@ import { api, useData } from '@/state/data'
 import type { TicketDraft } from '@/state/tickets'
 import { Check, Seg } from '@/components/ui'
 import { smartPaste } from '@/components/smartPaste'
+import { Icon } from '@/components/iconSet'
 
 const COLS: TicketStatus[] = ['backlog', 'todo', 'doing']
 const TYPE_LABEL: Record<TicketType, string> = { task: 'Task', bug: 'Bug', idea: 'Idea' }
@@ -99,6 +102,15 @@ export function NewTicket(): ReactNode {
     setDeadline(null)
     input.current?.focus()
   }
+  // where you were when you opened it (not added unless you ask)
+  const ctx = incoming.context
+  const ctxAdded = !!ctx && ctx.refs.every((c) => refs.some((r) => r.label === c.label && r.kind === c.kind))
+  const addContext = (): void => {
+    if (!ctx) return
+    setRefs([...refs, ...ctx.refs.filter((c) => !refs.some((r) => r.label === c.label && r.kind === c.kind))])
+    setFrom(ctx.from)
+    input.current?.focus()
+  }
   const newOneWaiting = isDraft && hasContent(incoming) && (incoming.body !== body || incoming.title !== title)
 
   const save = async (starIt = star): Promise<void> => {
@@ -140,6 +152,11 @@ export function NewTicket(): ReactNode {
         <div className="row-flex">
           <strong style={{ fontSize: 16 }}>New ticket</strong>
           {from && <span className="chip" style={{ fontSize: 11 }}>from {from}</span>}
+          {ctx && !ctxAdded && (
+            <button className="btn sm icon" data-spec-id="O9" title={`Add context: ${ctx.from}`} aria-label={`Add context: ${ctx.from}`} onClick={addContext}>
+              <Icon name="link" size={14} />
+            </button>
+          )}
           <span className="mono muted" style={{ fontSize: 11, marginLeft: 'auto' }}>Ctrl Alt N · anywhere · Esc keeps a draft</span>
         </div>
         {isDraft && saved && (
@@ -164,7 +181,7 @@ export function NewTicket(): ReactNode {
               </>
             )}
           </span>
-          <textarea className="fld" style={{ minHeight: 110, maxHeight: '32vh', resize: 'vertical', fontSize: 12.5, lineHeight: 1.5, padding: '8px 10px', fontFamily: 'var(--font)' }} value={body} onChange={(e) => setBody(e.target.value)} onPaste={(e) => smartPaste(e, setBody)} placeholder="What needs doing? Select text anywhere (or copy it) before Ctrl+Alt+N to quote it here." />
+          <textarea className="fld" style={{ minHeight: 110, maxHeight: '32vh', resize: 'vertical', fontSize: 12.5, lineHeight: 1.5, padding: '8px 10px', fontFamily: 'var(--font)' }} value={body} onChange={(e) => setBody(e.target.value)} onPaste={(e) => smartPaste(e, setBody)} placeholder="What needs doing? Select text before Ctrl+Alt+N to quote it here." />
         </div>
         {refs.length > 0 && (
           <div className="row-flex" style={{ flexWrap: 'wrap', gap: 6 }} data-spec-id="P11.3">

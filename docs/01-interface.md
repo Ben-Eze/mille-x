@@ -337,9 +337,12 @@ O2  Quick capture  Ctrl+Shift+Space from anywhere, even other apps
     field: URL / DOI / arXiv id / text / dropped file → detected type {Paper|Web page|Video|Local PDF|Repo|Snippet}
     metadata preview · "Opened from" (defaults to current focus item) [change ▾] [none] · tags · one-line note
     [Save] [Save & open  Ctrl+Enter]
-O9  New ticket  Ctrl+Alt+N from anywhere (also other apps: then the copied text is quoted) · leader b n
-    the selection (or the clipboard when nothing is selected) arrives as a quote, with a reference to its source:
-    Reader → paper + page · Browser → page or library item · Code → file:line · Notes → note · else the current item
+O9  New ticket  Ctrl+Alt+N from anywhere (also other apps: then the copied text is quoted) · leader b n ·
+    [→▦ Ticket] on a Reader selection (P4.2)
+    selected text arrives as a quote, with a reference to its source: Reader → paper + page · Browser → page or
+    library item · Code → file:line · Notes → note · else the current item
+    nothing selected → an empty ticket: where you were is not added (a ticket is often about something else); the
+    [🔗] button by the title adds it (Add context: <where>) · the clipboard is only used from another app
     title (the only thing to type) · description · references (×) · {Backlog | To do | Doing} · {Task | Bug | Idea}
     · ★ Working on it · labels · [Add ↵] [Add & star Ctrl ↵]
     also from: O2 [→ Ticket] · drag a clipboard-history row onto the board · Ctrl+V on the board · phone D2.4
@@ -500,7 +503,8 @@ Resizing never moves you either: showing or hiding the side panel, dragging a di
 resizing the window keeps the same spot at the top of the view.
 
 **P4.2 selection menu:** selecting text (a drag, or a double/triple click) opens a small menu where the selection
-ends: highlight colours and [Pin] (copy and pin, SH.3). There's no [Note]: copy the passage and paste it into a note,
+ends: highlight colours, [→▦ Ticket] (a new ticket quoting it, with the paper and page: O9; Ctrl+Alt+N does the same)
+and [Pin] (copy and pin, SH.3). There's no [Note]: copy the passage and paste it into a note,
 where it becomes a reference card (P5.13). It stays with its text: it moves as the Reader scrolls and hides while that
 text is scrolled out of view. A plain click never moves it; clicking away, Esc, or a resize closes it.
 
@@ -559,8 +563,13 @@ P5
 │               ticket (status, labels, due, description, checklist progress; [Open on the board] [Copy key])
 │   Ctrl+click  go there: the paper at that page, the ticket on the board
 │   paste       a passage from the Reader → reference card (P5.11, P5.13); a ticket copied on the board (Ctrl+C with
-│               a ticket selected, or Copy › Key / Commit prefix / Markdown link) → its key, i.e. its chip. Also in a
-│               ticket's description and New ticket. The text stays plain markdown
+│               a ticket selected, or Copy › Key / Commit prefix / Markdown link) or from a ticket card → its key on a
+│               line of its own, i.e. its card. In a ticket's description and New ticket, its key. The text stays plain
+│               markdown
+│   ticket card a ticket key alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
+│               checklist progress (editor and preview; the key comes back while the cursor is on the line).
+│               Click: the card above · Ctrl+click: the board · right-click: [Copy] [Delete] (out of the note, not
+│               off the board) · drag a card from the board into a note → a copy of it there, as a card
 │   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
 │               the ticket (Ctrl+click; a click in the preview)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste

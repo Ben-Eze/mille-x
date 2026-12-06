@@ -31,7 +31,7 @@ import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
 import { quoteFor, ticketFor } from '@/state/clips'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
-import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, openSmart, ticketByKey } from './SmartChips'
+import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
@@ -187,6 +187,57 @@ class ChipWidget extends WidgetType {
   ignoreEvent(): boolean {
     return true
   }
+}
+
+/** P5.12 · a ticket on a line of its own shows as its card (the line is still just the key: put the cursor on it to
+ *  see the key). Click: more · Ctrl+click: the board · right-click: Copy, Delete (out of the note, not off the board). */
+class TicketCardWidget extends WidgetType {
+  constructor(readonly key: string, readonly sig: string) {
+    super()
+  }
+  eq(o: TicketCardWidget): boolean {
+    return o.key === this.key && o.sig === this.sig
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'tc-wrap'
+    wrap.innerHTML = ticketCardHTML(this.key)
+    wrap.addEventListener('mousedown', (e) => {
+      const el = wrap.querySelector<HTMLElement>('.tc-card')
+      if (el && e.button === 0) chipClick(el, e)
+    })
+    wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      useTicketMenu.setState({ at: { key: this.key, x: e.clientX, y: e.clientY, del: () => removeLineAt(view, view.posAtDOM(wrap)) } })
+    })
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/** Take out the line at `pos` (with its line break). */
+function removeLineAt(view: EditorView, pos: number): void {
+  const doc = view.state.doc
+  const line = doc.lineAt(pos)
+  const from = line.number < doc.lines ? line.from : line.number > 1 ? doc.line(line.number - 1).to : line.from
+  const to = line.number < doc.lines ? doc.line(line.number + 1).from : line.to
+  view.dispatch({ changes: { from, to }, userEvent: 'delete' })
+}
+
+/** A line of only a ticket key (its card). */
+const TICKET_LINE = /^[ \t]*([A-Z][A-Z0-9]{1,9}-\d{1,5})[ \t]*$/
+
+/** Put a ticket into the note as a line of its own (so it shows as its card), replacing `at`…`to`: text before it on
+ *  the line stays above, text after it moves to the next line, and the cursor goes there (off the card's line, so the
+ *  card shows straight away). */
+function insertTicketLine(view: EditorView, key: string, at: number, to = at): void {
+  const line = view.state.doc.lineAt(at)
+  to += /^[ \t]*/.exec(view.state.doc.sliceString(to, view.state.doc.lineAt(to).to))![0].length // no stray space starting the next line
+  const insert = `${view.state.doc.sliceString(line.from, at).trim() ? '\n' : ''}${key}\n`
+  view.dispatch({ changes: { from: at, to, insert }, selection: EditorSelection.cursor(at + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
 }
 
 // ------------------------------------------------------------------ P5.13 · reference cards and reference links
@@ -540,12 +591,11 @@ const imageInput = EditorView.domEventHandlers({
     }
     // P5.11: a passage copied from a paper in the Reader goes in as a quote with its citation (Ctrl+Shift+V's history
     // pastes it plain)
-    // a ticket copied on the board goes in as its key, which shows as the ticket's chip (P5.12)
+    // a ticket copied on the board (or from a card) goes in as its key on a line of its own: the ticket's card (P5.12)
     const tk = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? ticketFor(pasted) : null
     if (tk) {
       e.preventDefault()
-      const pad = /\S$/.test(view.state.sliceDoc(Math.max(0, r.from - 1), r.from)) ? ' ' : ''
-      view.dispatch({ changes: { from: r.from, to: r.to, insert: pad + tk + ' ' }, selection: EditorSelection.cursor(r.from + pad.length + tk.length + 1), scrollIntoView: true, userEvent: 'input.paste' })
+      insertTicketLine(view, tk, r.from, r.to)
       return true
     }
     const quote = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? quoteFor(pasted) : null
@@ -566,6 +616,17 @@ const imageInput = EditorView.domEventHandlers({
     return true
   },
   drop(e, view) {
+    // P5.12: a ticket dragged from the board goes in as its card, on its own line where it's dropped
+    const key = e.dataTransfer?.getData('text/millex-ticket')
+    if (key && ticketByKey(key)) {
+      e.preventDefault()
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
+      const line = view.state.doc.lineAt(pos)
+      if (line.text.trim()) view.dispatch({ changes: { from: line.to, insert: '\n' + key }, userEvent: 'input.drop' })
+      else view.dispatch({ changes: { from: line.from, to: line.to, insert: key }, userEvent: 'input.drop' })
+      view.focus()
+      return true
+    }
     const files = imageFiles(e.dataTransfer)
     if (!files.length) return false
     e.preventDefault()
@@ -802,6 +863,17 @@ function build(state: EditorState): Built {
   }
 
   out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f)))
+
+  // P5.12: a ticket on a line of its own is its card (the key comes back while the cursor is on the line)
+  for (let l = 1; l <= doc.lines; l++) {
+    const line = doc.line(l)
+    if (line.length > 30) continue
+    const m = TICKET_LINE.exec(line.text)
+    const t = m ? ticketByKey(m[1]) : undefined
+    if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || touches(state, line.from, line.to) || linkAt(state, line.from)) continue
+    blocks.push([line.from, line.to])
+    out.push(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
+  }
 
   // P5.12: citations and ticket keys as chips (their text comes back while the cursor is on them)
   const taken = (a: number, b: number): boolean => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f) || !!linkAt(state, a) || touches(state, a, b)
