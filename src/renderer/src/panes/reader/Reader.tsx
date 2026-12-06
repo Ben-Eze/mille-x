@@ -22,6 +22,7 @@ import { pageOrder, type Inserted } from '@shared/graph'
 import { AnnShapes, Paper } from '@/components/AnnLayer'
 import { findPassage, layerDivs, matchRects, paint, search, textIndex, type Match, type PageText } from './find'
 import { PaperSwitcher } from './Switcher'
+import { useThumbs } from '../minis'
 import { HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from '@/state/track'
 import type { TrackView } from '@shared/companion'
 import './reader.css'
@@ -152,6 +153,8 @@ export function Reader(): ReactNode {
   // and straight away when you switch paper or close the window.
   const pos = useRef<{ id: string; page: number; resume: { page: number; at: number } } | null>(null)
   const posTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** the page at the top of the view (for the side card's picture, D3) */
+  const seenPage = useRef(1)
   const savePos = useCallback((): void => {
     if (posTimer.current) clearTimeout(posTimer.current)
     const p = pos.current
@@ -165,6 +168,7 @@ export function Reader(): ReactNode {
     if (!top || !top.offsetHeight) return
     const at = Math.min(1, Math.max(0, (sc.scrollTop - top.offsetTop) / top.offsetHeight))
     pos.current = { id: it.id, page: mid, resume: { page: Number(top.dataset.page), at: Math.round(at * 1000) / 1000 } }
+    seenPage.current = Number(top.dataset.page)
     if (posTimer.current) clearTimeout(posTimer.current)
     posTimer.current = setTimeout(savePos, 800)
   }
@@ -175,6 +179,27 @@ export function Reader(): ReactNode {
       savePos() // switching paper or closing the pane
     }
   }, [it?.id, savePos])
+
+  // D3 · the Reader's side card shows the page you were on: a small picture of it, taken when the Reader leaves the
+  // focus area or switches paper
+  useLayoutEffect(() => {
+    const sc = scroller.current
+    const id = it?.id
+    if (!sc || !id || !doc) return
+    return () => {
+      const c = sc.querySelector<HTMLCanvasElement>(`[data-page="${seenPage.current}"] canvas`) ?? sc.querySelector<HTMLCanvasElement>('[data-page] canvas')
+      if (!c?.width) return
+      try {
+        const out = document.createElement('canvas')
+        out.width = 360
+        out.height = Math.round(c.height * (360 / c.width))
+        out.getContext('2d')?.drawImage(c, 0, 0, out.width, out.height)
+        useThumbs.setState({ [`reader:${id}`]: out.toDataURL('image/jpeg', 0.75) })
+      } catch {
+        /* a canvas that can't be read */
+      }
+    }
+  }, [doc, it?.id])
 
   // Reopening: scroll back once the pages have their final size (layout settles over a few frames).
   const restoredFor = useRef('')
