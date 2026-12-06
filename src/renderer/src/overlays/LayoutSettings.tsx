@@ -4,9 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PaneType } from '@/panes/registry'
 import { META } from '@/panes/registry'
-import { useStore } from '@/state/store'
 import { RAIL_KEYS, isDefaultRail, resetRail, setRail, useRail, type RailPrefs } from '@/state/rail'
-import { Seg } from '@/components/ui'
 import { Icon } from '@/components/icons'
 
 export function LayoutSettings(): ReactNode {
@@ -16,8 +14,6 @@ export function LayoutSettings(): ReactNode {
   const [drag, setDrag] = useState<PaneType | null>(null)
   const [moved, setMoved] = useState<PaneType | null>(null)
   const rows = useRef<HTMLDivElement>(null)
-  const sideMode = useStore((s) => s.sideMode)
-  const setSideMode = useStore((s) => s.setSideMode)
   const order = draft ?? saved.order
   const view: RailPrefs = { order, hidden: saved.hidden }
   const shown = order.filter((t) => !saved.hidden.includes(t))
@@ -112,11 +108,6 @@ export function LayoutSettings(): ReactNode {
             )
           })}
         </div>
-        <div className="lay-head" style={{ marginTop: 14 }}>
-          <span className="label">Side columns</span>
-          <span className="muted" style={{ fontSize: 12 }}>auto: live previews ≥1600px, chips below</span>
-        </div>
-        <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
       </div>
       {/* the rail as it will look (also what holding Alt shows in focus mode) */}
       <div className="lay-preview" aria-hidden="true">

@@ -141,7 +141,10 @@ function registerIpc(): void {
     createRootFolders(research, code)
     log('info', 'PR', `roots saved: research=${tilde(research)} code=${tilde(code)}`)
     const saved = writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false, autoRoots: false })
+    // T.6: changing one folder from Settings › Research › Directories shows the new research folder at once
+    resetCache()
     watchResearchRoot(broadcast)
+    broadcast()
     return saved
   })
   ipcMain.handle(IPC.skipRoots, () => writeConfig({ ...readConfig(), skippedRoots: true }))

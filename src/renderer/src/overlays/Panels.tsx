@@ -16,6 +16,9 @@ import { Logo, useDevices } from '@/shell/TopBar'
 import { pretty } from '@/state/env'
 import { MacrosSettings } from './MacrosSettings'
 import { LayoutSettings } from './LayoutSettings'
+import { LabelsPick, SidePick, Sub, ThemePick, openSub } from './SettingsParts'
+import { Icon, type IconName } from '@/components/iconSet'
+import { META } from '@/panes/registry'
 
 const ago = (iso: string): string => {
   const s = (Date.now() - Date.parse(iso)) / 1000
@@ -340,75 +343,78 @@ export function DevicesPanel(): ReactNode {
   )
 }
 
+/** T.6 · Settings: sections on the left (each with its icon), collapsible subsections on the right. */
+type SettingsSection = 'Research' | 'Windows' | 'Shortcuts' | 'Look' | 'Tutorial'
+const SECTIONS: { id: SettingsSection; icon: IconName }[] = [
+  { id: 'Research', icon: 'book' },
+  { id: 'Windows', icon: 'layout' },
+  { id: 'Shortcuts', icon: 'keyboard' },
+  { id: 'Look', icon: 'eye' },
+  { id: 'Tutorial', icon: 'cap' }
+]
+/** Old tab names (deep links such as Notes: LaTeX macros…) → their section and subsection now. */
+const OLD_TABS: Record<string, [SettingsSection, string?]> = {
+  Storage: ['Research', 'directories'],
+  Project: ['Research', 'project'],
+  Research: ['Research'],
+  Board: ['Windows', 'board'],
+  Macros: ['Windows', 'notes'],
+  Claude: ['Windows', 'claude'],
+  Keys: ['Shortcuts'],
+  Layout: ['Look', 'rail'],
+  Look: ['Look']
+}
+
 export function Settings(): ReactNode {
-  type Tab = 'Storage' | 'Project' | 'Research' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Layout' | 'Look'
-  const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
-  const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
-  const [cfg, setCfg] = useState<AppConfig | null>(null)
-  const data = useData((d) => d.data)
-  const buttonLabels = useStore((s) => s.buttonLabels)
-  const setButtonLabels = useStore((s) => s.setButtonLabels)
+  const props = useStore((s) => s.overlay?.props) as { tab?: string; sub?: string } | undefined
+  const [sec, setSec] = useState<SettingsSection>(() => {
+    const [s, sub] = (props?.tab && OLD_TABS[props.tab]) || [(props?.tab as SettingsSection) || 'Research', props?.sub]
+    if (sub) openSub(sub)
+    return SECTIONS.some((x) => x.id === s) ? s : 'Research'
+  })
   useEffect(() => {
-    window.millex?.getConfig().then(setCfg)
+    const sub = (props?.tab && OLD_TABS[props.tab]?.[1]) || props?.sub
+    if (sub) requestAnimationFrame(() => document.querySelector(`[data-sub="${sub}"]`)?.scrollIntoView({ block: 'start' }))
   }, [])
   return (
-    <Modal width={720} spec="T.6">
+    <Modal width={920} spec="T.6" top="7vh" style={{ height: '80vh', overflow: 'hidden' }}>
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Research', 'Board', 'Macros', 'Claude', 'Keys', 'Layout', 'Look'] as const} value={tab} onChange={setTab} />
-      {tab === 'Layout' && <LayoutSettings />}
-      {tab === 'Research' && <ResearchSettingsTab />}
-      {tab === 'Macros' && <MacrosSettings />}
-      {tab === 'Board' && <ReminderSettings />}
-      {tab === 'Storage' && (
-        <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Research folder" v={cfg?.roots ? pretty(cfg.roots.researchRoot) : 'not chosen'} open={cfg?.roots?.researchRoot} />
-          <SyncCheck onSwitched={() => window.millex?.getConfig().then(setCfg)} />
-          <Row k="Code folder" v={cfg?.roots ? pretty(cfg.roots.codeRoot) : '—'} open={cfg?.roots?.codeRoot} />
-          <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>Items are plain JSON in items\, PDFs in papers\, each project in projects\&lt;name&gt;\ (notes, outputs, trails, shelf, map). Everything stays readable without mille-X.</span>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('firstRun')}>Change folders…</button>
+      <div className="set-wrap">
+        <nav className="set-nav">
+          {SECTIONS.map((s) => (
+            <button key={s.id} className={sec === s.id ? 'on' : ''} onClick={() => setSec(s.id)}>
+              <span className="ic"><Icon name={s.icon} size={17} /></span>
+              {s.id}
+            </button>
+          ))}
+        </nav>
+        <div className="set-body" key={sec}>
+          {sec === 'Research' && <ResearchSection />}
+          {sec === 'Windows' && <WindowsSection />}
+          {sec === 'Shortcuts' && (
+            <Sub id="keys" icon="keyboard" title="Shortcuts" sub="every action has a key" first>
+              <div className="row-flex"><span className="grow">Learning hints (“Next time: Ctrl+S”) · reset hidden hints</span><Toggle on={true} onChange={() => useStore.setState({ hiddenHints: [] })} /></div>
+              <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('keymap')}><Icon name="keyboard" size={14} /> Edit shortcuts…</button>
+            </Sub>
+          )}
+          {sec === 'Look' && (
+            <>
+              <Sub id="theme" icon="eye" title="Theme" sub="dark or light" first><ThemePick /></Sub>
+              <Sub id="labels" icon="heading" title="Button labels" sub="icons, or icons and words"><LabelsPick /></Sub>
+              <Sub id="rail" icon="layout" title="Rail" sub="order, keys, which panes show"><LayoutSettings /></Sub>
+              <Sub id="side" icon="sidepanel" title="Side columns" sub="what the panes beside the focus area show"><SidePick /></Sub>
+            </>
+          )}
         </div>
-      )}
-      {tab === 'Project' && data && (
-        <div className="col-flex" style={{ gap: 10 }}>
-          <span className="label">Name</span>
-          <input className="fld" defaultValue={data.project.name} onBlur={(e) => e.target.value !== data.project.name && api('project:rename', e.target.value)} />
-          <ProjectColourPick slug={data.project.slug} colour={data.project.colour} />
-          <span className="label">Code folders</span>
-          {data.project.codeFolders.map((f) => <span key={f} className="mono" style={{ fontSize: 12 }}>{pretty(f)}</span>)}
-          {data.project.codeFolders.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None linked</span>}
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => api('project:linkCode')}>Link a code folder…</button>
-        </div>
-      )}
-      {tab === 'Claude' && (
-        <div className="col-flex" style={{ gap: 10 }}>
-          <Row k="Claude Code" v="The claude CLI in an embedded terminal, logged in with your Claude plan. No API keys. Install: npm install -g @anthropic-ai/claude-code" />
-          <Row k="claude.ai" v="Embedded web view, signed in with your account (persistent session)" />
-          <Row k="CONTEXT.md" v="Written into the project's code folder" />
-        </div>
-      )}
-      {tab === 'Keys' && (
-        <div className="col-flex" style={{ gap: 10 }}>
-          <div className="row-flex"><span className="grow">Learning hints (“Next time: Ctrl+S”) · reset hidden hints</span><Toggle on={true} onChange={() => useStore.setState({ hiddenHints: [] })} /></div>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().open('keymap')}>Edit keymap…</button>
-        </div>
-      )}
-      {tab === 'Look' && (
-        <div className="col-flex" style={{ gap: 12 }}>
-          <div className="row-flex">
-            <span className="grow">Button labels <span className="muted" style={{ fontSize: 11 }}>(icons show their name and key on hover)</span></span>
-            <Seg options={['icons', 'words'] as const} value={buttonLabels} onChange={setButtonLabels} labels={{ icons: 'Icons', words: 'Icons and words' }} />
-          </div>
-        </div>
-      )}
+      </div>
     </Modal>
   )
 }
 
-/** Settings › Research: sessions (P1.8), the clipboard history (SH), quotes (P5.11) and Missing (P1.7). Per computer. */
-function ResearchSettingsTab(): ReactNode {
+/** A number setting of Settings › Research (per computer). */
+function ResearchNum({ k, label, unit, min, max }: { k: 'sessionGap' | 'historySize' | 'missingMin' | 'refsMax'; label: ReactNode; unit: string; min: number; max: number }): ReactNode {
   const r = useData((d) => d.research)
-  const save = (patch: Partial<ResearchSettings>): void => void api<ResearchSettings>('research:set', patch).then((research) => useData.setState({ research }))
-  const num = (k: 'sessionGap' | 'historySize' | 'missingMin' | 'refsMax', label: ReactNode, unit: string, min: number, max: number): ReactNode => (
+  return (
     <div className="row-flex">
       <span className="grow">{label}</span>
       <input
@@ -421,7 +427,7 @@ function ResearchSettingsTab(): ReactNode {
         defaultValue={r[k]}
         onBlur={(e) => {
           const v = Math.round(Number(e.target.value))
-          if (Number.isFinite(v) && v >= min && v <= max && v !== r[k]) save({ [k]: v })
+          if (Number.isFinite(v) && v >= min && v <= max && v !== r[k]) saveResearch({ [k]: v })
           else e.target.value = String(r[k])
         }}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -429,20 +435,103 @@ function ResearchSettingsTab(): ReactNode {
       <span className="muted" style={{ width: 56, fontSize: 12 }}>{unit}</span>
     </div>
   )
-  return (
-    <div className="col-flex" style={{ gap: 12 }}>
-      <span className="label">Journeys</span>
-      {num('sessionGap', <>New session after being away from mille-X for <span className="muted" style={{ fontSize: 11 }}>(reading counts as being there)</span></>, 'minutes', 5, 600)}
-      <span className="label">Clipboard history · Ctrl+Shift+V</span>
-      {num('historySize', 'Copies kept (pinned ones are kept as well)', 'copies', 5, 200)}
-      <div className="row-flex">
-        <span className="grow">Paste a passage copied from the Reader into a note as a quote with its citation <span className="muted" style={{ fontSize: 11 }}>(the history pastes plain)</span></span>
-        <Toggle on={r.quotePaste} onChange={(v) => save({ quotePaste: v })} />
-      </div>
-      <span className="label">Map · Around</span>
-      {num('missingMin', 'Show a reference as Missing when this many of your papers cite it', 'papers', 1, 20)}
-      {num('refsMax', 'Read reference lists from up to (in the background, cached on this computer)', 'PDFs', 5, 1000)}
+}
+const saveResearch = (patch: Partial<ResearchSettings>): void => void api<ResearchSettings>('research:set', patch).then((research) => useData.setState({ research }))
+
+/** Settings › Research: the current project, the two folders, Journeys (P1.8) and the clipboard (SH, P5.11). */
+function ResearchSection(): ReactNode {
+  const data = useData((d) => d.data)
+  const r = useData((d) => d.research)
+  const [cfg, setCfg] = useState<AppConfig | null>(null)
+  const reload = (): void => void window.millex?.getConfig().then(setCfg)
+  useEffect(reload, [])
+  const toast = useStore.getState().toast
+  /** PR · change one folder: pick it, then save both (the other as it is). */
+  const change = async (which: 'research' | 'code'): Promise<void> => {
+    const roots = cfg?.roots
+    if (!roots || !window.millex) return useStore.getState().open('firstRun')
+    const p = await window.millex.pickFolder(which === 'research' ? roots.researchRoot : roots.codeRoot)
+    if (!p) return
+    try {
+      await window.millex.saveRoots(which === 'research' ? p : roots.researchRoot, which === 'code' ? p : roots.codeRoot)
+      reload()
+      toast(`${which === 'research' ? 'Research' : 'Code'} folder: ${pretty(p)}`, 'ok')
+    } catch (e) {
+      toast((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'warn')
+    }
+  }
+  const dir = (k: string, v: string | undefined, which: 'research' | 'code'): ReactNode => (
+    <div className="set-dir">
+      <span className="set-dir-ic"><Icon name="folder" size={16} /></span>
+      <span className="set-dir-k">{k}</span>
+      <span className="set-dir-v" title={v}>{v ? pretty(v) : 'not chosen'}</span>
+      <button className="btn" disabled={!v} onClick={() => v && api('shell:openPath', v)}>Open</button>
+      <button className="btn" onClick={() => void change(which)}>Change…</button>
     </div>
+  )
+  return (
+    <>
+      {data && (
+        <Sub id="project" icon="folder" colour={projectColour(data.project).accent} title="Current project" sub={data.project.name} first>
+          <span className="label">Name</span>
+          <input className="fld" defaultValue={data.project.name} key={data.project.slug} onBlur={(e) => e.target.value !== data.project.name && api('project:rename', e.target.value)} />
+          <ProjectColourPick slug={data.project.slug} colour={data.project.colour} />
+          <span className="label">Code folders</span>
+          {data.project.codeFolders.map((f) => (
+            <div key={f} className="set-dir">
+              <span className="set-dir-ic"><Icon name="code" size={15} /></span>
+              <span className="set-dir-v">{pretty(f)}</span>
+              <button className="btn" onClick={() => api('shell:openPath', f)}>Open</button>
+            </div>
+          ))}
+          {data.project.codeFolders.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None linked</span>}
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => api('project:linkCode')}>Link a code folder…</button>
+        </Sub>
+      )}
+      <Sub id="directories" icon="folder" title="Directories" sub="where your research and code live">
+        {dir('Research folder', cfg?.roots?.researchRoot, 'research')}
+        <SyncCheck onSwitched={reload} />
+        {dir('Code folder', cfg?.roots?.codeRoot, 'code')}
+        <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+          Research (OneDrive): items are plain JSON in items\, PDFs in papers\, each project in projects\&lt;name&gt;\ (notes, outputs, trails, shelf, map). Code (never OneDrive): git folders. Everything stays readable without mille-X.
+        </span>
+      </Sub>
+      <Sub id="journeys" icon="feet" title="Journeys" sub={`a new session after ${r.sessionGap} min away`}>
+        <ResearchNum k="sessionGap" label={<>New session after being away from mille-X for <span className="muted" style={{ fontSize: 11 }}>(reading counts as being there)</span></>} unit="minutes" min={5} max={600} />
+      </Sub>
+      <Sub id="clipboard" icon="clipboard" title="Clipboard" sub="history · Ctrl+Shift+V">
+        <ResearchNum k="historySize" label="Copies kept (pinned ones are kept as well)" unit="copies" min={5} max={200} />
+        <div className="row-flex">
+          <span className="grow">Paste a passage copied from a paper into a note as a reference card <span className="muted" style={{ fontSize: 11 }}>(the history pastes plain)</span></span>
+          <Toggle on={r.quotePaste} onChange={(v) => saveResearch({ quotePaste: v })} />
+        </div>
+      </Sub>
+    </>
+  )
+}
+
+/** Settings › Windows: settings of each pane, under its own icon (more panes will come). */
+function WindowsSection(): ReactNode {
+  const head = (t: 'library' | 'board' | 'claude' | 'notes'): { icon: IconName; colour: string } => ({ icon: META[t].icon as IconName, colour: META[t].color })
+  return (
+    <>
+      <Sub id="library" {...head('library')} title="Library" sub="the Web (map) and its suggestions" first>
+        <span className="label">Web · Around and Everything</span>
+        <ResearchNum k="missingMin" label="Suggest a paper (Missing) when this many of yours cite it" unit="papers" min={1} max={20} />
+        <ResearchNum k="refsMax" label="Read reference lists from up to (in the background, cached on this computer)" unit="PDFs" min={5} max={1000} />
+      </Sub>
+      <Sub id="board" {...head('board')} title="Board" sub="reminders and deadlines">
+        <ReminderSettings />
+      </Sub>
+      <Sub id="claude" {...head('claude')} title="Claude" sub="your Claude plan, no API keys">
+        <Row k="Claude Code" v="The claude CLI in an embedded terminal, logged in with your Claude plan. No API keys. Install: npm install -g @anthropic-ai/claude-code" />
+        <Row k="claude.ai" v="Embedded web view, signed in with your account (persistent session)" />
+        <Row k="CONTEXT.md" v="Written into the project's code folder" />
+      </Sub>
+      <Sub id="notes" {...head('notes')} title="Notes" sub="LaTeX macros">
+        <MacrosSettings />
+      </Sub>
+    </>
   )
 }
 
@@ -718,7 +807,7 @@ export function NewProject(): ReactNode {
       <span className="label">Research folder</span>
       <span className="fld mono" style={{ fontSize: 12 }}>{pretty(data?.researchRoot)}\projects\{slug}</span>
       <span className="label">Code folder (local, never OneDrive)</span>
-      {([['new', `New: ${pretty(data?.codeRoot)}\\${slug}`], ['none', 'No code (link one later in Settings › Project)']] as const).map(([k, l]) => (
+      {([['new', `New: ${pretty(data?.codeRoot)}\\${slug}`], ['none', 'No code (link one later in Settings › Research › Current project)']] as const).map(([k, l]) => (
         <div key={k} className={`list-row${code === k ? ' sel' : ''}`} style={{ border: '1px solid var(--line)' }} onClick={() => setCode(k)}>
           <span style={{ width: 14, height: 14, borderRadius: 7, border: `2px solid ${code === k ? 'var(--accent)' : 'var(--muted)'}`, background: code === k ? 'var(--accent)' : 'transparent' }} />
           <span className="grow mono" style={{ fontSize: 12 }}>{l}</span>

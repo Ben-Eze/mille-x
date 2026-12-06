@@ -128,7 +128,7 @@ PR
                                  same on every computer), like a browser profile's: its dark tint is the chrome's
                                  background (top bar, rail; the phone's tabs, the iPad's sidebar), its bright
                                  form a dot on T.1, in the switcher, and on the project's things in the calendar (P12);
-                                 Settings › Project › Colour {Blue | Teal | Green | Olive | Amber | Rust | Rose |
+                                 Settings › Research › Current project › Colour {Blue | Teal | Green | Olive | Amber | Rust | Rose |
                                  Violet | Indigo | Slate (no tint)} · [Automatic]
 ```
 
@@ -146,7 +146,16 @@ SHELL
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
 │   ├─ T.5 Devices                devices icon, then a dot per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   ├─ T.6 [⚙]                    settings: roots, devices, board (working hours, deadline reminders), Claude, keymap, layout (rail order, hidden panes, side columns), look (incl. Button labels)
+│   ├─ T.6 [⚙]                    settings (Ctrl+,): sections on the left, collapsible subsections (which are open is
+│   │                               remembered), choices shown as pictures where a picture helps:
+│   │                               Research   Current project (name, colour, code folders) · Directories (research and
+│   │                                          code folder, each [Open] [Change…]) · Journeys · Clipboard
+│   │                               Windows    per pane: Library (the Web: suggestions, reference lists) · Board (working
+│   │                                          hours, deadline reminders) · Claude · Notes (LaTeX macros); more to come
+│   │                               Shortcuts  learning hints, Edit shortcuts… (the keymap)
+│   │                               Look       Theme (dark / light, LK.2) · Button labels · Rail (order, hidden panes) ·
+│   │                                          Side columns (auto, previews, chips, strip, hidden)
+│   │                               Tutorial   (empty for now)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
 │                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
@@ -155,7 +164,7 @@ SHELL
 │   └─ 0 Board, 1 Library (with the Map), 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs,
 │      9 Claude, - Calendar (Alt+0…9, Alt+-), by default. A pane's number is its place in the rail, the same everywhere:
 │      rail, pane header, side columns, fill the rest, Alt bar (FM.4)
-│      Settings › Layout (T.6): drag to reorder (keys follow), eye to hide (out of the rail and side columns, no key;
+│      Settings › Look › Rail (T.6): drag to reorder (keys follow), eye to hide (out of the rail and side columns, no key;
 │      the palette still opens it), live preview of the rail, [Reset]; per computer
 │      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
 │      [</>] at the very bottom → DV (red badge = new errors)
@@ -224,7 +233,7 @@ Replaces the shelf bar (5 Dec 2026): nothing stays on screen; the stage gets the
 
 ```
 SH  Ctrl+⇧+V anywhere (a note, the Claude terminal, Overleaf, a web page) → a popover at the cursor
-├─ SH.1 Popover     your last copies in mille-X (Settings › Research › Copies kept, 30) + anything pinned, newest first
+├─ SH.1 Popover     your last copies in mille-X (Settings › Research › Clipboard, 30) + anything pinned, newest first
 ├─ SH.2 Rows        number · type · text · where it came from (paper + page, note, file) · when
 │   1–9 / Enter paste it as plain text into what had focus (embedded pages too) · ↑↓ move · drag a row into a pane
 │   hover → its source glows (O4) · Del removes
@@ -427,7 +436,7 @@ P1
 ├─ P1.3 Filter      kinds (notes off by default), status (e.g. only Unread)
 ├─ 💡 Suggestions   hide / show the Missing papers, in Around and Everything alike (remembered on this computer; D32)
 ├─ P1.4 [Re-arrange]
-├─ P1.5 Missing     dashed nodes: references cited by ≥ 2 of your papers (Settings › Research), not in the
+├─ P1.5 Missing     dashed nodes: references cited by ≥ 2 of your papers (Settings › Windows › Library), not in the
 │                   library, joined to every paper that cites them · [Fetch and add] by arXiv id / DOI (linked as
 │                   cited); when it has neither, or the fetch fails, Google Scholar opens in the Browser with the
 │                   reference already searched · [Not interested] hides it
@@ -442,7 +451,7 @@ P1
 │   reference lists are read from the project's PDFs in the background, one at a time, cached on this computer
 ├─ P1.8 Journeys    (the List's neighbour; replaced Tree and the trail panel O3)
 │   by day ("Today", "Yesterday", "Friday 4 Dec"), split into sessions wherever you were away from mille-X for
-│   Settings › Research › session gap (45 min; reading counts as being there: a focused window and no idle)
+│   Settings › Research › Journeys (45 min; reading counts as being there: a focused window and no idle)
 │   each session: start – end · how many · [✎] name it (kept as a thread in map.json)
 │   a tree of what you opened: something you opened yourself is a root; what you followed from it hangs under it
 │   with the reason (`ref [31] · p. 7`, `link · p. 21`, `search “…”`, `quoted · p. 3`, `linked by you`);
@@ -579,7 +588,7 @@ P5
 ├─ P5.3 Backlinks what links here; map location
 ├─ P5.4 Ink page  iPad pages (D1.3), searchable once handwriting OCR exists
 ├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
-├─ P5.6 LaTeX macros (Settings › Macros, or ⋯ › LaTeX macros…): global + per project
+├─ P5.6 LaTeX macros (Settings › Windows › Notes, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 ├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
@@ -700,7 +709,7 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
   The picture's markdown is never shown in the editor: the cursor steps over a picture, and Backspace / Delete next to
   one removes it whole (Undo brings it back). The markdown is still in the `.md` file.
-- **P5.6 LaTeX macros:** Settings › Macros (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
+- **P5.6 LaTeX macros:** Settings › Windows › Notes (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in
   `projects\<slug>\macros.json` and win over a global one with the same name. They apply in the editor, Preview and
@@ -869,9 +878,9 @@ P11
                   Monday on a Friday, also for Snooze); days off are dimmed in the picker
                   Remind: at that time a notification (Windows when mille-X is behind, a toast inside it); the card
                   turns yellow until it's seen (card opened, notification clicked, [Seen]); [Snooze 1 h] [Tomorrow]
-                  Deadline: reminded before it, by how far away it was when set (Settings › Board, ~10% left):
+                  Deadline: reminded before it, by how far away it was when set (Settings › Windows › Board, ~10% left):
                   ≤ 4 h → 15 min · ≤ 1 day → 1 h · ≤ 1 month → 1 day · ≤ 2 months → 3 days · further → 1 week;
-                  and inside working time (Settings › Board, default Mon–Fri 9:00–17:00): one that would fall
+                  and inside working time (Settings › Windows › Board, default Mon–Fri 9:00–17:00): one that would fall
                   outside comes earlier, at the end of that working day or the working day before (Saturday →
                   Friday 17:00; never before it was set);
                   the card is red from that reminder until it's done ("overdue" after the deadline);
