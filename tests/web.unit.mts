@@ -28,6 +28,20 @@ assert.equal(e('b', 'missing:0'), 'missing', 'Missing links to every paper that 
 assert.deepEqual(nodes.map((n) => n.kind), ['paper', 'paper', 'paper', 'video', 'web', 'note', 'missing'], 'one web, kinds on the nodes, no sections')
 assert.equal(nodes.find((n) => n.id === 'c')!.citedBy, 2)
 
+// A link of yours to a note that's gone (renamed, deleted) or to notes while they're filtered out: no edge, since the
+// layout stops on an edge to a node it doesn't have (it blanked the window, 6 Dec 2026).
+{
+  const gone = buildWeb({
+    items, idx, trails, links: [['a', 'note:untitled-note.md', 'related'], ['note:n', 'note:old.md', 'related'], ['c', 'v', 'related']], notes: [{ id: 'note:n', title: 'n', cites: [] }],
+    missing: [], label: (i) => i.title, missingLabel: (r) => r.k
+  })
+  const ids = new Set(gone.nodes.map((n) => n.id))
+  assert.ok(gone.edges.every((x) => ids.has(x.a) && ids.has(x.b)), 'every edge has both ends in the web')
+  assert.ok(gone.edges.some((x) => x.kind === 'yours' && [x.a, x.b].includes('c')), 'links between shown nodes stay')
+  const noNotes = buildWeb({ items, idx, trails, links: [['a', 'note:n', 'related']], notes: [], missing: [], label: (i) => i.title, missingLabel: (r) => r.k })
+  assert.ok(!noNotes.edges.some((x) => x.a === 'note:n' || x.b === 'note:n'), 'notes filtered out: no edges to them')
+}
+
 // Zoom keeps the point under the cursor still
 const v = { x: 100, y: 50, k: 1 }
 const z = zoomAt(v, 2, 300, 200)
