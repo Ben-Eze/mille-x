@@ -92,10 +92,18 @@ function useProjectChrome(): void {
   const theme = useTheme((t) => t.theme)
   useEffect(() => {
     const root = document.documentElement.style
-    if (!slug) return
+    const symbol = theme === 'light' ? '#3b4047' : '#9AA3AE'
+    if (!slug) {
+      // no project yet: the window buttons still match the theme's top bar
+      requestAnimationFrame(() => window.millex?.send('win:titleBar', { color: getComputedStyle(document.documentElement).getPropertyValue('--bg-chrome').trim() || (theme === 'light' ? '#e1ddd4' : '#0B0D10'), symbol }))
+      return
+    }
     const c = projectColour({ slug, colour })
-    root.setProperty('--bg-chrome', chromeFrame(c, theme))
+    const frame = chromeFrame(c, theme)
+    root.setProperty('--bg-chrome', frame)
     root.setProperty('--project', c.accent)
+    // LK.2: the minimise / maximise / close buttons are drawn by Windows: give them the same colours
+    window.millex?.send('win:titleBar', { color: frame, symbol })
   }, [slug, colour, theme])
 }
 

@@ -36,6 +36,8 @@
 .rail-item.on { background: var(--bg-hover); }
 .rail-item .ic-pane { display: grid; place-items: center; opacity: 0.8; }
 .rail-item:hover .ic-pane, .rail-item.on .ic-pane { opacity: 1; }
+/* LK.2: on a light rail, see-through icons look washed out */
+:root[data-theme='light'] .rail-item .ic-pane { opacity: 1; }
 .rail-item .nm { font-size: 9px; color: var(--muted); }
 .rail-item.on .nm { color: var(--accent); }
 .rail-item .open-dot { position: absolute; left: 2px; top: 50%; width: 3px; height: 14px; border-radius: 2px; margin-top: -7px; background: var(--line-strong); }
