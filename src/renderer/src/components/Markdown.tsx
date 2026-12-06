@@ -39,7 +39,7 @@ function codeBlock(code: string, lang: string, k: string): ReactNode {
 
 /** P5.12 · how citations and ticket keys render: the desktop plugs in its smart chips (main.tsx); elsewhere (the
  *  phone) a citation stays a plain @key chip and ticket keys stay text. Returns null when it isn't a chip. */
-type ChipRenderer = (kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string, quote?: string) => ReactNode | null
+type ChipRenderer = (kind: 'cite' | 'ticket' | 'event', key: string, page: number | undefined, k: string, quote?: string, label?: string) => ReactNode | null
 type SmartOpener = (kind: 'cite' | 'ticket', key: string, page?: number, passage?: string) => void
 let chipRenderer: ChipRenderer | null = null
 let opener: SmartOpener | null = null
@@ -124,9 +124,12 @@ function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): R
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
       const url = mm[2].replace(/^<|>$/g, '')
       const ref = parseRefUrl(url)
+      // D32: a calendar event (copied in the calendar): its chip
+      const ev = /^event:([\w-]+)(?:#(\d{4}-\d{2}-\d{2}))?$/.exec(url)
       // P5.13: a reference link: the passage, linking to its place in the paper
       const ticket = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)?.[1]
-      if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
+      if (ev) out.push(chipRenderer?.('event', ev[1], undefined, k, ev[2], mm[1]) ?? <span key={k}>{mm[1]}</span>)
+      else if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
       // a link to a ticket's file (Copy › Markdown link) opens the ticket on the board
       else if (ticket && opener) out.push(<a key={k} className="md-link" href="#" title={`${ticket} · open on the board`} onClick={(e) => { e.preventDefault(); opener?.('ticket', ticket) }}>{mm[1]}</a>)
       // Web links open in mille-X (hover for the default browser); file links open with their app, as before.

@@ -12,7 +12,9 @@ import { typeOf } from '../registry'
 import { shortWhen, whenLabel } from '@shared/when'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { TYPE_COLOUR, boardColumns, copyTicket, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
+import { TYPE_COLOUR, boardColumns, deleteTicket, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
+import { copyTicketKey } from '@/components/SmartChips'
+import { onCtx } from '@/components/ContextMenu'
 import { run, tooltip } from '@/commands/registry'
 import { Keys } from '@/components/ui'
 import { TicketDetail } from './TicketDetail'
@@ -107,7 +109,7 @@ export function Board(): ReactNode {
       const t = useData.getState().data?.tickets.find((x) => x.key === (s.panes.board.detail ?? s.panes.board.sel))
       if (!t) return
       e.preventDefault()
-      copyTicket(t, 'commit')
+      copyTicketKey(t.key)
     }
     document.addEventListener('copy', onCopy)
     return () => document.removeEventListener('copy', onCopy)
@@ -256,6 +258,11 @@ function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel
         s().setPane('board', { sel: t.key, detail: t.key })
         void markSeen(t)
       }}
+      // D32 · right-click: Copy (pastes into a note as its card) and Delete (to Recently deleted)
+      onContextMenu={onCtx(() => [
+        { icon: 'copy', label: 'Copy', hint: 'Ctrl+C', run: () => copyTicketKey(t.key) },
+        { icon: 'bin', label: 'Delete', danger: true, run: () => void deleteTicket(t) }
+      ], 'P11.2')}
       // A shelf card dropped on a ticket attaches it as a reference (and quotes it).
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('text/millex-clip')) {

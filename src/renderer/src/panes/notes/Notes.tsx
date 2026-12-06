@@ -17,6 +17,8 @@ import { Markdown } from '@/components/Markdown'
 import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
 import { NoteMenus } from './NoteMenus'
+import { onCtx } from '@/components/ContextMenu'
+import { deletedToast } from '@/state/trash'
 
 interface NoteFull {
   name: string
@@ -134,8 +136,26 @@ export function Notes(): ReactNode {
     await api('notes:delete', n.name)
     if (n.name === name) set({ note: '' })
     loadTrash()
-    toast(`“${n.title}” moved to Recently deleted · kept for 30 days`, 'ok')
+    deletedToast(`“${n.title}”`, 'note')
   }
+  // D32 · a note's right-click: Copy (a [[link]] to it), Duplicate, Open beside (as Shift+click), Delete
+  const copyNote = (n: { title: string }): void => {
+    void api('clipboard:write', `[[${n.title}]]`)
+    toast(`Copied a link to “${n.title}” · pastes into a note as [[${n.title}]]`, 'ok')
+  }
+  const duplicate = async (n: { name: string; title: string }): Promise<void> => {
+    const text = await api<string>('notes:read', n.name)
+    await create(`${n.title} (copy)`, text.replace(/^\s*#[^\n]*\n+/, ''))
+    toast(`Duplicated “${n.title}”`, 'ok')
+  }
+  const beside = (n: { name: string }): void => void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview })
+  const noteMenu = (n: { name: string; title: string }) =>
+    onCtx(() => [
+      { icon: 'copy', label: 'Copy', run: () => copyNote(n) },
+      { icon: 'newnote', label: 'Duplicate', run: () => void duplicate(n) },
+      { icon: 'sidepanel', label: 'Open beside', hint: 'Shift+click', run: () => beside(n) },
+      { icon: 'bin', label: 'Delete', danger: true, run: () => void remove(n) }
+    ], 'P5.1')
   const restore = async (t: TrashedNote): Promise<void> => {
     const n = await api<string>('notes:restore', t.id)
     setTrashSel(null)
@@ -212,7 +232,7 @@ export function Notes(): ReactNode {
               <>
             <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
             {shown.map((n) => (
-              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} title="Click: open · Shift+click or middle-click: open in a new Notes beside" onClick={(e) => (e.shiftKey ? void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview }) : set({ note: n.name }))} onAuxClick={(e) => e.button === 1 && void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview })}>
+              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} title="Click: open · Shift+click or middle-click: open in a new Notes beside" onClick={(e) => (e.shiftKey ? beside(n) : set({ note: n.name }))} onAuxClick={(e) => e.button === 1 && beside(n)} onContextMenu={noteMenu(n)}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
                   <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
                   <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>

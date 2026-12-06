@@ -11,6 +11,29 @@ import { openItem, openUrl } from '@/state/open'
 import { useStore } from '@/state/store'
 import { useRefIndex, useRefs } from '@/state/cites'
 import { STATUS_COLOURS } from '@/components/colours'
+import { create } from 'zustand'
+
+/** D32 · Hide suggestions: the Missing papers (cited by several of yours, not in the library), in Around and
+ *  Everything alike; remembered on this computer. */
+const readHide = (): boolean => {
+  try {
+    return localStorage.getItem('millex.web.hideSuggestions') === '1'
+  } catch {
+    return false
+  }
+}
+export const useSuggestions = create<{ hidden: boolean; toggle: () => void }>((set, get) => ({
+  hidden: readHide(),
+  toggle: () => {
+    const hidden = !get().hidden
+    try {
+      localStorage.setItem('millex.web.hideSuggestions', hidden ? '1' : '0')
+    } catch {
+      /* private window */
+    }
+    set({ hidden })
+  }
+}))
 import { Icon } from '@/components/icons'
 
 type Kind = 'focus' | 'cites' | 'citedBy' | 'cameFrom' | 'wentTo' | 'linked' | 'missing'
@@ -38,7 +61,11 @@ export function useAround(focus: Item | undefined): AroundT<Ref> | null {
   const trails = useData((s) => s.data?.trails)
   const links = useData((s) => s.data?.map.links)
   const min = useData((s) => s.research.missingMin)
-  return useMemo(() => (focus ? around(focus.id, idx, trails ?? [], links ?? [], min) : null), [focus?.id, idx, trails, links, min])
+  const hide = useSuggestions((s) => s.hidden)
+  return useMemo(() => {
+    const a = focus ? around(focus.id, idx, trails ?? [], links ?? [], min) : null
+    return a && hide ? { ...a, missing: [] } : a
+  }, [focus?.id, idx, trails, links, min, hide])
 }
 
 /** Positions in a w × h box: columns at the sides, follows above and below the focus. `max` per column. */

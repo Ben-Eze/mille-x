@@ -108,9 +108,20 @@ export function ticketFor(pasted: string): string | null {
   return lastTicket && sameText(pasted, lastTicket.text) ? lastTicket.key : null
 }
 
+/** D32 · something else copied in mille-X that pastes into a note as markdown of its own (a calendar event: its
+ *  chip), and as plain text anywhere else. */
+let lastSmart: { text: string; md: string } | null = null
+export const rememberSmartCopy = (text: string, md: string): void => void (lastSmart = { text, md })
+export function smartFor(pasted: string): string | null {
+  if (plain) return null
+  return lastSmart && sameText(pasted, lastSmart.text) ? lastSmart.md : null
+}
+
 /** For plain text boxes (a ticket's description): what to put in instead of a paste, if anything; a quote comes on
  *  its own lines. */
 export function smartPasteText(pasted: string, before: string, after: string): string | null {
+  const sm = smartFor(pasted)
+  if (sm) return sm
   const t = ticketFor(pasted)
   if (t) return t
   const q = quoteFor(pasted)

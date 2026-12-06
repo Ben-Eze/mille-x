@@ -11,7 +11,7 @@ import { claim, isLocal, isRemote, isWorkspace, returnToMain, useWindows } from 
 
 export type OverlayId =
   | 'palette' | 'capture' | 'clips' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
-  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket' | 'imgLatex'
+  | 'projects' | 'newProject' | 'merge' | 'inbox' | 'firstRun' | 'saveLayout' | 'sendTo' | 'about' | 'newTicket' | 'imgLatex' | 'trash'
 
 export interface Overlay {
   id: OverlayId
@@ -24,6 +24,8 @@ export interface Toast {
   id: number
   text: string
   tone?: 'ok' | 'warn' | 'info'
+  /** a link at its end, e.g. D32's "Recently deleted" after a delete */
+  action?: { label: string; run: () => void }
 }
 
 export interface Hint {
@@ -205,7 +207,7 @@ export interface State {
   // shell
   open(o: Overlay | OverlayId): void
   closeOverlay(): void
-  toast(text: string, tone?: Toast['tone']): void
+  toast(text: string, tone?: Toast['tone'], action?: Toast['action']): void
   dismissToast(id: number): void
   showHint(h: Hint): void
   hideHint(forever?: boolean): void
@@ -428,10 +430,10 @@ export const useStore = create<State>((set, get) => ({
     action('overlay', `open ${ov.id}`)
   },
   closeOverlay: () => set({ overlay: null }),
-  toast: (text, tone = 'ok') => {
+  toast: (text, tone = 'ok', action) => {
     const id = toastId++
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }))
-    setTimeout(() => get().dismissToast(id), 3600)
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone, action }] }))
+    setTimeout(() => get().dismissToast(id), action ? 7000 : 3600)
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   showHint: (h) => {

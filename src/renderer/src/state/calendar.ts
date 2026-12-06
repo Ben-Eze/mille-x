@@ -1,7 +1,10 @@
 // P12 · The calendar's data on the laptop: events and every project's ticket dates, from main (calendar:data),
 // reloaded when anything changes (an event, a ticket, a file synced from another computer).
 import { create } from 'zustand'
-import type { CalData, CalEvent } from '@shared/calendar'
+import { dayKey, type CalData, type CalEvent } from '@shared/calendar'
+import { MONTHS, WEEKDAYS, clock } from '@shared/when'
+import { offsetFor } from '@/components/calendar/CalParts'
+import { rememberSmartCopy } from './clips'
 import type { Ticket } from '@shared/tickets'
 import { api, useData } from './data'
 import { useStore } from './store'
@@ -66,4 +69,39 @@ export async function revealTicket(slug: string, key: string): Promise<void> {
   if (useData.getState().data?.project.slug !== slug) await api('project:switch', slug).catch(() => {})
   useStore.getState().setPane('board', { sel: key, detail: key })
   useStore.getState().openPane('board')
+}
+
+// ------------------------------------------------------------------ D32 · copy and show an event
+
+/** Where an event's chip points: that day of a repeat (at the event's time), else the event itself (it moves with it). */
+export function eventAt(ev: CalEvent, day?: string): Date {
+  const s = new Date(ev.start)
+  if (!day || !ev.repeat) return s
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d, s.getHours(), s.getMinutes())
+}
+
+/** "Tue 9 Dec, 14:00" (the year when it isn't this one; no time for a whole day) */
+export function eventWhen(ev: CalEvent, at: Date): string {
+  const d = `${WEEKDAYS[at.getDay()].slice(0, 3)} ${at.getDate()} ${MONTHS[at.getMonth()]}${at.getFullYear() !== new Date().getFullYear() ? ` ${at.getFullYear()}` : ''}`
+  return ev.allDay ? d : `${d}, ${clock(at)}`
+}
+
+/** Copy an event (that day of it): "Title · Tue 9 Dec, 14:00"; pasted into a note it's the event's chip,
+ *  [Title · Tue 9 Dec, 14:00](event:<id>#<day>), which stays readable as plain markdown. */
+export function copyEvent(ev: CalEvent, at = new Date(ev.start)): void {
+  const label = `${ev.title.replace(/[[\]()]/g, '').trim() || 'Event'} · ${eventWhen(ev, at)}`
+  void api('clipboard:write', label)
+  rememberSmartCopy(label, `[${label}](event:${ev.id}#${dayKey(at)})`)
+  useStore.getState().toast(`Copied ${label}`, 'ok')
+}
+
+/** Show an event in the calendar (on `day` for one of a repeat's days), highlighted. */
+export function revealEvent(id: string, day?: string): void {
+  const s = useStore.getState()
+  const ev = useCal.getState().data?.events.find((e) => e.id === id)
+  if (!ev) return s.toast('That event isn’t in the calendar any more', 'info')
+  const at = eventAt(ev, day)
+  s.setPane('calendar', { offset: offsetFor(s.panes.calendar.view, at, new Date()), sel: `${ev.id}@${dayKey(at)}`, form: null })
+  s.openPane('calendar')
 }

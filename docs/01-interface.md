@@ -217,6 +217,27 @@ Every Ctrl+C inside mille-X's own panes goes into the history with its source; c
 and iPad see the same history (DS.5). A copy from the Reader (Ctrl+C, Ctrl+⇧+C or [Pin]) pasted into a note becomes
 a reference card (P5.11, P5.13).
 
+### RC · Right-click menus and Recently deleted (D32)
+Right-click does something only where it matters, with as few choices as possible (one small menu at the pointer):
+```
+Board ticket card      Copy (Ctrl+C: the key, which pastes into a note as the ticket's card) · Delete
+  ticket view          one Copy button (was a menu of five formats)
+Calendar event         Copy · Delete (every repeat, for a repeating one)
+  a ticket's date      Copy MX-12 · Remove the deadline / reminder
+Library row, Web node  Delete (the Web's own menu keeps Open, Around, status)
+Notes list row         Copy ([[link]] to it) · Duplicate ("… (copy)") · Open beside (as Shift+click) · Delete
+```
+- **Copied things paste into a note as chips that look different at a glance:** a paper (blue, "Vlachas 2020 · p. 7"),
+  a ticket (type icon, key, title, status lozenge; on a line of its own, a card), a calendar event (a date tab in the
+  event type's colour, "7 DEC", then its time and title; the markdown is `[Title · Mon 7 Dec, 14:00](event:<id>#<day>)`).
+  Click: a card · Ctrl+click: go there (an event: the calendar on that day, highlighted). A deleted event's chip is
+  struck through.
+- **Every delete says so:** a toast "Deleted “…”" with **Recently deleted** at its end, which opens where it went.
+  Nothing is gone straight away: notes (P5.1) and outputs (P10) have their own lists; tickets (this project's), calendar
+  events and papers share the **Recently deleted** panel (Tickets · Events · Papers; palette "Recently deleted",
+  leader `o d`): Restore (then Show) or Delete forever; kept 30 days. A deleted paper leaves every project it was in, with
+  its PDF and annotations; restoring puts all of it back.
+
 ### ST.4 · Layouts, split screen and cutouts
 
 ```
@@ -382,7 +403,8 @@ P1
 │   Ctrl+click or double-click  open it · right-click  open, Around, status, let the layout place it
 │   link        drag the knob on a node's right edge to another node: your own link (click it to remove)
 │   find        the search box dims everything that doesn't match; Enter goes to the first match
-├─ P1.3 Filter      kinds (notes off by default), status (e.g. only Unread), Missing
+├─ P1.3 Filter      kinds (notes off by default), status (e.g. only Unread)
+├─ 💡 Suggestions   hide / show the Missing papers, in Around and Everything alike (remembered on this computer; D32)
 ├─ P1.4 [Re-arrange]
 ├─ P1.5 Missing     dashed nodes: references cited by ≥ 2 of your papers (Settings › Research), not in the
 │                   library, joined to every paper that cites them · [Fetch and add] by arXiv id / DOI (linked as
@@ -564,7 +586,7 @@ P5
 │               ticket (status, labels, due, description, checklist progress; [Open on the board] [Copy key])
 │   Ctrl+click  go there: the paper at that page, the ticket on the board
 │   paste       a passage from the Reader → reference card (P5.11, P5.13); a ticket copied on the board (Ctrl+C with
-│               a ticket selected, or Copy › Key / Commit prefix / Markdown link) or from a ticket card → its key on a
+│               a ticket selected, Copy in its view or its right-click menu) or from a ticket card → its key on a
 │               line of its own, i.e. its card. In a ticket's description and New ticket, its key. The text stays plain
 │               markdown
 │   ticket card a ticket key alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
@@ -809,8 +831,8 @@ P11
 │                 · ↗ references · 📱 made on the phone; drag a clipboard-history row onto it → reference + quote
 ├─ P11.3 Detail   beside the columns (wide pane) or instead of them (narrow): title · column · ★ · {Task|Bug|Idea}
 │                 · ▲ High · labels · description (markdown, tick checklists in place) · References (click → back
-│                 to the source) · Commits · Activity · [Copy ▾] key / commit prefix / branch / markdown / text ·
-│                 [→ Claude] · Delete (to tickets\_trash\)
+│                 to the source) · Commits · Activity · [Copy] (its key: a card in a note; D32) ·
+│                 [→ Claude] · Delete (to Recently deleted, D32) · right-click a card: Copy · Delete
 ├─ P11.4 Filter   words, #label, *star, !high
 ├─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
 │                 moves it to Done once; [+ Link commit] picks from recent commits
@@ -852,8 +874,8 @@ P12
 ├─ P12.1 Entry    icon of its type · time (or none: all day) · title; the project's colour down its left edge and as a
 │                 faint tint (none: account-wide); ticket deadlines ⚑ (red when overdue), ticket reminders 🔔 (yellow
 │                 while ringing), done tickets ✓ (history); an all-day span shows on each of its days (↳ carries on);
-│                 right-click (laptop) → a bin there: deletes the event (to calendar\_trash\) or takes the deadline /
-│                 reminder off its ticket
+│                 right-click (laptop): an event → Copy (a chip in a note) · Delete (to Recently deleted); a ticket's
+│                 date → Copy the ticket · Remove the deadline / reminder (D32)
 ├─ P12.2 Week     the next seven days from today (default), a double line where a new week starts (before Monday);
 │                 wide → seven columns, tall (portrait, phone) → seven bars; what each entry shows follows the room:
 │                 icon, time, title → the title under its time → a card (time range, two-line title, project, ticket,

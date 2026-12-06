@@ -11,6 +11,7 @@ import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, rootsHealth, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
 import { broadcast, registerDataIpc } from './ipc-data'
+import { registerTrash } from './trash'
 import { watchResearchRoot } from './watch'
 import { registerComputers } from './computers'
 import { registerMathOcr } from './mathocr'
@@ -271,6 +272,7 @@ app.whenReady().then(() => {
   registerSearch()
   registerBoard()
   registerCalendar()
+  registerTrash()
   registerReminders(() => win)
   registerMessages(() => win)
   registerTrack()

@@ -6,7 +6,8 @@ import { shortWhen } from '@shared/when'
 import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { COPY_LABEL, TYPE_COLOUR, copyTicket, markSeen, moveTo, openRef, sendToClaude, nextWorkLabel, setDeadline, setRemind, snooze, snoozeTomorrow, ticketPath, toggleStar, updateTicket, type CopyKind } from '@/state/tickets'
+import { TYPE_COLOUR, copyTicket, deleteTicket, markSeen, moveTo, openRef, sendToClaude, nextWorkLabel, setDeadline, setRemind, snooze, snoozeTomorrow, toggleStar, updateTicket } from '@/state/tickets'
+import { copyTicketKey } from '@/components/SmartChips'
 import { Markdown } from '@/components/Markdown'
 import { smartPaste } from '@/components/smartPaste'
 import { IconText } from '@/components/icons'
@@ -24,13 +25,11 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
   const [editing, setEditing] = useState(false)
   const [labels, setLabels] = useState(t.labels.join(', '))
   const [recent, setRecent] = useState<TicketCommit[] | null>(null)
-  const [confirmDel, setConfirmDel] = useState(false)
   const data = useData((s) => s.data)
   useEffect(() => {
     setTitle(t.title)
     setLabels(t.labels.join(', '))
     if (!editing) setBody(t.body)
-    setConfirmDel(false)
   }, [t.key, t.updated])
   useEffect(() => setEditing(false), [t.key])
 
@@ -54,18 +53,8 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
         <span className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>{t.key}</span>
         <span className="muted" style={{ fontSize: 11 }}>created {when(t.created)}{t.device && t.device !== 'laptop' ? ` on the ${t.device}` : ''}</span>
         <span className="spacer" />
-        <Menu align="right" width={230} trigger={(o) => <button className="btn sm" title="Copy…" onClick={o}><IconText icon="copy" label="Copy" size={13} /> ▾</button>}>
-          {(close) => (
-            <>
-              <div className="grp">Copy to clipboard</div>
-              {(Object.keys(COPY_LABEL) as CopyKind[]).map((k) => (
-                <div key={k} className="menu-item" onClick={() => { copyTicket(t, k); close() }}>{COPY_LABEL[k]}</div>
-              ))}
-              <div className="grp">File</div>
-              <div className="menu-item" onClick={() => { window.millex?.showInFolder(ticketPath(t)); close() }}>Show the .md file</div>
-            </>
-          )}
-        </Menu>
+        {/* D32 · one Copy: the key, which pastes into a note as the ticket's card (and is the key anywhere else) */}
+        <button className="btn sm" title="Copy · pastes into a note as its card · Ctrl+C" onClick={() => copyTicketKey(t.key)}><IconText icon="copy" label="Copy" size={13} /></button>
         <button className="btn sm" title="Paste an instruction pointing at this ticket into Claude Code" onClick={() => sendToClaude(t)}><IconText icon="toclaude" label="Claude" size={15} /></button>
         <button className="btn sm ghost" title="Close (Esc)" onClick={onClose}>×</button>
       </div>
@@ -180,12 +169,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
           ))}
         </div>
         <div className="row-flex" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-          <button className="btn sm ghost" style={{ color: confirmDel ? '#FF8A8A' : undefined }} onClick={async () => {
-            if (!confirmDel) return setConfirmDel(true)
-            await api('board:delete', t.key)
-            onClose()
-            toast(`${t.key} deleted · the file is in tickets\\_trash\\`, 'info')
-          }}>{confirmDel ? 'Click again to delete' : 'Delete'}</button>
+          <button className="btn sm ghost" style={{ color: '#FF8A8A' }} title="Delete (to Recently deleted, kept 30 days)" onClick={() => void deleteTicket(t)}><IconText icon="bin" label="Delete" size={13} /></button>
         </div>
       </div>
     </div>

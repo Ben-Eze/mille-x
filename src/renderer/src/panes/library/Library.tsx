@@ -18,6 +18,8 @@ import { Menu, Seg } from '@/components/ui'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
 import { IconText } from '@/components/icons'
 import { WebView, depthOf, treeOrder } from '../map/Map'
+import { onCtx } from '@/components/ContextMenu'
+import { deleteItem } from '@/state/trash'
 import { Journeys } from '../map/Journeys'
 
 const isDoc = (r: Item): boolean => r.type === 'paper' || r.type === 'pdf' || r.type === 'web'
@@ -271,7 +273,7 @@ export function Library(): ReactNode {
                   {rows.map((r) => {
                     const d = sort === 'tree' ? depthOf(matching, r) : 0
                     return (
-                      <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside">
+                      <tr key={r.id} className={`clickable${st.sel === r.id ? ' sel' : ''}`} onClick={() => set({ sel: st.sel === r.id ? null : r.id })} onDoubleClick={(e) => openItem(r, { newCopy: e.shiftKey })} onAuxClick={(e) => e.button === 1 && openItem(r, { newCopy: true })} onContextMenu={onCtx(() => [{ icon: 'bin', label: 'Delete', danger: true, run: () => void deleteItem(r) }], 'P2')} title="Double-click: open · Shift+double-click or middle-click: open in a new copy beside · right-click: delete">
                         <td onClick={(e) => { e.stopPropagation(); setChecked(checked.includes(r.id) ? checked.filter((x) => x !== r.id) : [...checked, r.id]) }}>
                           <input type="checkbox" readOnly checked={checked.includes(r.id)} style={{ accentColor: '#F2A541' }} />
                         </td>
