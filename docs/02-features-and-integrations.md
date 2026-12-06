@@ -204,8 +204,17 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Ctrl+⇧+V (`overlays/Clips.tsx`): remembers what had focus; a pick writes the clipboard, gives focus back and asks
   main to paste (`clipboard:paste`: `webContents.paste()` into the page whose key opened it if it came from an
   embedded page, else into the window).
-- P5.11: the last copy is remembered; Notes' paste handler swaps a matching paste for `quoteMarkdown()` when it came
-  from a paper with a citation key (not from the history, not in code/maths).
+- P5.11: the last copy is remembered (the copy event, or `rememberCopy` for Ctrl+⇧+C / [Pin], which write the
+  clipboard themselves); Notes' paste handler swaps a matching paste for `quoteMarkdown()` when it came from a paper
+  with a citation key (not from the history, not in code/maths). The paper comes from the Reader's `data-item-id`,
+  since its saved `doc` is empty while it shows the first paper.
+- P5.13 (`shared/quote.ts`, tests/quote.unit.mts): `parseRefCard` / `quoteMarkdown`, `refLinkMarkdown` /
+  `parseRefUrl` (`cite:key#page=7`) and `passageText` convert between the three forms. In the editor
+  (`notesLive.ts`) a card's first line carries a `RefActions` widget, a reference link a `hoverTooltip`; both call
+  `rewriteRef`. Going there sets the Reader's `gotoPage` + `gotoText`; the Reader finds the passage with
+  `findPassage` (find.ts: the page text squashed to letters and digits; the whole passage, else its first 160 / 80 /
+  40) and flashes its rectangles (`matchRects` → `.quote-flash`). A jump waits for the new paper's PDF (`docOf`) and
+  is dropped only by a newer jump or closing the Reader.
 - Hover → the source pane / passage / map node glows (O4).
 - **Accept:** copies persist across restart; Ctrl+⇧+V then 3 pastes the third copy where the cursor was, also in the
   Claude terminal and in Overleaf.

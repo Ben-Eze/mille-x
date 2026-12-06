@@ -12,7 +12,7 @@
 //     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
@@ -30,8 +30,9 @@ import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
 import { quoteFor, ticketFor } from '@/state/clips'
-import { citationAt } from '@shared/quote'
-import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, ticketByKey } from './SmartChips'
+import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
+import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, openSmart, ticketByKey } from './SmartChips'
+import { iconSvg } from './iconSet'
 import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
@@ -167,16 +168,16 @@ interface RowImg {
 /** P5.12 · a citation or ticket shown as its chip (click: card · Ctrl+click: go there); `sig` redraws it when the
  *  paper or ticket changes (title, status). */
 class ChipWidget extends WidgetType {
-  constructor(readonly kind: 'cite' | 'ticket', readonly key: string, readonly page: number | undefined, readonly sig: string) {
+  constructor(readonly kind: 'cite' | 'ticket', readonly key: string, readonly page: number | undefined, readonly sig: string, readonly quote?: string) {
     super()
   }
   eq(o: ChipWidget): boolean {
-    return o.kind === this.kind && o.key === this.key && o.page === this.page && o.sig === this.sig
+    return o.kind === this.kind && o.key === this.key && o.page === this.page && o.sig === this.sig && o.quote === this.quote
   }
   toDOM(): HTMLElement {
     const wrap = document.createElement('span')
     wrap.className = 'sc-wrap'
-    wrap.innerHTML = chipHTML(this.kind, this.key, this.page)
+    wrap.innerHTML = chipHTML(this.kind, this.key, this.page, this.quote)
     wrap.addEventListener('mousedown', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip')
       if (el && e.button === 0) chipClick(el, e)
@@ -187,6 +188,96 @@ class ChipWidget extends WidgetType {
     return true
   }
 }
+
+// ------------------------------------------------------------------ P5.13 · reference cards and reference links
+
+type Ref = { passage: string; key: string; page?: number }
+type RefForm = 'card' | 'link' | 'plain'
+
+/** The reference card (a quote ending in its citation) that `pos` is in: its lines and what it holds. */
+function cardAt(state: EditorState, pos: number): (Ref & { from: number; to: number }) | null {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
+    if (n.name !== 'Blockquote') continue
+    const from = state.doc.lineAt(n.from).from
+    const to = state.doc.lineAt(Math.max(n.from, n.to - 1)).to
+    const card = parseRefCard(state.sliceDoc(from, to))
+    return card ? { from, to, ...card } : null
+  }
+  return null
+}
+
+/** A pasted passage as another form: the reference card (on its own lines), just a link to its place, or plain text
+ *  (as if pasted without its source). The cursor goes after it, so a link shows as a link. */
+function rewriteRef(view: EditorView, from: number, to: number, ref: Ref, form: RefForm): void {
+  const { state } = view
+  let insert = form === 'plain' ? ref.passage : form === 'link' ? refLinkMarkdown(ref.passage, ref.key, ref.page) : quoteMarkdown(ref.passage, ref.key, ref.page)
+  if (form === 'card') {
+    if (state.sliceDoc(state.doc.lineAt(from).from, from).trim()) insert = '\n' + insert
+    if (state.sliceDoc(to, state.doc.lineAt(to).to).trim()) insert += '\n'
+  }
+  if (form !== 'plain' && to === state.doc.length) insert += '\n'
+  const end = from + insert.length
+  const after = form === 'plain' ? end : Math.min(end + (insert.endsWith('\n') ? 0 : 1), state.doc.length - (to - from) + insert.length)
+  view.dispatch({ changes: { from, to, insert }, selection: EditorSelection.cursor(after), userEvent: 'input.ref', annotations: isolateHistory.of('full') })
+  view.focus()
+}
+
+/** On a reference card (top right, on hover): "Just link" and "Remove context". */
+class RefActions extends WidgetType {
+  eq(): boolean {
+    return true
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('span')
+    el.className = 'cm-ref-acts'
+    el.dataset.specId = 'P5.13'
+    el.innerHTML = `<button data-form="link" title="Just link" aria-label="Just link">${iconSvg('link', 13)}</button><button data-form="plain" title="Remove context" aria-label="Remove context">${iconSvg('unlink', 13)}</button>`
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button')
+      const c = b && cardAt(view.state, view.posAtDOM(el))
+      if (c) rewriteRef(view, c.from, c.to, c, b.dataset.form as RefForm)
+    })
+    return el
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+const refActions = Decoration.widget({ widget: new RefActions(), side: -1 })
+
+/** Hovering a reference link: its paper (the chip) and "Reference card" / "Remove context". */
+const refTips = hoverTooltip(
+  (view, pos) => {
+    const l = linkAt(view.state, pos)
+    const ref = l && parseRefUrl(l.url)
+    if (!l || !ref) return null
+    return {
+      pos: l.textFrom,
+      end: l.textTo,
+      above: true,
+      create: () => {
+        const dom = document.createElement('div')
+        dom.className = 'cm-ref-tip'
+        dom.dataset.specId = 'P5.13'
+        dom.innerHTML = `${chipHTML('cite', ref.key, ref.page, l.text)}<button data-form="card" title="Reference card" aria-label="Reference card">${iconSvg('quote', 13)}</button><button data-form="plain" title="Remove context" aria-label="Remove context">${iconSvg('unlink', 13)}</button>`
+        dom.addEventListener('mousedown', (e) => {
+          const t = e.target as HTMLElement
+          const chip = t.closest<HTMLElement>('.sc-chip')
+          if (chip) return chipClick(chip, e)
+          const b = t.closest<HTMLElement>('button')
+          if (!b) return
+          e.preventDefault()
+          const now = linkAt(view.state, l.from)
+          if (now && parseRefUrl(now.url)) rewriteRef(view, now.from, now.to, { passage: now.text, key: ref.key, page: ref.page }, b.dataset.form as RefForm)
+        })
+        return { dom }
+      }
+    }
+  },
+  { hideOnChange: true, hoverTime: 250 }
+)
 
 class ImageRowWidget extends WidgetType {
   constructor(readonly imgs: RowImg[], readonly row: boolean) {
@@ -541,15 +632,27 @@ function pasteUrlNamed(view: EditorView, pasted: string): boolean {
 const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
     if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
     const url = urlAtEvent(view, e)
     if (url) {
       e.preventDefault()
-      openUrl(url)
+      // P5.13: a reference link opens its paper at the passage; a link to a ticket's file, the ticket
+      const ref = parseRefUrl(url)
+      const tk = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)
+      if (ref) openSmart('cite', ref.key, ref.page, (pos != null && linkAt(view.state, pos)?.text) || undefined)
+      else if (tk && ticketByKey(tk[1])) openSmart('ticket', tk[1])
+      else openUrl(url)
+      return true
+    }
+    if (pos == null) return false
+    // P5.13: anywhere on a reference card: the paper, at the passage
+    const card = cardAt(view.state, pos)
+    if (card) {
+      e.preventDefault()
+      openSmart('cite', card.key, card.page, card.passage)
       return true
     }
     // P5.11: Ctrl+click a citation ([@key, p. 7]) opens the paper, at that page
-    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
-    if (pos == null) return false
     const line = view.state.doc.lineAt(pos)
     const c = citationAt(line.text, pos - line.from)
     const it = c && useData.getState().data?.allItems.find((i) => i.key === c.key)
@@ -609,6 +712,7 @@ function build(state: EditorState): Built {
   const out: Range<Decoration>[] = []
   const atoms: Range<Decoration>[] = []
   const skip: [number, number][] = [] // code: no maths or bullets inside
+  const cards: { from: number; to: number; passage: string }[] = [] // P5.13 reference cards
 
   syntaxTree(state).iterate({
     enter: (n) => {
@@ -634,7 +738,11 @@ function build(state: EditorState): Built {
       if (n.name === 'Blockquote') {
         const first = doc.lineAt(n.from).number
         const last = doc.lineAt(n.to).number
-        for (let l = first; l <= last; l++) out.push(lineDeco(['cm-md-quote', l === first ? 'first' : '', l === last ? 'last' : ''].filter(Boolean).join(' ')).range(doc.line(l).from))
+        // P5.13: a quote ending in its citation is a reference card (hover: Just link · Remove context)
+        const card = parseRefCard(doc.sliceString(doc.line(first).from, doc.line(last).to))
+        if (card) cards.push({ from: doc.line(first).from, to: doc.line(last).to, passage: card.passage })
+        for (let l = first; l <= last; l++) out.push(lineDeco(['cm-md-quote', card ? 'ref' : '', l === first ? 'first' : '', l === last ? 'last' : ''].filter(Boolean).join(' ')).range(doc.line(l).from))
+        if (card) out.push(refActions.range(doc.line(first).from))
       }
       if (n.name === 'QuoteMark') {
         const line = doc.lineAt(n.from)
@@ -704,7 +812,8 @@ function build(state: EditorState): Built {
     if (taken(from, to)) continue
     const it = itemByKey(key)
     if (!it && !m[1]) continue // a bare @word that isn't a citation key stays text
-    out.push(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-') }).range(from, to))
+    const card = cards.find((c) => from >= c.from && to <= c.to && !text.slice(to, c.to).trim())
+    out.push(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-', card?.passage) }).range(from, to))
   }
   for (const m of text.matchAll(TICKET_RE)) {
     const from = m.index!
@@ -798,6 +907,17 @@ const liveTheme = EditorView.theme({
   '.cm-md-quote': { borderLeft: '3px solid #B59CFF', backgroundColor: 'rgba(181,156,255,.07)', paddingLeft: '14px !important', paddingRight: '10px !important', color: '#E6E8EB' },
   '.cm-md-quote.first': { borderTopRightRadius: '7px', paddingTop: '5px !important', marginTop: '4px' },
   '.cm-md-quote.last': { borderBottomRightRadius: '7px', paddingBottom: '5px !important', marginBottom: '4px' },
+  // P5.13 · a reference card: room on the right for its two buttons, shown on hover
+  '.cm-md-quote.ref': { paddingRight: '62px !important' },
+  '.cm-md-quote.ref.first': { position: 'relative' },
+  '.cm-ref-acts': { position: 'absolute', top: '4px', right: '6px', display: 'flex', gap: '2px', opacity: '0', transition: 'opacity .12s' },
+  '.cm-md-quote.ref:hover .cm-ref-acts': { opacity: '1' },
+  '.cm-ref-acts button, .cm-ref-tip button': { all: 'unset', cursor: 'pointer', display: 'grid', placeItems: 'center', width: '24px', height: '24px', borderRadius: '6px', color: '#B9A6F5' },
+  '.cm-ref-acts button': { background: 'rgba(14,16,19,.7)' },
+  '.cm-ref-acts button:hover, .cm-ref-tip button:hover': { background: 'rgba(181,156,255,.22)', color: '#fff' },
+  '.cm-tooltip.cm-tooltip-hover': { background: 'transparent', border: 'none' },
+  '.cm-ref-tip': { display: 'flex', alignItems: 'center', gap: '3px', padding: '4px 4px 4px 6px', background: '#1B1F25', border: '1px solid rgba(255,255,255,.12)', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,.45)' },
+  '.cm-ref-tip .sc-wrap, .cm-ref-tip > .sc-chip': { marginRight: '4px' },
   '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: '#E6E8EB' },
   '.cm-md-bold span': { fontStyle: 'normal' },
   // P5.8: a line's pictures in a row (1% between them, as noteImages.fitRow counts); sized ones take their %.
@@ -855,7 +975,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands

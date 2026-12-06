@@ -34,6 +34,10 @@ eq(normaliseUrl('2101.00001'), 'https://arxiv.org/abs/2101.00001', 'arXiv id')
 eq(linkMarkdown('Lorenz [96]', 'https://en.wikipedia.org/wiki/Lorenz_96_model_(x)'), '[Lorenz (96)](https://en.wikipedia.org/wiki/Lorenz_96_model_%28x%29)', 'brackets made safe')
 eq(linkMarkdown('', 'x.org'), '<https://x.org>', 'no name: bare link')
 eq(findLinks(linkMarkdown('a b', 'https://x.org/a b'))[0].url, 'https://x.org/a%20b', 'round trip')
+// P5.13: a ticket's Markdown link, old (a Windows path with spaces) and new (in <…>)
+eq(findLinks('[TES-1: Thing](C:/Users/b/OneDrive - Imperial College London/x/tickets/TES-1.md) after')[0].url, 'C:/Users/b/OneDrive - Imperial College London/x/tickets/TES-1.md', 'Windows path with spaces')
+eq(findLinks('[TES-1: Thing](<C:/Users/b/One Drive/tickets/TES-1.md>)')[0].url, 'C:/Users/b/One Drive/tickets/TES-1.md', 'path in <…>')
+eq(findLinks('[a passage](cite:k2020a#page=4)')[0].url, 'cite:k2020a#page=4', 'reference link')
 
 // Names
 eq(nameFromUrl('https://en.wikipedia.org/wiki/Lorenz_96_model'), 'Lorenz 96 model', 'wiki page')

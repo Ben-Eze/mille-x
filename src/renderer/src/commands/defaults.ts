@@ -10,7 +10,7 @@ import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { stepHistory } from '@/state/open'
-import { selectionInPaper } from '@/state/clips'
+import { rememberCopy, selectionInPaper } from '@/state/clips'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import { openLinkEditor } from '@/panes/notes/NoteMenus'
@@ -150,9 +150,12 @@ export function registerDefaults(): void {
         if (typeOf(a) === 'browser') return browserCmd('clip')
         const sel = window.getSelection()?.toString().trim()
         if (!sel) return S().toast('Select some text first', 'info')
-        const it = cur()
+        // from a paper: its page too, and pasting into a note makes a reference card (P5.11)
+        const p = selectionInPaper()
+        const it = (p && itemById(p.item)) || cur()
         void api('clipboard:write', sel)
-        S().addClip({ tag: typeOf(a) === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : paneLabel(a), srcPane: a, srcItem: it?.id, pinned: true })
+        rememberCopy(sel, p?.item, p?.page, a)
+        S().addClip({ tag: typeOf(a) === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? `${shortLabel(it).split(' · ')[0]}${p?.page ? ` · p. ${p.page}` : ''}` : paneLabel(a), srcPane: a, srcItem: it?.id, page: p?.page, pinned: true })
         S().toast('Copied and pinned', 'ok')
       }
     },

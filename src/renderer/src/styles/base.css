@@ -307,6 +307,9 @@ table.grid tr.new td { background: #1e2a22; }
 .md-cite.missing { color: #FF8A8A; background: #2A1616; }
 .md-wikilink { color: var(--blue); text-decoration: underline; cursor: pointer; }
 .md-link { color: var(--blue); }
+/* P5.13 · a reference link: the passage, linking to its place in a paper */
+.md-reflink { color: #C9B8FF; text-decoration: underline dotted rgba(201, 184, 255, 0.55); text-underline-offset: 3px; cursor: pointer; }
+.md-reflink:hover { text-decoration-color: #C9B8FF; }
 .md-task { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .md-box { width: 15px; height: 15px; margin-top: 4px; border: 1.5px solid var(--muted); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; color: #0E1013; }
 .md-box.on { background: var(--green); border-color: var(--green); }

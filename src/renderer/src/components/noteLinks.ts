@@ -15,7 +15,7 @@ export interface NoteLink {
 }
 
 // [text](url) (not ![image] or [[wiki]]), <https://…> and bare https://… / www.… URLs.
-const MD_LINK = /(?<![!\[\\])\[([^\[\]\n]+)\]\(([^()\s]+|<[^>\n]+>)\)/g
+const MD_LINK = /(?<![!\[\\])\[([^\[\]\n]+)\]\(([^()\s]+|<[^>\n]+>|[A-Za-z]:[\\/][^()<>\n]*)\)/g
 const BARE = /<(https?:\/\/[^\s>]+)>|(?<![\w/(\[<])(?:https?:\/\/|www\.)[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'"]/gi
 
 /** Every link in a piece of text (offsets relative to it). */
@@ -112,7 +112,11 @@ export function unlink(view: EditorView, l: NoteLink): void {
 
 // ------------------------------------------------------------------ live view (used by notesLive's build)
 
-const linkMark = (url: string): Decoration => Decoration.mark({ class: 'cm-md-link', attributes: { title: `${url}\nCtrl+click to open · right-click for more`, 'data-href': url } })
+const linkMark = (url: string): Decoration =>
+  // P5.13: a reference link (cite:key#page=7) in the reference colour; hovering it shows its paper and forms
+  url.startsWith('cite:')
+    ? Decoration.mark({ class: 'cm-md-link cm-md-ref', attributes: { 'data-href': url } })
+    : Decoration.mark({ class: 'cm-md-link', attributes: { title: `${url}\nCtrl+click to open · right-click for more`, 'data-href': url } })
 const hide = Decoration.replace({})
 
 /** Decorations for the links on the visible text: [text](url) shows only "text"; bare URLs are underlined. */
@@ -145,6 +149,8 @@ export function urlAtEvent(view: EditorView, e: MouseEvent): string | null {
 export const linkTheme = {
   '.cm-md-link': { color: '#7FB8FF', textDecoration: 'underline', textDecorationColor: 'rgba(127,184,255,.45)', textUnderlineOffset: '3px', cursor: 'text' },
   '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: '#7FB8FF' },
+  '.cm-md-ref': { color: '#C9B8FF', textDecorationStyle: 'dotted', textDecorationColor: 'rgba(201,184,255,.55)' },
+  '&.cm-ctrl .cm-md-ref': { textDecorationColor: '#C9B8FF' },
   // a pasted address while its page's title is being read
   '.cm-md-link-pending': { animation: 'millex-link-wait 1s ease-in-out infinite alternate' },
   '@keyframes millex-link-wait': { from: { opacity: '1' }, to: { opacity: '0.45' } }

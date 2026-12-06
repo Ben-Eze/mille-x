@@ -60,7 +60,8 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
   Around one paper (what it cites, what cites it, what's Missing; also live in a side column) or Everything as one
   zoomable graph you arrange and link yourself.
 - **Clipboard history**: Ctrl+Shift+V pastes any recent copy, with where it came from; a passage copied from a paper
-  pastes into a note as a quote with its citation; citations and ticket keys show as Jira-style chips (click for
+  pastes into a note as a reference card (or, from its hover buttons, just a link to the passage, or plain text);
+  Ctrl+click opens the paper with the passage lit up. Citations and ticket keys show as Jira-style chips (click for
   a card, Ctrl+click to go there).
 - **Notes**: markdown files edited live in CodeMirror 6 (bullets, checklists, code blocks, KaTeX maths), `@cite`,
   `[[links]]`, clip embeds, backlinks, photos from the phone.

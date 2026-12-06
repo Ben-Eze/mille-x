@@ -12,6 +12,7 @@ import { jsonLanguage } from '@codemirror/lang-json'
 import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
 import { isWebUrl, webLink } from './mdLink'
+import { parseRefCard, parseRefUrl } from '@shared/quote'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -38,16 +39,20 @@ function codeBlock(code: string, lang: string, k: string): ReactNode {
 
 /** P5.12 · how citations and ticket keys render: the desktop plugs in its smart chips (main.tsx); elsewhere (the
  *  phone) a citation stays a plain @key chip and ticket keys stay text. Returns null when it isn't a chip. */
-type ChipRenderer = (kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string) => ReactNode | null
+type ChipRenderer = (kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string, quote?: string) => ReactNode | null
+type SmartOpener = (kind: 'cite' | 'ticket', key: string, page?: number, passage?: string) => void
 let chipRenderer: ChipRenderer | null = null
-export const setChipRenderer = (f: ChipRenderer): void => void (chipRenderer = f)
+let opener: SmartOpener | null = null
+/** P5.13: and how a reference link ([passage](cite:key#page=7)) opens its paper at the passage, and a link to a
+ *  ticket's file its ticket. */
+export const setChipRenderer = (f: ChipRenderer, open?: SmartOpener): void => void ((chipRenderer = f), (opener = open ?? null))
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {
   if (!chipRenderer) return [t]
   const out: ReactNode[] = []
   let last = 0
-  for (const m of t.matchAll(/(?<![\w-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-])/g)) {
+  for (const m of t.matchAll(/(?<![\w/\\.-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w)/g)) {
     const chip = chipRenderer('ticket', m[1], undefined, `${k}t${m.index}`)
     if (!chip) continue
     if (m.index! > last) out.push(t.slice(last, m.index))
@@ -82,9 +87,10 @@ function math(src: string, display: boolean): ReactNode {
 
 // Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
 // digit straight after (so "$5 and $10" stays text).
-const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[@[a-z][\w-]*\d{2,4}[\w-]*(?:,[^\]\n]*)?\]|\[[^\]]+\]\([^)]+\)|<https?:\/\/[^\s>]+>|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[@[a-z][\w:.-]*\w(?:,[^\]\n]*)?\](?!\()|\[[^\]]+\]\([^)]+\)|<https?:\/\/[^\s>]+>|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
-function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
+/** `quote`: the passage of the reference card this text is in (its citation chip lands on it, P5.13). */
+function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
   let i = 0
@@ -104,12 +110,19 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     else if (t.startsWith('_')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
     else if (t.startsWith('[@')) {
       const cm = /^\[@([^,\]\s]+)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?/i.exec(t)!
-      out.push(chipRenderer?.('cite', cm[1], cm[2] ? Number(cm[2]) : undefined, k) ?? <span key={k} className="md-cite" onClick={() => h.onCite?.(cm[1])}>@{cm[1]}{cm[2] ? `, p. ${cm[2]}` : ''}</span>)
+      out.push(chipRenderer?.('cite', cm[1], cm[2] ? Number(cm[2]) : undefined, k, quote) ?? <span key={k} className="md-cite" onClick={() => h.onCite?.(cm[1])}>@{cm[1]}{cm[2] ? `, p. ${cm[2]}` : ''}</span>)
     } else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
     else if (t.startsWith('[')) {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
+      const url = mm[2].replace(/^<|>$/g, '')
+      const ref = parseRefUrl(url)
+      // P5.13: a reference link: the passage, linking to its place in the paper
+      const ticket = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)?.[1]
+      if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
+      // a link to a ticket's file (Copy › Markdown link) opens the ticket on the board
+      else if (ticket && opener) out.push(<a key={k} className="md-link" href="#" title={`${ticket} · open on the board`} onClick={(e) => { e.preventDefault(); opener?.('ticket', ticket) }}>{mm[1]}</a>)
       // Web links open in mille-X (hover for the default browser); file links open with their app, as before.
-      out.push(isWebUrl(mm[2]) ? webLink(mm[2], mm[1], k) : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
+      else out.push(isWebUrl(url) ? webLink(url, mm[1], k) : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', url) }} href={url}>{mm[1]}</a>)
     } else if (t.startsWith('<')) out.push(webLink(t.slice(1, -1), t.slice(1, -1), k))
     else if (t.startsWith('http')) out.push(webLink(t, t, k))
     else if (t.startsWith('@') && chipRenderer) out.push(chipRenderer('cite', t.slice(1), undefined, k) ?? t)
@@ -189,7 +202,13 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     } else if (l.startsWith('>')) {
       const body: string[] = [l.replace(/^>\s?/, '')]
       while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
-      push(<blockquote key={k} className="md-quote">{inline(body.join(' '), h, k)}</blockquote>)
+      // P5.13: a reference card (a quote ending in its citation): Ctrl+click it to land on the passage
+      const card = parseRefCard(body.join('\n'))
+      push(
+        <blockquote key={k} className={`md-quote${card ? ' ref' : ''}`} onClick={card ? (e) => { if ((e.ctrlKey || e.metaKey) && opener) { e.preventDefault(); opener('cite', card.key, card.page, card.passage) } } : undefined}>
+          {inline(body.join(' '), h, k, card?.passage)}
+        </blockquote>
+      )
     } else if (TASK_ITEM.test(l)) {
       const done = /\[x\]/i.test(l)
       const line = i
