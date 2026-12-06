@@ -5,6 +5,7 @@ import '@fontsource/inter/700.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/600.css'
 import './styles/base.css'
+import './state/theme' // LK.2: light or dark, before the first paint
 import { createRoot } from 'react-dom/client'
 import { registerDefaults } from './commands/defaults'
 import { installKeyboard } from './commands/keyboard'
@@ -50,6 +51,6 @@ loadEnv().finally(() => createRoot(document.getElementById('root')!).render(<App
 setTimeout(() => {
   void window.millex?.invoke('roots:health').then((h) => {
     const r = h as { root: string | null; synced: boolean; better: string | null }
-    if (r.root && !r.synced) useStore.getState().toast(r.better ? 'Your research folder isn’t the synced one your other computers use: Settings › Storage' : 'Your research folder isn’t in OneDrive, so it doesn’t sync: Settings › Storage', 'info')
+    if (r.root && !r.synced) useStore.getState().toast(r.better ? 'Your research folder isn’t the synced one your other computers use: Settings › Research › Directories' : 'Your research folder isn’t in OneDrive, so it doesn’t sync: Settings › Research › Directories', 'info')
   })
 }, 4000)

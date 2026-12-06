@@ -1,6 +1,7 @@
 // The panes (P1–P11) and the launcher order (L). Each pane's key (0–9) is its number everywhere: rail, pane headers,
 // side columns, Fill the rest, Alt+key to open, Alt+Shift+key to open beside.
 import type { IconName } from '@/components/icons'
+import { themed } from '@/components/colours'
 
 export type PaneType = 'library' | 'browser' | 'reader' | 'notes' | 'code' | 'write' | 'claude' | 'bib' | 'outputs' | 'board' | 'calendar'
 
@@ -32,6 +33,8 @@ export const PANES: PaneMeta[] = [
   // P12 · the key after 0 on the number row (Alt+-)
   { type: 'calendar', spec: 'P12', name: 'Calendar', short: 'Cal', color: '#7FD3C8', native: true, key: '-', icon: 'calendar' }
 ]
+
+for (const p of PANES) themed(p, ['color'])
 
 export const META = Object.fromEntries(PANES.map((p) => [p.type, p])) as Record<PaneType, PaneMeta>
 

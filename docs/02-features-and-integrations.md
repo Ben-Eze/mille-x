@@ -106,7 +106,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - **The research root must be synced.** OneDrive is found from Windows' environment variables, and on macOS in
   `~/Library/CloudStorage/OneDrive-…` (work accounts first) or `~/OneDrive…`. A fresh start picks the OneDrive
   `mille-x` folder that already has data. If the folder in use isn't in OneDrive while a synced one exists, the app
-  says so at start and Settings › Storage offers *Use the synced folder* (a Mac used to default to `~/Documents`,
+  says so at start and Settings › Research › Directories offers *Use the synced folder* (a Mac used to default to `~/Documents`,
   so nothing synced). A running app watches the root and refreshes when OneDrive brings in changes (items,
   annotations, project files, notes, tickets).
 - Local files from outside the research root (Downloads, Desktop…) are **copied into `papers/`**, never referenced

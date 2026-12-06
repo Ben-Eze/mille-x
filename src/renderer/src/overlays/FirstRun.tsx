@@ -83,7 +83,7 @@ export function FirstRun(): ReactNode {
         />
         <Root label="Code folder" sub="Local and under git. Never in OneDrive (slow and conflict-prone for code)." value={code} onChange={setCode} onPick={() => pick('c')} />
         {check?.errors.map((e) => (
-          <div key={e} style={{ fontSize: 12, color: '#FF8A8A' }}>✕ {e}</div>
+          <div key={e} style={{ fontSize: 12, color: 'var(--bad)' }}>✕ {e}</div>
         ))}
         {check?.warnings.map((w) => (
           <div key={w} style={{ fontSize: 12, color: 'var(--accent)' }}>! {w}</div>

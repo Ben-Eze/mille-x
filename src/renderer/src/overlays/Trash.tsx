@@ -88,7 +88,7 @@ export function TrashPanel(): ReactNode {
               </span>
             </div>
             <button className="btn sm pri" onClick={() => void restore(t)}>Restore</button>
-            <button className="btn sm ghost" style={{ color: '#FF8A8A' }} title="Delete for good" onClick={() => void purge(t)}>Delete forever</button>
+            <button className="btn sm ghost" style={{ color: 'var(--bad)' }} title="Delete for good" onClick={() => void purge(t)}>Delete forever</button>
           </div>
         ))}
       </div>

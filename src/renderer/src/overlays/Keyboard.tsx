@@ -138,7 +138,7 @@ export function KeymapEditor(): ReactNode {
             <div key={c.id} className="row-flex" style={{ padding: '5px 4px', borderBottom: '1px solid var(--line-soft)', fontSize: 12.5 }}>
               <span className="grow">{c.title}</span>
               <span className="muted" style={{ fontSize: 11, width: 80 }}>{c.group}</span>
-              {clash && <span style={{ color: '#FF8A8A', fontSize: 11 }} title={`Also bound to ${clash}`}>clash</span>}
+              {clash && <span style={{ color: 'var(--bad)', fontSize: 11 }} title={`Also bound to ${clash}`}>clash</span>}
               <button className="btn sm" style={{ minWidth: 120, justifyContent: 'center', ...(capturing === c.id ? { borderColor: 'var(--accent)' } : {}) }} onClick={() => setCapturing(c.id)}>
                 {capturing === c.id ? 'press keys…' : k ? <Keys k={k} /> : <span className="muted">unbound</span>}
               </button>
@@ -152,7 +152,7 @@ export function KeymapEditor(): ReactNode {
 }
 
 function PresetIcon({ id }: { id: string }): ReactNode {
-  const box = (s: React.CSSProperties = {}): ReactNode => <div style={{ background: '#262C34', borderRadius: 3, ...s }} />
+  const box = (s: React.CSSProperties = {}): ReactNode => <div style={{ background: 'var(--ln)', borderRadius: 3, ...s }} />
   const cols: Record<string, string> = { single: '1fr', halves: '1fr 1fr', thirds: '1fr 1fr 1fr', grid: '1fr 1fr', bigStack: '2fr 1fr' }
   return (
     <div style={{ width: '100%', height: 58, border: '1px solid var(--line-strong)', borderRadius: 6, padding: 3, display: 'grid', gap: 3, gridTemplateColumns: cols[id] ?? '1fr', gridTemplateRows: id === 'grid' ? '1fr 1fr' : '1fr', position: 'relative', background: 'var(--bg)' }}>

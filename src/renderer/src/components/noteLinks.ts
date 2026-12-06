@@ -148,10 +148,10 @@ export function urlAtEvent(view: EditorView, e: MouseEvent): string | null {
 }
 
 export const linkTheme = {
-  '.cm-md-link': { color: '#7FB8FF', textDecoration: 'underline', textDecorationColor: 'rgba(127,184,255,.45)', textUnderlineOffset: '3px', cursor: 'text' },
-  '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: '#7FB8FF' },
-  '.cm-md-ref': { color: '#C9B8FF', textDecorationStyle: 'dotted', textDecorationColor: 'rgba(201,184,255,.55)' },
-  '&.cm-ctrl .cm-md-ref': { textDecorationColor: '#C9B8FF' },
+  '.cm-md-link': { color: 'var(--blue)', textDecoration: 'underline', textDecorationColor: 'color-mix(in srgb, var(--blue) 45%, transparent)', textUnderlineOffset: '3px', cursor: 'text' },
+  '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: 'var(--blue)' },
+  '.cm-md-ref': { color: 'var(--ref)', textDecorationStyle: 'dotted', textDecorationColor: 'color-mix(in srgb, var(--ref) 55%, transparent)' },
+  '&.cm-ctrl .cm-md-ref': { textDecorationColor: 'var(--ref)' },
   // a pasted address while its page's title is being read
   '.cm-md-link-pending': { animation: 'millex-link-wait 1s ease-in-out infinite alternate' },
   '@keyframes millex-link-wait': { from: { opacity: '1' }, to: { opacity: '0.45' } }

@@ -1,3 +1,4 @@
+import { themed } from './colours'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { keyCaps } from '@/commands/keys'
 import { primaryKey, run, tooltip } from '@/commands/registry'
@@ -47,7 +48,7 @@ export const Dot = ({ c, size = 8 }: { c: string; size?: number }): ReactNode =>
   <span className="dot" style={{ background: c, width: size, height: size }} />
 )
 
-export const STATUS_COLOUR: Record<string, string> = { unread: '#7D8794', reading: '#7FB8FF', read: '#5FD39A', key: '#F2A541' }
+export const STATUS_COLOUR: Record<string, string> = themed({ unread: '#7D8794', reading: '#7FB8FF', read: '#5FD39A', key: '#F2A541' })
 
 /** Simple dropdown menu anchored under its trigger. */
 export function Menu({ trigger, children, align = 'left', width = 220 }: { trigger: (open: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: number }): ReactNode {

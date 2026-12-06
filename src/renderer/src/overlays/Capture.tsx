@@ -118,7 +118,7 @@ export function QuickCapture(): ReactNode {
           </div>
         </div>
         <input className="fld" style={{ padding: '6px 10px', fontSize: 12 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="One-line note (optional)" />
-        {err && <div style={{ color: '#FF8A8A', fontSize: 12 }}>✕ {err}</div>}
+        {err && <div style={{ color: 'var(--bad)', fontSize: 12 }}>✕ {err}</div>}
         <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
           {busy && <span className="muted" style={{ fontSize: 12, marginRight: 'auto' }}>Fetching metadata and PDF…</span>}
           <button className="btn ghost" onClick={s.closeOverlay}>Cancel</button>

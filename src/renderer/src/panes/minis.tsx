@@ -301,7 +301,7 @@ function CalendarMini(): ReactNode {
           >
             <span className="mini-bar" style={{ background: colour(e.project).accent }} />
             <span style={{ color: ic.colour, display: 'grid', flexShrink: 0 }}><Icon name={ic.icon as IconName} size={11} /></span>
-            <span style={{ color: e.overdue ? '#FF8A8A' : 'var(--muted)', flexShrink: 0 }}>{e.allDay ? shortWhen(e.at.toISOString(), now).replace(/ \d+:\d+$/, '') : shortWhen(e.at.toISOString(), now)}</span>
+            <span style={{ color: e.overdue ? 'var(--bad)' : 'var(--muted)', flexShrink: 0 }}>{e.allDay ? shortWhen(e.at.toISOString(), now).replace(/ \d+:\d+$/, '') : shortWhen(e.at.toISOString(), now)}</span>
             <span className="ell grow">{e.title}</span>
           </Row>
         )

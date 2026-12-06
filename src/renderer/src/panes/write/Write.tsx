@@ -41,7 +41,7 @@ export function Write(): ReactNode {
   return (
     <>
       <PaneHeader title="Write" chip={url ? url.replace(/^https:\/\/(www\.)?/, '').slice(0, 50) : 'Overleaf'} research={false} spec="P7" more={[{ label: 'Overleaf projects', run: () => viewSend('view:navigate', VIEW, 'https://www.overleaf.com/project') }, { label: 'Reload', run: () => viewSend('view:reload', VIEW) }]} />
-      <div className="toolbar" data-spec-id="P7.2" style={{ background: '#1A1F25', position: 'relative', overflow: 'visible' }}>
+      <div className="toolbar" data-spec-id="P7.2" style={{ background: 'var(--toolbar-bg)', position: 'relative', overflow: 'visible' }}>
         <button className="btn icon" onClick={syncBib} title="Sync .bib: write references.bib from this project's items and copy it"><IconText icon="sync" label="Sync .bib" /></button>
         {!ctx.tiny && <span style={{ fontSize: 11, color: 'var(--green)' }}>{st.synced}</span>}
         <button className="btn pri" onClick={() => set({ citeMenu: !st.citeMenu })}>Insert cite ▾</button>

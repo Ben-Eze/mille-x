@@ -23,9 +23,9 @@ import { refKey } from '@/state/cites'
 import { deleteItem } from '@/state/trash'
 
 export const KIND_ICON: Record<NodeKind, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code', note: 'notepad', missing: 'plus' }
-export const KIND_COLOUR: Record<NodeKind, string> = { paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8', note: '#B59CFF', missing: '#9AA3AE' }
+export const KIND_COLOUR: Record<NodeKind, string> = { paper: 'var(--coral)', video: 'var(--red)', web: 'var(--green)', code: 'var(--teal)', note: 'var(--purple)', missing: 'var(--muted)' }
 export const KIND_LABEL: Record<NodeKind, string> = { paper: 'Paper', video: 'Video', web: 'Web page', code: 'Code', note: 'Note', missing: 'Missing' }
-const EDGE_COLOUR: Record<EdgeKind, string> = { cites: '#4A535F', followed: '#F2A541', yours: '#B59CFF', note: '#4F7BB3', missing: '#5A636E' }
+const EDGE_COLOUR: Record<EdgeKind, string> = { cites: 'var(--edge-cites)', followed: 'var(--accent)', yours: 'var(--purple)', note: 'var(--edge-note)', missing: 'var(--faint)' }
 const EDGE_LABEL: Record<EdgeKind, string> = { cites: 'cites (its reference list)', followed: 'you followed it', yours: 'your link · click to remove', note: 'a note cites it', missing: 'cites a paper you don’t have' }
 
 const NODE_H = 30
@@ -396,7 +396,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
       {edgeMenu && (
         <div className="popover fadein web-pop" style={{ left: edgeMenu.x, top: edgeMenu.y, width: 200 }}>
           <div className="grp">Your link</div>
-          <div className="menu-item" style={{ color: '#FF8A8A' }} onClick={() => unlink(edgeMenu.e)}>Remove this link</div>
+          <div className="menu-item" style={{ color: 'var(--bad)' }} onClick={() => unlink(edgeMenu.e)}>Remove this link</div>
         </div>
       )}
       {menu && (
