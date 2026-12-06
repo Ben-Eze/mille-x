@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
-import { citationAt, parseRefCard, parseRefUrl, passageText, quoteMarkdown, refLinkMarkdown, sameText } from '../src/shared/quote.ts'
+import { citationAt, parseRefCard, parseRefUrl, passageText, quoteMarkdown, refLinkMarkdown, sameText, sameWords } from '../src/shared/quote.ts'
 
 assert.equal(quoteMarkdown('On the Lorenz-96 system, RC with a large reser-\nvoir matches\nLSTM.', 'vlachas2020backprop', 7), '> On the Lorenz-96 system, RC with a large reservoir matches LSTM. [@vlachas2020backprop, p. 7]')
 assert.equal(quoteMarkdown(' x ', 'k2020a'), '> x [@k2020a]')
 assert.equal(sameText('a  b\nc', ' a b c '), true)
 assert.equal(sameText('a b', 'a c'), false)
+// a passage as selected vs as the clipboard pastes it (line breaks, hyphens, spacing between the PDF's spans)
+assert.equal(sameWords('a large reser-\r\nvoir matches', 'a large reser-voir  matches'), true)
+assert.equal(sameWords('RC (Sak et al., 2014)', 'RC(Sak et al.,2014)'), true)
+assert.equal(sameWords('a passage', 'another passage'), false)
+assert.equal(sameWords(' ', ' '), false)
 assert.equal(passageText('a reser-\nvoir [1]'), 'a reservoir [1]')
 
 const line = 'as shown [@vlachas2020backprop, p. 7] and @pathak2018modelfree too'

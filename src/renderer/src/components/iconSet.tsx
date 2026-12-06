@@ -52,6 +52,8 @@ const SMALL = {
   code: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/>',
   computer: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  // SH.3 · copy and pin to the clipboard history: the copy sheets with a pushpin stuck in the front one's corner
+  copypin: '<path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H7"/><path d="M13.6 7H8.5A1.5 1.5 0 0 0 7 8.5v10A1.5 1.5 0 0 0 8.5 20h8a1.5 1.5 0 0 0 1.5-1.5v-7.3"/><g transform="translate(15.2 10.8) rotate(45) scale(1.15)"><path d="M-1.6 -8.6h3.2M-1 -8.6v3l-1.6 1.85h5.2l-1.6 -1.85v-3M0 -3.75v3.75"/></g>',
   devices: '<rect x="2.5" y="4" width="12" height="16" rx="1.8"/><rect x="16" y="9" width="6" height="11" rx="1.4"/><path d="M7.5 17h2M18.3 17.4h1.4"/>',
   dot: '<circle class="f" cx="12" cy="12" r="6.5"/>',
   down: '<path d="M6 9.5l6 6 6-6"/>',

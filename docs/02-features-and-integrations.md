@@ -204,8 +204,11 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Ctrl+⇧+V (`overlays/Clips.tsx`): remembers what had focus; a pick writes the clipboard, gives focus back and asks
   main to paste (`clipboard:paste`: `webContents.paste()` into the page whose key opened it if it came from an
   embedded page, else into the window).
-- P5.11: the last copy is remembered (the copy event, or `rememberCopy` for Ctrl+⇧+C / [Pin], which write the
-  clipboard themselves); Notes' paste handler swaps a matching paste for `quoteMarkdown()` when it came from a paper
+- P5.11: the last copy is remembered (the copy event, or `rememberCopy` for Ctrl+⇧+C / copy-and-pin, which write the
+  clipboard themselves). A passage of a paper is remembered from the selection at the copy event, not read back from
+  the clipboard 30 ms later: on Windows that read raced the copy, so a Ctrl+C sometimes didn't paste as a card. The
+  paste matches it on letters and digits only (`sameWords`), and only text on the paper's pages counts (not the
+  Reader's reference list); Notes' paste handler swaps a matching paste for `quoteMarkdown()` when it came from a paper
   with a citation key (not from the history, not in code/maths). The paper comes from the Reader's `data-item-id`,
   since its saved `doc` is empty while it shows the first paper.
 - P5.13 (`shared/quote.ts`, tests/quote.unit.mts): `parseRefCard` / `quoteMarkdown`, `refLinkMarkdown` /

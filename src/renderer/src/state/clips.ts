@@ -2,7 +2,7 @@
 // came from: the paper and page in the Reader, the note, the code file. Copies in other apps aren't caught (Q7: never).
 // P5.11 · the last copy is remembered so Notes can paste a passage from the Reader as a quote with its citation.
 import type { ClipTag } from '@shared/types'
-import { quoteMarkdown, sameText } from '@shared/quote'
+import { quoteMarkdown, sameText, sameWords } from '@shared/quote'
 import { typeOf, paneLabel, type PaneId } from '@/panes/registry'
 import { useStore } from './store'
 import { api, itemById, shortLabel, useData } from './data'
@@ -34,9 +34,10 @@ function sourceOf(target: Node | null): { pane?: PaneId; item?: string; page?: n
   const pane = (el?.closest('[data-pane-id]') as HTMLElement | null)?.dataset.paneId as PaneId | undefined
   const type = pane ? typeOf(pane) : undefined
   if (type === 'reader') {
-    // the paper the Reader shows (marked on its pages; its saved `doc` is empty while it shows the first paper)
-    const shown = (el?.closest('[data-item-id]') as HTMLElement | null)?.dataset.itemId
-    const item = itemById(shown || String(paneState(pane!).doc ?? ''))
+    // a passage is text on the paper's pages, which carry the paper the Reader shows (its saved `doc` is empty while
+    // it shows the first paper); text in its side panel (the reference list, notes) isn't a passage of the paper
+    const shown = (el?.closest('[data-reader-scroll]') as HTMLElement | null)?.dataset.itemId
+    const item = shown ? itemById(shown) : undefined
     const page = Number((el?.closest('[data-page]') as HTMLElement | null)?.dataset.page) || undefined
     return { pane, item: item?.id, page, src: item ? `${shortLabel(item).split(' · ')[0]}${page ? ` · p. ${page}` : ''}` : 'Reader', tag: 'TEXT' }
   }
@@ -67,6 +68,15 @@ export function installCopyCatch(): () => void {
     const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
     const anchor = !typing && sel && !sel.isCollapsed ? sel.anchorNode : target
     const src = sourceOf(anchor)
+    // P5.11: a passage of a paper: what's selected is what's copied, so it's remembered now, as Ctrl+Shift+C does.
+    // (Reading the clipboard back races the copy: when Windows wrote it late, the old clipboard was remembered and
+    // the passage didn't paste as a reference card.)
+    const passage = !typing && src.item && sel && !sel.isCollapsed ? sel.toString() : ''
+    if (passage.trim() && passage.length <= 20_000) {
+      last = { text: passage, item: src.item, page: src.page, pane: src.pane }
+      if (window.millex) void api('shelf:add', { device: 'laptop', tag: src.tag, text: passage.slice(0, 4000), src: src.src, srcItem: src.item, srcPane: src.pane, page: src.page })
+      return
+    }
     // read what actually went onto the clipboard (editors such as CodeMirror and xterm write their own text)
     setTimeout(() => {
       if (!window.millex) return
@@ -112,8 +122,8 @@ export function smartPasteText(pasted: string, before: string, after: string): s
 /** P5.11 · the markdown to paste instead of `pasted`, when it's the passage last copied from a paper in the Reader. */
 export function quoteFor(pasted: string): string | null {
   if (plain) return (plain = false), null
-  if (!last?.item || !useData.getState().research.quotePaste || !sameText(pasted, last.text)) return null
+  if (!last?.item || !useData.getState().research.quotePaste || !sameWords(pasted, last.text)) return null
   const it = itemById(last.item)
   if (!it?.key) return null
-  return quoteMarkdown(last.text, it.key, last.page)
+  return quoteMarkdown(pasted, it.key, last.page)
 }
