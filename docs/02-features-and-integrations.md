@@ -196,6 +196,17 @@ Easy wins may be pulled earlier (quick capture, download catch).
   the desktop only, so the phone keeps plain text); one `SmartCard` popover mounted in the app. Ticket copies are
   remembered (`rememberTicketCopy`) so pasting turns them into the key.
 
+### D33 · Live side cards
+- `panes/minis.tsx`: `MiniBody` per pane type; rows are `.mini-row` with their own click (stopPropagation), so the card
+  (Stage `SideItem`) swaps into focus only from its header or empty space. `openHere(id, patch)` sets that copy's state
+  (`setCopy`) and opens it.
+- Reader: a picture of the page at the top of the view, taken in a layout-effect cleanup when the Reader leaves the
+  focus area or switches paper (`useThumbs['reader:<item id>']`, 360 px JPEG); highlights from `ann:get`; a highlight
+  opens with `gotoPage` + `gotoText` (P5.13's landing).
+- Claude: `pty:tail` (main `terminalTail`, plain text) refreshed at most twice a second on `pty:data`; the box sends
+  with `claude:ask` (types into Claude Code, or starts it with the request).
+- Calendar: `quickAdd` (the pane's own). Code: `code:read`, first 200 lines.
+
 ### RC · Right-click menus and Recently deleted (D32)
 - `components/ContextMenu.tsx`: one menu, mounted once (`onCtx(() => items, spec)` / `openCtxMenu`), items with an icon,
   an optional hint and `danger`. Board cards, calendar entries (replaces the old bin), library rows, notes rows; the

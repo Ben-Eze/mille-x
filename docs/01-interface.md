@@ -166,10 +166,27 @@ SHELL
 │      stacked vertically, never full height:
 │        most recent = tall live preview · older = short live preview · oldest = one-line chips, then "+N more"
 │      nothing overlaps, nothing hides behind anything
-│      side panes stay live: scroll, click, drop clips onto them
-│      click a side pane → swaps into focus · drag into focus → layout tiles to drop into (ST.4)
+│      side panes stay live: scroll, click, drop clips onto them (D33: what each card offers, below)
+│      click a side pane (its header or empty space) → swaps into focus · a row in it does its own thing
+│      drag into focus → layout tiles to drop into (ST.4)
 │      Ctrl+Tab / Ctrl+⇧+Tab → cycle panes through focus · [Pin] keeps a slot at the top of its column
 │      narrow screen (<1600px) → columns shrink to chip stacks
+```
+
+**D33 · Live side cards** (a card's rows act without swapping it into focus first; the header swaps it in):
+```
+Reader      the page you were on (a picture, taken when it left the focus area), title, how far through; your
+            highlights in it (click: open the paper at that passage, lit up); your recent papers (click: open)
+Library     List: your papers, most recently opened first (click: open) · Web: Around (P1.7) or the papers as chips
+Notes       the open note's first lines; your other notes, newest first (click: open it)
+Board       Doing, then To do (click: the ticket on the board)
+Calendar    a box to add in words ("lunch fri 1pm", Enter: added there and then); what's coming up (click: show it)
+Claude      Claude Code's terminal as it is now (live); a box to send it something (Enter; starts claude if needed)
+Bibliography  keys, most recently opened first (click: copy \cite{key})
+Outputs     your outputs (click: open it; a deck in its editor)
+Browser     the page's last picture; your tabs (click: show it)
+Code        the open file, to read (scroll)
+Write       Overleaf's last picture
 ```
 
 **PH · Pane header** (same everywhere):

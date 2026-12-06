@@ -154,6 +154,8 @@ export function registerTerminals(): void {
   })
   ipcMain.on('pty:write', (_e, id: string, data: string) => sessions.get(id)?.proc.write(data))
   ipcMain.handle('claude:ask', (_e, id: string, request: string) => askClaude(id, request))
+  // D3 · the Claude side card: what the terminal shows now (plain text), without the terminal being on screen
+  ipcMain.handle('pty:tail', (_e, id: string, lines: number) => terminalTail(id, lines))
   // ST.5: closing an extra Claude copy ends its terminal.
   ipcMain.on('pty:kill', (_e, id: string) => {
     sessions.get(id)?.proc.kill()
