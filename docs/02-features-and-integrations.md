@@ -196,6 +196,20 @@ Easy wins may be pulled earlier (quick capture, download catch).
   the desktop only, so the phone keeps plain text); one `SmartCard` popover mounted in the app. Ticket copies are
   remembered (`rememberTicketCopy`) so pasting turns them into the key.
 
+### RC · Right-click menus and Recently deleted (D32)
+- `components/ContextMenu.tsx`: one menu, mounted once (`onCtx(() => items, spec)` / `openCtxMenu`), items with an icon,
+  an optional hint and `danger`. Board cards, calendar entries (replaces the old bin), library rows, notes rows; the
+  Web's node menu adds Delete.
+- `state/trash.ts`: `deletedToast(what, kind)` (toast with a "Recently deleted" action; toasts can carry one action now,
+  shown 7 s), `openTrash(kind)` (notes → the Notes pane's list, else the panel `overlays/Trash.tsx`), `deleteItem`.
+- `main/trash.ts`: `trash:list|restore|purge` for tickets (`tickets\_trash\<KEY>-<ms>.md`), events
+  (`calendar\_trash\<id>-<ms>.json`) and items (`items\_trash\<ms>__<id>\` with item.json, meta.json (its projects and
+  file), annotations.json and the file); `item:delete`. Expired ones (30 days) go when listed. Restoring a ticket whose
+  key was taken meanwhile, or an item that's back, says so instead.
+- Event chips: `copyEvent` (state/calendar) writes "Title · Mon 7 Dec, 14:00" and remembers the markdown
+  (`rememberSmartCopy` / `smartFor` in clips.ts, like tickets); notesLive draws `event:` links as `EventWidget`, Markdown
+  through `renderChip('event', …)`; `revealEvent(id, day)` opens the calendar there.
+
 ### SH · Clipboard history and O4 provenance
 - Clip = `{id, tag, text, src, srcItem?, srcPane?, page?, url?, locator?, created, pinned?, device?}`.
 - Catch: a capture-phase `copy` / `cut` listener (`state/clips.ts`) reads what went onto the clipboard and adds it with

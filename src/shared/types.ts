@@ -224,6 +224,25 @@ export interface TrashedOutput {
 }
 
 /** P5.1 · a deleted note, kept in notes\.trash\ for 30 days */
+/** D32 · Recently deleted for tickets, calendar events and library items (kept 30 days, like notes: TrashedNote). */
+export type TrashKind = 'ticket' | 'event' | 'item'
+export interface Trashed {
+  kind: TrashKind
+  /** its file or folder name in the trash */
+  id: string
+  /** what it was: the ticket's key, the event's id, the item's id */
+  ref: string
+  title: string
+  /** "MX-12", "Vaswani 2017", or an event's start (ISO, see `at`) */
+  sub?: string
+  /** an event's start (ISO) */
+  at?: string
+  allDay?: boolean
+  deleted: string
+  /** ISO time it will be removed for good */
+  expires: string
+}
+
 export interface TrashedNote {
   /** file name in the trash folder: <deleted ms>__<name> */
   id: string

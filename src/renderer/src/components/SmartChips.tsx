@@ -11,6 +11,9 @@ import { itemById, paneFor, shortLabel, useData, api, authorsShort } from '@/sta
 import { openItem } from '@/state/open'
 import { useStore } from '@/state/store'
 import { rememberTicketCopy } from '@/state/clips'
+import { copyEvent, eventAt, eventWhen, revealEvent, useCal } from '@/state/calendar'
+import { EVENT_TYPE, type CalEvent } from '@shared/calendar'
+import { MONTHS, clock } from '@shared/when'
 import { STATUS_COLOURS, TYPE_LABEL } from './colours'
 import { Icon, iconSvg, type IconName } from './iconSet'
 
@@ -40,6 +43,18 @@ export function chipHTML(kind: 'cite' | 'ticket', key: string, page?: number, qu
   const t = ticketByKey(key)
   if (!t) return esc(key)
   return `<span class="sc-chip sc-ticket${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 12)}</span><span class="sc-key">${esc(t.key)}</span><span class="sc-t">${esc(t.title)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span></span>`
+}
+
+/** D32 · a calendar event's chip: a little calendar page (day, month) in the event type's colour, its time and title,
+ *  so it reads apart from a paper (author year) and a ticket (key, status) at a glance. `day`: the day of a repeat it
+ *  was copied from; `label`: the link's text, shown if the event has gone. */
+export const eventById = (id: string): CalEvent | undefined => useCal.getState().data?.events.find((e) => e.id === id)
+export function eventChipHTML(id: string, day: string | undefined, label: string): string {
+  const ev = eventById(id)
+  if (!ev) return `<span class="sc-chip sc-event gone" data-sc="event" data-key="${esc(id)}" title="This event isn't in the calendar any more">${iconSvg('calendar', 12)}<span class="sc-t">${esc(label)}</span></span>`
+  const at = eventAt(ev, day)
+  const t = EVENT_TYPE[ev.type]
+  return `<span class="sc-chip sc-event" data-sc="event" data-key="${esc(id)}"${day ? ` data-day="${esc(day)}"` : ''} style="--ev:${t.colour}" title="${esc(`${ev.title} · ${eventWhen(ev, at)}`)}\nclick: more · Ctrl+click: open in the calendar"><span class="sc-date"><b>${at.getDate()}</b>${MONTHS[at.getMonth()]}</span><span class="sc-ic" style="color:${t.colour}">${iconSvg(t.icon as IconName, 12)}</span>${ev.allDay ? '' : `<span class="sc-time">${clock(at)}</span>`}<span class="sc-t">${esc(ev.title)}</span></span>`
 }
 
 /** P5.12 · a ticket on a line of its own in a note: a card (type, key, status, title, labels, due, checklist). Under the
@@ -116,8 +131,10 @@ function TicketCardMenu(): ReactNode {
 
 /** Go there: the paper (at the page, and at the passage when there's one: the Reader finds it and lights it up), or
  *  the ticket on the board. */
-export function openSmart(kind: 'cite' | 'ticket', key: string, page?: number, passage?: string): void {
+export function openSmart(kind: 'cite' | 'ticket' | 'event', key: string, page?: number, passage?: string): void {
   const s = useStore.getState()
+  // an event: `passage` is the day (of a repeat) its chip is for
+  if (kind === 'event') return revealEvent(key, passage)
   if (kind === 'cite') {
     const it = itemByKey(key)
     if (!it) return s.toast(`@${key} isn't in your library`, 'info')
@@ -133,11 +150,13 @@ export function openSmart(kind: 'cite' | 'ticket', key: string, page?: number, p
 // ------------------------------------------------------------------ the card (click)
 
 interface CardAt {
-  kind: 'cite' | 'ticket'
+  kind: 'cite' | 'ticket' | 'event'
   key: string
   page?: number
   /** the passage it was quoted from (a reference card) */
   text?: string
+  /** an event's day (one of a repeat's) */
+  day?: string
   x: number
   y: number
 }
@@ -145,20 +164,21 @@ export const useSmartCard = create<{ at: CardAt | null }>(() => ({ at: null }))
 
 /** A click on a chip element: Ctrl+click goes there, a plain click opens its card under it. */
 export function chipClick(el: HTMLElement, e: MouseEvent | React.MouseEvent): void {
-  const kind = el.dataset.sc as 'cite' | 'ticket' | undefined
+  const kind = el.dataset.sc as 'cite' | 'ticket' | 'event' | undefined
   const key = el.dataset.key
   if (!kind || !key) return
   e.preventDefault()
   e.stopPropagation()
   const page = el.dataset.page ? Number(el.dataset.page) : undefined
   const text = el.dataset.quote || undefined
+  const day = el.dataset.day || undefined
   if (e.ctrlKey || e.metaKey) {
     useSmartCard.setState({ at: null })
-    return openSmart(kind, key, page, text)
+    return openSmart(kind, key, page, kind === 'event' ? day : text)
   }
   const r = el.getBoundingClientRect()
   const cur = useSmartCard.getState().at
-  useSmartCard.setState({ at: cur && cur.key === key && cur.kind === kind ? null : { kind, key, page, text, x: r.left, y: r.bottom + 6 } })
+  useSmartCard.setState({ at: cur && cur.key === key && cur.kind === kind ? null : { kind, key, page, text, day, x: r.left, y: r.bottom + 6 } })
 }
 
 /** A chip in React (Markdown previews, ticket descriptions): the same markup as in the editor. */
@@ -203,10 +223,35 @@ function ChipCard(): ReactNode {
   const close = (): void => useSmartCard.setState({ at: null })
   const go = (): void => {
     close()
-    openSmart(at.kind, at.key, at.page, at.text)
+    openSmart(at.kind, at.key, at.page, at.kind === 'event' ? at.day : at.text)
   }
   const left = Math.max(8, Math.min(at.x, window.innerWidth - 380))
   const top = at.y + 300 > window.innerHeight ? Math.max(8, at.y - 330) : at.y
+  if (at.kind === 'event') {
+    const ev = eventById(at.key)
+    if (!ev) return null
+    const t = EVENT_TYPE[ev.type]
+    const when = eventAt(ev, at.day)
+    const end = ev.end && !ev.allDay ? new Date(new Date(ev.end).getTime() - new Date(ev.start).getTime() + when.getTime()) : null
+    const proj = ev.project ? useCal.getState().data?.projects.find((p) => p.slug === ev.project)?.name ?? ev.project : null
+    return (
+      <div ref={box} className="sc-card fadein" data-spec-id="P12.1" style={{ left, top }}>
+        <div className="row-flex" style={{ gap: 6 }}>
+          <span style={{ color: t.colour, display: 'grid' }}><Icon name={t.icon as IconName} size={14} /></span>
+          <span className="sc-card-kind">{t.label}</span>
+          <span className="grow" />
+          {ev.repeat && <span className="muted" style={{ fontSize: 11 }}>repeats</span>}
+        </div>
+        <strong className="sc-card-title">{ev.title}</strong>
+        <span className="muted" style={{ fontSize: 12 }}>{eventWhen(ev, when)}{end ? `–${clock(end)}` : ''}{proj ? ` · ${proj}` : ''}</span>
+        {ev.notes && <span className="sc-card-body">{ev.notes}</span>}
+        <div className="row-flex sc-card-foot">
+          <button className="btn pri" onClick={go}>Open in the calendar<span className="sc-kbd">Ctrl+click</span></button>
+          <button className="btn" onClick={() => { copyEvent(ev, when); close() }}>Copy</button>
+        </div>
+      </div>
+    )
+  }
   if (at.kind === 'cite') {
     const it = itemByKey(at.key) ?? itemById(at.key)
     if (!it) return null
@@ -268,7 +313,14 @@ function ChipCard(): ReactNode {
 }
 
 /** Markdown's chips on the desktop (see setChipRenderer): a ticket key only when the ticket exists. */
-export function renderChip(kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string, quote?: string): ReactNode | null {
+export function renderChip(kind: 'cite' | 'ticket' | 'event', key: string, page: number | undefined, k: string, quote?: string, label?: string): ReactNode | null {
+  if (kind === 'event') return <EventChip key={k} id={key} day={quote} label={label ?? key} />
   if (kind === 'ticket' && !ticketByKey(key)) return null
   return <SmartChip key={k} kind={kind} k={key} page={page} quote={quote} />
+}
+
+/** D32 · an event's chip in React (the notes preview). */
+function EventChip({ id, day, label }: { id: string; day?: string; label: string }): ReactNode {
+  useCal((s) => s.data?.events) // re-render when events change
+  return <span className="sc-wrap" dangerouslySetInnerHTML={{ __html: eventChipHTML(id, day, label) }} onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip'); if (el) chipClick(el, e) }} />
 }

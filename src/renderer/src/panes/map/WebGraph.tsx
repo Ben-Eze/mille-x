@@ -18,6 +18,7 @@ import { Seg } from '@/components/ui'
 import type { Ref } from '../reader/refs'
 import { addMissing, refQuery, searchScholar } from './Around'
 import { refKey } from '@/state/cites'
+import { deleteItem } from '@/state/trash'
 
 export const KIND_ICON: Record<NodeKind, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code', note: 'notepad', missing: 'plus' }
 export const KIND_COLOUR: Record<NodeKind, string> = { paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8', note: '#B59CFF', missing: '#9AA3AE' }
@@ -405,6 +406,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
             <>
               <div className="grp">Status</div>
               <div className="row-flex" style={{ padding: '4px 10px' }}>{(['unread', 'reading', 'read', 'key'] as const).map((s) => <span key={s} title={s} className="dot" style={{ width: 14, height: 14, background: STATUS_COLOURS[s], cursor: 'pointer' }} onClick={() => { void api('item:update', menu.n.id, { status: s }); setMenu(null) }} />)}</div>
+              <div className="menu-item row-flex danger" style={{ gap: 8, marginTop: 2 }} onClick={() => { const it = menu.n.item!; setMenu(null); void deleteItem(it) }}><Icon name="bin" size={14} />Delete</div>
             </>
           )}
         </div>

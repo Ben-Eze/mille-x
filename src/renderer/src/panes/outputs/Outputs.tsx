@@ -89,7 +89,8 @@ export function Outputs(): ReactNode {
     await api('outputs:delete', name)
     if (st.deck === name) set({ deck: null })
     loadTrash()
-    toast(`${name.replace(/\.deck$/, '')} moved to Recently deleted · kept for 30 days`, 'ok')
+    // D32: every delete says so, with a link to where it went
+    toast(`Deleted “${name.replace(/\.deck$/, '')}”`, 'ok', { label: 'Recently deleted', run: () => set({ trash: true }) })
   }
   const restore = async (t: TrashedOutput): Promise<void> => {
     const n = await api<string>('outputs:restore', t.id)

@@ -11,8 +11,8 @@ import { useStore } from '@/state/store'
 import { api, shortLabel, useData } from '@/state/data'
 import { refKey, useRefIndex } from '@/state/cites'
 import { Check, Menu, Seg } from '@/components/ui'
-import { Icon } from '@/components/icons'
-import { AroundView, refQuery, useAroundFocus } from './Around'
+import { Icon, IconText } from '@/components/icons'
+import { AroundView, refQuery, useAroundFocus, useSuggestions } from './Around'
 import { KIND_COLOUR, KIND_ICON, KIND_LABEL, WebGraph } from './WebGraph'
 
 const KINDS: NodeKind[] = ['paper', 'video', 'web', 'code', 'note', 'missing']
@@ -39,6 +39,7 @@ export function WebView(): ReactNode {
   const [noteText, setNoteText] = useState<{ name: string; title: string; text: string }[]>([])
   const idx = useRefIndex()
   const min = useData((s) => s.research.missingMin)
+  const { hidden: hideSugg, toggle: toggleSugg } = useSuggestions()
   const lens = st.lens ?? 'around'
   const focus = useAroundFocus(st.focus)
   useEffect(() => {
@@ -71,11 +72,11 @@ export function WebView(): ReactNode {
       trails: data.trails,
       links: data.map.links,
       notes,
-      missing: kinds.missing ? missingAll(idx, min).filter((m) => !dismissed.has(refKey(m.ref))).slice(0, 25) : [],
+      missing: !hideSugg ? missingAll(idx, min).filter((m) => !dismissed.has(refKey(m.ref))).slice(0, 25) : [],
       label: shortLabel,
       missingLabel: (r) => refQuery(r).slice(0, 48)
     })
-  }, [data, idx, min, kinds, status, noteText, lens])
+  }, [data, idx, min, kinds, status, noteText, lens, hideSugg])
 
   if (!data) return null
   const papers = data.items.filter((i) => i.file || i.type === 'paper' || i.type === 'pdf')
@@ -116,11 +117,11 @@ export function WebView(): ReactNode {
               {() => (
                 <div className="col-flex" style={{ padding: 8 }}>
                   <span className="label">Show</span>
-                  {KINDS.map((k) => (
+                  {KINDS.filter((k) => k !== 'missing').map((k) => (
                     <Check key={k} on={kinds[k]} onChange={(v) => setKinds({ ...kinds, [k]: v })}>
                       <span className="row-flex" style={{ gap: 6 }}>
                         <span style={{ color: KIND_COLOUR[k], display: 'grid' }}><Icon name={KIND_ICON[k]} size={12} /></span>
-                        {k === 'missing' ? 'Missing (cited by several of yours)' : `${KIND_LABEL[k]}s`}
+                        {`${KIND_LABEL[k]}s`}
                       </span>
                     </Check>
                   ))}
@@ -132,6 +133,10 @@ export function WebView(): ReactNode {
           </>
         )}
         <span className="grow" />
+        {/* D32 · hide (or show) the suggestions: papers several of yours cite that you don't have */}
+        <button className={`btn${hideSugg ? '' : ' on'}`} data-spec-id="P1.5" title={hideSugg ? 'Show suggestions: papers cited by several of yours that you don’t have' : 'Hide suggestions (papers cited by several of yours that you don’t have)'} onClick={toggleSugg}>
+          <IconText icon="bulb" label={hideSugg ? 'Show suggestions' : 'Hide suggestions'} size={14} />
+        </button>
         {lens === 'everything' && !ctx.tbNarrow && (
           <button className="btn" data-spec-id="P1.4" title="Forget where things were and lay the web out afresh (including nodes you placed)" onClick={() => api('map:save', { ...data.map, web: { pins: {}, at: {} } })}>
             Re-arrange

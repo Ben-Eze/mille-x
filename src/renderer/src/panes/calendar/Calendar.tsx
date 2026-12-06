@@ -10,7 +10,10 @@ import { EVENT_TYPE } from '@shared/calendar'
 import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore, type PaneStates } from '@/state/store'
 import { useData } from '@/state/data'
-import { deleteEvent, installCalendarSync, revealTicket, saveEvent, setTicketWhen, useCal } from '@/state/calendar'
+import { copyEvent, deleteEvent, installCalendarSync, revealTicket, saveEvent, setTicketWhen, useCal } from '@/state/calendar'
+import { deletedToast } from '@/state/trash'
+import { openCtxMenu } from '@/components/ContextMenu'
+import { copyTicketKey } from '@/components/SmartChips'
 import { run, tooltip } from '@/commands/registry'
 import { Keys, Seg } from '@/components/ui'
 import { Icon } from '@/components/icons'
@@ -74,28 +77,31 @@ export function Calendar(): ReactNode {
   const selEntry = st.sel ? entries.find((e) => e.id === st.sel) ?? null : null
   // a ticket's date opens its panel; an event is only highlighted until it's clicked (which opens the form)
   const ticketSel = selEntry && selEntry.kind !== 'event' ? selEntry : null
-  const [binAt, setBinAt] = useState<{ e: CalEntry; x: number; y: number } | null>(null)
-  const onContext: EntryContext = (e, x, y) => setBinAt({ e, x, y })
-  useEffect(() => {
-    if (!binAt) return
-    const close = (): void => setBinAt(null)
-    const key = (ev: KeyboardEvent): void => void (ev.key === 'Escape' && setBinAt(null))
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', key)
-    window.addEventListener('wheel', close)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', key)
-      window.removeEventListener('wheel', close)
-    }
-  }, [binAt])
-  /** The bin: an event goes to calendar\_trash; a ticket's deadline or reminder is taken off it. */
+  // D32 · right-click: an event: Copy (pastes into a note as its chip) and Delete (to Recently deleted); a ticket's
+  // deadline or reminder: Copy (the ticket) and Remove
+  const onContext: EntryContext = (e, x, y) =>
+    openCtxMenu(
+      x,
+      y,
+      e.kind === 'event' && e.event
+        ? [
+            { icon: 'copy', label: 'Copy', run: () => copyEvent(e.event!, e.at) },
+            { icon: 'bin', label: e.event.repeat ? 'Delete (every repeat)' : 'Delete', danger: true, run: () => void binIt(e) }
+          ]
+        : e.key
+          ? [
+              { icon: 'copy', label: `Copy ${e.key}`, run: () => copyTicketKey(e.key!) },
+              { icon: 'bin', label: e.kind === 'deadline' ? 'Remove the deadline' : 'Remove the reminder', danger: true, run: () => void binIt(e) }
+            ]
+          : [],
+      'P12.1'
+    )
+  /** Delete: an event goes to Recently deleted (calendar\_trash); a ticket's deadline or reminder is taken off it. */
   const binIt = async (e: CalEntry): Promise<void> => {
-    setBinAt(null)
     if (e.kind === 'event' && e.event) {
       await deleteEvent(e.event.id)
       if (st.form?.draft.id === e.event.id) calSet({ form: null, sel: null })
-      S().toast(`Deleted “${e.title}”${e.event.repeat ? ' (every repeat)' : ''} · kept in calendar\\_trash`, 'ok')
+      deletedToast(`“${e.title}”${e.event.repeat ? ' (every repeat)' : ''}`, 'event')
     } else if ((e.kind === 'deadline' || e.kind === 'remind') && e.project && e.key) {
       await setTicketWhen(e.project, e.key, e.kind === 'deadline' ? { deadline: null } : { remind: null })
       S().toast(`${e.key}: ${e.kind === 'deadline' ? 'deadline' : 'reminder'} removed`, 'ok')
@@ -263,7 +269,7 @@ export function Calendar(): ReactNode {
                     const t = st.form!.draft.title
                     await deleteEvent(st.form!.draft.id!)
                     calSet({ form: null, sel: null })
-                    S().toast(`Deleted “${t}” (kept in calendar\\_trash)`, 'ok')
+                    deletedToast(`“${t}”`, 'event')
                   } : undefined}
                   onSkip={async (day) => {
                     const ev = st.form!.draft as CalEvent
@@ -287,13 +293,6 @@ export function Calendar(): ReactNode {
           </div>
         )}
       </div>
-      {binAt && (
-        <div className="cal-bin" style={{ left: Math.min(binAt.x, window.innerWidth - 60), top: Math.min(binAt.y, window.innerHeight - 50) }} onPointerDown={(e) => e.stopPropagation()} data-spec-id="P12.1">
-          <button title={binAt.e.kind === 'event' ? `Delete “${binAt.e.title}”` : `Remove the ${binAt.e.kind === 'deadline' ? 'deadline' : 'reminder'}`} aria-label="Delete" onClick={() => void binIt(binAt.e)}>
-            <Icon name="bin" size={17} />
-          </button>
-        </div>
-      )}
     </>
   )
 }

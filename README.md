@@ -63,6 +63,9 @@ temp directory; `npx electron . --selftest` ingests a few real papers into it an
   pastes into a note as a reference card (or, from its hover buttons, just a link to the passage, or plain text);
   Ctrl+click opens the paper with the passage lit up. Citations and ticket keys show as Jira-style chips (click for
   a card, Ctrl+click to go there).
+- **Right-click and Recently deleted**: right-click a ticket, a calendar event, a paper or a note for the few things
+  that matter (copy, delete, duplicate, open beside); copied events paste into notes as their own chips. Every delete
+  says so, with a link to Recently deleted (30 days; restore or delete for good).
 - **Notes**: markdown files edited live in CodeMirror 6 (bullets, checklists, code blocks, KaTeX maths), `@cite`,
   `[[links]]`, clip embeds, backlinks, photos from the phone.
 - **Claude**: Claude Code in a real terminal in the project's code folder (your plan, no API key), claude.ai

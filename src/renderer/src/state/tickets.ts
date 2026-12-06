@@ -11,6 +11,7 @@ import { clock, whenLabel, type WhenDefaults } from '@shared/when'
 import { create } from 'zustand'
 import { ptyWrite } from '@/components/Terminal'
 import { rememberTicketCopy } from './clips'
+import { deletedToast } from './trash'
 
 const S = useStore.getState
 
@@ -177,6 +178,14 @@ export function copyTicket(t: Ticket, kind: CopyKind): void {
   void api('clipboard:write', text)
   if (kind === 'key' || kind === 'commit' || kind === 'markdown') rememberTicketCopy(t.key, text) // pastes into a note as the ticket's chip
   S().toast(`Copied ${COPY_LABEL[kind].toLowerCase()} · ${text.length > 50 ? text.slice(0, 50) + '…' : text}`, 'ok')
+}
+
+/** D32 · delete a ticket: into this project's Recently deleted (tickets\_trash\), with a toast linking there. */
+export async function deleteTicket(t: Ticket): Promise<void> {
+  await api('board:delete', t.key)
+  const b = S().panes.board
+  if (b.detail === t.key || b.sel === t.key) S().setPane('board', { detail: b.detail === t.key ? null : b.detail, sel: b.sel === t.key ? null : b.sel })
+  deletedToast(`${t.key} “${t.title}”`, 'ticket')
 }
 
 export function ticketPath(t: Ticket): string {

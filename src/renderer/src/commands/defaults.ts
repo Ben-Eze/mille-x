@@ -11,6 +11,7 @@ import type { Item } from '@shared/types'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { stepHistory } from '@/state/open'
 import { rememberCopy, selectionInPaper } from '@/state/clips'
+import { openTrash } from '@/state/trash'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import { openLinkEditor } from '@/panes/notes/NoteMenus'
@@ -160,6 +161,14 @@ export function registerDefaults(): void {
       }
     },
     { id: 'clips.history', title: 'Clipboard history (1–9 pastes)', group: 'Capture', keys: ['Ctrl+Shift+V'], leader: 's v', spec: 'SH', run: () => S().open('clips') },
+    {
+      // D32 · what you deleted, kept 30 days: the kind of the pane you're in (notes: the Notes pane's own list)
+      id: 'trash.open', title: 'Recently deleted (tickets, events, papers, notes)', group: 'Research', leader: 'o d', spec: 'D32',
+      run: () => {
+        const t = typeOf(activePane() ?? 'board')
+        openTrash(t === 'notes' ? 'note' : t === 'calendar' ? 'event' : t === 'library' || t === 'reader' ? 'item' : 'ticket')
+      }
+    },
     {
       id: 'send.ipad', title: 'Send to iPad', group: 'Capture', keys: ['Ctrl+I'], spec: 'D1',
       run: () => {

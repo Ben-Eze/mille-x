@@ -29,11 +29,12 @@ import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img 
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
-import { quoteFor, ticketFor } from '@/state/clips'
+import { quoteFor, smartFor, ticketFor } from '@/state/clips'
+import { useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
-import { CITE_RE, TICKET_RE, chipClick, chipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useTicketMenu } from './SmartChips'
+import { CITE_RE, TICKET_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
-import { linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
+import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
 // ------------------------------------------------------------------ language
 
@@ -239,6 +240,31 @@ function insertTicketLine(view: EditorView, key: string, at: number, to = at): v
   const insert = `${view.state.doc.sliceString(line.from, at).trim() ? '\n' : ''}${key}\n`
   view.dispatch({ changes: { from: at, to, insert }, selection: EditorSelection.cursor(at + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
 }
+
+/** D32 · a calendar event's chip ([Title · Tue 9 Dec, 14:00](event:<id>#<day>)): click: card · Ctrl+click: the
+ *  calendar; its markdown comes back while the cursor is on it. */
+class EventWidget extends WidgetType {
+  constructor(readonly id: string, readonly day: string | undefined, readonly label: string, readonly sig: string) {
+    super()
+  }
+  eq(o: EventWidget): boolean {
+    return o.id === this.id && o.day === this.day && o.label === this.label && o.sig === this.sig
+  }
+  toDOM(): HTMLElement {
+    const wrap = document.createElement('span')
+    wrap.className = 'sc-wrap'
+    wrap.innerHTML = eventChipHTML(this.id, this.day, this.label)
+    wrap.addEventListener('mousedown', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip')
+      if (el && e.button === 0) chipClick(el, e)
+    })
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+const EVENT_LINK = /^event:([\w-]+)(?:#(\d{4}-\d{2}-\d{2}))?$/
 
 // ------------------------------------------------------------------ P5.13 · reference cards and reference links
 
@@ -592,6 +618,14 @@ const imageInput = EditorView.domEventHandlers({
     // P5.11: a passage copied from a paper in the Reader goes in as a quote with its citation (Ctrl+Shift+V's history
     // pastes it plain)
     // a ticket copied on the board (or from a card) goes in as its key on a line of its own: the ticket's card (P5.12)
+    // D32: a calendar event copied in the calendar goes in as its chip
+    const sm = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? smartFor(pasted) : null
+    if (sm) {
+      e.preventDefault()
+      const pad = /\S$/.test(view.state.sliceDoc(Math.max(0, r.from - 1), r.from)) ? ' ' : ''
+      view.dispatch({ changes: { from: r.from, to: r.to, insert: pad + sm + ' ' }, selection: EditorSelection.cursor(r.from + pad.length + sm.length + 1), scrollIntoView: true, userEvent: 'input.paste' })
+      return true
+    }
     const tk = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? ticketFor(pasted) : null
     if (tk) {
       e.preventDefault()
@@ -863,6 +897,13 @@ function build(state: EditorState): Built {
   }
 
   out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f)))
+  // D32: calendar events as their chips
+  for (const l of findLinks(text)) {
+    const m = EVENT_LINK.exec(l.url)
+    if (!m || inSkip(l.from, l.to) || touches(state, l.from, l.to)) continue
+    const ev = eventById(m[1])
+    out.push(Decoration.replace({ widget: new EventWidget(m[1], m[2], l.text, ev ? `${ev.title}|${ev.start}|${ev.type}|${ev.allDay}` : '-') }).range(l.from, l.to))
+  }
 
   // P5.12: a ticket on a line of its own is its card (the key comes back while the cursor is on the line)
   for (let l = 1; l <= doc.lines; l++) {
@@ -931,13 +972,25 @@ const chipsChanged = StateEffect.define<null>()
 const chipsWatch = ViewPlugin.define((view) => {
   let items = useData.getState().data?.allItems
   let tickets = useData.getState().data?.tickets
+  let events = useCal.getState().data?.events
   const off = useData.subscribe((s) => {
     if (s.data?.allItems === items && s.data?.tickets === tickets) return
     items = s.data?.allItems
     tickets = s.data?.tickets
     view.dispatch({ effects: chipsChanged.of(null) })
   })
-  return { destroy: off }
+  // D32: and calendar events (their chips: a title or a time changed)
+  const offCal = useCal.subscribe((s) => {
+    if (s.data?.events === events) return
+    events = s.data?.events
+    view.dispatch({ effects: chipsChanged.of(null) })
+  })
+  return {
+    destroy: () => {
+      off()
+      offCal()
+    }
+  }
 })
 
 /** Macros changed (Settings › Macros): re-render the maths in every open notes editor. */

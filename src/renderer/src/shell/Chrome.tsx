@@ -12,6 +12,11 @@ export function Toasts(): ReactNode {
         <div key={t.id} className={`toast fadein ${t.tone ?? ''}`} onClick={() => dismiss(t.id)}>
           <span style={{ color: t.tone === 'warn' ? 'var(--accent)' : t.tone === 'info' ? 'var(--muted)' : 'var(--green)' }}>●</span>
           {t.text}
+          {t.action && (
+            <button className="toast-act" onClick={(e) => { e.stopPropagation(); dismiss(t.id); t.action!.run() }}>
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>

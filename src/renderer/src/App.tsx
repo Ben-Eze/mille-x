@@ -20,6 +20,8 @@ import { Tips } from './components/Tip'
 import { Messages } from './components/Messages'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings } from './overlays/Panels'
 import { ClipHistory } from './overlays/Clips'
+import { TrashPanel } from './overlays/Trash'
+import { CtxMenu } from './components/ContextMenu'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
 import { api, itemById, useData } from './state/data'
@@ -48,7 +50,8 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   newProject: NewProject,
   merge: Merge,
   inbox: Inbox,
-  about: About
+  about: About,
+  trash: TrashPanel
 }
 
 /** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail. */
@@ -71,6 +74,7 @@ function WorkspaceShell(): ReactNode {
       {Overlay && <Overlay />}
       <ImgLatexJobs />
       <SmartCard />
+      <CtxMenu />
       <Toasts />
       <HintBubble />
       <Tips />
@@ -218,6 +222,7 @@ function MainShell(): ReactNode {
       {Overlay && <Overlay />}
       <ImgLatexJobs />
       <SmartCard />
+      <CtxMenu />
       <Toasts />
       <Messages />
       <HintBubble />
