@@ -8,6 +8,17 @@ import { log } from './logger'
 
 const PARTITION = 'persist:mille-x'
 const views = new Map<string, WebContentsView>()
+/** The page an app key last came from (SH: the clipboard history pastes back into it). */
+let lastKeyFrom: { id: string; at: number } | null = null
+
+/** SH · paste the clipboard into the page whose Ctrl+Shift+V opened the history (within the last minute). */
+export function pasteIntoLastView(): boolean {
+  const v = lastKeyFrom && Date.now() - lastKeyFrom.at < 60_000 ? views.get(lastKeyFrom.id) : undefined
+  if (!v || v.webContents.isDestroyed()) return false
+  v.webContents.focus()
+  v.webContents.paste()
+  return true
+}
 /** ST.6: the window each view is attached to (views move with their pane between windows) */
 const owner = new Map<string, BrowserWindow>()
 let win: BrowserWindow | null = null
@@ -124,6 +135,7 @@ function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWin
     const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
     if (appKey) {
       e.preventDefault()
+      lastKeyFrom = { id, at: Date.now() }
       sendFor(id, 'view:key', { key: input.key, code: input.code, ctrl: input.control || input.meta, shift: input.shift, alt: input.alt })
     }
   })

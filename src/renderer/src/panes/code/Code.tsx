@@ -179,7 +179,7 @@ export function Code(): ReactNode {
               <span className="grow" />
               {sel && (
                 <>
-                  <button className="btn sm" onClick={() => { useStore.getState().addClip({ tag: 'CODE', text: (draft ?? text).split('\n').slice(sel[0] - 1, sel[1]).join('\n'), src: `${st.file.split(/[\\/]/).pop()}:${sel[0]}${sel[1] > sel[0] ? '-' + sel[1] : ''}`, locator: `${st.file}:${sel[0]}`, srcPane: 'code' }); toast('Lines clipped to the shelf', 'ok') }}>Clip lines {sel[0]}{sel[1] > sel[0] ? `–${sel[1]}` : ''}</button>
+                  <button className="btn sm" onClick={() => { useStore.getState().addClip({ tag: 'CODE', text: (draft ?? text).split('\n').slice(sel[0] - 1, sel[1]).join('\n'), src: `${st.file.split(/[\\/]/).pop()}:${sel[0]}${sel[1] > sel[0] ? '-' + sel[1] : ''}`, locator: `${st.file}:${sel[0]}`, srcPane: 'code' }); toast('Lines pinned to the clipboard history', 'ok') }}>Clip lines {sel[0]}{sel[1] > sel[0] ? `–${sel[1]}` : ''}</button>
                   <button className="btn sm" onClick={() => api('code:openVSCode', st.file, sel[0])}>VS Code at {sel[0]}</button>
                 </>
               )}
@@ -203,7 +203,7 @@ export function Code(): ReactNode {
             {vsLive ? (
               <span title={vs!.workspace} style={{ whiteSpace: 'nowrap' }}>VS Code: {vs!.relative ?? vs!.workspace.split(/[\\/]/).pop()} <span className="dot" style={{ background: 'var(--green)' }} /></span>
             ) : (
-              <button className="btn sm ghost" onClick={() => run('vscode.install')} title="Clip from VS Code to the shelf (Ctrl+Alt+Shift+C there) and see your active file here">VS Code extension: not connected · Install</button>
+              <button className="btn sm ghost" onClick={() => run('vscode.install')} title="Clip from VS Code to the clipboard history (Ctrl+Alt+Shift+C there) and see your active file here">VS Code extension: not connected · Install</button>
             )}
           </div>
         </div>

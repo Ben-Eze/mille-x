@@ -151,7 +151,7 @@ function buildReport(o: { kind: string; text: string; ctx: Record<string, boolea
     lines.push('## Where I am', '', `- Layout: ${f.preset}${s.focusMode ? ' (focus mode)' : ''}${s.scene ? ` · scene ${s.scene}` : ''}`)
     lines.push(`- Focus: ${focusPanes(f).map((p) => `${paneLabel(p)} (${META[typeOf(p)].spec})${p === f.active ? ' ← active' : ''}`).join(', ')}`)
     lines.push(`- Left column: ${s.layout.left.map((p) => paneLabel(p)).join(', ') || '—'} · Right column: ${s.layout.right.map((p) => paneLabel(p)).join(', ') || '—'}`)
-    lines.push(`- Overlay: ${s.overlay?.id ?? 'none'} · shelf ${s.shelfOpen ? 'open' : 'closed'}`)
+    lines.push(`- Overlay: ${s.overlay?.id ?? 'none'}`)
     lines.push(`- Spec IDs on screen: ${visibleSpecIds().join(', ')}`, '')
   }
   if (o.ctx.picked && o.picked.length) {

@@ -2,15 +2,18 @@
 import { create } from 'zustand'
 import { mergeMacros } from '@shared/macros'
 import { setTexMacros } from '@/components/texMacros'
-import type { Clip, Item, Project, ProjectData, SaveOptions, TrailEvent } from '@shared/types'
+import { DEFAULT_RESEARCH, type Clip, type Item, type Project, type ProjectData, type ResearchSettings, type SaveOptions, type TrailEvent } from '@shared/types'
 import { log } from './logs'
+import { isFollow } from '@shared/journeys'
 
 interface DataState {
   data: ProjectData | null
   projects: Project[]
   error: string | null
-  /** item currently being read/browsed; default "opened from" for captures (O2) */
+  /** item currently being read/browsed (Around follows it; links are never made from it by guessing: links-v2) */
   current: string | null
+  /** Settings › Research (per computer) */
+  research: ResearchSettings
   load(): Promise<void>
   setCurrent(id: string | null): void
 }
@@ -20,11 +23,13 @@ export const useData = create<DataState>((set) => ({
   projects: [],
   error: null,
   current: null,
+  research: DEFAULT_RESEARCH,
   load: async () => {
     if (!window.millex) return set({ error: 'Browser preview: open the desktop app to use your files.' })
     try {
       const r = await window.millex.invoke<{ data: ProjectData; projects: Project[] }>('data:load')
       set({ data: r.data, projects: r.projects, error: null })
+      void window.millex.invoke<ResearchSettings>('research:get').then((research) => set({ research })).catch(() => undefined)
     } catch (e) {
       set({ error: (e as Error).message })
     }
@@ -40,6 +45,7 @@ export function installDataSync(): void {
   useData.subscribe((s) => s.data && setTexMacros(mergeMacros(s.data.macros?.global ?? {}, s.data.macros?.project ?? {})))
   window.millex?.on<ProjectData>('data:changed', async (data) => {
     useData.setState({ data })
+    void window.millex!.invoke<ResearchSettings>('research:get').then((research) => useData.setState({ research })).catch(() => undefined)
     const projects = await window.millex!.invoke<Project[]>('data:projects')
     useData.setState({ projects })
   })
@@ -86,11 +92,11 @@ export function paneFor(it: Item): 'reader' | 'browser' | 'notes' {
   return 'browser'
 }
 
-/** The current trail: walk back from the most recent event through "opened from" links. */
+/** How you got to the most recent open: walk back through the follows that led to it (P1.8; guessed links are gone). */
 export function currentTrail(trails: TrailEvent[]): string[] {
   if (!trails.length) return []
   const byItem = new Map<string, TrailEvent>()
-  for (const e of trails) byItem.set(e.item, e)
+  for (const e of trails) if (isFollow(e)) byItem.set(e.item, e)
   const chain: string[] = []
   let cur: string | undefined = trails[trails.length - 1].item
   while (cur && !chain.includes(cur) && chain.length < 12) {
@@ -100,8 +106,9 @@ export function currentTrail(trails: TrailEvent[]): string[] {
   return chain
 }
 
+/** Saves anything to the library. Linked only to what `opts.openedFrom` names, with a follow's `how` (links-v2). */
 export async function saveCapture(input: string, opts: SaveOptions = {}): Promise<Item> {
-  return api<Item>('ingest:save', input, { openedFrom: useData.getState().current ?? undefined, ...opts })
+  return api<Item>('ingest:save', input, opts)
 }
 
 export async function addClip(c: Omit<Clip, 'id' | 'created'>): Promise<Clip | undefined> {

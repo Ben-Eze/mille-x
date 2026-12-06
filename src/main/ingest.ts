@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises'
 import type { DetectResult, Item, SaveOptions } from '@shared/types'
 import { addMember, addTrail, allItems, currentProject, findDuplicate, getItem, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
 import { sameWork } from '@shared/dupes'
+import { isFollow } from '@shared/journeys'
 import { isAbs } from '@shared/paths'
 import { log } from './logger'
 
@@ -213,10 +214,15 @@ export async function downloadPdf(url: string, key: string): Promise<string | un
 
 // ------------------------------------------------------------------------------------------------ save
 
+/** The item a save was followed from, only when it really was a follow (links-v2: never what happened to be in focus). */
+const followedFrom = (opts: SaveOptions): string | undefined =>
+  opts.openedFrom && isFollow({ from: opts.openedFrom, how: opts.how ?? 'link', why: opts.why }) ? opts.openedFrom : undefined
+
 function attach(it: Item, opts: SaveOptions): Item {
   const p = currentProject()
   addMember(p.slug, it.id)
-  addTrail(p.slug, { item: it.id, from: opts.openedFrom, how: opts.how ?? (opts.openedFrom ? 'link' : 'capture') })
+  const from = followedFrom(opts)
+  addTrail(p.slug, from && from !== it.id ? { item: it.id, from, how: opts.how ?? 'link', why: opts.why } : { item: it.id, how: opts.how === 'open' || opts.how === 'phone' || opts.how === 'start' ? opts.how : 'capture' })
   return it
 }
 
@@ -225,7 +231,7 @@ export async function save(input: string, opts: SaveOptions = {}): Promise<Item>
   const d = detect(input)
   if (!d) throw new Error('Nothing to save')
   const project = currentProject()
-  const base = { openedFrom: opts.openedFrom, tags: opts.tags ?? [], note: opts.note, home: project.slug }
+  const base = { openedFrom: followedFrom(opts), tags: opts.tags ?? [], note: opts.note, home: project.slug }
 
   if (d.type === 'Snippet') return attach(putItem(newItem({ type: 'snippet', title: d.input.slice(0, 120), abstract: d.input, ...base })), opts)
 
@@ -343,7 +349,7 @@ export function addLocalFile(path: string, opts: SaveOptions = {}): Item {
   }
   const dup = findDuplicate({ file: toStoredPath(stored) })
   if (dup) return attach(dup, opts)
-  const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(stored), key: citeKey([], undefined, title), tags: opts.tags ?? [], openedFrom: opts.openedFrom, home: currentProject().slug }))
+  const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(stored), key: citeKey([], undefined, title), tags: opts.tags ?? [], openedFrom: followedFrom(opts), home: currentProject().slug }))
   log('info', 'O2', `added local file: ${basename(stored)}`)
   return attach(it, opts)
 }

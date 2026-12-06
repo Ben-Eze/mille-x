@@ -12,6 +12,7 @@ import { calEntries } from '@shared/calendar'
 import { shortWhen } from '@shared/when'
 import { Icon, type IconName } from '@/components/iconSet'
 import { entryIcon, useColours } from '@/components/calendar/CalParts'
+import { AroundMini } from './map/Around'
 
 /** Last snapshot of each web view, taken when it stops being visible (shown in side cards). */
 export const useThumbs = create<Record<string, string>>(() => ({}))
@@ -32,7 +33,11 @@ export function paneSubtitle(id: PaneId): string {
     case 'notes': return d?.notes.find((n) => n.name === p.notes.note)?.title ?? ''
     case 'code': return p.code.file.split(/[\\/]/).pop() ?? ''
     case 'claude': return p.claude.tab === 'code' ? 'Claude Code' : 'claude.ai'
-    case 'library': return p.library.view === 'web' ? `map · ${p.library.zoom}` : `${d?.items.length ?? 0} items`
+    case 'library': {
+      if (p.library.view !== 'web') return `${d?.items.length ?? 0} items`
+      const f = itemById(p.library.focus ?? useData.getState().current)
+      return p.library.lens === 'everything' ? 'map' : f ? `around ${shortLabel(f).split(' · ')[0]}` : 'around'
+    }
     case 'bib': return `${d?.items.filter((i) => i.key).length ?? 0} entries`
     case 'outputs': return `${d?.outputs.length ?? 0} files`
     case 'write': return 'Overleaf'
@@ -92,7 +97,8 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
         </div>
       )
     case 'library': {
-      // P2: the map view shows map nodes; the list and tree show titles
+      // P1.7: the Map view in a side column is Around the paper you're on (click a paper to open it)
+      if (p.library.view === 'web' && p.library.lens !== 'everything') return <AroundMini chosen={p.library.focus ?? null} />
       if (p.library.view === 'web') {
         const items = (data?.items ?? []).slice(0, 14)
         return (

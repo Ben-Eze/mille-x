@@ -40,8 +40,11 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
   computer; a full path from another computer (`C:\Users\…\code\mille-x\rom`) is read as the same place in this
   computer's code root, and stored relative the next time the project is saved.
 - `projects\<slug>\map.json` (node positions, groups/themes, manual links, accepted/dismissed suggestions)
-- `projects\<slug>\trails.json` (ordered opened-from events with time and method)
-- `projects\<slug>\shelf.json` + `clips\` (clip payloads, images)
+- `projects\<slug>\trails.json` (every open, in order: `{t, item, how}`, plus `from` + `why` when it was a follow:
+  `how` ∈ cited · link · search · quoted · picked; `why` = `{ref?, page?, url?, query?}`)
+- `projects\<slug>\activity.json` (`[start, end]` spans when mille-X was in use: a focused window and someone at the
+  computer; ticked each minute by main, kept 120 days; Journeys' session breaks)
+- `projects\<slug>\shelf.json` + `clips\` (the clipboard history: copies with their source, pinned ones; payloads, images)
 - `projects\<slug>\notes\*.md`, `ink\*.inklog` (change log), `outputs\…`
 - Per computer, outside the research root: `<appData>/mille-x-models/pix2text-mfr/` (P5.7 maths model, downloaded
   on first use, shared by the stable and Dev builds)
@@ -120,19 +123,25 @@ Easy wins may be pulled earlier (quick capture, download catch).
   ticket refs, and `@key` citations in notes; the other item's JSON goes to `items/.merged/`. *Get PDF* fetches a
   link-only item's PDF (the page's `citation_pdf_url`, the link itself, or arXiv).
 - Citation key `authorYEARword`; collision suffix a/b; never changes once cited.
-- "Opened from" defaults to the current focus item.
+- Links are never guessed (D29, links-v2): a save is linked to `openedFrom` only when `how` is a follow (cited, search,
+  quoted, picked, or link with a `why`); otherwise it's a capture of its own (`ingest.ts` `followedFrom`, `data.ts`
+  `addTrail`). Quick capture links only a passage selected in a paper (quoted) or an item you pick.
 - **Accept:** arXiv link → PDF at `papers\lam2023graphcast.pdf`, item JSON, member of current project, bib entry,
-  map node with opened-from edge, in < 5 s on a normal connection.
+  map node, in < 5 s on a normal connection.
 
 ### P3 · Browser, download catch, tab groups, YouTube
 - WebContentsView per tab in a shared persistent partition (`persist:mille-x`) so sign-ins persist.
-- Opened-from: track `did-start-navigation` / `new-window` from a parent tab or from Reader links.
+- Followed from: a link that opens a new tab inherits its page's item (`from`, `fromUrl`) and its search; links
+  followed in the same tab keep them; an address you type or a new tab starts afresh. A search page (Google, Scholar,
+  Bing, DuckDuckGo, arXiv, Semantic Scholar) sets the tab's `search`, so saving the result you click records
+  `search “…”`. P4.9 row shows what Save will link it to (× saves unlinked).
 - mille-X bar: page classifier (arXiv/DOI meta tags, `citation_*` meta, YouTube, GitHub) → status chip.
 - Download catch: `will-download` → if PDF, toast with [Add] / [Move to papers folder & add].
-- Tab groups: group id stored per tab; Trail grouping = root of the opened-from chain.
+- Tab groups: group id stored per tab; "Trail" grouping = root of the tab opener chain.
 - YouTube: player via the page itself; transcript panel from the page's caption track when available; clip =
   `{url, t, lines}`; notes anchored to `t`.
-- **Accept:** following three links from a paper produces one tab group and one trail; closing the group keeps items.
+- **Accept:** following three links from a paper produces one tab group and, once saved, three steps under the paper
+  in Journeys; closing the group keeps items.
 
 ### P4 · Reader
 - PDF.js viewer; highlights stored as sidecar `{page, rects, text, colour}`; ink layer from D1.
@@ -145,24 +154,48 @@ Easy wins may be pulled earlier (quick capture, download catch).
   computers. Items opened before the stamp existed fall back to their latest trail event that was an open (`open`,
   `link`, `cited`, `search`, `start`; not `capture` or `phone`). Merging keeps the later stamp. Pure helpers:
   `src/shared/opened.ts`, `pastWhen` in `src/shared/when.ts`.
-- **Accept:** hover [n] shows the right reference for arXiv-style papers; Open sets opened-from.
+- P4.9: following a citation (hover card or References) records `how: 'cited'`, `why: {ref: '[31]', page}` (the page
+  the citation was on, from the text layer). `components/FromChip.tsx` shows the latest follow to the item; × calls
+  `trail:unlink` (the event keeps the open, loses `from`; the item's `openedFrom` is cleared if it matched).
+- T.3 back / forward: `state/open.ts` keeps this session's opens (`useHistory`); a step reopens the item without
+  adding to the history, and the Reader's resume (P4.4) puts you back on the page.
+- **Accept:** hover [n] shows the right reference for arXiv-style papers; Open makes a step with `ref [n] · p. N`.
 
-### P1 · Map
-- Graph from items + links (opened-from, cites, manual). Layout: force/ELK with themes as compound groups; positions
-  saved once moved manually.
-- Semantic zoom: themes (clusters, user-named, auto-suggested by community detection on links), threads (named
-  trails), items, detail card.
-- Suggestions: items cited by ≥ 3 members (from parsed references) shown as ghosts; A/X.
-- Tree view: opened-from forest; List view: the Library table. The map is the Library's Map view (P2), not a pane.
-- **Accept:** 150 items readable at Themes; zooming one region keeps others collapsed.
+### P1 · Map, P1.7 Around, P1.8 Journeys
+- Every edge has a reason: *cites* (a PDF's reference list matched to a library item, `inLibrary`), *followed*
+  (trails.json follows, `isFollow`), notes that cite (`@key`), links you drew (map.json). Item.openedFrom is no
+  longer drawn (it's set only by follows now, and trails carry the same with a reason).
+- Reference index (`state/cites.ts`): the project's PDFs' reference lists, read in the background one at a time
+  (8 s after the data settles, 250 ms between PDFs, up to Settings › Research › refsMax), cached per computer in
+  localStorage keyed by item + file (rebuilt from the PDFs if lost). `useRefIndex()` gives `{refsOf, match, key}`.
+- Around (`shared/around.ts`, pure, tests/around.unit.mts): cites, cited by, came from / went to (follows, with how
+  and why), your links, Missing = this paper's references not in the library that ≥ missingMin of your papers cite.
+  Drawn by `panes/map/Around.tsx`: full view (click = re-centre, double-click = open) and `AroundMini` for a side
+  column (follows `useData.current`; click = open; + adds a Missing reference as cited from a paper that cites it).
+- Everything: themes as regions, foldable (`library.closed`); Missing ghosts at the bottom; [Around] in a paper's card.
+- Journeys (`shared/journeys.ts`, pure, tests/journeys.unit.mts): events sorted, split where the longest stretch
+  between two opens not covered by activity spans ≥ the session gap; each session a forest (an item once, where it
+  first came in; a follow hangs under its source when that's in the same session, else it's a root marked
+  "continued"). Names are map.json threads with id `s:<first event time>`.
+- links-v2 migration (`main/links.ts`, once per research root per computer, idempotent): trail events keep `from`
+  only when they're follows (old captures were stored as `link` with no reason, so they go); items keep
+  `openedFrom` only when a kept follow backs it; the old values go to `<research root>\.backups\links-v2-<time>.json`.
+- **Accept:** a paper followed from another shows the reason on its chip, in Journeys and on Around; a capture or a
+  Ctrl+K open links to nothing; Around of a paper with a PDF lists what it cites that you have.
 
-### SH · Shelf and O4 provenance
-- Clip = `{id, type, preview, payload, source: {itemId|url|pane, locator}, created, device}`.
-- Hover → renderer asks main to highlight source pane / passage / map node.
-- Clipboard catch: inside mille-X always; outside apps via clipboard polling with consent (Q7).
-- Send to: note (append embed), map (attach), Claude Code (paste into pty), claude.ai (paste into web view), iPad,
-  phone (sync).
-- **Accept:** clips persist across restart; hover highlights the exact passage when the source is open.
+### SH · Clipboard history and O4 provenance
+- Clip = `{id, tag, text, src, srcItem?, srcPane?, page?, url?, locator?, created, pinned?, device?}`.
+- Catch: a capture-phase `copy` / `cut` listener (`state/clips.ts`) reads what went onto the clipboard and adds it with
+  its source (the Reader's paper + page from the text layer, the note, the code file). Other apps: never (Q7).
+  Same text again moves to the top; unpinned ones beyond Settings › Research › historySize are dropped (`addClip`).
+- Ctrl+⇧+V (`overlays/Clips.tsx`): remembers what had focus; a pick writes the clipboard, gives focus back and asks
+  main to paste (`clipboard:paste`: `webContents.paste()` into the page whose key opened it if it came from an
+  embedded page, else into the window).
+- P5.11: the last copy is remembered; Notes' paste handler swaps a matching paste for `quoteMarkdown()` when it came
+  from a paper with a citation key (not from the history, not in code/maths).
+- Hover → the source pane / passage / map node glows (O4).
+- **Accept:** copies persist across restart; Ctrl+⇧+V then 3 pastes the third copy where the cursor was, also in the
+  Claude terminal and in Overleaf.
 
 ### P5 · Notes
 - CodeMirror 6 or Milkdown/TipTap with markdown source as truth; KaTeX for maths.
@@ -188,7 +221,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 ### P8 · Claude
 - Claude Code: node-pty spawns the user's shell in the project's code folder; [New session] runs `claude`; user logs
   in once with their plan. Never set API keys.
-- CONTEXT.md generator: selected checklist → markdown with trail, item metadata + PDF paths + highlights, clips,
+- CONTEXT.md generator: selected checklist → markdown with how you got here (the follows), item metadata + PDF paths + highlights, clips,
   open note, last caught claude.ai reply. Written to the code folder (and gitignored by default).
 - claude.ai: WebContentsView; [Catch reply] reads the clipboard after the user copies a reply (no scraping).
 - **Accept:** hand-over + a one-line prompt is enough for Claude Code to know the context.
@@ -199,7 +232,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - VS Code extension (small, local VSIX): reports workspace → mille-X via localhost; command "Clip selection to
   mille-X shelf".
 - Repo items: clone into code root on request.
-- **Accept:** clip in VS Code appears on the shelf within a second.
+- **Accept:** clip in VS Code appears in the clipboard history within a second.
 
 ### P7 / P9 · Write and bibliography
 - Bibliography generated from items cited/used in the project; BibTeX writer + CSL (citeproc-js) for APA/IEEE/

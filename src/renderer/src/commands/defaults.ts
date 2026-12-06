@@ -8,8 +8,9 @@ import { deckEditing } from '@/panes/outputs/DeckEditor'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
-import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
-import { openItem } from '@/state/open'
+import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
+import { stepHistory } from '@/state/open'
+import { selectionInPaper } from '@/state/clips'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import { openLinkEditor } from '@/panes/notes/NoteMenus'
@@ -62,8 +63,9 @@ export function registerDefaults(): void {
   const activeReaderScroll = (): HTMLElement | null => document.querySelector<HTMLElement>('.pane.in-focus.active [data-reader-scroll]') ?? document.querySelector<HTMLElement>('[data-reader-scroll]')
   let lastClosed: PaneId[] = []
   cmds.push(
-    { id: 'pane.cycleNext', title: 'Next pane into focus', group: 'Panes', keys: ['Ctrl+Right'], spec: 'ST', run: () => S().cycle(1) },
-    { id: 'pane.cyclePrev', title: 'Previous pane into focus', group: 'Panes', keys: ['Ctrl+Left'], spec: 'ST', run: () => S().cycle(-1) },
+    // Ctrl+← → are back / forward (T.3); cycling panes through focus moved to Ctrl+Tab (5 Dec 2026)
+    { id: 'pane.cycleNext', title: 'Next pane into focus', group: 'Panes', keys: ['Ctrl+Tab'], spec: 'ST', run: () => S().cycle(1) },
+    { id: 'pane.cyclePrev', title: 'Previous pane into focus', group: 'Panes', keys: ['Ctrl+Shift+Tab'], spec: 'ST', run: () => S().cycle(-1) },
     { id: 'zone.next', title: 'Move to next zone', group: 'Panes', keys: ['Ctrl+Shift+Right'], spec: 'ST.4', run: () => S().moveZone(1) },
     { id: 'zone.prev', title: 'Move to previous zone', group: 'Panes', keys: ['Ctrl+Shift+Left'], spec: 'ST.4', run: () => S().moveZone(-1) },
     { id: 'pane.toSide', title: 'Send pane to side column', group: 'Panes', keys: ['Ctrl+W'], spec: 'ST', run: () => S().sendToSide() },
@@ -123,7 +125,14 @@ export function registerDefaults(): void {
   const browserCmd = (cmd: string): void => void window.dispatchEvent(new CustomEvent('millex:browser-cmd', { detail: cmd }))
   const cur = (): Item | undefined => itemById(useData.getState().current)
   cmds.push(
-    { id: 'capture.quick', title: 'Quick capture', group: 'Capture', keys: ['Ctrl+Shift+Space'], leader: 'c', spec: 'O2', run: () => S().open('capture') },
+    {
+      // O2 · with text selected in a paper, the capture is that passage, quoted from the paper (links-v2)
+      id: 'capture.quick', title: 'Quick capture', group: 'Capture', keys: ['Ctrl+Shift+Space'], leader: 'c', spec: 'O2',
+      run: () => {
+        const q = selectionInPaper()
+        S().open(q ? { id: 'capture', props: { value: q.text, quoted: { item: q.item, page: q.page } } } : 'capture')
+      }
+    },
     {
       id: 'item.save', title: 'Save to library', group: 'Capture', keys: ['Ctrl+S'], spec: 'P3.3',
       run: () => {
@@ -134,19 +143,20 @@ export function registerDefaults(): void {
       }
     },
     {
-      id: 'clip', title: 'Clip selection → shelf', group: 'Capture', keys: ['Ctrl+Shift+C'], spec: 'SH',
+      // SH.3 · copy and pin: stays in the clipboard history however much you copy after it
+      id: 'clip', title: 'Copy and pin to the clipboard history', group: 'Capture', keys: ['Ctrl+Shift+C'], leader: 's p', spec: 'SH.3',
       run: () => {
         const a = activePane() ?? 'notes'
         if (typeOf(a) === 'browser') return browserCmd('clip')
         const sel = window.getSelection()?.toString().trim()
         if (!sel) return S().toast('Select some text first', 'info')
         const it = cur()
-        S().addClip({ tag: typeOf(a) === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : paneLabel(a), srcPane: a, srcItem: it?.id })
-        S().toast('Clipped to the shelf', 'ok')
+        void api('clipboard:write', sel)
+        S().addClip({ tag: typeOf(a) === 'code' ? 'CODE' : 'TEXT', text: sel, src: it ? shortLabel(it) : paneLabel(a), srcPane: a, srcItem: it?.id, pinned: true })
+        S().toast('Copied and pinned', 'ok')
       }
     },
-    { id: 'shelf.paste', title: 'Paste from shelf (1–9 picks)', group: 'Capture', keys: ['Ctrl+Shift+V'], leader: 's v', spec: 'SH', run: () => useStore.setState({ shelfOpen: true }) },
-    { id: 'shelf.toggle', title: 'Open / close shelf', group: 'Capture', keys: ['Ctrl+Shift+B'], leader: 's s', spec: 'SH.4', run: () => useStore.setState((s) => ({ shelfOpen: !s.shelfOpen })) },
+    { id: 'clips.history', title: 'Clipboard history (1–9 pastes)', group: 'Capture', keys: ['Ctrl+Shift+V'], leader: 's v', spec: 'SH', run: () => S().open('clips') },
     {
       id: 'send.ipad', title: 'Send to iPad', group: 'Capture', keys: ['Ctrl+I'], spec: 'D1',
       run: () => {
@@ -246,21 +256,15 @@ export function registerDefaults(): void {
   )
 
   // ---------------------------------------------------------------- research
-  const trailStep = (dir: -1 | 1): void => {
-    const chain = currentTrail(useData.getState().data?.trails ?? [])
-    const i = chain.indexOf(useData.getState().current ?? chain[chain.length - 1])
-    const it = itemById(chain[i + dir])
-    if (it) openItem(it, { how: 'open' })
-  }
+  const step = (dir: -1 | 1) => () => void (stepHistory(dir) || S().toast(dir < 0 ? 'Nothing to go back to' : 'Nothing further on', 'info'))
   cmds.push(
     { id: 'palette', title: 'Search or run a command', group: 'Research', keys: ['Ctrl+K'], spec: 'O1', run: () => S().open('palette') },
     // P4.8: the Reader's paper switcher, from anywhere (opens the Reader if needed)
     { id: 'reader.switch', title: 'Switch paper', group: 'Research', keys: ['Ctrl+O'], leader: 'r s', spec: 'P4.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent('millex:reader-switch')), 60) } },
-    { id: 'trail.back', title: 'Trail: back', group: 'Research', keys: ['Ctrl+['], leader: 't b', spec: 'T.3', run: () => trailStep(-1) },
-    { id: 'trail.forward', title: 'Trail: forward', group: 'Research', keys: ['Ctrl+]'], spec: 'T.3', run: () => trailStep(1) },
-    { id: 'trail.open', title: 'Show current trail', group: 'Research', leader: 't t', spec: 'O3', run: () => S().open({ id: 'trail' }) },
-    { id: 'trail.name', title: 'Name this thread', group: 'Research', leader: 't n', spec: 'O3', run: () => S().open({ id: 'trail', props: { naming: true } }) },
-    { id: 'trail.map', title: 'Show trail on map', group: 'Research', leader: 't m', spec: 'O3', run: () => { ensureOpen('library'); S().setPane('library', { view: 'web', focusTrail: true, zoom: 'Threads' }) } },
+    { id: 'nav.back', title: 'Back (to the paper and page you left)', group: 'Research', keys: ['Ctrl+Left', 'Ctrl+['], leader: 't b', spec: 'T.3', run: step(-1) },
+    { id: 'nav.forward', title: 'Forward', group: 'Research', keys: ['Ctrl+Right', 'Ctrl+]'], leader: 't f', spec: 'T.3', run: step(1) },
+    { id: 'journeys.open', title: 'Journeys: what you followed, by session', group: 'Research', leader: 't t', spec: 'P1.8', run: () => { ensureOpen('library'); S().setPane('library', { view: 'journeys' }) } },
+    { id: 'map.around', title: 'Map: around this paper', group: 'Research', leader: 't m', spec: 'P1.7', run: () => { ensureOpen('library'); S().setPane('library', { view: 'web', lens: 'around', focus: null }) } },
     {
       id: 'map.add', title: 'Add to map', group: 'Research', keys: ['Ctrl+M'], spec: 'P1',
       run: () => {
@@ -302,12 +306,12 @@ export function registerDefaults(): void {
   cmds.push(
     { id: 'claude.handover', title: 'Hand over context', group: 'Claude', keys: ['Ctrl+Shift+H'], leader: 'k h', spec: 'P8.4', run: () => { ensureOpen('claude'); S().setPane('claude', { ctxOpen: true, tab: 'code' }) } },
     {
-      id: 'claude.catch', title: 'Catch reply → shelf', group: 'Claude', keys: ['Ctrl+Shift+R'], leader: 'k r', spec: 'P8.4',
+      id: 'claude.catch', title: 'Catch reply → clipboard history', group: 'Claude', keys: ['Ctrl+Shift+R'], leader: 'k r', spec: 'P8.4',
       run: async () => {
         const t = (await api<string>('clipboard:read')).trim()
         if (!t) return S().toast('Copy Claude’s reply first (the copy button under the reply), then Ctrl+Shift+R', 'info')
         S().addClip({ tag: 'CLAUDE', text: t.slice(0, 4000), src: S().panes.claude.tab === 'web' ? 'claude.ai' : 'Claude Code', srcPane: 'claude' })
-        S().toast('Reply caught to the shelf', 'ok')
+        S().toast('Reply caught to the clipboard history', 'ok')
       }
     },
     {
@@ -443,15 +447,12 @@ export function registerDefaults(): void {
   // ---------------------------------------------------------------- pane keys (when not typing)
   // P2 Library, with the map (P1) as its Map view: zoom keys apply there
   const lib = (patch: Partial<PaneStates['library']>) => () => S().setPane('library', patch)
-  const zoom = (z: PaneStates['library']['zoom']) => lib({ view: 'web', zoom: z })
   cmds.push(
-    { id: 'map.zoom1', title: 'Library map: Themes', group: 'Pane keys', keys: ['1'], scope: 'library', spec: 'P1.2', run: zoom('Themes') },
-    { id: 'map.zoom2', title: 'Library map: Threads', group: 'Pane keys', keys: ['2'], scope: 'library', spec: 'P1.2', run: zoom('Threads') },
-    { id: 'map.zoom3', title: 'Library map: Items', group: 'Pane keys', keys: ['3'], scope: 'library', spec: 'P1.2', run: zoom('Items') },
+    { id: 'map.lensAround', title: 'Library map: Around this paper', group: 'Pane keys', keys: ['A'], scope: 'library', spec: 'P1.7', run: lib({ view: 'web', lens: 'around' }) },
+    { id: 'map.lensAll', title: 'Library map: Everything', group: 'Pane keys', keys: ['E'], scope: 'library', spec: 'P1.2', run: lib({ view: 'web', lens: 'everything' }) },
     { id: 'map.web', title: 'Library: Map view', group: 'Pane keys', keys: ['M'], leader: 'p m', scope: 'library', spec: 'P1.1', run: () => { ensureOpen('library'); lib({ view: 'web' })() } },
-    { id: 'map.tree', title: 'Library: Tree view', group: 'Pane keys', keys: ['T'], scope: 'library', spec: 'P1.1', run: lib({ view: 'tree' }) },
+    { id: 'map.journeys', title: 'Library: Journeys view', group: 'Pane keys', keys: ['J'], scope: 'library', spec: 'P1.8', run: lib({ view: 'journeys' }) },
     { id: 'map.list', title: 'Library: List view', group: 'Pane keys', keys: ['L'], scope: 'library', spec: 'P1.1', run: lib({ view: 'list' }) },
-    { id: 'map.trail', title: 'Library map: focus trail', group: 'Pane keys', keys: ['F'], scope: 'library', spec: 'P1.4', run: () => S().setPane('library', { view: 'web', focusTrail: !S().panes.library.focusTrail }) },
     { id: 'reader.highlight', title: 'Reader: highlight selection', group: 'Pane keys', keys: ['H'], scope: 'reader', spec: 'P4.1', run: () => void window.dispatchEvent(new CustomEvent('millex:reader-highlight')) },
     { id: 'reader.note', title: 'Reader: notes', group: 'Pane keys', keys: ['N'], scope: 'reader', spec: 'P4.6', run: () => S().setPane('reader', { tab: 'notes', side: true }) },
     { id: 'reader.refs', title: 'Reader: references', group: 'Pane keys', keys: ['R'], scope: 'reader', spec: 'P4.5', run: () => S().setPane('reader', { tab: 'refs', side: true }) },

@@ -109,9 +109,9 @@ listed, with the reason.
 | D4 | Split screen | Snap zones on drag, "fill the rest" picker with number keys, 8 presets, dividers, saved layouts (Ctrl+1…9) | Better than Windows snap |
 | D5 | Cutouts | Native panes only (Map, Reader, Notes, Library, Bibliography, Outputs); over embedded panes they become a split | Embedded web pages can't reflow |
 | D6 | Tabs | Tab groups; only the active group's tabs shown at readable width; group by Trail (default), Type, Site or Manual; Tree view | The user hates long tab rows |
-| D7 | Focus mode | F11 hides rail, side columns, shelf, top bar; split panes stay | The user's request |
+| D7 | Focus mode | F11 hides rail, side columns, top bar; split panes stay | The user's request |
 | D8 | Keyboard | Every action has a key; Ctrl+K palette; Ctrl+Space leader menu; Ctrl+/ cheat sheet; learning hints; keymap.json; optional Vim keys | "1000x researcher" |
-| D9 | Claude | Claude Code = the `claude` CLI in an embedded terminal, logged in with the user's plan. claude.ai = embedded web view. Hand-off via generated CONTEXT.md and the shelf. **No API / Agent SDK calls.** | Subscription only |
+| D9 | Claude | Claude Code = the `claude` CLI in an embedded terminal, logged in with the user's plan. claude.ai = embedded web view. Hand-off via generated CONTEXT.md and the clipboard history (SH). **No API / Agent SDK calls.** | Subscription only |
 | D10 | Phone Claude | Claude app on phone → copy → mille-X phone capture/shelf | Claude Code on phone runs in the cloud, not on local files |
 | D11 | Sources | arXiv/DOI, local PDFs, web pages (incl. LinkedIn), YouTube (transcript, timestamped clips, notes at time), GitHub repos, local code, markdown/text | The user added YouTube later |
 | D12 | Storage | Two roots chosen once: research root in OneDrive (papers pool, web, inbox, projects) and code root D:\mille-x (git). Existing repos are linked, not moved. Code never in OneDrive | The user's answer; OneDrive is slow and conflict-prone for code |
@@ -131,7 +131,8 @@ listed, with the reason.
 | D26 | Cost | Everything free on Windows (Electron, Node, SQLite, PDF.js, Monaco, xterm.js, Tailscale personal, PWAs, Shortcuts); only Claude plan | The user's constraint |
 | D28 | Image → LaTeX (P5.7) | Read locally first with Pix2Text-MFR (MIT, ONNX in a WebAssembly worker), downloaded on first use (118 MB, per computer, pinned revision + SHA-256, not in the install or OneDrive); it says when it isn't sure. **Ask Claude** runs the `claude` CLI in print mode (`claude -p`, Read tool only, throwaway folder, no API key) with the user's Claude plan | The user's choice (3 Dec 2026): free and offline by default, Claude as the backup; printed maths first (handwriting later; TexTeller is the stronger model to switch to) |
 | D27 | Board (P11) | Jira-lite board in mille-X: 4 fixed columns, one .md per ticket in the project, keys linked to commits, starred tickets in the top bar (T.7), new ticket from anywhere (O9) and from the phone; no assignees, sprints, points or epics | The user's request (30 Nov 2026): a research-to-code todo flow, not a team tracker |
-| D28 | Library and Map | One pane: the Map (P1) is the Library's Map view beside List and Tree; one item per work, with a link, a PDF or both (P2.5), duplicates merged on request | The user's request (3 Dec 2026): the Map's list duplicated the Library, and the same paper turned up twice (online PDF + download) |
+| D28 | Library and Map | One pane: the Map (P1) is the Library's Map view beside List and Journeys (D29); one item per work, with a link, a PDF or both (P2.5), duplicates merged on request | The user's request (3 Dec 2026): the Map's list duplicated the Library, and the same paper turned up twice (online PDF + download) |
+| D29 | Links by following, not guessing (T.3, SH, P1.7, P1.8, P4.9, P5.11) | A link between two items is made only by a follow (a citation, a link in a PDF or on a page, a search result, a quote, or an item you pick), with its reason shown (`ref [31] · p. 7`); never from what happened to be in focus. The trail crumbs and panel became back / forward (Ctrl+← →; pane cycling moved to Ctrl+Tab) and **Journeys** (sessions split after 45 min away from mille-X, changeable in Settings › Research). The shelf bar became a **clipboard history** on Ctrl+⇧+V; a Reader copy pasted into a note is a quote with `[@key, p. n]`. The Map became **Around** (one paper: cites, cited by, follows, Missing; also a live side pane following the Reader) and **Everything** (foldable topics) instead of four zoom levels. Guessed links already stored were removed once (backup in `.backups\`) | The user's request (5 Dec 2026): "I don't use the clipboard and trail; they get in the way, linking stuff that shouldn't be"; the web view could be useful, especially in a side pane that depends on the current paper. Designed from six user stories (artifact: https://claude.ai/artifact/MeRixiUmPuEnUdCH93UwJx) |
 
 ## 4. Open questions (still the user's call)
 
@@ -139,12 +140,12 @@ listed, with the reason.
   chip stacks below.
 - **Q4 Annotations:** sidecar (default) or written into the PDF?
 - **Q5 Code pane:** light embedded editor + Open in VS Code (default) or full embedded VS Code (code-server)?
-- **Q6 Map default view:** Web at Threads zoom (default), Tree, or last used?
-- **Q7 Shelf capture:** auto-catch copies inside mille-X and ask for other apps (default), or catch everything?
+- **Q6 Map default view:** ~~Web at Threads zoom~~ answered by D29: Around the paper you're reading (Everything one key away).
+- **Q7 Clipboard capture:** answered by D29: copies inside mille-X go into the clipboard history with their source; other apps are never caught.
 - **Q8 Look:** dark IDE-like (default) or light paper-like?
 - **Q9 Video:** any other ideas from the desktop-interfaces talk (Claude couldn't watch it).
 - **Q10 Cutouts:** is "native panes only" the right line?
-- **Q11 Tab grouping default:** by trail (default), type or site?
+- **Q11 Tab grouping default:** by the page a tab was opened from ("Trail" in the menu; default), type or site?
 
 When a question is unanswered, build the default and keep it easy to change.
 

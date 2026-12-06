@@ -3,8 +3,9 @@
 // Highlights and notes are sidecar files (annotations/<item>.json); the PDF is never modified.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
-import type { AnnObject, Annotations, Highlight, Item } from '@shared/types'
+import type { AnnObject, Annotations, Highlight, Item, TrailWhy } from '@shared/types'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
+import { FromChip, followTo } from '@/components/FromChip'
 import { useStore } from '@/state/store'
 import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { openItem, openUrl, recordOpen } from '@/state/open'
@@ -505,7 +506,8 @@ export function Reader(): ReactNode {
     <>
       <PaneHeader
         title={<PaperSwitcher it={it} mine={mine} onPick={pick} />}
-        chip={file ? pretty(file) : it.url}
+        chip={followTo(it.id, data?.trails ?? []) ? undefined : file ? pretty(file) : it.url}
+        extra={<FromChip id={it.id} />}
         spec="P4"
         more={[
           { label: 'Open in default PDF app', run: () => api('item:openExternal', it.id) },
@@ -904,7 +906,7 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
           {COLOURS.map((c) => (
             <span key={c} className="sw" style={{ background: c }} title="Highlight" onClick={() => { onHighlight(c); setSelBar(null) }} />
           ))}
-          <button className="btn sm" title="Clip to the shelf" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="scissors" label="Clip" size={13} /></button>
+          <button className="btn sm" title="Copy and pin to the clipboard history · Ctrl+Shift+C" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="pin" label="Pin" size={13} /></button>
           <button className="btn sm" onClick={async () => { const t = window.getSelection()?.toString().trim(); if (t) { const name = await api<string>('notes:create', `Notes · ${shortLabel(item)}`, `> ${t}\n> — @${item.key ?? ''}, p.\n\n`); useStore.getState().setPane('notes', { note: name, preview: false }); useStore.getState().openPane('notes', 'beside') } setSelBar(null) }} title="Quote it in a new note"><IconText icon="pencil" label="Note" size={13} /></button>
         </div>
         )
@@ -1152,14 +1154,17 @@ const GroupChips = ({ groups }: { groups?: string[] }): ReactNode =>
     </span>
   ) : null
 
-async function openRef(r: Ref, from: Item): Promise<void> {
+/** P4.9 · following a reference records why: "[31]", and the page the citation was on when it's known. */
+const refWhy = (r: Ref, page?: number): TrailWhy => ({ ref: `[${r.n}]`, ...(page ? { page } : {}) })
+
+async function openRef(r: Ref, from: Item, page?: number): Promise<void> {
   const s = useStore.getState()
   const id = r.arxiv ? `arXiv:${r.arxiv}` : r.doi ? `doi:${r.doi}` : null
   if (id) {
     s.toast('Fetching the reference…', 'info')
     try {
-      const it = await saveCapture(id, { openedFrom: from.id, how: 'cited' })
-      openItem(it, { from: from.id, how: 'cited' })
+      const it = await saveCapture(id, { openedFrom: from.id, how: 'cited', why: refWhy(r, page) })
+      openItem(it, { from: from.id, how: 'cited', why: refWhy(r, page) })
     } catch (e) {
       s.toast((e as Error).message, 'warn')
     }
@@ -1176,6 +1181,8 @@ interface CiteAt {
   /** the citation's box on screen */
   box: { left: number; top: number; width: number; height: number }
   key: string
+  /** the page the citation is on */
+  page?: number
 }
 
 const citeNums = (inner: string): number[] =>
@@ -1201,7 +1208,8 @@ function citationAt(x: number, y: number): CiteAt | null {
     const b = r.getBoundingClientRect()
     // caretRangeFromPoint snaps to the nearest character: make sure the pointer is really over the citation.
     if (x < b.left - 2 || x > b.right + 2 || y < b.top - 2 || y > b.bottom + 2) return null
-    return { nums: citeNums(m[1]), box: { left: b.left, top: b.top, width: b.width, height: b.height }, key: `${b.left.toFixed(0)},${b.top.toFixed(0)}` }
+    const page = Number((node.parentElement?.closest('[data-page]') as HTMLElement | null)?.dataset.page) || undefined
+    return { nums: citeNums(m[1]), box: { left: b.left, top: b.top, width: b.width, height: b.height }, key: `${b.left.toFixed(0)},${b.top.toFixed(0)}`, page }
   }
   return null
 }
@@ -1269,8 +1277,8 @@ function CiteCard({ cite, refs, item, onEnter, onLeave }: { cite: CiteAt; refs: 
             <div className="row-flex" style={{ gap: 6 }}>
               <span style={{ fontSize: 10.5, color: lib ? 'var(--green)' : 'var(--muted)' }}>{lib ? '✓ In library' : 'Not in library'}</span>
               <span className="grow" />
-              <button className="btn sm" onClick={() => (lib ? openItem(lib, { from: item.id, how: 'cited' }) : openRef(r, item))}>Open</button>
-              {!lib && (r.arxiv || r.doi) && <button className="btn sm" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited' }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
+              <button className="btn sm" onClick={() => (lib ? openItem(lib, { from: item.id, how: 'cited', why: refWhy(r, cite.page) }) : openRef(r, item, cite.page))}>Open</button>
+              {!lib && (r.arxiv || r.doi) && <button className="btn sm" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited', why: refWhy(r, cite.page) }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
             </div>
           </div>
         )
@@ -1343,11 +1351,11 @@ function SidePanel({ tab, onTab, onHide, refs, ann, onAnn, item, onGo }: { tab: 
               <div key={r.n} style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px 12px', borderBottom: '1px solid var(--line-soft)', fontSize: 11.5, lineHeight: 1.4 }}>
                 <span style={{ userSelect: 'text' }}><span className="muted">[{r.n}]</span> {r.text.slice(0, 260)}</span>
                 {lib ? (
-                  <span style={{ fontSize: 11, color: 'var(--green)', cursor: 'pointer' }} onClick={() => openItem(lib, { from: item.id, how: 'cited' })}>✓ In library · open</span>
+                  <span style={{ fontSize: 11, color: 'var(--green)', cursor: 'pointer' }} onClick={() => openItem(lib, { from: item.id, how: 'cited', why: refWhy(r) })}>✓ In library · open</span>
                 ) : (
                   <div className="row-flex">
                     <button className="btn sm" onClick={() => openRef(r, item)}>Open</button>
-                    {(r.arxiv || r.doi) && <button className="btn sm" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited' }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
+                    {(r.arxiv || r.doi) && <button className="btn sm" onClick={() => saveCapture(r.arxiv ? `arXiv:${r.arxiv}` : `doi:${r.doi}`, { openedFrom: item.id, how: 'cited', why: refWhy(r) }).then((x) => useStore.getState().toast(`Saved ${shortLabel(x)}`, 'ok'))}>Save</button>}
                     {r.arxiv && <span className="muted" style={{ fontSize: 10 }}>arXiv</span>}
                     {r.doi && !r.arxiv && <span className="muted" style={{ fontSize: 10 }}>DOI</span>}
                   </div>

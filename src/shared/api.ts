@@ -32,6 +32,10 @@ export interface AppConfig {
   /** DS.3 · which Tailscale gives the secure address: the installed app, or mille-X's own without admin (and the
    *  folder holding its tailscale + tailscaled, if you chose one) */
   tailscale?: { mode?: 'app' | 'userspace'; dir?: string }
+  /** Settings › Research: session gap, clipboard history, quotes, Missing (ResearchSettings; defaults fill the rest) */
+  research?: Partial<import('./types').ResearchSettings>
+  /** links-v2 (5 Dec 2026): guessed links removed from this research root's trails and items (once; a backup is kept) */
+  linksV2?: string
 }
 
 export interface RootSuggestions {

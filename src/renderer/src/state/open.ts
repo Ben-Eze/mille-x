@@ -1,21 +1,50 @@
-// Opening things: routes an item to the right pane, sets it as the current item, records the trail.
-import type { Item, TrailHow } from '@shared/types'
+// Opening things: routes an item to the right pane, sets it as the current item, records the open (and, for a follow,
+// the link with its reason: links-v2), and keeps the ← → history (T.3).
+import { create } from 'zustand'
+import type { Item, TrailHow, TrailWhy } from '@shared/types'
 import { useStore } from './store'
-import { api, paneFor, useData } from './data'
+import { api, itemById, paneFor, useData } from './data'
 
 export interface OpenOptions {
   beside?: boolean
   /** ST.5: open in a new copy of the pane, beside the current one (Shift+click / middle-click) */
   newCopy?: boolean
-  /** item this was opened from (creates the opened-from link that builds the map) */
+  /** the item this was followed from: kept only with a follow's `how` (cited, link + why, search, quoted, picked) */
   from?: string
   how?: TrailHow
+  /** P4.9 · why: the citation, the page, the search… */
+  why?: TrailWhy
+  /** a ← → step: don't add to the history */
+  step?: boolean
+}
+
+/** T.3 · back / forward through what you've opened this session (Ctrl+← →, also Ctrl+[ ]). The Reader reopens a paper
+ *  where you left it (P4.4), so stepping back lands on the page you were reading. */
+export const useHistory = create<{ list: string[]; at: number }>(() => ({ list: [], at: -1 }))
+
+function remember(id: string): void {
+  const { list, at } = useHistory.getState()
+  if (list[at] === id) return
+  const next = [...list.slice(0, at + 1), id].slice(-200)
+  useHistory.setState({ list: next, at: next.length - 1 })
+}
+
+export function stepHistory(dir: -1 | 1): boolean {
+  const { list, at } = useHistory.getState()
+  let i = at + dir
+  while (i >= 0 && i < list.length && !itemById(list[i])) i += dir // skip things since removed
+  const it = itemById(list[i])
+  if (!it) return false
+  useHistory.setState({ at: i })
+  openItem(it, { how: 'open', step: true })
+  return true
 }
 
 export function openItem(it: Item, o: OpenOptions = {}): void {
   const s = useStore.getState()
   const pane = paneFor(it)
   useData.getState().setCurrent(it.id)
+  if (!o.step) remember(it.id)
   if (o.newCopy && pane !== 'browser') {
     s.newCopy(pane, 'beside', pane === 'reader' ? { doc: it.id } : pane === 'notes' ? { note: '' } : {})
     recordOpen(it, o)
@@ -30,8 +59,9 @@ export function openItem(it: Item, o: OpenOptions = {}): void {
 }
 
 /** Records an open: the trail event, which also stamps the item's Last opened (P2.3 / P4.8). */
-export function recordOpen(it: Item, o: Pick<OpenOptions, 'from' | 'how'> = {}): void {
-  if (window.millex) void api('trail:add', { item: it.id, from: o.from, how: o.how ?? (o.from ? 'link' : 'open') })
+export function recordOpen(it: Item, o: Pick<OpenOptions, 'from' | 'how' | 'why' | 'step'> = {}): void {
+  if (!o.step) remember(it.id)
+  if (window.millex) void api('trail:add', o.from ? { item: it.id, from: o.from, how: o.how ?? 'link', why: o.why } : { item: it.id, how: o.how === 'start' ? 'start' : 'open' })
 }
 
 /** Open a URL in a browser tab (the Browser pane listens for this). */

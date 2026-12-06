@@ -66,15 +66,52 @@ export interface Project {
   colour?: string
 }
 
-export type TrailHow = 'start' | 'cited' | 'link' | 'search' | 'capture' | 'open' | 'phone'
+/** How an item was opened. A link (`from`) is only made by a follow: cited (a reference in a paper), link (a link in a
+ *  PDF or on a page), search (a result of a search in the Browser), quoted (captured with text selected in the source)
+ *  or picked (you chose it in Quick capture). `open`, `capture`, `phone` and `start` never carry a `from` any more
+ *  (they used to, guessed from what was in focus: removed by the links-v2 migration). */
+export type TrailHow = 'start' | 'cited' | 'link' | 'search' | 'quoted' | 'picked' | 'capture' | 'open' | 'phone'
 
-/** projects/<slug>/trails.json: append-style log of opened-from events */
+/** P4.9 · why a link exists, shown on its "from" chip and in Journeys */
+export interface TrailWhy {
+  /** the citation as it appears in the source, "[31]" */
+  ref?: string
+  /** page of the source where the citation, link or quote was */
+  page?: number
+  /** the page it was followed from (Browser) */
+  url?: string
+  /** the search it was a result of */
+  query?: string
+}
+
+/** projects/<slug>/trails.json: append-style log of opens; `from` + `why` when the open was a follow */
 export interface TrailEvent {
   t: string
   item: string
   from?: string
   how: TrailHow
+  why?: TrailWhy
 }
+
+/** projects/<slug>/activity.json: spans of time mille-X was in use (a focused window and someone at the computer),
+ *  [startISO, endISO]. Journeys (P1.8) start a new session only after a long enough stretch outside these. */
+export type ActivitySpan = [string, string]
+
+/** Settings › Research (per computer, AppConfig.research) */
+export interface ResearchSettings {
+  /** P1.8 · minutes away from mille-X that end a reading session */
+  sessionGap: number
+  /** SH · how many recent copies the clipboard history keeps (pinned ones are kept as well) */
+  historySize: number
+  /** P5.11 · Ctrl+V of a copy from the Reader into a note pastes a quote with its citation */
+  quotePaste: boolean
+  /** P1.7 · a reference counts as "Missing" when at least this many of your papers cite it */
+  missingMin: number
+  /** P1.7 · how many of the project's PDFs to read reference lists from (in the background, cached per computer) */
+  refsMax: number
+}
+
+export const DEFAULT_RESEARCH: ResearchSettings = { sessionGap: 45, historySize: 30, quotePaste: true, missingMin: 2, refsMax: 80 }
 
 export type ClipTag = 'TEXT' | 'LINK' | 'VIDEO' | 'CODE' | 'PHONE' | 'CLAUDE' | 'IMG' | 'MATH'
 
@@ -89,6 +126,8 @@ export interface Clip {
   url?: string
   /** e.g. page number, file:line, video seconds */
   locator?: string
+  /** the page of srcItem it was copied from (Reader) */
+  page?: number
   created: string
   pinned?: boolean
   device?: 'laptop' | 'phone' | 'ipad'
@@ -204,6 +243,8 @@ export interface ProjectData {
   project: Project
   items: Item[]
   trails: TrailEvent[]
+  /** when mille-X was in use (Journeys' session breaks) */
+  activity: ActivitySpan[]
   shelf: Clip[]
   map: MapState
   notes: NoteMeta[]
@@ -231,6 +272,8 @@ export interface SaveOptions {
   tags?: string[]
   note?: string
   how?: TrailHow
+  /** P4.9 · why the link to openedFrom exists */
+  why?: TrailWhy
   /** for local files: move into papers\ instead of copying */
   move?: boolean
   /** P2.5 for a PDF: make it this item's PDF (the item it was downloaded from) instead of a new item */

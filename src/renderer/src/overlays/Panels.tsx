@@ -1,13 +1,13 @@
-// Panels: O3 trail, T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
+// Panels: T.5 devices + sync (DS), T.6 settings, PR.1 project switcher, PR.2 new project, PR.6 inbox, About.
 import { PROJECT_COLOURS, projectColour } from '@shared/projectColours'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import type { AppConfig, EnvInfo } from '@shared/api'
-import type { Item } from '@shared/types'
+import type { ResearchSettings } from '@shared/types'
 import { DEFAULT_TIERS, DEFAULT_WORK_HOURS, NOW_MINUTES, minutesLabel, parseMinutes, type DeadlineTier } from '@shared/tickets'
 import { loadReminderSettings, saveReminderSettings, type ReminderSettings as ReminderSettingsT } from '@/state/tickets'
 import { useStore } from '@/state/store'
-import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
+import { api, useData } from '@/state/data'
 import { openItem } from '@/state/open'
 import { run } from '@/commands/registry'
 import { Keys, Seg, Toggle } from '@/components/ui'
@@ -19,54 +19,6 @@ import { MacrosSettings } from './MacrosSettings'
 const ago = (iso: string): string => {
   const s = (Date.now() - Date.parse(iso)) / 1000
   return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(iso).toLocaleDateString()
-}
-
-export function TrailPanel(): ReactNode {
-  const s = useStore()
-  const data = useData((d) => d.data)
-  const naming = !!s.overlay?.props?.naming
-  const [name, setName] = useState('')
-  const chain = currentTrail(data?.trails ?? []).map((id) => itemById(id)).filter(Boolean) as Item[]
-  const events = new Map((data?.trails ?? []).map((e) => [e.item, e]))
-  const saveThread = async (): Promise<void> => {
-    if (!data || !name.trim()) return
-    const m = data.map
-    await api('map:save', { ...m, threads: [...m.threads, { id: String(Date.now()), name: name.trim(), items: chain.map((c) => c.id) }] })
-    s.closeOverlay()
-    s.toast(`Named thread “${name}” · shown on the map at Threads zoom`, 'ok')
-  }
-  return (
-    <Anchored anchor="T.3" width={480} spec="O3">
-      <div className="col-flex" style={{ gap: 6 }}>
-        <strong style={{ fontSize: 14 }}>Current trail</strong>
-        <span className="muted" style={{ fontSize: 11 }}>Built automatically from “opened from”: every reference, link or search you follow.</span>
-        {chain.length === 0 && <span className="muted" style={{ fontSize: 12, padding: 8 }}>Nothing yet. Capture or open something, then follow a link from it.</span>}
-        {chain.map((t, i) => {
-          const e = events.get(t.id)
-          return (
-            <div key={t.id} className={`list-row${i === chain.length - 1 ? ' sel' : ''}`} style={{ paddingLeft: 10 + i * 16 }} onClick={() => { s.closeOverlay(); openItem(t) }}>
-              {i > 0 && <span className="muted">└</span>}
-              <span className="dot" style={{ background: 'var(--accent)' }} />
-              <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortLabel(t)}</span>
-              <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{e ? `${new Date(e.t).toTimeString().slice(0, 5)} · ${e.how}` : ''}</span>
-            </div>
-          )
-        })}
-        {naming && (
-          <div className="row-flex">
-            <input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Thread name" onKeyDown={(e) => e.key === 'Enter' && saveThread()} />
-            <button className="btn pri" onClick={saveThread}>Save</button>
-          </div>
-        )}
-        <div className="row-flex" style={{ flexWrap: 'wrap', marginTop: 4 }}>
-          {chain.length > 1 && <button className="btn" onClick={() => { s.closeOverlay(); openItem(chain[chain.length - 2]) }}>Jump back <Keys k="Ctrl+[" /></button>}
-          <button className="btn" onClick={() => { s.closeOverlay(); useData.getState().setCurrent(null); s.toast('Next capture starts a new trail', 'info') }}>Start new trail</button>
-          {!naming && chain.length > 0 && <button className="btn" onClick={() => s.open({ id: 'trail', props: { naming: true } })}>Name this thread</button>}
-          <button className="btn" onClick={() => { s.closeOverlay(); run('trail.map', 'mouse') }}>Show on map</button>
-        </div>
-      </div>
-    </Anchored>
-  )
 }
 
 interface ServerInfo {
@@ -388,7 +340,7 @@ export function DevicesPanel(): ReactNode {
 }
 
 export function Settings(): ReactNode {
-  type Tab = 'Storage' | 'Project' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Look'
+  type Tab = 'Storage' | 'Project' | 'Research' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Look'
   const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
   const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
@@ -403,7 +355,8 @@ export function Settings(): ReactNode {
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Board', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Research', 'Board', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      {tab === 'Research' && <ResearchSettingsTab />}
       {tab === 'Macros' && <MacrosSettings />}
       {tab === 'Board' && <ReminderSettings />}
       {tab === 'Storage' && (
@@ -452,6 +405,48 @@ export function Settings(): ReactNode {
         </div>
       )}
     </Modal>
+  )
+}
+
+/** Settings › Research: sessions (P1.8), the clipboard history (SH), quotes (P5.11) and Missing (P1.7). Per computer. */
+function ResearchSettingsTab(): ReactNode {
+  const r = useData((d) => d.research)
+  const save = (patch: Partial<ResearchSettings>): void => void api<ResearchSettings>('research:set', patch).then((research) => useData.setState({ research }))
+  const num = (k: 'sessionGap' | 'historySize' | 'missingMin' | 'refsMax', label: ReactNode, unit: string, min: number, max: number): ReactNode => (
+    <div className="row-flex">
+      <span className="grow">{label}</span>
+      <input
+        className="fld"
+        type="number"
+        min={min}
+        max={max}
+        style={{ width: 80, padding: '4px 8px', textAlign: 'right' }}
+        key={r[k]}
+        defaultValue={r[k]}
+        onBlur={(e) => {
+          const v = Math.round(Number(e.target.value))
+          if (Number.isFinite(v) && v >= min && v <= max && v !== r[k]) save({ [k]: v })
+          else e.target.value = String(r[k])
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      <span className="muted" style={{ width: 56, fontSize: 12 }}>{unit}</span>
+    </div>
+  )
+  return (
+    <div className="col-flex" style={{ gap: 12 }}>
+      <span className="label">Journeys</span>
+      {num('sessionGap', <>New session after being away from mille-X for <span className="muted" style={{ fontSize: 11 }}>(reading counts as being there)</span></>, 'minutes', 5, 600)}
+      <span className="label">Clipboard history · Ctrl+Shift+V</span>
+      {num('historySize', 'Copies kept (pinned ones are kept as well)', 'copies', 5, 200)}
+      <div className="row-flex">
+        <span className="grow">Paste a passage copied from the Reader into a note as a quote with its citation <span className="muted" style={{ fontSize: 11 }}>(the history pastes plain)</span></span>
+        <Toggle on={r.quotePaste} onChange={(v) => save({ quotePaste: v })} />
+      </div>
+      <span className="label">Map · Around</span>
+      {num('missingMin', 'Show a reference as Missing when this many of your papers cite it', 'papers', 1, 20)}
+      {num('refsMax', 'Read reference lists from up to (in the background, cached on this computer)', 'PDFs', 5, 1000)}
+    </div>
   )
 }
 
@@ -599,7 +594,7 @@ const Row = ({ k, v, open }: { k: string; v: string; open?: string }): ReactNode
   </div>
 )
 
-/** PR.7 · the project's colour: a dark tint on the top bar, rail and shelf (and the phone's tabs, the iPad's
+/** PR.7 · the project's colour: a dark tint on the top bar and rail (and the phone's tabs, the iPad's
  *  sidebar); its bright form marks the project's things on the calendar. */
 function ProjectColourPick({ slug, colour }: { slug: string; colour?: string }): ReactNode {
   const cur = projectColour({ slug, colour })

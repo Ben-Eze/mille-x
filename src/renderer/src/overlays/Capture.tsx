@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DetectResult, Item } from '@shared/types'
 import { useStore } from '@/state/store'
-import { api, currentTrail, itemById, saveCapture, shortLabel, useData } from '@/state/data'
+import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
+import { byLastOpened, openedTimes } from '@shared/opened'
 import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
 
@@ -12,7 +13,9 @@ export function QuickCapture(): ReactNode {
   const data = useData((d) => d.data)
   const current = useData((d) => d.current)
   const [value, setValue] = useState(String(s.overlay?.props?.value ?? ''))
-  const [from, setFrom] = useState<string | null>(current)
+  // links-v2: linked to nothing unless you captured text selected in a paper (quoted) or pick an item yourself
+  const quoted = s.overlay?.props?.quoted as { item: string; page?: number } | undefined
+  const [from, setFrom] = useState<string | null>(quoted?.item ?? null)
   const [tags, setTags] = useState('')
   const [note, setNote] = useState('')
   const [d, setD] = useState<DetectResult | null>(null)
@@ -36,17 +39,21 @@ export function QuickCapture(): ReactNode {
     })
   }, [])
 
-  const fromOptions = [...new Set([...(current ? [current] : []), ...currentTrail(data?.trails ?? []).reverse()])].map((id) => itemById(id)).filter(Boolean) as Item[]
+  const recent = data ? [...data.items].sort(byLastOpened(openedTimes(data.items, data.trails))).slice(0, 8).map((i) => i.id) : []
+  const fromOptions = [...new Set([...(quoted ? [quoted.item] : []), ...(current ? [current] : []), ...recent])].map((id) => itemById(id)).filter(Boolean) as Item[]
+  const link = (): { openedFrom?: string; how?: 'quoted' | 'picked'; why?: { page?: number } } =>
+    !from ? {} : from === quoted?.item ? { openedFrom: from, how: 'quoted', why: quoted.page ? { page: quoted.page } : {} } : { openedFrom: from, how: 'picked', why: {} }
 
   const save = async (openIt: boolean): Promise<void> => {
     if (!d || busy) return
     setBusy(true)
     setErr(null)
     try {
-      const it = await saveCapture(d.input, { openedFrom: from ?? undefined, tags: tags.split(',').map((t) => t.trim()).filter(Boolean), note: note || undefined })
+      const l = link()
+      const it = await saveCapture(d.input, { ...l, tags: tags.split(',').map((t) => t.trim()).filter(Boolean), note: note || undefined })
       s.closeOverlay()
       s.toast(`Saved · ${shortLabel(it)}${it.file ? ' · PDF in papers\\' : ''}`, 'ok')
-      if (openIt) openItem(it, { from: from ?? undefined })
+      if (openIt) openItem(it, l.openedFrom ? { from: l.openedFrom, how: l.how, why: l.why } : {})
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -86,12 +93,12 @@ export function QuickCapture(): ReactNode {
         )}
         <div className="row-flex" style={{ alignItems: 'flex-start' }}>
           <div className="col-flex grow" style={{ gap: 5 }}>
-            <span className="muted" style={{ fontSize: 11 }}>Opened from</span>
+            <span className="muted" style={{ fontSize: 11 }}>{from && from === quoted?.item ? 'Quoted from' : 'Linked to'}</span>
             <Menu
               width={340}
               trigger={(open) => (
                 <button className="btn" style={{ justifyContent: 'space-between', width: '100%', overflow: 'hidden' }} onClick={open}>
-                  {from ? shortLabel(itemById(from)!) : 'None (starts a new trail)'} ▾
+                  {from ? shortLabel(itemById(from)!) : 'Nothing'} ▾
                 </button>
               )}
             >
@@ -100,7 +107,7 @@ export function QuickCapture(): ReactNode {
                   {fromOptions.map((it) => (
                     <div key={it.id} className="menu-item" onClick={() => { setFrom(it.id); close() }}>{shortLabel(it)}</div>
                   ))}
-                  <div className="menu-item" onClick={() => { setFrom(null); close() }}>None (start a new trail)</div>
+                  <div className="menu-item" onClick={() => { setFrom(null); close() }}>Nothing</div>
                 </>
               )}
             </Menu>

@@ -111,7 +111,7 @@ export function Outputs(): ReactNode {
   const daysLeft = (iso: string): number => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000))
 
   const trail = currentTrail(data?.trails ?? [])
-  const threads = [{ id: 'trail', name: trail.length ? `Current trail · ${trail.map((t) => shortLabel(itemById(t) ?? ({ title: '?', authors: [] } as never)).split(' · ')[0]).join(' › ')}` : 'Current trail (empty)', items: trail }, ...(data?.map.threads ?? [])]
+  const threads = [{ id: 'trail', name: trail.length > 1 ? `How you got here · ${trail.map((t) => shortLabel(itemById(t) ?? ({ title: '?', authors: [] } as never)).split(' · ')[0]).join(' › ')}` : 'How you got here (nothing followed yet)', items: trail }, ...(data?.map.threads ?? [])]
 
   return (
     <>
@@ -131,7 +131,7 @@ export function Outputs(): ReactNode {
                 <div className="menu-item" onClick={() => { close(); void importPptx() }}>Import PowerPoint (.pptx)…</div>
                 <div className="grp">Slide deck from a thread</div>
                 {threads.map((t) => (
-                  <div key={t.id} className="menu-item" onClick={() => { close(); void fromThread(t.id === 'trail' ? `${data?.project.name ?? 'Research'} · trail` : t.name, t.items) }}>
+                  <div key={t.id} className="menu-item" onClick={() => { close(); void fromThread(t.id === 'trail' ? `${data?.project.name ?? 'Research'} · journey` : t.name, t.items) }}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
                   </div>
                 ))}

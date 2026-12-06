@@ -7,7 +7,6 @@ import { TopBar } from './shell/TopBar'
 import { Rail } from './shell/Rail'
 import { FocusArea, Stage } from './shell/Stage'
 import { isWorkspace, localPanes, returnToMain, useWindows } from './state/windows'
-import { Shelf } from './shell/Shelf'
 import { FocusPill, FocusStrip, HintBubble, Presenter, Toasts } from './shell/Chrome'
 import { DevPanel, snap } from './dev/DevPanel'
 import { Picker, SpecTags } from './dev/SpecOverlay'
@@ -19,7 +18,8 @@ import { CheatSheet, KeymapEditor, LayoutPicker, Leader, SaveLayout } from './ov
 import { ImgLatexJobs } from './overlays/ImgLatex'
 import { Tips } from './components/Tip'
 import { Messages } from './components/Messages'
-import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings, TrailPanel } from './overlays/Panels'
+import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings } from './overlays/Panels'
+import { ClipHistory } from './overlays/Clips'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
 import { api, itemById, useData } from './state/data'
@@ -40,7 +40,7 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   keymap: KeymapEditor,
   layoutPicker: LayoutPicker,
   saveLayout: SaveLayout,
-  trail: TrailPanel,
+  clips: ClipHistory,
   devices: DevicesPanel,
   settings: Settings,
   projects: ProjectSwitcher,
@@ -50,7 +50,7 @@ const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   about: About
 }
 
-/** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail / shelf. */
+/** ST.6 · an extra window: its own focus area (layouts, dividers, drag-and-drop), no side columns / rail. */
 function WorkspaceShell(): ReactNode {
   const n = useWindows((s) => s.n)
   const focus = useStore((s) => s.layout.focus)
@@ -76,7 +76,7 @@ function WorkspaceShell(): ReactNode {
   )
 }
 
-/** PR.7 · the project's colour on the chrome (top bar, rail, shelf): a dark tint, like a browser profile's colour. */
+/** PR.7 · the project's colour on the chrome (top bar, rail): a dark tint, like a browser profile's colour. */
 function useProjectChrome(): void {
   const project = useData((s) => s.data?.project)
   const slug = project?.slug
@@ -150,7 +150,7 @@ function MainShell(): ReactNode {
       log('info', 'DV', 'report this now: screenshot taken')
     }
     window.addEventListener('millex:report-now', onReport)
-    // P6 VS Code bridge: clips arrive on the shelf; "Show in mille-X" opens the file in the Code pane.
+    // P6 VS Code bridge: clips arrive in the clipboard history; "Show in mille-X" opens the file in the Code pane.
     const offClip = window.millex?.on<{ src: string }>('vscode:clip', (c) => useStore.getState().toast(`Clipped from ${c.src}`, 'ok'))
     const offOpen = window.millex?.on<{ file: string; line?: number }>('vscode:open', (o) => {
       useStore.getState().setPane('code', { file: o.file, sel: o.line ? [o.line, o.line] : null })
@@ -212,7 +212,7 @@ function MainShell(): ReactNode {
         <Stage />
       </div>
       {devOpen && <DevPanel />}
-      {focusMode ? <FocusStrip /> : <Shelf />}
+      {focusMode && <FocusStrip />}
       {Overlay && <Overlay />}
       <ImgLatexJobs />
       <Toasts />

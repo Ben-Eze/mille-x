@@ -13,8 +13,8 @@ disturb the user); `npm run shots -- --sandbox --only=A2 --shot-delay=4000` scre
 scene (native web views don't appear in screenshots). `npm test` runs unit tests.
 
 Defaults chosen for open questions so far: Q2 side columns auto (live ≥1600px, chips below, thin strip when split
-on small screens; the user's laptop is 1280×800 CSS px); Q6 map opens at Items zoom; Q7 shelf "ask" for other apps;
-Q8 dark; Q11 tab groups by Trail. Leader `o` = project (the spec's `p` is already "pane…").
+on small screens; the user's laptop is 1280×800 CSS px); Q6 map opens Around the paper you're reading and Q7 other apps' copies are never caught (both answered by D29);
+Q8 dark; Q11 tab groups by opener ("Trail"). Leader `o` = project (the spec's `p` is already "pane…").
 
 ## Read first
 

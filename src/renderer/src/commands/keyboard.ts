@@ -11,7 +11,7 @@ export const isTyping = (t: EventTarget | null): boolean => {
 }
 
 /** Text-editing moves (word / line jumps and selections). While typing they belong to the field, even when an app
- *  command uses the same key (Ctrl+←/→ cycles panes, Ctrl+Shift+←/→ moves zones). Ctrl+Alt+arrows stay app keys. */
+ *  command uses the same key (Ctrl+←/→ go back / forward, Ctrl+Shift+←/→ move zones). Ctrl+Alt+arrows stay app keys. */
 const TEXT_NAV = /^(Ctrl\+(Shift\+)?|Alt\+(Shift\+)?|Shift\+)(Left|Right|Up|Down|Home|End|Backspace|Delete)$/
 
 /** Overlays that take over the keyboard (they handle their own keys, incl. Esc). */
@@ -28,7 +28,6 @@ export function installKeyboard(): () => void {
       if (s.presenting !== null) return useStore.setState({ presenting: null, presentUrl: null })
       if (s.picking) return useStore.setState({ picking: false })
       if (s.overlay) return s.closeOverlay()
-      if (s.shelfOpen) return useStore.setState({ shelfOpen: false })
       if (s.devOpen) return s.setDev(false)
       return
     }

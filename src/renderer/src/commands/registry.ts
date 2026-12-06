@@ -65,8 +65,8 @@ export function run(id: string, via: Via = 'mouse'): void {
 export const LEADER_GROUPS: Record<string, string> = {
   l: 'layout…',
   p: 'pane…',
-  s: 'shelf…',
-  t: 'trail…',
+  s: 'clipboard…',
+  t: 'journey…',
   g: 'tab groups…',
   k: 'Claude…',
   d: 'developer…',
