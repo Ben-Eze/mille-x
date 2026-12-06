@@ -13,6 +13,7 @@ const read = (): Theme => {
   }
 }
 const apply = (t: Theme): void => {
+  if (typeof document === 'undefined') return // unit tests (node) import colours that read the theme
   document.documentElement.dataset.theme = t
   document.documentElement.style.colorScheme = t
 }
