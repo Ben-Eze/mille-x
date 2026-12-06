@@ -10,8 +10,8 @@ import { registerDefaults } from './commands/defaults'
 import { installKeyboard } from './commands/keyboard'
 import { installCopyCatch } from './state/clips'
 import { installRefIndex } from './state/cites'
-import { setChipRenderer } from './components/Markdown'
-import { openSmart, renderChip } from './components/SmartChips'
+import { setCardRenderer, setChipRenderer } from './components/Markdown'
+import { openSmart, renderChip, renderTicketCard } from './components/SmartChips'
 import { installWindows } from './state/windows'
 import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
@@ -29,6 +29,7 @@ installKeyboard()
 installCopyCatch()
 installRefIndex()
 setChipRenderer(renderChip, openSmart)
+setCardRenderer(renderTicketCard)
 installWindows() // ST.6
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()

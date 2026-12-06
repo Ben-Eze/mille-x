@@ -228,7 +228,8 @@ function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel
   useEffect(() => {
     const el = ref.current!
     return combine(
-      draggable({ element: el, getInitialData: () => ({ type: 'ticket', key: t.key }), onDragStart: () => setDragging(true), onDrop: () => setDragging(false) }),
+      // getInitialDataForExternal: dropped into a note, the card goes in as the ticket's card (P5.12); elsewhere, its key
+      draggable({ element: el, getInitialData: () => ({ type: 'ticket', key: t.key }), getInitialDataForExternal: () => ({ 'text/millex-ticket': t.key, 'text/plain': t.key }), onDragStart: () => setDragging(true), onDrop: () => setDragging(false) }),
       dropTargetForElements({
         element: el,
         canDrop: ({ source }) => source.data.type === 'ticket' && source.data.key !== t.key,

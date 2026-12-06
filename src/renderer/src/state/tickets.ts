@@ -80,14 +80,17 @@ export interface TicketDraft {
   from: string
   /** the text came from the clipboard rather than a selection */
   fromClipboard?: boolean
+  /** where you were (paper + page, web page, note, code line), not added: O9's context button adds it */
+  context?: { refs: TicketRef[]; from: string }
 }
 
 /**
- * What you're looking at right now, for O9: the selected text (or the clipboard when nothing is selected) as a quote,
- * plus a reference back to its source (paper + page, web page, note, code file:line). Call before the overlay opens,
- * so focus and selection haven't moved yet.
+ * For O9, called before the overlay opens (so focus and selection haven't moved yet). Selected text comes in as a quote
+ * with a reference back to its source (paper + page, web page, note, code file:line): selecting is asking for it.
+ * Without a selection the ticket starts empty, and where you were is only offered (`context`), since a ticket is
+ * often about something else. `fromApp`: Ctrl+Alt+N pressed in another app, whose copied text is quoted.
  */
-export async function gatherContext(): Promise<TicketDraft> {
+export async function gatherContext(fromApp = false): Promise<TicketDraft> {
   const id = activePane()
   const a = id ? typeOf(id) : null
   // this copy's state, under its type's key
@@ -129,16 +132,13 @@ export async function gatherContext(): Promise<TicketDraft> {
     src = shortLabel(it)
   }
 
-  let fromClipboard = false
-  if (!text && window.millex) {
-    const clip = (await api<string>('clipboard:read').catch(() => '')).trim()
-    if (clip && clip.length < 4000) {
-      text = clip
-      fromClipboard = true
-    }
+  if (fromApp) {
+    // from another app: what you copied there, with nothing about where mille-X happened to be
+    const clip = window.millex ? (await api<string>('clipboard:read').catch(() => '')).trim() : ''
+    return { title: '', body: clip && clip.length < 4000 ? `${clip}\n` : '', refs: [], from: '', fromClipboard: !!clip && clip.length < 4000 }
   }
-  const body = text ? (fromClipboard && !refs.length ? `${text}\n` : quote(text, src)) : ''
-  return { title: '', body, refs, from: src, fromClipboard }
+  if (text) return { title: '', body: quote(text, src), refs, from: src }
+  return { title: '', body: '', refs: [], from: '', context: refs.length ? { refs, from: src } : undefined }
 }
 
 /** O9 from a shelf card. */
@@ -153,8 +153,8 @@ export function draftFromClip(c: Clip): TicketDraft {
   return { title: '', body: quote(c.text, c.src), refs, from: c.src }
 }
 
-export async function newTicket(): Promise<void> {
-  const draft = await gatherContext()
+export async function newTicket(fromApp = false): Promise<void> {
+  const draft = await gatherContext(fromApp)
   S().open({ id: 'newTicket', props: { draft } })
 }
 
