@@ -73,7 +73,7 @@ function Section({ scope, title, where, initial }: { scope: Scope; title: string
           <div key={i} className="row-flex" style={{ gap: 6 }}>
             <input
               className="fld mono"
-              style={{ width: 120, fontSize: 12, borderColor: bad || dup ? '#FF8A8A' : undefined }}
+              style={{ width: 120, fontSize: 12, borderColor: bad || dup ? 'var(--bad)' : undefined }}
               placeholder="\vec"
               value={r.name}
               title={bad ? 'Letters only, e.g. \\vec (or one symbol)' : dup ? 'Defined twice here: the last one wins' : 'The macro you type'}
@@ -111,7 +111,7 @@ function Preview({ name, body, macros }: { name: string | null; body: string; ma
   }
   return (
     <span
-      style={{ width: 90, flexShrink: 0, fontSize: 13, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', color: err ? '#FF8A8A' : undefined }}
+      style={{ width: 90, flexShrink: 0, fontSize: 13, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', color: err ? 'var(--bad)' : undefined }}
       title={err || (name ? `${name}${'{x}'.repeat(Math.min(1, arity(body)))} preview` : '')}
       dangerouslySetInnerHTML={err ? undefined : { __html: html }}
     >

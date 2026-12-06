@@ -51,7 +51,7 @@ export function SyncCheck({ onSwitched }: { onSwitched?: () => void }): ReactNod
   useEffect(() => void api<RootsHealth>('roots:health').then(setH).catch(() => undefined), [])
   if (!h || h.synced) return null
   return (
-    <div data-spec-id="PR" style={{ padding: 10, borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12, lineHeight: 1.5 }}>
+    <div data-spec-id="PR" style={{ padding: 10, borderRadius: 8, background: 'var(--warn-bg)', border: '1px solid var(--warn-line)', fontSize: 12, lineHeight: 1.5 }}>
       <b>This research folder isn't in OneDrive</b>, so nothing in it syncs with your other computers, and nothing from them arrives here.
       {h.better ? (
         <>
@@ -225,7 +225,7 @@ function SecureAddress({ onChange }: { onChange: () => void }): ReactNode {
           )}
         </div>
       )}
-      {err && <span style={{ color: '#FF8A8A', fontSize: 11 }}>{err}</span>}
+      {err && <span style={{ color: 'var(--bad)', fontSize: 11 }}>{err}</span>}
     </div>
   )
 }
@@ -296,7 +296,7 @@ export function DevicesPanel(): ReactNode {
           <div data-spec-id="DS.6" className="col-flex" style={{ gap: 3, fontSize: 11 }}>
             <span className="label">Recent</span>
             {recent.map((e, i) => (
-              <span key={i} style={{ color: e.bad ? '#FFB070' : 'var(--text-2)' }}>
+              <span key={i} style={{ color: e.bad ? 'var(--warn-text)' : 'var(--text-2)' }}>
                 <span className="mono muted">{new Date(e.t).toTimeString().slice(0, 5)}</span> {e.text}
               </span>
             ))}
@@ -645,7 +645,7 @@ function ReminderSettings(): ReactNode {
           )
         })}
       </div>
-      {bad && <span style={{ color: '#FF8A8A', fontSize: 12 }}>{bad}</span>}
+      {bad && <span style={{ color: 'var(--bad)', fontSize: 12 }}>{bad}</span>}
       <div className="row-flex">
         <button className="btn" onClick={() => setText([...text.slice(0, -1), { within: '', lead: '' }, text[text.length - 1]])}>+ Row</button>
         <span className="spacer" />
