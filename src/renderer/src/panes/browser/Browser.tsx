@@ -249,7 +249,7 @@ export function Browser(): ReactNode {
         />
         {tab && (
           <div className="row-flex" data-spec-id="P3.3" style={{ gap: 6, paddingLeft: 8, borderLeft: '1px solid var(--line)' }}>
-            {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? '#24533A' : '#5A4520', maxWidth: 170 }}>● {status.text}</span>}
+            {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? 'var(--ok-line)' : 'var(--warn-line)', maxWidth: 170 }}>● {status.text}</span>}
             <button className="btn pri" disabled={busy} title={tooltip('item.save')} onClick={() => (item ? openItem(item) : save())}>{busy ? 'Saving…' : item ? (item.file ? 'Read PDF' : '✓ Saved') : 'Save'}</button>
             <button className="btn icon" title={tooltip('clip')} onClick={clip}><IconText icon="scissors" label={tab.detected?.kind === 'video' ? 'Clip moment' : ctx.narrow ? 'Clip' : 'Clip selection'} /></button>
             {tab.detected?.kind === 'video' && /youtube\.com\/watch|youtu\.be\//.test(tab.url) && <button className={`btn icon${transcript ? ' on' : ''}`} title="Transcript" onClick={() => setTranscript(!transcript)}><IconText icon="captions" label="Transcript" /></button>}
@@ -268,7 +268,7 @@ export function Browser(): ReactNode {
       )}
       {dl && (
         <div data-spec-id="P3.4" className="row-flex fadein" style={{ padding: '7px 12px', borderBottom: '1px solid var(--line)', background: 'var(--bg-raised)', fontSize: 12.5, flexShrink: 0 }}>
-          <span className="tag" style={{ color: '#E58B6B' }}>{dl.pdf ? 'PDF' : 'FILE'}</span>
+          <span className="tag" style={{ color: 'var(--coral)' }}>{dl.pdf ? 'PDF' : 'FILE'}</span>
           <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dl.name} downloaded</span>
           {dl.pdf && (item && !item.file ? (
             // P2.5 one work, one item: the PDF of the page you saved joins that item (link + PDF)

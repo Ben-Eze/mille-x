@@ -1,5 +1,6 @@
 // P10 · Outputs: files in the project's outputs\ folder (P10.1); New from thread / note / blank (P10.2); preview and
 // Present full screen (P10.3); Build PDF, open folder (P10.4).
+import { themed } from '@/components/colours'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
@@ -11,7 +12,7 @@ import { StageEditor } from './stage/StageEditor'
 import { IconText } from '@/components/icons'
 import type { TrashedOutput } from '@shared/types'
 
-const KIND_COLOUR: Record<string, string> = { Deck: '#F2A541', Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' }
+const KIND_COLOUR: Record<string, string> = themed({ Deck: '#F2A541', Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' })
 
 export function Outputs(): ReactNode {
   const [st, set] = usePaneState('outputs') // ST.5: this copy's state
@@ -170,11 +171,11 @@ export function Outputs(): ReactNode {
                   <div className="row-flex" style={{ gap: 6 }}>
                     <span className="muted grow" style={{ fontSize: 10.5 }}>deleted {day(t.deleted)} · {daysLeft(t.expires)} days left</span>
                     <button className="btn sm" onClick={() => void restore(t)}>Restore</button>
-                    <button className="btn sm ghost" style={{ color: '#FF8A8A' }} onClick={() => void purge(t)} title="Delete for good">✕</button>
+                    <button className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => void purge(t)} title="Delete for good">✕</button>
                   </div>
                 </div>
               ))}
-              {trash.length > 1 && <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginTop: 6, color: '#FF8A8A' }} onClick={() => void purgeAll()}>Empty Recently deleted…</button>}
+              {trash.length > 1 && <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginTop: 6, color: 'var(--bad)' }} onClick={() => void purgeAll()}>Empty Recently deleted…</button>}
             </div>
           ) : (
           <>
@@ -209,7 +210,7 @@ export function Outputs(): ReactNode {
               {sel.kind === 'Web' && <button className="btn" data-spec-id="P10.4" disabled={busy} onClick={async () => { setBusy(true); try { const p = await api<string>('outputs:pdf', sel.name); toast(`PDF written · ${p.split(/[\\/]/).pop()}`, 'ok') } finally { setBusy(false) } }}>Build PDF</button>}
               <button className="btn" onClick={() => api('outputs:open', sel.name)}>Open</button>
               {!ctx.narrow && <button className="btn icon" title="Open the outputs folder" onClick={() => api('outputs:folder')}><IconText icon="folder" label="Open folder" /></button>}
-              <button className="btn" style={{ color: '#FF8A8A' }} title="Move to Recently deleted (30 days)" onClick={() => void remove(sel.name)}>Delete</button>
+              <button className="btn" style={{ color: 'var(--bad)' }} title="Move to Recently deleted (30 days)" onClick={() => void remove(sel.name)}>Delete</button>
             </div>
           )}
           {sel?.kind === 'Deck' ? (
@@ -293,5 +294,5 @@ function TextPreview({ path }: { path: string }): ReactNode {
   useEffect(() => {
     fetch(fileUrl(path)).then((r) => r.text()).then(setText).catch(() => setText('(cannot preview)'))
   }, [path])
-  return <pre className="mono" style={{ flex: 1, margin: 0, overflow: 'auto', background: '#0F1216', border: '1px solid var(--line)', borderRadius: 8, padding: 12, fontSize: 12, color: 'var(--text-2)', userSelect: 'text' }}>{text}</pre>
+  return <pre className="mono" style={{ flex: 1, margin: 0, overflow: 'auto', background: 'var(--code-bg)', border: '1px solid var(--line)', borderRadius: 8, padding: 12, fontSize: 12, color: 'var(--text-2)', userSelect: 'text' }}>{text}</pre>
 }

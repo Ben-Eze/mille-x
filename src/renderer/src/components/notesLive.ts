@@ -1016,20 +1016,20 @@ const livePreview = StateField.define<Built>({
 const liveTheme = EditorView.theme({
   '.cm-scroller': { fontFamily: "Inter, 'Segoe UI', sans-serif", lineHeight: '1.7' },
   '.cm-content': { fontSize: '14px', maxWidth: '820px' },
-  '.cm-md-code': { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: '12.5px', backgroundColor: 'rgba(255,255,255,.045)', padding: '0 14px !important', lineHeight: '1.6' },
+  '.cm-md-code': { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: '12.5px', backgroundColor: 'var(--code-tint)', padding: '0 14px !important', lineHeight: '1.6' },
   '.cm-md-code.first': { borderTopLeftRadius: '7px', borderTopRightRadius: '7px', paddingTop: '4px !important' },
   '.cm-md-code.last': { borderBottomLeftRadius: '7px', borderBottomRightRadius: '7px', paddingBottom: '4px !important' },
-  '.cm-md-code.fence': { color: '#5A636E', fontSize: '11.5px' },
-  '.cm-md-icode': { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: '0.88em', color: '#F2A541', backgroundColor: 'rgba(242,165,65,.09)', borderRadius: '4px', padding: '1px 3px' },
-  '.cm-md-bullet': { display: 'inline-block', width: '0.9em', color: '#F2A541', fontWeight: '700', textAlign: 'center' },
+  '.cm-md-code.fence': { color: 'var(--faint)', fontSize: '11.5px' },
+  '.cm-md-icode': { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: '0.88em', color: 'var(--accent)', backgroundColor: 'rgba(242,165,65,.09)', borderRadius: '4px', padding: '1px 3px' },
+  '.cm-md-bullet': { display: 'inline-block', width: '0.9em', color: 'var(--accent)', fontWeight: '700', textAlign: 'center' },
   '.cm-md-task': {
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '14px', height: '14px', marginRight: '6px',
-    verticalAlign: '-2px', border: '1.5px solid #5A636E', borderRadius: '4px', fontSize: '10px', fontWeight: '800', color: '#0E1114', cursor: 'pointer'
+    verticalAlign: '-2px', border: '1.5px solid var(--faint)', borderRadius: '4px', fontSize: '10px', fontWeight: '800', color: '#0E1114', cursor: 'pointer'
   },
-  '.cm-md-task.on': { backgroundColor: '#7FD48A', borderColor: '#7FD48A' },
-  '.cm-md-done': { color: '#7D8794', textDecoration: 'line-through' },
+  '.cm-md-task.on': { backgroundColor: 'var(--task-on)', borderColor: 'var(--task-on)' },
+  '.cm-md-done': { color: 'var(--st-unread)', textDecoration: 'line-through' },
   // P5.12 · quotes: a block with a bar, as in Confluence
-  '.cm-md-quote': { borderLeft: '3px solid #B59CFF', backgroundColor: 'rgba(181,156,255,.07)', paddingLeft: '14px !important', paddingRight: '10px !important', color: '#E6E8EB' },
+  '.cm-md-quote': { borderLeft: '3px solid var(--purple)', backgroundColor: 'rgba(181,156,255,.07)', paddingLeft: '14px !important', paddingRight: '10px !important', color: 'var(--text)' },
   '.cm-md-quote.first': { borderTopRightRadius: '7px', paddingTop: '5px !important', marginTop: '4px' },
   '.cm-md-quote.last': { borderBottomRightRadius: '7px', paddingBottom: '5px !important', marginBottom: '4px' },
   // P5.13 · a reference card: room on the right for its two buttons, shown on hover
@@ -1037,17 +1037,17 @@ const liveTheme = EditorView.theme({
   '.cm-md-quote.ref.first': { position: 'relative' },
   '.cm-ref-acts': { position: 'absolute', top: '4px', right: '6px', display: 'flex', gap: '2px', opacity: '0', transition: 'opacity .12s' },
   '.cm-md-quote.ref:hover .cm-ref-acts': { opacity: '1' },
-  '.cm-ref-acts button, .cm-ref-tip button': { all: 'unset', cursor: 'pointer', display: 'grid', placeItems: 'center', width: '24px', height: '24px', borderRadius: '6px', color: '#B9A6F5' },
-  '.cm-ref-acts button': { background: 'rgba(14,16,19,.7)' },
-  '.cm-ref-acts button:hover, .cm-ref-tip button:hover': { background: 'rgba(181,156,255,.22)', color: '#fff' },
+  '.cm-ref-acts button, .cm-ref-tip button': { all: 'unset', cursor: 'pointer', display: 'grid', placeItems: 'center', width: '24px', height: '24px', borderRadius: '6px', color: 'var(--ref-hi)' },
+  '.cm-ref-acts button': { background: 'color-mix(in srgb, var(--bg) 70%, transparent)' },
+  '.cm-ref-acts button:hover, .cm-ref-tip button:hover': { background: 'rgba(181,156,255,.22)', color: 'var(--text)' },
   '.cm-tooltip.cm-tooltip-hover': { background: 'transparent', border: 'none' },
-  '.cm-ref-tip': { display: 'flex', alignItems: 'center', gap: '3px', padding: '4px 4px 4px 6px', background: '#1B1F25', border: '1px solid rgba(255,255,255,.12)', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,.45)' },
+  '.cm-ref-tip': { display: 'flex', alignItems: 'center', gap: '3px', padding: '4px 4px 4px 6px', background: 'var(--pop-bg)', border: '1px solid var(--line-strong)', borderRadius: '8px', boxShadow: '0 8px 24px rgb(0 0 0 / calc(.45 * var(--sh)))' },
   '.cm-ref-tip .sc-wrap, .cm-ref-tip > .sc-chip': { marginRight: '4px' },
-  '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: '#E6E8EB' },
+  '.cm-md-bold': { fontWeight: '700', fontStyle: 'normal', color: 'var(--text)' },
   '.cm-md-bold span': { fontStyle: 'normal' },
   // P5.8: a line's pictures in a row (1% between them, as noteImages.fitRow counts); sized ones take their %.
   '.cm-md-img': { padding: '6px 0', display: 'flex', columnGap: '1%', alignItems: 'flex-start' },
-  '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid #2A3038', display: 'block', cursor: 'text' },
+  '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid var(--line)', display: 'block', cursor: 'text' },
   '.cm-md-img-box:not(.sized)': { flex: '0 1 auto', minWidth: '0' },
   '.cm-md-img-box.sized': { flex: '0 0 auto' },
   '.cm-md-img-box.sized img': { width: '100%', maxHeight: 'none' },
@@ -1059,7 +1059,7 @@ const liveTheme = EditorView.theme({
     border: '1px solid #3A424D', fontSize: '13px', lineHeight: '18px', cursor: 'grab'
   },
   '.cm-md-img-size': {
-    right: '-5px', bottom: '-5px', width: '14px', height: '14px', borderRadius: '4px', background: '#F2A541', border: '2px solid #0E1114', cursor: 'nwse-resize'
+    right: '-5px', bottom: '-5px', width: '14px', height: '14px', borderRadius: '4px', background: 'var(--accent)', border: '2px solid var(--bg)', cursor: 'nwse-resize'
   },
   '.cm-md-img-badge': {
     position: 'absolute', right: '6px', top: '6px', padding: '1px 7px', borderRadius: '5px', background: 'rgba(14,17,20,.85)', color: '#F2A541',
@@ -1094,7 +1094,7 @@ const liveTheme = EditorView.theme({
   '.cm-md-math .katex': { fontSize: '1.08em' },
   '.cm-md-math-block': { cursor: 'text', padding: '6px 0', overflowX: 'auto', overflowY: 'hidden' },
   '.cm-md-math-block .katex-display': { margin: '0' },
-  '.cm-md-math-block.preview': { opacity: '0.75', borderLeft: '2px solid #3A424D', paddingLeft: '10px', margin: '2px 0 6px' }
+  '.cm-md-math-block.preview': { opacity: '0.75', borderLeft: '2px solid var(--line-strong)', paddingLeft: '10px', margin: '2px 0 6px' }
 })
 
 /** Everything the notes editor adds on top of the plain markdown editor. */

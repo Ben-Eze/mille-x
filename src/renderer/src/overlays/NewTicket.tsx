@@ -167,7 +167,7 @@ export function NewTicket(): ReactNode {
                 Use the new selection instead
               </button>
             )}
-            <button className="btn sm" style={{ color: '#FF8A8A' }} onClick={clearDraft}>Clear draft</button>
+            <button className="btn sm" style={{ color: 'var(--bad)' }} onClick={clearDraft}>Clear draft</button>
           </div>
         )}
         <input ref={input} className="fld" style={{ fontSize: 15, padding: '9px 12px', borderColor: 'var(--accent)' }} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Implement this…" />

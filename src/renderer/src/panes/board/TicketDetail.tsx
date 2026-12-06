@@ -169,7 +169,7 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
           ))}
         </div>
         <div className="row-flex" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-          <button className="btn sm ghost" style={{ color: '#FF8A8A' }} title="Delete (to Recently deleted, kept 30 days)" onClick={() => void deleteTicket(t)}><IconText icon="bin" label="Delete" size={13} /></button>
+          <button className="btn sm ghost" style={{ color: 'var(--bad)' }} title="Delete (to Recently deleted, kept 30 days)" onClick={() => void deleteTicket(t)}><IconText icon="bin" label="Delete" size={13} /></button>
         </div>
       </div>
     </div>

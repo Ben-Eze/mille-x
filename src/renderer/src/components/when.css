@@ -11,8 +11,8 @@
 }
 .when-pill:hover { border-color: var(--muted); color: var(--text-2); }
 .when-pill.set { border-style: solid; color: var(--text); font-weight: 500; }
-.when-pill.remind.set { border-color: color-mix(in srgb, #E8C547 55%, var(--line)); background: color-mix(in srgb, #E8C547 8%, var(--bg)); }
-.when-pill.deadline.set { border-color: color-mix(in srgb, #FF8A8A 55%, var(--line)); background: color-mix(in srgb, #FF8A8A 8%, var(--bg)); }
+.when-pill.remind.set { border-color: color-mix(in srgb, var(--remind) 55%, var(--line)); background: color-mix(in srgb, var(--remind) 8%, var(--bg)); }
+.when-pill.deadline.set { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); background: color-mix(in srgb, var(--bad) 8%, var(--bg)); }
 .when-ic { font-size: 12px; }
 .when-pill:not(.set) .when-ic { opacity: 0.7; }
 .when-rel { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -49,7 +49,7 @@
 .when-day.wkend { color: var(--muted); background: var(--bg-canvas); }
 .when-day.past { opacity: 0.25; cursor: default; background: transparent; }
 .when-day.today { border-color: var(--accent); }
-.when-day.due { box-shadow: inset 0 -2px 0 #FF8A8A; }
+.when-day.due { box-shadow: inset 0 -2px 0 var(--bad); }
 .when-day.today small { color: var(--accent); }
 .when-day.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .when-day.sel small { color: var(--accent-ink); }
@@ -59,4 +59,4 @@
 
 .when-foot { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
 .when-sum { flex: 1; font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.when-sum.past { color: #FF8A8A; }
+.when-sum.past { color: var(--bad); }

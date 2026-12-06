@@ -47,7 +47,7 @@ interface N {
   why?: string
 }
 
-const EDGE: Record<Kind, string> = { focus: '', cites: '#3A424D', citedBy: '#3A424D', cameFrom: '#F2A541', wentTo: '#F2A541', linked: '#B59CFF', missing: '#5A636E' }
+const EDGE: Record<Kind, string> = { focus: '', cites: 'var(--line-strong)', citedBy: 'var(--line-strong)', cameFrom: 'var(--accent)', wentTo: 'var(--accent)', linked: 'var(--purple)', missing: 'var(--faint)' }
 
 /** The paper Around is about: the one chosen, else the one you're on, else the latest PDF. */
 export function useAroundFocus(chosen: string | null | undefined): Item | undefined {
@@ -159,7 +159,7 @@ function Graph({ a, focus, w, h, mini, onPick }: { a: AroundT<Ref>; focus: Item;
         })}
         {!mini &&
           nodes.filter((n) => n.why).map((n) => (
-            <text key={`w${n.key}`} x={(n.x + c.x) / 2 + 8} y={(n.y + c.y) / 2} fontSize={10.5} fill="#F2A541" fontFamily="var(--mono)" style={{ paintOrder: 'stroke', stroke: '#12161a', strokeWidth: 4 }}>{n.why}</text>
+            <text key={`w${n.key}`} x={(n.x + c.x) / 2 + 8} y={(n.y + c.y) / 2} fontSize={10.5} fill="var(--accent)" fontFamily="var(--mono)" style={{ paintOrder: 'stroke', stroke: 'var(--bg-canvas)', strokeWidth: 4 }}>{n.why}</text>
           ))}
       </svg>
       {!mini && a.cites.length + a.missing.length > 0 && <span className="ar-col" style={{ left: Math.max(8, c.x * 0.34 - 60), top: 8 }}>it cites</span>}
@@ -245,10 +245,10 @@ function Legend(): ReactNode {
   const line = (c: string, dash?: boolean): ReactNode => <span style={{ display: 'inline-block', width: 18, borderTop: `${dash ? '1.5px dashed' : '2px solid'} ${c}`, verticalAlign: 3, marginRight: 4 }} />
   return (
     <div className="row-flex muted" style={{ position: 'absolute', right: 14, bottom: 10, gap: 14, fontSize: 11, pointerEvents: 'none', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-      <span>{line('#3A424D')}cites (reference lists)</span>
-      <span>{line('#F2A541')}you followed</span>
-      <span>{line('#B59CFF')}your links</span>
-      <span>{line('#5A636E', true)}missing · cited by several of yours</span>
+      <span>{line('var(--line-strong)')}cites (reference lists)</span>
+      <span>{line('var(--accent)')}you followed</span>
+      <span>{line('var(--purple)')}your links</span>
+      <span>{line('var(--faint)', true)}missing · cited by several of yours</span>
     </div>
   )
 }

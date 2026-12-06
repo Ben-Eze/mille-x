@@ -78,7 +78,7 @@ export function Bibliography(): ReactNode {
         {!ctx.narrow && <span className="muted" style={{ fontSize: 11 }} data-spec-id="P9.5" title="Key rule: authorYEARword, editable in the Library drawer">key: authorYEARword</span>}
       </div>
       {checks.length > 0 && (
-        <div data-spec-id="P9.3" style={{ margin: '10px 12px 0', padding: 10, borderRadius: 8, background: '#2A2116', border: '1px solid #5A4520', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <div data-spec-id="P9.3" style={{ margin: '10px 12px 0', padding: 10, borderRadius: 8, background: 'var(--cite-bg)', border: '1px solid var(--warn-line)', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <span>{checks.join(' · ')}</span>
           <button className="btn" onClick={() => { useStore.getState().setPane('library', { filter: 'All', sel: (missing[0] ?? dupTitles[0])?.id ?? null }); useStore.getState().openPane('library') }}>Fix</button>
         </div>

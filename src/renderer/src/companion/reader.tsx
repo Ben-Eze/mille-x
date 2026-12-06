@@ -2429,7 +2429,7 @@ function TextSheet({ title, value, hint, multiline, onSave, onClose }: { title: 
         <input className="c-fld" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={hint} onKeyDown={(e) => e.key === 'Enter' && onSave(v.trim())} />
       )}
       <div className="row-flex">
-        {value && <button className="btn big grow" style={{ color: '#FF8A8A' }} onClick={() => onSave('')}>Remove</button>}
+        {value && <button className="btn big grow" style={{ color: 'var(--bad)' }} onClick={() => onSave('')}>Remove</button>}
         <button className="btn big pri grow" onClick={() => onSave(v.trim())}>Save</button>
       </div>
     </Sheet>
@@ -2464,7 +2464,7 @@ function JumpSheet({ order, current, chapters, onChapter, onClose, onGo, onInser
       <div className="row-flex" style={{ gap: 8 }}>
         {(['blank', 'lined', 'grid'] as const).map((paper) => <button key={paper} className="btn grow" onClick={() => { onInsert(p.key, paper); onClose() }}>{{ blank: 'Blank', lined: 'Lined', grid: 'Squared' }[paper]}</button>)}
       </div>
-      {p?.inserted && <button className="btn" style={{ color: '#FF8A8A' }} onClick={() => { onRemove(p.key); onClose() }}>Remove this inserted page (and what's on it)</button>}
+      {p?.inserted && <button className="btn" style={{ color: 'var(--bad)' }} onClick={() => { onRemove(p.key); onClose() }}>Remove this inserted page (and what's on it)</button>}
     </Sheet>
   )
 }
