@@ -929,7 +929,7 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
             <span key={c} className="sw" style={{ background: c }} title="Highlight" onClick={() => { onHighlight(c); setSelBar(null) }} />
           ))}
           <button className="btn sm" title="To ticket: a new ticket quoting this, with the paper and page · Ctrl+Alt+N" data-spec-id="O9" onClick={() => { run('board.new', 'mouse'); setSelBar(null) }}><IconText icon="toTicket" label="Ticket" size={13} /></button>
-          <button className="btn sm" title="Copy and pin to the clipboard history · Ctrl+Shift+C" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="pin" label="Pin" size={13} /></button>
+          <button className="btn sm" title="Copy and pin to the clipboard history · Ctrl+Shift+C (Ctrl+C copies without pinning; both paste into a note as a reference card)" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="copypin" label="Pin" size={13} /></button>
         </div>
         )
       })()}

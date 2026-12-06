@@ -44,6 +44,14 @@ export function parseRefCard(src: string): { passage: string; key: string; page?
   return { passage: m[1].replace(/\s+/g, ' ').trim(), key: m[2], page: m[3] ? Number(m[3]) : undefined }
 }
 
+/** The same words, whatever the spacing, line breaks, hyphens or punctuation between them: a passage as it was
+ *  selected in the Reader vs as the clipboard pastes it (P5.11). */
+const words = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+export const sameWords = (a: string, b: string): boolean => {
+  const w = words(a)
+  return w.length > 0 && w === words(b)
+}
+
 /** The same text, give or take whitespace (what the clipboard holds vs what was copied). */
 export const sameText = (a: string, b: string): boolean => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
 

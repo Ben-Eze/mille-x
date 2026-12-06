@@ -208,7 +208,8 @@ SH  Ctrl+⇧+V anywhere (a note, the Claude terminal, Overleaf, a web page) → 
 ├─ SH.2 Rows        number · type · text · where it came from (paper + page, note, file) · when
 │   1–9 / Enter paste it as plain text into what had focus (embedded pages too) · ↑↓ move · drag a row into a pane
 │   hover → its source glows (O4) · Del removes
-├─ SH.3 Pin         never ages out · Ctrl+P in the popover · Ctrl+⇧+C copies the selection and pins it
+├─ SH.3 Pin         never ages out · Ctrl+P in the popover · Ctrl+⇧+C (or the Reader's copy-and-pin button: the copy
+│                   icon with a pushpin) copies the selection and pins it; that's all it adds to Ctrl+C
 └─ SH.4 Filter      just type
 ```
 Every Ctrl+C inside mille-X's own panes goes into the history with its source; copies in other apps are never caught
@@ -504,7 +505,7 @@ resizing the window keeps the same spot at the top of the view.
 
 **P4.2 selection menu:** selecting text (a drag, or a double/triple click) opens a small menu where the selection
 ends: highlight colours, [→▦ Ticket] (a new ticket quoting it, with the paper and page: O9; Ctrl+Alt+N does the same)
-and [Pin] (copy and pin, SH.3). There's no [Note]: copy the passage and paste it into a note,
+and copy-and-pin (SH.3; the copy icon with a pushpin). There's no [Note]: copy the passage and paste it into a note,
 where it becomes a reference card (P5.13). It stays with its text: it moves as the Reader scrolls and hides while that
 text is scrolled out of view. A plain click never moves it; clicking away, Esc, or a resize closes it.
 
@@ -540,7 +541,7 @@ P5
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 ├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
 ├─ P5.9 Links: [name](url) shown as the name; link box (toolbar 🔗, Ctrl+Alt+K, right-click › Link); paste URL on text
-├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, Ctrl+⇧+C or [Pin]) from a paper in the Reader → a reference
+├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, every time; Ctrl+⇧+C also pins it) from a paper's pages → a reference
 │                  card, `> passage [@key, p. 7]` on its own line (PDF line breaks and hyphens joined); the citation
 │                  counts for the bibliography and backlinks. Plain text via Ctrl+⇧+V (the history) · off in Settings ›
 │                  Research
