@@ -1,13 +1,14 @@
 // UI state for the shell. Phase 1: everything is mock data held in memory (layouts and keymap persist in
 // localStorage). Real persistence moves to files in the research root in Phase 4+ (docs/02 §0).
 import { create } from 'zustand'
-import { META, PANES, canCopy, copySuffix, nextCopyId, typeOf, type PaneId, type PaneType } from '@/panes/registry'
+import { META, canCopy, copySuffix, nextCopyId, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import type { Clip } from '@shared/types'
 import type { CalEvent } from '@shared/calendar'
 import { api, useData } from './data'
 import * as L from './layout'
 import { action, log } from './logs'
 import { claim, isLocal, isRemote, isWorkspace, returnToMain, useWindows } from './windows'
+import { useRail } from './rail'
 
 export type OverlayId =
   | 'palette' | 'capture' | 'clips' | 'cheatsheet' | 'leader' | 'keymap' | 'layoutPicker' | 'devices' | 'settings'
@@ -120,11 +121,15 @@ const saveJson = (key: string, v: unknown): void => localStorage.setItem(key, JS
 /** Layouts saved before the six presets (2/3 + 1/3, cutout strip) become halves. */
 const migrateLayout = (l: L.Layout): L.Layout => L.withoutMapPane({ ...l, focus: L.migrateFocus(l.focus) })
 
-function normaliseLayout(target: L.Layout): L.Layout {
+/** Every pane once: in focus, or in a side column (new ones on the right, in rail order). Panes hidden in Settings ›
+ *  Layout aren't in the side columns (in focus they stay until closed). */
+export function normaliseLayout(target: L.Layout): L.Layout {
   const focus = L.focusPanes(target.focus)
-  const all: PaneType[] = PANES.map((p) => p.type)
-  const left = target.left.filter((p) => !focus.includes(p))
-  const right = target.right.filter((p) => !focus.includes(p) && !left.includes(p))
+  const { order, hidden } = useRail.getState()
+  const all: PaneType[] = order.filter((t) => !hidden.includes(t))
+  const shown = (p: PaneId): boolean => !hidden.includes(typeOf(p))
+  const left = target.left.filter((p) => !focus.includes(p) && shown(p))
+  const right = target.right.filter((p) => !focus.includes(p) && !left.includes(p) && shown(p))
   const away = useWindows.getState().away
   for (const p of all) if (!focus.includes(p) && !left.includes(p) && !right.includes(p) && !(p in away)) right.push(p)
   return { ...target, left: left.filter((p) => !(p in away)), right: right.filter((p) => !(p in away)) }

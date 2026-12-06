@@ -1,7 +1,8 @@
 // Default commands and keys, from docs/01-interface.md §4 K.1/K.2. Edit keys in-app (O8) rather than here.
 import { META, PANES, canCopy, paneLabel, typeOf, type PaneId, type PaneType } from '@/panes/registry'
 import { PRESETS } from '@/state/layout'
-import { useStore, activePane, activeType, claudeWeb, resolveCopy, type PaneStates } from '@/state/store'
+import { useStore, activePane, activeType, claudeWeb, normaliseLayout, resolveCopy, type PaneStates } from '@/state/store'
+import { applyRailKeys, useRail } from '@/state/rail'
 import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
 import { deckEditing } from '@/panes/outputs/DeckEditor'
@@ -30,16 +31,32 @@ function ensureOpen(t: PaneType): void {
   if (!S().layout.focus.slots.includes(id) && S().layout.focus.cutout?.pane !== id) S().openPane(id)
 }
 
+/** Open / beside for each pane, on the key of its place in the rail (Settings › Layout; a hidden pane has no key but
+ *  the palette still opens it). Registered again whenever the rail changes. */
+function paneCommands(): Command[] {
+  const cmds: Command[] = []
+  for (const p of PANES) {
+    cmds.push({ id: `pane.open.${p.type}`, title: `Open ${p.name}`, group: 'Panes', keys: p.key ? [`Alt+${p.key}`] : [], leader: `p ${LEADER_PANE[p.type]}`, spec: p.spec, run: () => S().openPane(p.type) })
+    cmds.push({ id: `pane.beside.${p.type}`, title: `Open ${p.name} beside`, group: 'Panes', keys: p.key ? [`Alt+Shift+${p.key}`] : [], spec: p.spec, run: () => S().openPane(p.type, 'beside') })
+    // ST.5: another copy (not for Map, Library, Bibliography, Board)
+    if (canCopy(p.type)) cmds.push({ id: `pane.new.${p.type}`, title: `New ${p.name} (another copy, beside)`, group: 'Panes', spec: 'ST.5', run: () => void S().newCopy(p.type, 'beside') })
+  }
+  return cmds
+}
+
+// L: the rail's order or hidden panes changed → new keys, and the side columns follow (hidden panes leave them)
+useRail.subscribe((p, prev) => {
+  if (p.order === prev.order && p.hidden === prev.hidden) return
+  applyRailKeys(p)
+  register(paneCommands())
+  useStore.setState((s) => ({ layout: normaliseLayout(s.layout) }))
+})
+
 export function registerDefaults(): void {
   const cmds: Command[] = []
 
   // ---------------------------------------------------------------- panes
-  for (const p of PANES) {
-    cmds.push({ id: `pane.open.${p.type}`, title: `Open ${p.name}`, group: 'Panes', keys: [`Alt+${p.key}`], leader: `p ${LEADER_PANE[p.type]}`, spec: p.spec, run: () => S().openPane(p.type) })
-    cmds.push({ id: `pane.beside.${p.type}`, title: `Open ${p.name} beside`, group: 'Panes', keys: [`Alt+Shift+${p.key}`], spec: p.spec, run: () => S().openPane(p.type, 'beside') })
-    // ST.5: another copy (not for Map, Library, Bibliography, Board)
-    if (canCopy(p.type)) cmds.push({ id: `pane.new.${p.type}`, title: `New ${p.name} (another copy, beside)`, group: 'Panes', spec: 'ST.5', run: () => void S().newCopy(p.type, 'beside') })
-  }
+  cmds.push(...paneCommands())
   cmds.push({
     id: 'pane.toNewWindow', title: 'Move this pane to a new window (other screen)', group: 'Panes', keys: ['Alt+W'], spec: 'ST.6',
     run: () => {

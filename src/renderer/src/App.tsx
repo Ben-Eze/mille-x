@@ -8,6 +8,7 @@ import { Rail } from './shell/Rail'
 import { FocusArea, Stage } from './shell/Stage'
 import { isWorkspace, localPanes, returnToMain, useWindows } from './state/windows'
 import { FocusPill, FocusStrip, HintBubble, Presenter, Toasts } from './shell/Chrome'
+import { AltRail } from './shell/AltRail'
 import { DevPanel, snap } from './dev/DevPanel'
 import { Picker, SpecTags } from './dev/SpecOverlay'
 import { FirstRun } from './overlays/FirstRun'
@@ -219,6 +220,7 @@ function MainShell(): ReactNode {
       </div>
       {devOpen && <DevPanel />}
       {focusMode && <FocusStrip />}
+      <AltRail />
       {Overlay && <Overlay />}
       <ImgLatexJobs />
       <SmartCard />
