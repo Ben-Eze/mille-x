@@ -421,6 +421,8 @@ P1
 │   hover       lights up the node and its neighbours, dims the rest
 │   click       the details panel (P1.2): kind, title, authors, status (set it here), abstract, [Read] [Around],
 │               and what it cites / is cited by / you followed / your links (click one to go to it)
+│               a note: its text as the Notes preview shows it (maths, pictures, quotes) and what it mentions;
+│               [Open] puts it in Notes beside the Web (the panel closes so it isn't covered)
 │   Ctrl+click or double-click  open it · right-click  open, Around, status, let the layout place it
 │   link        drag the knob on a node's right edge to another node: your own link (click it to remove)
 │   find        the search box dims everything that doesn't match; Enter goes to the first match

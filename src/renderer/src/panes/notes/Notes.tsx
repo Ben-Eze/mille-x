@@ -26,6 +26,17 @@ interface NoteFull {
   text: string
 }
 
+/** A note's picture path as a URL: relative to the note (pasted ones go to notes\images\), or to the research root for
+ *  photos from the phone (inbox/…). Also used where a note is previewed outside this pane (the Web's panel). */
+export function noteImageUrl(p: string): string {
+  if (/^(https?|millex-file|data):/.test(p)) return p
+  const data = useData.getState().data
+  const root = data?.researchRoot ?? ''
+  const sep = root.includes('\\') ? '\\' : '/' // Windows roots use '\', macOS ones '/'; stored paths may use either
+  const rel = /^(inbox|papers|web|projects)[\\/]/.test(p) ? p : `projects/${data?.project.slug ?? ''}/notes/${p}`
+  return `millex-file://local/${encodeURIComponent(storedToAbs(root, rel, sep))}`
+}
+
 export function Notes(): ReactNode {
   const [st, set] = usePaneState('notes') // ST.5: this copy's state
   const data = useData((s) => s.data)
@@ -119,13 +130,7 @@ export function Notes(): ReactNode {
 
   // Images: paths are relative to the note (pasted ones go to notes\images\), or to the research root for photos
   // from the phone (inbox/…). Set before the editor below is created, so it shows images straight away.
-  const imgUrl = (p: string): string => {
-    if (/^(https?|millex-file|data):/.test(p)) return p
-    const root = data?.researchRoot ?? ''
-    const sep = root.includes('\\') ? '\\' : '/' // Windows roots use '\', macOS ones '/'; stored paths may use either
-    const rel = /^(inbox|papers|web|projects)[\\/]/.test(p) ? p : `projects/${data?.project.slug ?? ''}/notes/${p}`
-    return `millex-file://local/${encodeURIComponent(storedToAbs(root, rel, sep))}`
-  }
+  const imgUrl = noteImageUrl
   setNoteImages(data ? { resolve: imgUrl, save: (bytes, ext) => api<string>('notes:saveImage', bytes, ext) } : null)
 
   const create = async (t: string, body = ''): Promise<void> => {
