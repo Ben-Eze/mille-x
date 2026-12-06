@@ -77,7 +77,10 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
     // to every paper of yours that cites it
     for (const [pid, refs] of Object.entries(w.idx.refsOf)) if (ids.has(pid) && refs.some((r) => w.idx.key(r) === w.idx.key(m.ref))) add(pid, id, 'missing')
   })
-  return { nodes, edges: [...edges.values()] }
+  // Only edges with both ends shown: a link of yours to a note that's been renamed or deleted, or to notes while
+  // they're filtered out, would otherwise reach the layout, which stops on an edge to a node it doesn't have.
+  const shown = new Set(nodes.map((n) => n.id))
+  return { nodes, edges: [...edges.values()].filter((e) => shown.has(e.a) && shown.has(e.b)) }
 }
 
 // ------------------------------------------------------------------ the view (pan and zoom)
