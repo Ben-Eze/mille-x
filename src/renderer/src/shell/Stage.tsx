@@ -1,6 +1,6 @@
 // ST · stage: left column (ST.2), focus area (ST.1), right column (ST.3) and the ST.4 layout machinery.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { META, PANES, copyNo, paneLabel, typeOf, type PaneId } from '@/panes/registry'
+import { META, copyNo, paneLabel, typeOf, type PaneId } from '@/panes/registry'
 import { PANE_COMPONENTS } from '@/panes'
 import { MiniBody, paneSubtitle } from '@/panes/minis'
 import { PaneContext } from '@/panes/PaneFrame'
@@ -10,6 +10,7 @@ import { useWindowSize } from '@/components/ui'
 import { Icon } from '@/components/icons'
 import { isTyping } from '@/commands/keyboard'
 import { afterPaneDrag, isWorkspace, undock, useWindows } from '@/state/windows'
+import { railPanes, useRail } from '@/state/rail'
 
 export function resolveSideMode(mode: SideMode, w: number, split: boolean): Exclude<SideMode, 'auto'> {
   if (mode !== 'auto') return mode
@@ -522,8 +523,10 @@ function FillRest({ slot, style, listen }: { slot: number | 'cutout'; style?: CS
   const inFocus = focusPanes(layout.focus)
   // Every pane not in focus, in launcher order, numbered by its own key (as in the rail and the side columns); extra
   // copies in the side columns follow their pane, without a key.
-  const order = (id: PaneId): number => PANES.findIndex((p) => p.type === typeOf(id)) * 100 + copyNo(id)
-  const options: PaneId[] = [...layout.right, ...layout.left, ...PANES.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i).sort((a, b) => order(a) - order(b))
+  const rail = useRail()
+  const shown = railPanes(rail)
+  const order = (id: PaneId): number => shown.findIndex((p) => p.type === typeOf(id)) * 100 + copyNo(id)
+  const options: PaneId[] = [...layout.right, ...layout.left, ...shown.map((p) => p.type)].filter((t, i, a) => !inFocus.includes(t) && a.indexOf(t) === i && !rail.hidden.includes(typeOf(t))).sort((a, b) => order(a) - order(b))
   const keyOf = (id: PaneId): string | undefined => (copyNo(id) === 1 ? META[typeOf(id)].key : undefined)
   useEffect(() => {
     if (!listen) return

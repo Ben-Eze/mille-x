@@ -146,14 +146,17 @@ SHELL
 │   ├─ T.4 [+ Capture  Ctrl ⇧ Space] → O2
 │   ├─ T.5 Devices                devices icon, then a dot per device: connected · syncing (n queued) · offline (last seen)
 │   │                             click → panel: [Sync now], queue, [Pair new device] QR (DS)
-│   ├─ T.6 [⚙]                    settings: roots, devices, board (working hours, deadline reminders), Claude, keymap, look (incl. Button labels)
+│   ├─ T.6 [⚙]                    settings: roots, devices, board (working hours, deadline reminders), Claude, keymap, layout (rail order, hidden panes, side columns), look (incl. Button labels)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)
 │                                 one → ★ KEY title ☑ 2/5 [→ next column] · click opens it on the board
 │                                 several → stacked card with +N; click expands: per ticket [→ next] [☆] [Copy prefix] [→ Claude] [Open]
 │
 ├─ L   Launcher rail (56px, left)
 │   └─ 0 Board, 1 Library (with the Map), 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs,
-│      9 Claude (Alt+0…9). A pane's number is the same everywhere: rail, pane header, side columns, fill the rest
+│      9 Claude, - Calendar (Alt+0…9, Alt+-), by default. A pane's number is its place in the rail, the same everywhere:
+│      rail, pane header, side columns, fill the rest, Alt bar (FM.4)
+│      Settings › Layout (T.6): drag to reorder (keys follow), eye to hide (out of the rail and side columns, no key;
+│      the palette still opens it), live preview of the rail, [Reset]; per computer
 │      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
 │      [</>] at the very bottom → DV (red badge = new errors)
 │
@@ -302,7 +305,8 @@ FM  F11 (leader f)
 ├─ FM.1      pill for 3s: layout name · "F11 to exit"
 ├─ FM.2      split dividers stay; Ctrl+⇧+← → moves between zones
 ├─ FM.3      24px bottom strip: hidden panes; Ctrl+Tab and Ctrl+⇧+V (clipboard history) still work
-├─ FM.4      key hints for the visible panes, fade after 3s
+├─ FM.4      hold Alt (~¼ s): a slim bar at the left edge with each pane's key and icon, in rail order, the active
+│            one lit; click one or press Alt+key; goes when Alt is let go (a quick Alt+key doesn't flash it)
 └─ remembered per saved layout
 ```
 

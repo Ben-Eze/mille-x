@@ -15,6 +15,7 @@ import { Anchored, Modal, Title } from './Popover'
 import { Logo, useDevices } from '@/shell/TopBar'
 import { pretty } from '@/state/env'
 import { MacrosSettings } from './MacrosSettings'
+import { LayoutSettings } from './LayoutSettings'
 
 const ago = (iso: string): string => {
   const s = (Date.now() - Date.parse(iso)) / 1000
@@ -340,13 +341,11 @@ export function DevicesPanel(): ReactNode {
 }
 
 export function Settings(): ReactNode {
-  type Tab = 'Storage' | 'Project' | 'Research' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Look'
+  type Tab = 'Storage' | 'Project' | 'Research' | 'Board' | 'Macros' | 'Claude' | 'Keys' | 'Layout' | 'Look'
   const asked = useStore((s) => s.overlay?.props?.tab) as Tab | undefined
   const [tab, setTab] = useState<Tab>(asked ?? 'Storage')
   const [cfg, setCfg] = useState<AppConfig | null>(null)
   const data = useData((d) => d.data)
-  const sideMode = useStore((s) => s.sideMode)
-  const setSideMode = useStore((s) => s.setSideMode)
   const buttonLabels = useStore((s) => s.buttonLabels)
   const setButtonLabels = useStore((s) => s.setButtonLabels)
   useEffect(() => {
@@ -355,7 +354,8 @@ export function Settings(): ReactNode {
   return (
     <Modal width={720} spec="T.6">
       <Title>Settings</Title>
-      <Seg options={['Storage', 'Project', 'Research', 'Board', 'Macros', 'Claude', 'Keys', 'Look'] as const} value={tab} onChange={setTab} />
+      <Seg options={['Storage', 'Project', 'Research', 'Board', 'Macros', 'Claude', 'Keys', 'Layout', 'Look'] as const} value={tab} onChange={setTab} />
+      {tab === 'Layout' && <LayoutSettings />}
       {tab === 'Research' && <ResearchSettingsTab />}
       {tab === 'Macros' && <MacrosSettings />}
       {tab === 'Board' && <ReminderSettings />}
@@ -394,10 +394,6 @@ export function Settings(): ReactNode {
       )}
       {tab === 'Look' && (
         <div className="col-flex" style={{ gap: 12 }}>
-          <div className="row-flex">
-            <span className="grow">Side columns <span className="muted" style={{ fontSize: 11 }}>(auto: live previews ≥1600px, chips below)</span></span>
-            <Seg options={['auto', 'full', 'chips', 'strip', 'hidden'] as const} value={sideMode} onChange={setSideMode} />
-          </div>
           <div className="row-flex">
             <span className="grow">Button labels <span className="muted" style={{ fontSize: 11 }}>(icons show their name and key on hover)</span></span>
             <Seg options={['icons', 'words'] as const} value={buttonLabels} onChange={setButtonLabels} labels={{ icons: 'Icons', words: 'Icons and words' }} />

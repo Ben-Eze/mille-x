@@ -278,3 +278,43 @@
 .web-pop { position: fixed; z-index: 90; }
 .web-search { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-pane); color: var(--muted); }
 .web-search input { width: 150px; background: transparent; border: 0; outline: 0; color: var(--text); font: 12px var(--font); }
+
+/* FM.4 · holding Alt in focus mode: the rail's keys and icons, slim, at the left edge */
+.alt-rail { position: fixed; left: 8px; top: 50%; transform: translateY(-50%); z-index: 120; display: flex; flex-direction: column; gap: 2px; padding: 6px 5px; background: rgba(18, 21, 26, 0.94); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); backdrop-filter: blur(6px); animation: alt-rail-in 0.14s ease-out; }
+@keyframes alt-rail-in { from { opacity: 0; transform: translate(-8px, -50%); } }
+@media (prefers-reduced-motion: reduce) { .alt-rail { animation: none; } }
+.alt-rail-item { position: relative; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.alt-rail-item:hover { background: var(--bg-hover); }
+.alt-rail-item.on { background: rgba(242, 165, 65, 0.14); }
+.alt-rail-item kbd { min-width: 18px; text-align: center; font: 600 11px var(--mono); color: var(--text-2); background: var(--bg-raised); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 3px; line-height: 16px; }
+.alt-rail-item.on kbd { color: var(--accent); border-color: var(--accent); }
+.alt-rail-item .ic { display: grid; }
+
+/* T.6 · Settings › Layout: the rail's order and shown panes, with the rail as it will look */
+.lay-set { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 22px; align-items: start; }
+.lay-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lay-head { display: flex; align-items: baseline; gap: 10px; }
+.lay-rows { display: flex; flex-direction: column; gap: 3px; }
+.lay-row { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 4px; border-radius: 9px; background: var(--bg-raised); border: 1px solid var(--line); cursor: grab; transition: background 0.12s, border-color 0.12s, opacity 0.12s, transform 0.12s; outline: none; }
+.lay-row:hover { border-color: var(--line-strong); }
+.lay-row:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(242, 165, 65, 0.25); }
+.lay-row.dragging { opacity: 0.45; border-style: dashed; }
+.lay-row.moved { animation: lay-moved 0.7s ease-out; }
+@keyframes lay-moved { from { background: rgba(242, 165, 65, 0.22); border-color: var(--accent); } }
+.lay-row.off { background: transparent; border-style: dashed; }
+.lay-row.off .lay-ic, .lay-row.off .lay-name { opacity: 0.4; }
+.lay-row.off .lay-name { text-decoration: line-through; text-decoration-color: var(--faint); }
+.lay-grip { display: grid; color: var(--faint); }
+.lay-row:hover .lay-grip { color: var(--muted); }
+.lay-key { width: 22px; text-align: center; font: 600 12px var(--mono); color: var(--text-2); background: var(--bg-pane); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; line-height: 18px; transition: color 0.2s; }
+.lay-row.off .lay-key { color: var(--faint); border-style: dashed; }
+.lay-ic { display: grid; }
+.lay-name { flex: 1; font-size: 13.5px; }
+.lay-move { display: flex; gap: 1px; opacity: 0; transition: opacity 0.12s; }
+.lay-row:hover .lay-move, .lay-row:focus-visible .lay-move { opacity: 1; }
+.lay-eye { color: var(--text-2); }
+.lay-eye.off { color: var(--faint); }
+.lay-preview { position: sticky; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; background: var(--bg-chrome); border: 1px solid var(--line); border-radius: 12px; }
+.lay-pv { position: relative; width: 46px; height: 40px; display: grid; place-items: center; border-radius: 9px; transition: background 0.15s; }
+.lay-pv.moved, .lay-pv.dragging { background: rgba(242, 165, 65, 0.16); }
+.lay-pv-key { position: absolute; top: 2px; left: 5px; font: 600 9px var(--mono); color: var(--faint); }

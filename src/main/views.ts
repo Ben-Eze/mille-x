@@ -128,11 +128,13 @@ function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWin
     return { action: 'deny' }
   })
   wc.on('before-input-event', (e, input) => {
+    // FM.4: holding Alt shows the keys in focus mode, so Alt going down and up is passed on (the page still gets it)
+    if (input.key === 'Alt' && !input.isAutoRepeat) sendFor(id, 'view:alt', input.type === 'keyDown')
     // Let the app's shortcuts work while a page has focus.
     if (input.type !== 'keyDown') return
     const mod = input.control || input.meta
-    const editorKey = (input.alt && !mod && /^Digit[0-9]$/.test(input.code)) || input.key === 'F11' || (mod && input.shift && input.code === 'Space')
-    const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
+    const editorKey = (input.alt && !mod && /^(Digit[0-9]|Minus)$/.test(input.code)) || input.key === 'F11' || (mod && input.shift && input.code === 'Space')
+    const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9-]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
     if (appKey) {
       e.preventDefault()
       lastKeyFrom = { id, at: Date.now() }

@@ -1,6 +1,7 @@
 // L · launcher rail: click → focus, shift+click → beside, badges, and the developer button (DV.0) at the bottom.
+// Order, keys and hidden panes: Settings › Layout (state/rail.ts).
 import type { ReactNode } from 'react'
-import { PANES } from '@/panes/registry'
+import { railPanes, useRail } from '@/state/rail'
 import { useStore } from '@/state/store'
 import { isOpen } from '@/state/layout'
 import { run, tooltip } from '@/commands/registry'
@@ -14,10 +15,11 @@ export function Rail(): ReactNode {
   const errors = useLogs((s) => s.unseenErrors)
   const active = layout.focus.active
   const words = useWords()
+  const rail = useRail()
 
   return (
     <div className="rail" data-spec-id="L">
-      {PANES.map((p) => {
+      {railPanes(rail).map((p) => {
         const on = active === p.type
         const opened = isOpen(layout, p.type)
         return (

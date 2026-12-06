@@ -119,7 +119,7 @@ export function PaneHeader({ title, chip, extra, actions, research = true, more 
         }}
       >
         <span style={{ color: m.color, display: 'grid' }}><Icon name={m.icon} size={14} /></span>
-        <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>
+        {m.key && <span className="pane-key" title={`Alt+${m.key} opens ${m.name} · Alt+Shift+${m.key} opens it beside`}>{m.key}</span>}
         {n > 1 && <span className="copy-no" title={`${m.name} ${n}: another copy of ${m.name} (ST.5)`}>{n}</span>}
         {typeof title === 'string' || typeof title === 'number' ? <strong>{title}</strong> : title}
         {chip && !ctx.tiny && <span className="chip" style={{ minWidth: 0 }}>{chip}</span>}
