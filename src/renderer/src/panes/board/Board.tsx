@@ -12,7 +12,7 @@ import { typeOf } from '../registry'
 import { shortWhen, whenLabel } from '@shared/when'
 import { useStore } from '@/state/store'
 import { api, useData } from '@/state/data'
-import { TYPE_COLOUR, boardColumns, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
+import { TYPE_COLOUR, boardColumns, copyTicket, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
 import { run, tooltip } from '@/commands/registry'
 import { Keys } from '@/components/ui'
 import { TicketDetail } from './TicketDetail'
@@ -94,6 +94,23 @@ export function Board(): ReactNode {
     }
     window.addEventListener('millex:clip-drop', onDrop)
     return () => window.removeEventListener('millex:clip-drop', onDrop)
+  }, [])
+
+  // P5.12 · Ctrl+C on the board (not typing, nothing selected) copies the selected ticket: "MX-12: title"; pasted
+  // into a note or a ticket it becomes the ticket's chip.
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent): void => {
+      const s = useStore.getState()
+      if (s.layout.focus.active !== 'board' || s.overlay || window.getSelection()?.toString()) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      const t = useData.getState().data?.tickets.find((x) => x.key === (s.panes.board.detail ?? s.panes.board.sel))
+      if (!t) return
+      e.preventDefault()
+      copyTicket(t, 'commit')
+    }
+    document.addEventListener('copy', onCopy)
+    return () => document.removeEventListener('copy', onCopy)
   }, [])
 
   // Paste (Ctrl+V) on the board when not typing → New ticket from the clipboard.

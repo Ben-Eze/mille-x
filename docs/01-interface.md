@@ -318,7 +318,7 @@ K.1 Direct shortcuts (full list in O5; Mac swaps Ctrl for ⌘)
 │            Ctrl+N note · Ctrl+⇧+N note on current item · Ctrl+T new tab · Ctrl+⇧+G next tab group
 ├─ claude    Ctrl+⇧+H hand over context · Ctrl+⇧+R catch reply
 ├─ dev       Ctrl+⇧+D developer panel · Ctrl+Alt+R report this now
-└─ Library/Reader when not typing: L list · J journeys · M map · A around · E everything · H highlight · N note
+└─ Library/Reader when not typing: L list · J journeys · W web · A around · E everything · H highlight · N note
              R references · S status · J/K page · video: J/K/L back/pause/forward
 K.2 Leader   Ctrl+Space then: f focus · l layout… (h halves, t thirds, q 2×2, c cutout, s save) · p pane… ·
              c capture · s clipboard… (v history, p pin) · t journey… (b back, f forward, t journeys, m around) · g groups… · k Claude… (h, r) · r reader… (s switch paper) · ? help
@@ -353,21 +353,38 @@ O5  Cheat sheet  Ctrl+/   ·   O6 Leader menu  Ctrl+Space   ·   O7 Learning hin
 
 ## 6. Panes
 
-### P1 · Map (the Library's Map view)
-The map is not a pane of its own: it is the **Map** view of the Library (P2), next to List and Journeys (Library keys
-`L` `J` `M`, leader `p m`). Layouts saved with a Map pane show the Library there. Every line on it has a reason: a
+### P1 · Web (the Library's graph view; called Map until 6 Dec 2026)
+The Web is not a pane of its own: it is the **Web** view of the Library (P2), next to List and Journeys (Library keys
+`L` `J` `W`, leader `p w`). Layouts saved with a Map pane show the Library there. It's where you look around: see where
+you need more references, find papers you've read or saved for later, and decide what to do with them. Every line on it has a reason: a
 PDF's reference list (*cites*), something you followed (*followed*, with why), or a link you drew; never a guess.
 ```
 P1
-├─ P1.1 View        Library {List | Journeys | Map}
-├─ P1.2 Map views   {Around | Everything} (A / E; replaced the Themes · Threads · Items · Detail zoom levels)
-│   Everything  your topics as regions; click a topic's name to fold it to one line (remembered) · papers inside
-│               · lines: cites (grey) · you followed (amber) · notes that cite (blue) · your links (purple)
-├─ P1.3 Filter      type, unread, notes, Missing (Everything)
-├─ P1.4 [Auto-arrange] [+ Group] [+ Link]
-├─ P1.5 Missing     dashed ghost nodes: references cited by ≥ 2 of your papers (Settings › Research), not in the
-│                   library · [+] fetches and adds it (linked as cited from one of the papers) · × dismisses
-├─ P1.6 Minimap
+├─ P1.1 View        Library {List | Journeys | Web}
+├─ P1.2 Web views   {Around | Everything} (A / E)
+│   Everything  one graph of the whole project (like BibWeb), no sections: every item is a node, its kind shown by
+│               its icon (paper · video · web page · code · note · Missing), its status by the dot (hollow = unread,
+│               saved for later), bigger when more of your papers cite it; lines: cites (grey arrow, from a
+│               reference list) · you followed (amber) · your links (purple) · notes that cite (blue, if shown)
+│   layout      a force layout that starts where it last settled (map.json `web.at`), so things stay where you
+│               remember them; a node you drag stays where you drop it (a pin, `web.pins`; right-click › let the
+│               layout place it); [Re-arrange] forgets both
+│   zoom        wheel (or pinch) zooms around the cursor, 0.15–3×; drag the background to pan; double-click the
+│               background zooms in; [+] [−] [◎ show everything]; labels stay readable: full, then short
+│               (author year), then just the icon as you zoom out; hover or select brings a label back
+│   hover       lights up the node and its neighbours, dims the rest
+│   click       the details panel (P1.2): kind, title, authors, status (set it here), abstract, [Read] [Around],
+│               and what it cites / is cited by / you followed / your links (click one to go to it)
+│   Ctrl+click or double-click  open it · right-click  open, Around, status, let the layout place it
+│   link        drag the knob on a node's right edge to another node: your own link (click it to remove)
+│   find        the search box dims everything that doesn't match; Enter goes to the first match
+├─ P1.3 Filter      kinds (notes off by default), status (e.g. only Unread), Missing
+├─ P1.4 [Re-arrange]
+├─ P1.5 Missing     dashed nodes: references cited by ≥ 2 of your papers (Settings › Research), not in the
+│                   library, joined to every paper that cites them · [Fetch and add] by arXiv id / DOI (linked as
+│                   cited); when it has neither, or the fetch fails, Google Scholar opens in the Browser with the
+│                   reference already searched · [Not interested] hides it
+├─ P1.6 Zoom controls
 ├─ P1.7 Around      one paper (the one you're reading, or one picked from the toolbar) and what's next to it:
 │   left   what it cites that you have, then what's Missing
 │   right  your papers that cite it, then your own links
@@ -392,7 +409,7 @@ green, key amber.
 ### P2 · Library
 ```
 P2
-├─ P1.1 Views       {List | Journeys | Map}: the table, what you followed by session (P1.8), the map (P1)
+├─ P1.1 Views       {List | Journeys | Web}: the table, what you followed by session (P1.8), the graph (P1)
 ├─ P2.1 [+ Add ▾]   paste URL / DOI / arXiv · add local file · import .bib/RIS · watch folder
 ├─ P2.2 Filters     type, status, from phone, with PDF, link only, Duplicates (shown when there are any)
 ├─ P2.3 Table       ● status · Title · Authors · Year · Last opened · Type · Has (PDF · link domain) · Opened from · Key
@@ -521,6 +538,18 @@ P5
 ├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C) from a paper in the Reader → `> passage [@key, p. 7]` on its own
 │                  line (PDF line breaks and hyphens joined); the citation counts for the bibliography and backlinks;
 │                  Ctrl+click it → the paper at that page. Plain text via Ctrl+⇧+V (the history) · off in Settings › Research
+├─ P5.12 Smart chips (Confluence / Jira style; in notes, their preview and ticket descriptions)
+│   quotes      `> …` lines show as a block with a bar; the `>` comes back on the line you're editing
+│   citations   `[@key, p. 7]` / `@key` → the paper's chip: kind icon · "Vlachas 2020" · p. 7 (dashed red if it
+│               isn't in the library)
+│   tickets     a ticket key (MX-12) of this project → its chip: type icon · key (struck through when done) · title ·
+│               status lozenge (BACKLOG / TO DO grey, DOING blue, DONE green)
+│   click       a card: the paper (kind, status, title, authors, abstract; [Read at p. 7] [Around] [\cite]) or the
+│               ticket (status, labels, due, description, checklist progress; [Open on the board] [Copy key])
+│   Ctrl+click  go there: the paper at that page, the ticket on the board
+│   paste       a passage from the Reader → quote + citation (P5.11); a ticket copied on the board (Ctrl+C with a
+│               ticket selected, or Copy › Key / Commit prefix) → its key, i.e. its chip. Also in a ticket's
+│               description and New ticket. The text stays plain markdown
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

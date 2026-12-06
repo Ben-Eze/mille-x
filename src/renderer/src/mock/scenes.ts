@@ -101,7 +101,7 @@ export const SCENES: Scene[] = [
     }
   },
   {
-    id: 'A5', title: 'Library: Map view (P1, Themes zoom); List and Tree are its other views',
+    id: 'A5', title: 'Library: Web view (P1, Everything); List and Journeys are its other views',
     apply: () => {
       base(focus(['library']))
       pane().setPane('library', { view: 'web', lens: 'everything' })

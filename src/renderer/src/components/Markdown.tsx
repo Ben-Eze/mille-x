@@ -36,6 +36,28 @@ function codeBlock(code: string, lang: string, k: string): ReactNode {
   )
 }
 
+/** P5.12 · how citations and ticket keys render: the desktop plugs in its smart chips (main.tsx); elsewhere (the
+ *  phone) a citation stays a plain @key chip and ticket keys stay text. Returns null when it isn't a chip. */
+type ChipRenderer = (kind: 'cite' | 'ticket', key: string, page: number | undefined, k: string) => ReactNode | null
+let chipRenderer: ChipRenderer | null = null
+export const setChipRenderer = (f: ChipRenderer): void => void (chipRenderer = f)
+
+/** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
+function textWithTickets(t: string, k: string): ReactNode[] {
+  if (!chipRenderer) return [t]
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of t.matchAll(/(?<![\w-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-])/g)) {
+    const chip = chipRenderer('ticket', m[1], undefined, `${k}t${m.index}`)
+    if (!chip) continue
+    if (m.index! > last) out.push(t.slice(last, m.index))
+    out.push(chip)
+    last = m.index! + m[0].length
+  }
+  if (last < t.length) out.push(t.slice(last))
+  return out
+}
+
 export interface MdHandlers {
   onCite?: (key: string) => void
   onLink?: (title: string) => void
@@ -60,14 +82,14 @@ function math(src: string, display: boolean): ReactNode {
 
 // Maths follows the editor (notesLive): $$x$$ inline display, and $x$ with no space just inside the dollars and no
 // digit straight after (so "$5 and $10" stays text).
-const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<https?:\/\/[^\s>]+>|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+const INLINE = /(!\[[^\]]*\]\([^)]+\)(?:\{[^}\n]*\})?|\$\$[^$\n]+\$\$|(?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]]+\]\]|\[@[a-z][\w-]*\d{2,4}[\w-]*(?:,[^\]\n]*)?\]|\[[^\]]+\]\([^)]+\)|<https?:\/\/[^\s>]+>|https?:\/\/[^\s)]+|@[a-z][\w-]*\d{2,4}[\w-]*)/gi
 
 function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
   let i = 0
   for (const m of text.matchAll(INLINE)) {
-    if (m.index! > last) out.push(text.slice(last, m.index))
+    if (m.index! > last) out.push(...textWithTickets(text.slice(last, m.index), `${keyBase}-p${i}`))
     const t = m[0]
     const k = `${keyBase}-${i++}`
     if (t.startsWith('![')) {
@@ -80,13 +102,17 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     // *single asterisks* are bold in mille-X notes (as in the editor); _underscores_ are italic.
     else if (t.startsWith('*')) out.push(<strong key={k}>{t.slice(1, -1)}</strong>)
     else if (t.startsWith('_')) out.push(<em key={k}>{t.slice(1, -1)}</em>)
-    else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
+    else if (t.startsWith('[@')) {
+      const cm = /^\[@([^,\]\s]+)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?/i.exec(t)!
+      out.push(chipRenderer?.('cite', cm[1], cm[2] ? Number(cm[2]) : undefined, k) ?? <span key={k} className="md-cite" onClick={() => h.onCite?.(cm[1])}>@{cm[1]}{cm[2] ? `, p. ${cm[2]}` : ''}</span>)
+    } else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
     else if (t.startsWith('[')) {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
       // Web links open in mille-X (hover for the default browser); file links open with their app, as before.
       out.push(isWebUrl(mm[2]) ? webLink(mm[2], mm[1], k) : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', mm[2]) }} href={mm[2]}>{mm[1]}</a>)
     } else if (t.startsWith('<')) out.push(webLink(t.slice(1, -1), t.slice(1, -1), k))
     else if (t.startsWith('http')) out.push(webLink(t, t, k))
+    else if (t.startsWith('@') && chipRenderer) out.push(chipRenderer('cite', t.slice(1), undefined, k) ?? t)
     else if (t.startsWith('@')) {
       const key = t.slice(1)
       const ok = h.citeExists?.(key) ?? true
@@ -94,7 +120,7 @@ function inline(text: string, h: MdHandlers, keyBase: string): ReactNode[] {
     }
     last = m.index! + t.length
   }
-  if (last < text.length) out.push(text.slice(last))
+  if (last < text.length) out.push(...textWithTickets(text.slice(last), `${keyBase}-end`))
   return out
 }
 

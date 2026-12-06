@@ -29,6 +29,7 @@ import { loadReminderSettings } from './state/tickets'
 import { installCalendarSync, useCal } from './state/calendar'
 import { calSet } from './panes/calendar/Calendar'
 import { projectColour } from '@shared/projectColours'
+import { SmartCard } from './components/SmartChips'
 
 const OVERLAYS: Partial<Record<OverlayId, () => ReactNode>> = {
   firstRun: FirstRun,
@@ -69,6 +70,7 @@ function WorkspaceShell(): ReactNode {
       </div>
       {Overlay && <Overlay />}
       <ImgLatexJobs />
+      <SmartCard />
       <Toasts />
       <HintBubble />
       <Tips />
@@ -215,6 +217,7 @@ function MainShell(): ReactNode {
       {focusMode && <FocusStrip />}
       {Overlay && <Overlay />}
       <ImgLatexJobs />
+      <SmartCard />
       <Toasts />
       <Messages />
       <HintBubble />

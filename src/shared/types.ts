@@ -201,6 +201,9 @@ export interface MapState {
   links: [string, string, string][]
   /** per-project theme assignments (e.g. a merged project's items), overriding item.theme */
   themeOf?: Record<string, string>
+  /** P1.2 · the Web: `pins` are nodes you placed by hand (they stay put); `at` is where the layout last settled
+   *  (the next layout starts there, so things stay where you remember them) */
+  web?: { pins: Record<string, { x: number; y: number }>; at: Record<string, { x: number; y: number }> }
 }
 
 export interface NoteMeta {
