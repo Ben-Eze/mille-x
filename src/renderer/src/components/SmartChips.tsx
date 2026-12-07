@@ -58,8 +58,9 @@ export function eventChipHTML(id: string, day: string | undefined, label: string
 }
 
 /** P5.12 · a ticket on a line of its own in a note: a card (type, key, status, title, labels, due, checklist). Under the
- *  hood the line is still just the key. Click: more · Ctrl+click: the board · right-click: Copy, Delete. */
-export function ticketCardHTML(key: string): string {
+ *  hood the line is still just the key. Click: more · Ctrl+click: the board · right-click: Copy, Delete. `movable`:
+ *  in the note editor, where it can be dragged up or down (its tooltip says so). */
+export function ticketCardHTML(key: string, movable = false): string {
   const t = ticketByKey(key)
   if (!t) return esc(key)
   const tasks = [...t.body.matchAll(/^\s*[-*+]\s\[( |x)\]/gim)]
@@ -69,7 +70,7 @@ export function ticketCardHTML(key: string): string {
     t.deadline ? `<span class="tc-due">${iconSvg('clock', 11)}${esc(new Date(t.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span>` : '',
     tasks.length ? `<span class="tc-prog"><span class="sc-bar"><i style="width:${(done / tasks.length) * 100}%"></i></span>${done}/${tasks.length}</span>` : ''
   ].join('')
-  return `<div class="tc-card${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(t.key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board · right-click: copy, delete"><div class="tc-top"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 14)}</span><span class="tc-key">${esc(t.key)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span>${t.star ? '<span class="tc-star">★</span>' : ''}${t.high ? '<span class="sc-loz tc-high">HIGH</span>' : ''}</div><div class="tc-title">${esc(t.title)}</div>${foot ? `<div class="tc-foot">${foot}</div>` : ''}</div>`
+  return `<div class="tc-card${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(t.key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board · ${movable ? 'drag: move it in the note · ' : ''}right-click: copy, delete"><div class="tc-top"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 14)}</span><span class="tc-key">${esc(t.key)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span>${t.star ? '<span class="tc-star">★</span>' : ''}${t.high ? '<span class="sc-loz tc-high">HIGH</span>' : ''}</div><div class="tc-title">${esc(t.title)}</div>${foot ? `<div class="tc-foot">${foot}</div>` : ''}</div>`
 }
 
 /** Copy a ticket so that pasting it into a note gives its card again (and its key anywhere else). */

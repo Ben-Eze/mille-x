@@ -194,7 +194,9 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - Smart chips (`components/SmartChips.tsx`): `chipHTML()` builds the chip markup for both the note editor
   (CodeMirror replace widgets, redrawn when papers or tickets change) and Markdown (`setChipRenderer`, plugged in by
   the desktop only, so the phone keeps plain text); one `SmartCard` popover mounted in the app. Ticket copies are
-  remembered (`rememberTicketCopy`) so pasting turns them into the key.
+  remembered (`rememberTicketCopy`) so pasting turns them into the key. A ticket card in the editor opens on release
+  (`pressCard` in notesLive); moved 5 px it drags instead, and the drop moves its line with `moveLine`
+  (`components/noteMove.ts`, pure, tests/noteMove.unit.mts): two changes, so the cursor elsewhere stays put.
 
 ### D33 · Live side cards
 - `panes/minis.tsx`: `MiniBody` per pane type; rows are `.mini-row` with their own click (stopPropagation), so the card

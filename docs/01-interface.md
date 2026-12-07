@@ -624,7 +624,9 @@ P5
 │   ticket card a ticket key alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
 │               checklist progress (editor and preview; the key comes back while the cursor is on the line).
 │               Click: the card above · Ctrl+click: the board · right-click: [Copy] [Delete] (out of the note, not
-│               off the board) · drag a card from the board into a note → a copy of it there, as a card
+│               off the board) · drag a card from the board into a note → a copy of it there, as a card · drag a
+│               card up or down the note in the editor (not the reading view) → a line shows where it goes; release
+│               moves its line there (one undo), Esc cancels; not into code or maths
 │   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
 │               the ticket (Ctrl+click; a click in the preview)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
