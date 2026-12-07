@@ -627,6 +627,13 @@ P5
 │               off the board) · drag a card from the board into a note → a copy of it there, as a card
 │   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
 │               the ticket (Ctrl+click; a click in the preview)
+├─ P5.14 Note cards  a link to another note on a line of its own ([[Its title]]) → the note's card: page icon · title ·
+│                  "edited 7 Dec" · its first lines (two, plain text); editor and preview; the [[…]] comes back while
+│                  the cursor is on the line. Put one in: right-click a note in the list › Copy (or ⋯ › Copy as a card)
+│                  and paste it into another note, or drag the note from the list into the note: either way it goes
+│                  on a line of its own. Click: open it here · Shift+click: in a new Notes beside · right-click: [Copy]
+│                  [Delete] (out of this note, not the note) · a note that doesn't exist (yet): dashed card, click makes
+│                  it. Plain markdown, so backlinks (P5.3) count it; [[links]] inside a line stay links
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

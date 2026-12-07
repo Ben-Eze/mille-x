@@ -46,12 +46,14 @@ let opener: SmartOpener | null = null
 /** P5.13: and how a reference link ([passage](cite:key#page=7)) opens its paper at the passage, and a link to a
  *  ticket's file its ticket. */
 export const setChipRenderer = (f: ChipRenderer, open?: SmartOpener): void => void ((chipRenderer = f), (opener = open ?? null))
-/** P5.12 · a ticket on a line of its own renders as its card (desktop only; null: not a ticket, so it stays text).
+/** P5.12 · a ticket on a line of its own renders as its card (desktop only; null: not a ticket, so it stays text);
+ *  P5.14: so does a note link ([[Title]]: `key` is the whole link).
  *  `onDelete` takes the line out of the note, when the note can be edited from here. */
 type CardRenderer = (key: string, k: string, onDelete?: () => void) => ReactNode | null
 let cardRenderer: CardRenderer | null = null
 export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
-const TICKET_LINE = /^\s*([A-Z][A-Z0-9]{1,9}-\d{1,5})\s*$/
+// P5.14: and a link to a note ([[Title]]) on a line of its own, its note's card
+const TICKET_LINE = /^\s*([A-Z][A-Z0-9]{1,9}-\d{1,5}|\[\[[^\]\n]{1,200}\]\])\s*$/
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {

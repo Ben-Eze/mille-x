@@ -13,6 +13,7 @@ import { installCopyCatch } from './state/clips'
 import { installRefIndex } from './state/cites'
 import { setCardRenderer, setChipRenderer } from './components/Markdown'
 import { openSmart, renderChip, renderTicketCard } from './components/SmartChips'
+import { renderNoteCard } from './components/noteCards'
 import { installWindows } from './state/windows'
 import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
@@ -30,7 +31,7 @@ installKeyboard()
 installCopyCatch()
 installRefIndex()
 setChipRenderer(renderChip, openSmart)
-setCardRenderer(renderTicketCard)
+setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes
 installWindows() // ST.6
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()
