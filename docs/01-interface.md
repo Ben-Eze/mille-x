@@ -609,7 +609,8 @@ P5
 │               hyphens don't matter; any page if it isn't there), scrolls to it and lights it up for 3 s. In the
 │               preview a plain click on the link does the same
 ├─ P5.12 Smart chips (Confluence / Jira style; in notes, their preview and ticket descriptions)
-│   quotes      `> …` lines show as a block with a bar; the `>` comes back on the line you're editing
+│   quotes      `> …` lines show as a block with a bar; the `>` comes back on the line you're editing (not in a
+│               reference card: its `>` never shows, P5.14)
 │   citations   `[@key, p. 7]` / `@key` → the paper's chip: kind icon · "Vlachas 2020" · p. 7 (dashed red if it
 │               isn't in the library)
 │   tickets     a ticket key (MX-12) of this project → its chip: type icon · key (struck through when done) · title ·
@@ -622,18 +623,23 @@ P5
 │               line of its own, i.e. its card. In a ticket's description and New ticket, its key. The text stays plain
 │               markdown
 │   ticket card a ticket key alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
-│               checklist progress (editor and preview; the key comes back while the cursor is on the line).
+│               checklist progress (editor and preview; always the card, never the key: P5.14).
 │               Click: the card above · Ctrl+click: the board · right-click: [Copy] [Delete] (out of the note, not
 │               off the board) · drag a card from the board into a note → a copy of it there, as a card
 │   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
 │               the ticket (Ctrl+click; a click in the preview)
 ├─ P5.14 Note cards  a link to another note on a line of its own ([[Its title]]) → the note's card: page icon · title ·
-│                  "edited 7 Dec" · its first lines (two, plain text); editor and preview; the [[…]] comes back while
-│                  the cursor is on the line. Put one in: right-click a note in the list › Copy (or ⋯ › Copy as a card)
+│                  "edited 7 Dec" · its first lines (two, plain text); editor and preview. Put one in: right-click a note in the list › Copy (or ⋯ › Copy as a card)
 │                  and paste it into another note, or drag the note from the list into the note: either way it goes
 │                  on a line of its own. Click: open it here · Shift+click: in a new Notes beside · right-click: [Copy]
 │                  [Delete] (out of this note, not the note) · a note that doesn't exist (yet): dashed card, click makes
 │                  it. Plain markdown, so backlinks (P5.3) count it; [[links]] inside a line stay links
+│   always cards  every card and chip that goes into a note (ticket and note cards, paper / ticket / event chips, a
+│                  reference card's citation and `>`) always shows as itself, never as its markdown, wherever the
+│                  cursor is: the cursor steps over it as one thing, Backspace / Delete take the whole of it, Backspace
+│                  at the start of the line under a card (Delete at the end of the line over it) takes the card out
+│                  (Ctrl+Z: back), and typing beside a card starts a line of its own. Change one by deleting it and
+│                  pasting again
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
