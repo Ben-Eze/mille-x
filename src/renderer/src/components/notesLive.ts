@@ -32,6 +32,7 @@ import { useStore } from '@/state/store'
 import { quoteFor, smartFor, ticketFor } from '@/state/clips'
 import { useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
+import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
 import { CITE_RE, TICKET_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
@@ -212,6 +213,30 @@ class TicketCardWidget extends WidgetType {
       e.stopPropagation()
       useTicketMenu.setState({ at: { key: this.key, x: e.clientX, y: e.clientY, del: () => removeLineAt(view, view.posAtDOM(wrap)) } })
     })
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/** P5.14 · a link to another note on a line of its own shows as the note's card (title, first lines, when edited);
+ *  the line is still just [[Title]]: put the cursor on it to see it. Click: open · Shift+click: beside · right-click:
+ *  Copy, Delete (out of this note). */
+class NoteCardWidget extends WidgetType {
+  constructor(readonly title: string, readonly sig: string) {
+    super()
+  }
+  eq(o: NoteCardWidget): boolean {
+    return o.title === this.title && o.sig === this.sig
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'nc-wrap'
+    wrap.dataset.specId = 'P5.14'
+    wrap.innerHTML = noteCardHTML(this.title)
+    wrap.addEventListener('mousedown', (e) => noteCardClick(wrap, e))
+    wrap.addEventListener('contextmenu', (e) => noteCardMenu(this.title, e, () => removeLineAt(view, view.posAtDOM(wrap))))
     return wrap
   }
   ignoreEvent(): boolean {
@@ -632,6 +657,13 @@ const imageInput = EditorView.domEventHandlers({
       insertTicketLine(view, tk, r.from, r.to)
       return true
     }
+    // P5.14: a note copied (right-click › Copy in the list, ⋯ › Copy as a card) goes in as its card, on a line of its own
+    const nl = pasted.trim()
+    if (view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) && NOTE_LINE.test(nl) && useNoteIndex.getState().byTitle.has(NOTE_LINE.exec(nl)![1])) {
+      e.preventDefault()
+      insertTicketLine(view, nl, r.from, r.to)
+      return true
+    }
     const quote = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? quoteFor(pasted) : null
     if (quote) {
       e.preventDefault()
@@ -651,8 +683,11 @@ const imageInput = EditorView.domEventHandlers({
   },
   drop(e, view) {
     // P5.12: a ticket dragged from the board goes in as its card, on its own line where it's dropped
-    const key = e.dataTransfer?.getData('text/millex-ticket')
-    if (key && ticketByKey(key)) {
+    // P5.14: and a note dragged from the notes list, as its card
+    const tkey = e.dataTransfer?.getData('text/millex-ticket')
+    const note = e.dataTransfer?.getData('text/millex-note')
+    const key = tkey && ticketByKey(tkey) ? tkey : note ? `[[${note}]]` : ''
+    if (key) {
       e.preventDefault()
       const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
       const line = view.state.doc.lineAt(pos)
@@ -916,6 +951,16 @@ function build(state: EditorState): Built {
     out.push(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
   }
 
+  // P5.14: a link to a note on a line of its own is the note's card
+  for (let l = 1; l <= doc.lines; l++) {
+    const line = doc.line(l)
+    if (line.length > 210 || !line.text.includes('[[')) continue
+    const m = NOTE_LINE.exec(line.text)
+    if (!m || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || touches(state, line.from, line.to)) continue
+    blocks.push([line.from, line.to])
+    out.push(Decoration.replace({ widget: new NoteCardWidget(m[1], noteCardSig(m[1])), block: true }).range(line.from, line.to))
+  }
+
   // P5.12: citations and ticket keys as chips (their text comes back while the cursor is on them)
   const taken = (a: number, b: number): boolean => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f) || !!linkAt(state, a) || touches(state, a, b)
   for (const m of text.matchAll(CITE_RE)) {
@@ -985,10 +1030,13 @@ const chipsWatch = ViewPlugin.define((view) => {
     events = s.data?.events
     view.dispatch({ effects: chipsChanged.of(null) })
   })
+  // P5.14: and notes (their cards: a title, the first lines)
+  const offNotes = useNoteIndex.subscribe(() => view.dispatch({ effects: chipsChanged.of(null) }))
   return {
     destroy: () => {
       off()
       offCal()
+      offNotes()
     }
   }
 })

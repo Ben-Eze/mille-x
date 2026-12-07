@@ -642,3 +642,15 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .tc-due { display: inline-flex; align-items: center; gap: 3px; }
 .tc-prog { display: inline-flex; align-items: center; gap: 5px; min-width: 90px; }
 .tc-prog .sc-bar { width: 60px; flex: none; }
+
+/* P5.14 · note cards ([[Title]] on a line of its own) */
+.nc-wrap { padding: 3px 0; }
+.nc-card { display: flex; flex-direction: column; gap: 4px; max-width: 520px; padding: 8px 12px 9px; background: var(--bg-raised); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); border-radius: 7px; cursor: pointer; user-select: none; font: 13px var(--font); color: var(--text); }
+.nc-card:hover { background: var(--bg-hover); }
+.nc-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.nc-top svg { flex-shrink: 0; color: var(--accent); }
+.nc-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-when { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+.nc-ex { font-size: 12px; line-height: 1.45; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nc-card.missing { flex-direction: row; align-items: center; border-style: dashed; border-left-style: dashed; background: transparent; color: var(--text-2); }
+.nc-card.missing .nc-sub { font-size: 11px; color: var(--muted); }
