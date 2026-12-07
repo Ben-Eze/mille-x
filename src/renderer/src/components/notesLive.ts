@@ -191,8 +191,7 @@ class ChipWidget extends WidgetType {
   }
 }
 
-/** P5.12 · a ticket on a line of its own shows as its card (the line is still just the key: put the cursor on it to
- *  see the key). Click: more · Ctrl+click: the board · right-click: Copy, Delete (out of the note, not off the board). */
+/** P5.12 · a ticket on a line of its own shows as its card (the line is just the key; P5.14: never shown as it). Click: more · Ctrl+click: the board · right-click: Copy, Delete (out of the note, not off the board). */
 class TicketCardWidget extends WidgetType {
   constructor(readonly key: string, readonly sig: string) {
     super()
@@ -221,7 +220,7 @@ class TicketCardWidget extends WidgetType {
 }
 
 /** P5.14 · a link to another note on a line of its own shows as the note's card (title, first lines, when edited);
- *  the line is still just [[Title]]: put the cursor on it to see it. Click: open · Shift+click: beside · right-click:
+ *  the line is just [[Title]], never shown as it. Click: open · Shift+click: beside · right-click:
  *  Copy, Delete (out of this note). */
 class NoteCardWidget extends WidgetType {
   constructor(readonly title: string, readonly sig: string) {
@@ -623,6 +622,53 @@ async function insertImages(view: EditorView, files: File[], at: number | null):
   view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: EditorSelection.cursor(r.from + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
 }
 
+/** A line that shows as a card (a ticket's or a note's). */
+function isCardLine(text: string): boolean {
+  const t = TICKET_LINE.exec(text)
+  return !!(t && ticketByKey(t[1])) || NOTE_LINE.test(text)
+}
+
+/** P5.14 · Backspace at the start of the line under a card, or Delete at the end of the line over one, takes the card
+ *  out as one thing (Ctrl+Z puts it back) instead of joining the text onto its key. An empty line next to it just goes. */
+function deleteCardNext(view: EditorView, back: boolean): boolean {
+  const r = view.state.selection.main
+  if (!r.empty || view.state.selection.ranges.length > 1) return false
+  const doc = view.state.doc
+  const line = doc.lineAt(r.from)
+  if (back ? r.from !== line.from || line.number === 1 : r.from !== line.to || line.number === doc.lines) return false
+  const other = doc.line(line.number + (back ? -1 : 1))
+  if (!isCardLine(other.text)) return false
+  if (!line.text.trim()) {
+    // an empty line beside the card: take that line, the card stays
+    const from = back ? other.to : line.from
+    const to = back ? line.to : other.from
+    view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(back ? other.to : line.from), userEvent: 'delete' })
+    return true
+  }
+  const from = back ? other.from : line.to
+  const to = back ? line.from : other.to
+  view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(back ? other.from : line.to), userEvent: 'delete' })
+  return true
+}
+const cardKeys = Prec.highest(keymap.of([
+  { key: 'Backspace', run: (v) => deleteCardNext(v, true) },
+  { key: 'Delete', run: (v) => deleteCardNext(v, false) }
+]))
+
+/** P5.14 · typing next to a card on its line (right after it, or just before it) starts a line of its own, so the
+ *  card stays a card instead of the text running into its key. */
+const besideCard = EditorView.inputHandler.of((view, from, to, text) => {
+  if (from !== to || !text || text.includes('\n') || view.state.selection.ranges.length > 1) return false
+  const line = view.state.doc.lineAt(from)
+  const t = TICKET_LINE.exec(line.text)
+  if (!isCardLine(line.text) || (from !== line.to && from !== line.from)) return false
+  if (t && from === line.to && /^\d+$/.test(text)) return false // still typing a key by hand (MX-1 → MX-12)
+  const after = from === line.to
+  const insert = after ? '\n' + text : text + '\n'
+  view.dispatch({ changes: { from, insert }, selection: EditorSelection.cursor(after ? from + insert.length : from + text.length), scrollIntoView: true, userEvent: 'input.type' })
+  return true
+})
+
 const imageInput = EditorView.domEventHandlers({
   paste(e, view) {
     // P5.9: a URL pasted over selected text (not a URL itself) links the text.
@@ -843,6 +889,7 @@ function build(state: EditorState): Built {
   const atoms: Range<Decoration>[] = []
   const skip: [number, number][] = [] // code: no maths or bullets inside
   const cards: { from: number; to: number; passage: string }[] = [] // P5.13 reference cards
+  let refQuote: [number, number] | null = null
 
   syntaxTree(state).iterate({
     enter: (n) => {
@@ -871,13 +918,20 @@ function build(state: EditorState): Built {
         // P5.13: a quote ending in its citation is a reference card (hover: Just link · Remove context)
         const card = parseRefCard(doc.sliceString(doc.line(first).from, doc.line(last).to))
         if (card) cards.push({ from: doc.line(first).from, to: doc.line(last).to, passage: card.passage })
+        if (card) refQuote = [doc.line(first).from, doc.line(last).to]
         for (let l = first; l <= last; l++) out.push(lineDeco(['cm-md-quote', card ? 'ref' : '', l === first ? 'first' : '', l === last ? 'last' : ''].filter(Boolean).join(' ')).range(doc.line(l).from))
         if (card) out.push(refActions.range(doc.line(first).from))
       }
       if (n.name === 'QuoteMark') {
         const line = doc.lineAt(n.from)
         const end = doc.sliceString(n.to, n.to + 1) === ' ' ? n.to + 1 : n.to
-        if (!touches(state, line.from, line.to)) out.push(Decoration.replace({}).range(n.from, end))
+        // P5.14: a reference card's ">" never shows (it's a card, not markdown); a plain quote's shows while editing it
+        const inRef = refQuote && n.from >= refQuote[0] && n.from <= refQuote[1]
+        if (inRef) {
+          const d = Decoration.replace({}).range(n.from, end)
+          out.push(d)
+          atoms.push(d)
+        } else if (!touches(state, line.from, line.to)) out.push(Decoration.replace({}).range(n.from, end))
       }
       // *single asterisks* are bold here (markdown would make them italic); _underscores_ stay italic.
       if (n.name === 'Emphasis' && doc.sliceString(n.from, n.from + 1) === '*') out.push(boldMark.range(n.from, n.to))
@@ -903,6 +957,12 @@ function build(state: EditorState): Built {
 
   const inSkip = (a: number, b: number): boolean => skip.some(([f, t]) => a < t && b > f)
   const blocks: [number, number][] = []
+  // P5.14: cards and chips (tickets, notes, papers, events) always show as themselves, never as their markdown: the
+  // cursor steps over each as one thing, and Backspace / Delete takes the whole of it
+  const asCard = (d: Range<Decoration>): void => {
+    out.push(d)
+    atoms.push(d)
+  }
 
   for (const m of text.matchAll(BLOCK_MATH)) {
     const from = m.index!
@@ -935,20 +995,20 @@ function build(state: EditorState): Built {
   // D32: calendar events as their chips
   for (const l of findLinks(text)) {
     const m = EVENT_LINK.exec(l.url)
-    if (!m || inSkip(l.from, l.to) || touches(state, l.from, l.to)) continue
+    if (!m || inSkip(l.from, l.to)) continue
     const ev = eventById(m[1])
-    out.push(Decoration.replace({ widget: new EventWidget(m[1], m[2], l.text, ev ? `${ev.title}|${ev.start}|${ev.type}|${ev.allDay}` : '-') }).range(l.from, l.to))
+    asCard(Decoration.replace({ widget: new EventWidget(m[1], m[2], l.text, ev ? `${ev.title}|${ev.start}|${ev.type}|${ev.allDay}` : '-') }).range(l.from, l.to))
   }
 
-  // P5.12: a ticket on a line of its own is its card (the key comes back while the cursor is on the line)
+  // P5.12: a ticket on a line of its own is its card (always: P5.14)
   for (let l = 1; l <= doc.lines; l++) {
     const line = doc.line(l)
     if (line.length > 30) continue
     const m = TICKET_LINE.exec(line.text)
     const t = m ? ticketByKey(m[1]) : undefined
-    if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || touches(state, line.from, line.to) || linkAt(state, line.from)) continue
+    if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || linkAt(state, line.from)) continue
     blocks.push([line.from, line.to])
-    out.push(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
+    asCard(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
   }
 
   // P5.14: a link to a note on a line of its own is the note's card
@@ -956,13 +1016,13 @@ function build(state: EditorState): Built {
     const line = doc.line(l)
     if (line.length > 210 || !line.text.includes('[[')) continue
     const m = NOTE_LINE.exec(line.text)
-    if (!m || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || touches(state, line.from, line.to)) continue
+    if (!m || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f)) continue
     blocks.push([line.from, line.to])
-    out.push(Decoration.replace({ widget: new NoteCardWidget(m[1], noteCardSig(m[1])), block: true }).range(line.from, line.to))
+    asCard(Decoration.replace({ widget: new NoteCardWidget(m[1], noteCardSig(m[1])), block: true }).range(line.from, line.to))
   }
 
-  // P5.12: citations and ticket keys as chips (their text comes back while the cursor is on them)
-  const taken = (a: number, b: number): boolean => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f) || !!linkAt(state, a) || touches(state, a, b)
+  // P5.12: citations and ticket keys as chips (always: P5.14)
+  const taken = (a: number, b: number): boolean => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f) || !!linkAt(state, a)
   for (const m of text.matchAll(CITE_RE)) {
     const from = m.index!
     const to = from + m[0].length
@@ -971,14 +1031,14 @@ function build(state: EditorState): Built {
     const it = itemByKey(key)
     if (!it && !m[1]) continue // a bare @word that isn't a citation key stays text
     const card = cards.find((c) => from >= c.from && to <= c.to && !text.slice(to, c.to).trim())
-    out.push(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-', card?.passage) }).range(from, to))
+    asCard(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-', card?.passage) }).range(from, to))
   }
   for (const m of text.matchAll(TICKET_RE)) {
     const from = m.index!
     const to = from + m[0].length
     const t = ticketByKey(m[1])
     if (!t || taken(from, to)) continue
-    out.push(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(from, to))
+    asCard(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(from, to))
   }
 
   if (images) {
@@ -1148,7 +1208,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
