@@ -393,3 +393,11 @@ export function parseMinutes(s: string): number | null {
   const mult = /^(m|mins?|minutes?)$/.test(u) ? 1 : /^(h|hrs?|hours?)$/.test(u) ? 60 : /^(d|days?)$/.test(u) ? 24 * 60 : /^(w|wks?|weeks?)$/.test(u) ? 7 * 24 * 60 : /^(mo|mths?|months?)$/.test(u) ? 31 * 24 * 60 : null
   return mult === null || n <= 0 ? null : Math.round(n * mult)
 }
+
+/** P5.12 · a ticket in a note: a link, [MX-12](ticket:MX-12), so typing a key (VM-1) never makes one by accident.
+ *  On a line of its own it shows as the ticket's card, inside a line as its chip. */
+export const TICKET_KEY = '[A-Z][A-Z0-9]{1,9}-\\d{1,5}'
+export const ticketLink = (key: string): string => `[${key}](ticket:${key})`
+export const TICKET_URL = new RegExp(`^ticket:(${TICKET_KEY})$`)
+/** A line that is only a ticket's link (its card): group 1 is the key. */
+export const TICKET_LINK_LINE = new RegExp(`^[ \\t]*\\[[^\\]\\n]{0,200}\\]\\(ticket:(${TICKET_KEY})\\)[ \\t]*$`)

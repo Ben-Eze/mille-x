@@ -424,7 +424,15 @@ export function registerDefaults(): void {
     { id: 'notes.inlineMath', title: 'Notes: inline maths $…$', group: 'Pane keys', keys: ['Ctrl+Shift+M'], spec: 'P5.2', run: fmt(NL.insertInlineMath) },
     { id: 'notes.list', title: 'Notes: show / hide the notes list', group: 'Pane keys', keys: ['Ctrl+Shift+L'], spec: 'P5.1', run: () => S().setPane('notes', { list: !S().panes.notes.list }) },
     { id: 'notes.mathBlock', title: 'Notes: maths block $$…$$', group: 'Pane keys', keys: ['Ctrl+Alt+M'], spec: 'P5.2', run: fmt(NL.insertMathBlock) },
-    { id: 'notes.link', title: 'Notes: link… (add, name or edit a link)', group: 'Pane keys', keys: ['Ctrl+Alt+K'], leader: 'n l', spec: 'P5.9', run: fmt((v) => (openLinkEditor(v), true)) }
+    { id: 'notes.link', title: 'Notes: link… (add, name or edit a link)', group: 'Pane keys', keys: ['Ctrl+Alt+K'], leader: 'n l', spec: 'P5.9', run: fmt((v) => (openLinkEditor(v), true)) },
+    {
+      id: 'notes.ticketLinks', title: 'Notes: turn old ticket keys (MX-12) in this note into ticket cards and chips', group: 'Pane keys', spec: 'P5.12',
+      run: fmt((v) => {
+        const n = NL.upgradeTicketKeys(v)
+        S().toast(n ? `${n} ticket key${n === 1 ? '' : 's'} made into tickets · Ctrl+Z undoes it` : 'No old ticket keys in this note', n ? 'ok' : undefined)
+        return true
+      })
+    }
   )
   // Only while you're typing in a note (they share keys with app commands such as Ctrl+I = Send to iPad).
   const inNote = (): boolean => !!NL.activeNotesView()?.hasFocus

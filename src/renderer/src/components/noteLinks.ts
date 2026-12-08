@@ -125,8 +125,8 @@ export function linkDecorations(state: EditorState, skip: (a: number, b: number)
   const text = state.doc.toString()
   const touches = (a: number, b: number): boolean => state.selection.ranges.some((r) => r.from <= b && r.to >= a)
   for (const l of findLinks(text)) {
-    // a calendar event's link is its chip (notesLive, D32), unless the cursor is on it
-    if (skip(l.from, l.to) || l.textTo <= l.textFrom || (/^event:/.test(l.url) && !touches(l.from, l.to))) continue
+    // a calendar event's or a ticket's link is its chip or card (notesLive: D32, P5.12), never shown as a link
+    if (skip(l.from, l.to) || l.textTo <= l.textFrom || /^(event|ticket):/.test(l.url)) continue
     const url = normaliseUrl(l.url)
     if (l.text && !touches(l.from, l.to)) {
       out.push(hide.range(l.from, l.textFrom), linkMark(url).range(l.textFrom, l.textTo), hide.range(l.textTo, l.to))

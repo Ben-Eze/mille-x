@@ -616,16 +616,18 @@ P5
 │               reference card: its `>` never shows, P5.14)
 │   citations   `[@key, p. 7]` / `@key` → the paper's chip: kind icon · "Vlachas 2020" · p. 7 (dashed red if it
 │               isn't in the library)
-│   tickets     a ticket key (MX-12) of this project → its chip: type icon · key (struck through when done) · title ·
-│               status lozenge (BACKLOG / TO DO grey, DOING blue, DONE green)
+│   tickets     a ticket is a link, [MX-12](ticket:MX-12), so typing a key (VM-1) never makes one; inside a line →
+│               its chip: type icon · key (struck through when done) · title · status lozenge (BACKLOG / TO DO grey,
+│               DOING blue, DONE green). Notes from before: palette › "Notes: turn old ticket keys … into ticket cards
+│               and chips" (this note, tickets that exist, not in code; one Ctrl+Z)
 │   click       a card: the paper (kind, status, title, authors, abstract; [Read at p. 7] [Around] [\cite]) or the
 │               ticket (status, labels, due, description, checklist progress; [Open on the board] [Copy key])
 │   Ctrl+click  go there: the paper at that page, the ticket on the board
 │   paste       a passage from the Reader → reference card (P5.11, P5.13); a ticket copied on the board (Ctrl+C with
-│               a ticket selected, Copy in its view or its right-click menu) or from a ticket card → its key on a
-│               line of its own, i.e. its card. In a ticket's description and New ticket, its key. The text stays plain
-│               markdown
-│   ticket card a ticket key alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
+│               a ticket selected, Copy in its view or its right-click menu) or from a ticket card → its link on a
+│               line of its own, i.e. its card. In a ticket's description and New ticket, its link (a chip). Anywhere
+│               else it pastes as the key. The text stays plain markdown
+│   ticket card a ticket's link alone on a line → a card: type icon · key · status · ★ · title · labels · due ·
 │               checklist progress (editor and preview; always the card, never the key: P5.14).
 │               Click: the card above · Ctrl+click: the board · right-click: [Copy] [Delete] (out of the note, not
 │               off the board) · drag a card from the board into a note → a copy of it there, as a card · drag a
@@ -683,8 +685,10 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
 - **P5.2 preview:** double-click anywhere in Preview to switch to Edit with the cursor on what you clicked (the word
   is selected). Lists show their markers as written (`1.`, `b)`, `iii)`); bullets show • ◦ ▪ by depth.
 - **P5.2 `\` commands:** type `\` and a few letters, then Enter: `\codeblock`, `\code`, `\inline` (maths), `\maths`
-  (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\lettered`, `\roman`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`. Not
-  offered inside code or maths, where `\` is LaTeX.
+  (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\lettered`, `\roman`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`, `\now`
+  (date and time), `\ticket` (then pick one: its card alone on a line, else its chip), `\event` (pick one from today on:
+  its chip), `\url` (the link box; `\link` becomes it), `\note` (`[[` and the notes), `\cite` (`@` and the library),
+  `\newticket` (New ticket). Not offered inside code or maths, where `\` is LaTeX.
 - **P5.2 maths in preview/export:** `$$` blocks end at the next `$$` (own line or same line). A TeX mistake shows its
   source and a one-line reason; a `$$` that's never closed shows "Line N: … never closed" and the rest still renders.
 - **P5.7 Image → LaTeX:** toolbar ▣→∑ Image, `Ctrl+Alt+T`, leader `n i` or `\imglatex`. Drop, paste or choose a
