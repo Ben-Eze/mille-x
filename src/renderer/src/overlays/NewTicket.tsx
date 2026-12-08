@@ -13,6 +13,7 @@ import { api, useData } from '@/state/data'
 import type { TicketDraft } from '@/state/tickets'
 import { Check, Seg } from '@/components/ui'
 import { TicketText } from '@/components/TicketText'
+import { useEnterSubmit } from '@/components/enterSubmits'
 import { Icon } from '@/components/iconSet'
 
 const COLS: TicketStatus[] = ['backlog', 'todo', 'doing']
@@ -132,6 +133,7 @@ export function NewTicket(): ReactNode {
     }
   }
 
+  const enter = useEnterSubmit(() => void save()) // Enter anywhere in it adds the ticket (not in the description)
   return (
     <>
       <div className="scrim" onMouseDown={s.closeOverlay} />
@@ -143,10 +145,7 @@ export function NewTicket(): ReactNode {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault()
             void save(true)
-          } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
-            e.preventDefault()
-            void save()
-          }
+          } else enter(e)
         }}
       >
         <div className="row-flex">

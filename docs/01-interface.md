@@ -395,6 +395,8 @@ O9  New ticket  Ctrl+Alt+N from anywhere (also other apps: then the copied text 
     library item · Code → file:line · Notes → note · else the current item
     nothing selected → an empty ticket: where you were is not added (a ticket is often about something else); the
     [🔗] button by the title adds it (Add context: <where>) · the clipboard is only used from another app
+    Enter adds the ticket wherever you are in it (a field, a type or toggle just clicked), except in the
+    description, where it starts a new line (Ctrl+Enter adds from there too). Same in O2 Quick capture and P12.4
     title (the only thing to type) · description · references (×) · {Backlog | To do | Doing} · {Task | Bug | Idea}
     · ★ Working on it · labels · [Add ↵] [Add & star Ctrl ↵]
     also from: O2 [→ Ticket] · drag a clipboard-history row onto the board · Ctrl+V on the board · phone D2.4
@@ -946,7 +948,9 @@ P12
 │                 · drag any entry (agenda too) onto a note → an event's chip / a ticket's card there (P5.14; laptop)
 ├─ P12.3 Agenda   day by day from today ("Today", "Tomorrow", "This Sunday", "Next Monday" + date), empty days folded
 │                 into "3 days with nothing on"; the phone's main view
-├─ P12.4 Event    title box that reads times ("Lunch with Sam fri 1pm", "Paper due 12 jan", "Group meeting tue 10 for
+├─ P12.4 Event    Enter saves from anywhere in the form (a time or length field first takes what you typed), not in
+│                 its notes; a picker's own Enter stays in the picker
+│                 title box that reads times ("Lunch with Sam fri 1pm", "Paper due 12 jan", "Group meeting tue 10 for
 │                 2h": day, time, length and type follow, with a live preview) · type {Meeting | Call | Social |
 │                 Deadline | Exam | Talk | Teaching | Focus time | Travel | Admin | Sport | Health | Music | Art |
 │                 Birthday | Reminder | Other}, each with its icon, colour and defaults (length, reminder, all day) ·

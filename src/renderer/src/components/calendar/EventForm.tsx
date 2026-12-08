@@ -10,6 +10,7 @@ import { MONTHS, clock, dayDiff, whenLabel, weekGrid } from '@shared/when'
 import { relTime } from '@shared/tickets'
 import { addDays, projectName, useColours } from './CalParts'
 import '../when.css'
+import { useEnterSubmit } from '@/components/enterSubmits'
 
 /** Parts of the day: a start and a length together */
 const PARTS: { label: string; h: number; minutes: number }[] = [
@@ -119,6 +120,7 @@ export function EventForm({ data, initial, occurrence, defaultProject, onSave, o
     }
   }
   const save = (): void => onSave(result())
+  const enter = useEnterSubmit(save) // Enter anywhere in the form saves (not in its notes)
   const shown = typed && !touched.current.when ? typed.start! : start
   const shownAllDay = typed && !touched.current.when ? typed.allDay : allDay
   const grid = weekGrid(weeksFrom, WEEKS, now)
@@ -126,13 +128,12 @@ export function EventForm({ data, initial, occurrence, defaultProject, onSave, o
   const last = grid[WEEKS - 1][6]
 
   return (
-    <div className={`cal-form${touch ? ' touch' : ''}`} data-spec-id="P12.4" onKeyDown={(e) => (e.key === 'Enter' && (e.ctrlKey || e.metaKey) ? (e.preventDefault(), save()) : e.key === 'Escape' && !touch ? (e.stopPropagation(), onClose()) : undefined)}>
+    <div className={`cal-form${touch ? ' touch' : ''}`} data-spec-id="P12.4" onKeyDown={(e) => (e.key === 'Enter' && (e.ctrlKey || e.metaKey) ? (e.preventDefault(), save()) : e.key === 'Escape' && !touch ? (e.stopPropagation(), onClose()) : enter(e))}>
       <input
         ref={titleRef}
         className={touch ? 'c-fld' : 'fld cal-title'}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && (e.preventDefault(), save())}
         placeholder={isNew ? 'What, and when: “Lunch with Sam fri 1pm”' : 'Title'}
       />
       {typed && !touched.current.when && (
@@ -311,11 +312,7 @@ function LengthField({ value, onLength, touch }: { value: number; onLength: (m: 
       onChange={(e) => setV(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.stopPropagation()
-          e.preventDefault()
-          commit()
-        }
+        if (e.key === 'Enter') commit() // and the form saves (useEnterSubmit, after this commits)
       }}
     />
   )
@@ -342,11 +339,7 @@ function TimeField({ value, onTime, touch }: { value: Date | null; onTime: (h: n
       onChange={(e) => setV(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.stopPropagation()
-          e.preventDefault()
-          commit()
-        }
+        if (e.key === 'Enter') commit() // and the form saves (useEnterSubmit, after this commits)
       }}
     />
   )
