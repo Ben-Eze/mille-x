@@ -100,7 +100,8 @@ export function AltRail(): ReactNode {
           draggable
           onDragStart={(e) => {
             e.dataTransfer.setData('text/millex-pane', p.type)
-            e.dataTransfer.effectAllowed = 'move'
+            // no effectAllowed = 'move': Alt is held here, which on macOS makes the drag a copy, and a move-only drag
+            // would then be refused until Alt is let go
             drag.current = true
             // after the drag has begun: re-rendering the source during dragstart can cancel the drag
             setTimeout(() => {
