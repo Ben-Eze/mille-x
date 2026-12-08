@@ -1,5 +1,5 @@
-// FM.4 · In focus mode the rail is gone; holding Alt slides a notch down from the top edge (shaped like a phone's
-// notch): each pane's key and icon, in rail order (Settings › Layout), the active one lit. Alt+key opens as usual; a
+// FM.4 · In focus mode the rail is gone; holding Alt slides a notch in from the left edge (a phone's notch on its
+// side): each pane's key and icon, in rail order (Settings › Layout), the active one lit. Alt+key opens as usual; a
 // click opens, shift+click opens beside, and a pane can be dragged out of the notch into the drop picker (ST.4) or
 // onto another window (ST.6), just as from the rail. The notch stays while Alt is held (or a drag from it is under
 // way) and slides away when it's let go. A quick Alt+key doesn't flash it (it waits a moment).
@@ -10,7 +10,7 @@ import { run } from '@/commands/registry'
 import { Icon } from '@/components/icons'
 
 const HOLD_MS = 260
-const OUT_MS = 160 // the slide out (shell.css .alt-notch.out)
+const OUT_MS = 120 // the slide out (shell.css .alt-notch.out)
 
 export function AltRail(): ReactNode {
   const focusMode = useStore((s) => s.focusMode)

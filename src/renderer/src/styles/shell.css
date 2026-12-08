@@ -319,17 +319,17 @@
 .web-search input { width: 150px; background: transparent; border: 0; outline: 0; color: var(--text); font: 12px var(--font); }
 
 /* FM.4 · holding Alt in focus mode: the rail's keys and icons, slim, at the left edge */
-/* FM.4 · the Alt notch: hangs from the top edge like a phone's notch (black, rounded below, curved shoulders where it
-   meets the edge); slides down on a hold of Alt, back up when let go, and up out of the way while one of its panes is
-   being dragged (the drop picker's hint sits there). */
-.alt-notch { --notch: #000; --ear: 14px; position: fixed; top: 0; left: 50%; z-index: 120; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 14px 2px; background: var(--notch); border-radius: 0 0 20px 20px; box-shadow: 0 8px 28px rgb(0 0 0 / calc(0.45 * var(--sh))); transform: translate(-50%, 0); animation: alt-notch-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15); transition: transform 0.16s ease-in; }
-.alt-notch.out, .alt-notch.lifted { transform: translate(-50%, calc(-100% - 2px)); }
-@keyframes alt-notch-in { from { transform: translate(-50%, calc(-100% - 2px)); } }
-.alt-notch-ear { position: absolute; top: 0; width: var(--ear); height: var(--ear); pointer-events: none; }
-.alt-notch-ear.l { right: 100%; background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
-.alt-notch-ear.r { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
+/* FM.4 · the Alt notch: hangs from the left edge like a phone's notch turned on its side (black, rounded on the right,
+   curved shoulders where it meets the edge); slides in quickly on a hold of Alt (no overshoot, so it never leaves the
+   edge), back out when let go, and out of the way while one of its panes is being dragged. */
+.alt-notch { --notch: #000; --ear: 14px; position: fixed; left: 0; top: 50%; z-index: 120; display: flex; flex-direction: column; gap: 2px; padding: 12px 6px 12px 4px; background: var(--notch); border-radius: 0 18px 18px 0; box-shadow: 8px 0 28px rgb(0 0 0 / calc(0.45 * var(--sh))); transform: translate(0, -50%); animation: alt-notch-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1); transition: transform 0.12s ease-in; }
+.alt-notch.out, .alt-notch.lifted { transform: translate(calc(-100% - 2px), -50%); }
+@keyframes alt-notch-in { from { transform: translate(calc(-100% - 2px), -50%); } }
+.alt-notch-ear { position: absolute; left: 0; width: var(--ear); height: var(--ear); pointer-events: none; }
+.alt-notch-ear.l { bottom: 100%; background: radial-gradient(circle at 100% 0, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
+.alt-notch-ear.r { top: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
 @media (prefers-reduced-motion: reduce) { .alt-notch { animation: none; transition: none; } }
-.alt-notch-item { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 5px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; }
+.alt-notch-item { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 5px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; }
 .alt-notch-item:hover { background: rgb(255 255 255 / 0.1); }
 .alt-notch-item:active { cursor: grabbing; }
 .alt-notch-item.on { background: rgba(242, 165, 65, 0.2); }
