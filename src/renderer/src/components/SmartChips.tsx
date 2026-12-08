@@ -92,7 +92,7 @@ function TicketCard({ k, onDelete }: { k: string; onDelete?: () => void }): Reac
       className="tc-wrap"
       data-spec-id="P5.12"
       dangerouslySetInnerHTML={{ __html: ticketCardHTML(k) }}
-      onClick={(e) => { const el = e.currentTarget.querySelector<HTMLElement>('.tc-card'); if (el) chipClick(el, e) }}
+      onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.tc-card'); if (el) chipClick(el, e) }} // on the card itself, not beside it
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useTicketMenu.setState({ at: { key: k, x: e.clientX, y: e.clientY, del: onDelete } }) }}
     />
   )

@@ -360,12 +360,22 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
 /** A press on a chip or card: left button only; the press itself never moves the cursor. */
 function onPress(view: EditorView, wrap: HTMLElement, sel: string, what: DragWhat, click: (el: HTMLElement, e: MouseEvent) => void): (e: MouseEvent) => void {
   return (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>(sel) ?? wrap.querySelector<HTMLElement>(sel)
-    if (!el || e.button !== 0) return
+    if (e.button !== 0) return
+    const el = (e.target as HTMLElement).closest<HTMLElement>(sel)
     e.preventDefault()
     e.stopPropagation()
+    // beside the card (its line is wider than it): the cursor goes to the end of the line, as beside any text
+    if (!el) return caretAfter(view, wrap, what.kind === 'lines')
     pressCard(view, wrap, el, e, what, (up) => click(el, up))
   }
+}
+
+/** Put the cursor just after the widget `wrap` draws (a click beside a card or picture, not on it). */
+function caretAfter(view: EditorView, wrap: HTMLElement, lineEnd: boolean): void {
+  const r = widgetRange(view, wrap)
+  if (!r) return
+  view.dispatch({ selection: EditorSelection.cursor(lineEnd ? view.state.doc.lineAt(r[1]).to : r[1]), userEvent: 'select.pointer' })
+  view.focus()
 }
 
 /** Take out the line at `pos` (with its line break). */
@@ -514,6 +524,13 @@ class ImageRowWidget extends WidgetType {
     wrap.className = 'cm-md-img'
     wrap.dataset.row = this.row ? '1' : ''
     this.imgs.forEach((im, idx) => wrap.appendChild(imageBox(view, wrap, im, idx)))
+    // beside the pictures (the row is wider than they are): the cursor goes to the end of the line
+    wrap.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target !== wrap) return
+      e.preventDefault()
+      e.stopPropagation()
+      caretAfter(view, wrap, true)
+    })
     return wrap
   }
   ignoreEvent(): boolean {
