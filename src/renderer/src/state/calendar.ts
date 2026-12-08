@@ -87,12 +87,18 @@ export function eventWhen(ev: CalEvent, at: Date): string {
   return ev.allDay ? d : `${d}, ${clock(at)}`
 }
 
+/** An event (that day of it) as its label and as the markdown of its chip in a note. */
+export function eventLink(ev: CalEvent, at = new Date(ev.start)): { label: string; md: string } {
+  const label = `${ev.title.replace(/[[\]()]/g, '').trim() || 'Event'} · ${eventWhen(ev, at)}`
+  return { label, md: `[${label}](event:${ev.id}#${dayKey(at)})` }
+}
+
 /** Copy an event (that day of it): "Title · Tue 9 Dec, 14:00"; pasted into a note it's the event's chip,
  *  [Title · Tue 9 Dec, 14:00](event:<id>#<day>), which stays readable as plain markdown. */
 export function copyEvent(ev: CalEvent, at = new Date(ev.start)): void {
-  const label = `${ev.title.replace(/[[\]()]/g, '').trim() || 'Event'} · ${eventWhen(ev, at)}`
+  const { label, md } = eventLink(ev, at)
   void api('clipboard:write', label)
-  rememberSmartCopy(label, `[${label}](event:${ev.id}#${dayKey(at)})`)
+  rememberSmartCopy(label, md)
   useStore.getState().toast(`Copied ${label}`, 'ok')
 }
 
