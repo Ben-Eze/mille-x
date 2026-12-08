@@ -11,7 +11,7 @@
 //   - links (P5.9): [text](url) shows as the linked text, bare URLs are underlined; Ctrl+click opens in mille-X;
 //     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
-import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
+import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
@@ -30,7 +30,7 @@ import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
-import { quoteFor, smartFor, ticketFor } from '@/state/clips'
+import { quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
 import { useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
@@ -1032,7 +1032,12 @@ const boldMark = Decoration.mark({ class: 'cm-md-bold' })
 const INLINE_MATH = /(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?![$\d])|(?<![\\$])\$([^\s$\\])\$(?![$\d])/g
 const BLOCK_MATH = /(?<!\\)\$\$([\s\S]+?)\$\$/g
 
+/** P11.3 · a ticket's description: notes' look with fewer features (lists, checkboxes, inline maths, links, inline
+ *  code, chips): no pictures, maths blocks or cards on lines of their own. */
+const liteNotes = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) })
+
 function build(state: EditorState): Built {
+  const lite = state.facet(liteNotes)
   const doc = state.doc
   const text = doc.toString()
   const out: Range<Decoration>[] = []
@@ -1114,7 +1119,7 @@ function build(state: EditorState): Built {
     atoms.push(d)
   }
 
-  for (const m of text.matchAll(BLOCK_MATH)) {
+  for (const m of lite ? [] : text.matchAll(BLOCK_MATH)) {
     const from = m.index!
     const to = from + m[0].length
     if (inSkip(from, to)) continue
@@ -1151,7 +1156,7 @@ function build(state: EditorState): Built {
   }
 
   // P5.12: a ticket on a line of its own is its card (always: P5.14)
-  for (let l = 1; l <= doc.lines; l++) {
+  for (let l = 1; l <= (lite ? 0 : doc.lines); l++) {
     const line = doc.line(l)
     if (line.length > 30) continue
     const m = TICKET_LINE.exec(line.text)
@@ -1162,7 +1167,7 @@ function build(state: EditorState): Built {
   }
 
   // P5.14: a link to a note on a line of its own is the note's card
-  for (let l = 1; l <= doc.lines; l++) {
+  for (let l = 1; l <= (lite ? 0 : doc.lines); l++) {
     const line = doc.line(l)
     if (line.length > 210 || !line.text.includes('[[')) continue
     const m = NOTE_LINE.exec(line.text)
@@ -1191,7 +1196,7 @@ function build(state: EditorState): Built {
     asCard(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(from, to))
   }
 
-  if (images) {
+  if (images && !lite) {
     const seen = new Set<number>()
     for (const m of text.matchAll(IMAGE)) {
       const line = doc.lineAt(m.index!)
@@ -1390,6 +1395,45 @@ function toggleLines(view: EditorView, kind: 'bullet' | 'task' | 'number' | 'alp
 function dispatchKeepingText(view: EditorView, changes: { from: number; to: number; insert: string }[]): void {
   const set = view.state.changes(changes)
   view.dispatch({ changes: set, selection: view.state.selection.map(set, 1), scrollIntoView: true, userEvent: 'input.format' })
+}
+
+/** P11.3 · the editor for a ticket's description (New ticket and the ticket's view): notes' formatting, fewer
+ *  features. A paste from a paper or a ticket goes in as it would in a plain text box (smartPasteText); Ctrl+Enter
+ *  leaves the box (Esc does too, in commands/keyboard.ts: the box carries data-esc-blur). */
+export function ticketText(): Extension {
+  return [
+    liteNotes.of(true),
+    livePreview,
+    macrosWatch,
+    chipsWatch,
+    Prec.high(liveTheme),
+    Prec.highest(
+      EditorView.theme({
+        '&': { height: 'auto' },
+        '.cm-scroller': { lineHeight: '1.55' },
+        '.cm-content': { fontSize: '13px', maxWidth: 'none', padding: '6px 0' },
+        '.cm-line': { padding: '0 10px' },
+        '.cm-activeLine': { backgroundColor: 'transparent' }
+      })
+    ),
+    notesKeys,
+    listKeys,
+    Prec.highest(keymap.of([{ key: 'Mod-Enter', run: (v) => (v.contentDOM.blur(), true) }])),
+    linkClicks,
+    ctrlHeld,
+    EditorView.domEventHandlers({
+      paste(e, view) {
+        const pasted = e.clipboardData?.getData('text/plain')
+        if (!pasted) return false
+        const r = view.state.selection.main
+        const out = smartPasteText(pasted, view.state.sliceDoc(0, r.from), view.state.sliceDoc(r.to))
+        if (out == null) return false
+        e.preventDefault()
+        view.dispatch({ changes: { from: r.from, to: r.to, insert: out }, selection: EditorSelection.cursor(r.from + out.length), scrollIntoView: true, userEvent: 'input.paste' })
+        return true
+      }
+    })
+  ]
 }
 
 export const toggleBullet = (v: EditorView): boolean => toggleLines(v, 'bullet')
