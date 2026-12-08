@@ -672,3 +672,6 @@ body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 
 /* a selection being dragged: a small picture of its text */
 .text-drag-ghost { position: fixed; left: -1000px; top: -1000px; max-width: 320px; padding: 4px 8px; border-radius: 6px; background: var(--bg-raised); border: 1px solid var(--line-strong); color: var(--text); font: 12.5px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* a ticked item in a note's preview (and anywhere markdown shows): struck through with a faint line, so it still reads */
+.md-done { color: var(--text-2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-decoration-thickness: 1px; }
