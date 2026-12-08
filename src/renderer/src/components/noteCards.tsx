@@ -10,6 +10,7 @@ import { useStore } from '@/state/store'
 import { typeOf, type PaneId } from '@/panes/registry'
 import { openCtxMenu } from './ContextMenu'
 import { iconSvg } from './iconSet'
+import { tableNumbers } from '@shared/tables'
 
 /** A line of only a note link: its card. */
 export const NOTE_LINE = /^[ \t]*\[\[([^\]\n]{1,200})\]\][ \t]*$/
@@ -20,10 +21,12 @@ interface NoteInfo {
   updated: string
   /** the first lines, as plain text */
   excerpt: string
+  /** P5.15.8: its labelled tables (for "Table 2" links from other notes) */
+  tables: Map<string, { n: number; caption: string }>
 }
 
 /** Every note of the project by title (read when the list of notes changes). */
-export const useNoteIndex = create<{ byTitle: Map<string, NoteInfo>; sig: string }>(() => ({ byTitle: new Map(), sig: '' }))
+export const useNoteIndex = create<{ byTitle: Map<string, NoteInfo>; byName: Map<string, NoteInfo>; sig: string }>(() => ({ byTitle: new Map(), byName: new Map(), sig: '' }))
 
 let loading = ''
 function refresh(): void {
@@ -34,8 +37,13 @@ function refresh(): void {
   loading = sig
   void api<{ name: string; title: string; updated: string; text: string }[]>('notes:all').then((all) => {
     const byTitle = new Map<string, NoteInfo>()
-    for (const n of all) byTitle.set(n.title, { name: n.name, title: n.title, updated: n.updated, excerpt: excerptOf(n.text) })
-    useNoteIndex.setState({ byTitle, sig })
+    const byName = new Map<string, NoteInfo>()
+    for (const n of all) {
+      const info = { name: n.name, title: n.title, updated: n.updated, excerpt: excerptOf(n.text), tables: tableNumbers(n.text) }
+      byTitle.set(n.title, info)
+      byName.set(n.name, info)
+    }
+    useNoteIndex.setState({ byTitle, byName, sig })
   })
 }
 useData.subscribe(refresh)

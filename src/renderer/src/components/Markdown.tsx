@@ -13,7 +13,9 @@ import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
 import { isWebUrl, webLink } from './mdLink'
 import { parseRefCard, parseRefUrl } from '@shared/quote'
-import { findTables, headerCol, headerRow, looks, type Table } from '@shared/tables'
+import { findTables, headerCol, headerRow, looks, parseTableRef, refText, type Table } from '@shared/tables'
+import { useNoteIndex } from './noteCards'
+import { goToTable } from './noteTables'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -74,6 +76,8 @@ export interface MdHandlers {
   citeExists?: (key: string) => boolean
   /** resolve a relative image path (e.g. inbox/photo.jpg) to a URL */
   resolveImg?: (path: string) => string
+  /** P5.15.8: this note's labelled tables (filled in by Markdown), for the "Table 2" links */
+  tables?: Map<string, { n: number; caption: string }>
 }
 
 function math(src: string, display: boolean): ReactNode {
@@ -125,7 +129,9 @@ function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): R
       // P5.13: a reference link: the passage, linking to its place in the paper
       const ticket = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)?.[1]
       const tk = /^ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})$/.exec(url)?.[1]
-      if (ev) out.push(chipRenderer?.('event', ev[1], undefined, k, ev[2], mm[1]) ?? <span key={k}>{mm[1]}</span>)
+      const tabRef = parseTableRef(url)
+      if (tabRef) out.push(<TableRefLink key={k} text={mm[1]} url={url} r={tabRef} here={h.tables} />)
+      else if (ev) out.push(chipRenderer?.('event', ev[1], undefined, k, ev[2], mm[1]) ?? <span key={k}>{mm[1]}</span>)
       // P5.12: a ticket's link: its chip
       else if (tk) out.push(chipRenderer?.('ticket', tk, undefined, k) ?? <span key={k}>{mm[1]}</span>)
       else if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
@@ -169,9 +175,30 @@ function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
   )
 }
 
+/** P5.15.8 · a link to a table: "Table 2" with the number it has now (red when there's no such table); click: go to it. */
+function TableRefLink({ text, url, r, here }: { text: string; url: string; r: { note: string | null; label: string }; here?: Map<string, { n: number; caption: string }> }): ReactNode {
+  const info = useNoteIndex((s) => (r.note ? s.byName.get(r.note) : undefined))
+  const t = r.note ? (info?.tables.get(r.label) ?? (info ? here?.get(r.label) : undefined)) : here?.get(r.label)
+  const where = r.note ? (info ? ` in “${info.title}”` : '') : ''
+  return (
+    <a
+      className={`md-link md-tabref${t ? '' : ' broken'}`}
+      data-spec-id="P5.15.8"
+      href="#"
+      title={t ? `Table ${t.n}${where}${t.caption ? ` · ${t.caption}` : ''}` : `No table labelled ${r.label}${where}`}
+      onClick={(e) => {
+        e.preventDefault()
+        goToTable(e.currentTarget, url, e.shiftKey)
+      }}
+    >
+      {t ? refText(text, t.n) : text}
+    </a>
+  )
+}
+
 /** P5.15 · a table as in the editor: header row and column, alignment, numbers right-aligned in mono, a ticked box
  *  at a cell's start, line breaks in a cell. Wide tables scroll sideways. */
-function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNode {
+function TableView({ t, h, k, n }: { t: Table; h: MdHandlers; k: string; n: number }): ReactNode {
   const hr = headerRow(t)
   const hc = headerCol(t)
   const L = looks(t)
@@ -199,7 +226,13 @@ function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNo
     return head ? <th key={c} className={cls} style={style}>{body}</th> : <td key={c} className={cls} style={style}>{body}</td>
   }
   return (
-    <div className="tb-wrap md-table" data-spec-id="P5.15">
+    <div className="tb-wrap md-table" data-spec-id="P5.15" data-label={t.label}>
+      {t.caption && (
+        <div className="tb-cap has" data-spec-id="P5.15.8">
+          <span className="tb-cap-n">Table {n}</span>
+          <span className="tb-cap-text">{inline(t.caption, h, `${k}-cap`)}</span>
+        </div>
+      )}
       <div className="tb-scroll">
         <table className={`tb style-${L.style}`}>
           {hr && (
@@ -232,7 +265,10 @@ function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNo
 
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
   const lines = src.split('\n')
-  const tables = new Map(findTables(lines).map((t) => [t.first, t]))
+  const found = findTables(lines)
+  const tables = new Map(found.map((t) => [t.first, t]))
+  // P5.15.8: the labelled tables' numbers, for the links to them
+  h = { ...h, tables: new Map(found.filter((t) => t.table.label).map((t) => [t.table.label!, { n: t.n, caption: t.table.caption ?? '' }])) }
   const blocks: ReactNode[] = []
   // Every block carries the line it starts on (data-line), so a double-click can open the editor right there.
   let start = 0
@@ -244,7 +280,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     if (!l.trim()) continue
     const tb = tables.get(i)
     if (tb) {
-      push(<TableView key={k} t={tb.table} h={h} k={k} />)
+      push(<TableView key={k} t={tb.table} h={h} k={k} n={tb.n} />)
       i = tb.last
     } else if (l.startsWith('```')) {
       const body: string[] = []

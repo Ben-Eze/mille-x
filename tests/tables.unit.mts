@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {
   cellsFromLatex, cellsFromText, clearBlock, deleteCol, emptyTable, findTables, insertCol, insertCols, insertRow, insertRows, moveCol, moveCols, moveRow, moveRows,
   numberOf, numericCol, parseDelimited, parseTable, pasteBlock, setAlign, setCell, setMeta, splitRow, stats, tableToMd, toTSV, colName,
-  colIndex, setColour, colourOf, setWidth, widthsOf, setBest, setSig, setTotal, setStyle, styleOf, roundSig, looks, texCell, toLatex, deleteRow
+  colIndex, setColour, colourOf, setWidth, widthsOf, setBest, setSig, setTotal, setStyle, styleOf, roundSig, looks, texCell, toLatex, deleteRow,
+  setCaption, captionLine, cleanLabel, labelFor, parseTableRef, tableRefUrl, refText, tableNumbers
 } from '../src/shared/tables.ts'
 
 let n = 0
@@ -135,5 +136,49 @@ Sparse, $k = 8$ & \num{0.097} & 12.6 \\
 \end{table}`
 eq(cellsFromLatex(tex), [['*Model*', 'RMSE', 'Time (s)'], ['Dense', '0.412', '81.3'], ['Sparse, $k = 8$', '0.097', '12.6'], ['Both', '50%']], 'a LaTeX tabular')
 eq(cellsFromText(tex)?.kind, 'latex', 'pasted LaTeX')
+
+// ---- caption, label, numbers, references (P5.15.8)
+{
+  const doc = [
+    'Intro',
+    '',
+    'Table: Error and wall time per model. {#tab:sweep}',
+    '',
+    '| a | b |',
+    '| - | - |',
+    '| 1 | 2 |',
+    '',
+    '| plain | x |',
+    '| ----- | - |',
+    '',
+    'Table: {#tab:only-label}',
+    '| c |',
+    '| - |'
+  ]
+  const ts = findTables(doc)
+  eq(ts.map((t) => [t.first, t.head, t.last, t.n]), [[2, 4, 6, 1], [8, 8, 9, 0], [11, 12, 13, 2]], 'a caption above (a blank line between or not) belongs to the table; only those are numbered')
+  eq([ts[0].table.caption, ts[0].table.label], ['Error and wall time per model.', 'tab:sweep'], 'caption and label read')
+  eq([ts[2].table.caption, ts[2].table.label], [undefined, 'tab:only-label'], 'a label without a caption')
+  const md = tableToMd(ts[0].table)
+  eq(md.split('\n').slice(0, 3), ['Table: Error and wall time per model. {#tab:sweep}', '', '| a   | b   |'], 'written back above the table')
+  eq(parseTable(md)?.label, 'tab:sweep', 'and read again')
+  eq(tableToMd(setCaption(ts[0].table, '', null)).startsWith('| a'), true, 'no caption, no label: no line')
+  eq(captionLine(setCaption(ts[1].table, 'Two\nlines', 'My Label!')), 'Table: Two lines {#tab:my-label}', 'caption on one line, label cleaned')
+  eq(setCaption(ts[0].table, 'New').label, 'tab:sweep', 'the label stays when only the caption changes')
+  eq(insertRow(ts[0].table, 1).caption, 'Error and wall time per model.', 'changes keep the caption')
+  eq(findTables(['| x |', '| - |', 'Table: not mine', '', '| y |', '| - |'])[1].first, 2, 'a caption just under a table belongs to the next one')
+  eq(findTables(['| x |', '| - |', '| Table: no |', '| - |']).length, 1, 'a pipe row that starts with Table: is a row')
+  eq(cleanLabel('#tab:Results 2'), 'tab:results-2', 'cleanLabel')
+  eq(labelFor('Error and wall time per model ($k = 8$)', ['tab:error-wall-time']), 'tab:error-wall-time-2', 'a label from the caption, unlike the others')
+  eq(labelFor('', [], 3), 'tab:3', 'no caption: tab:N')
+  eq(parseTableRef('#tab:sweep'), { note: null, label: 'tab:sweep' }, 'a reference in this note')
+  eq(parseTableRef('l96%20runs.md#tab:rmse'), { note: 'l96 runs.md', label: 'tab:rmse' }, 'in another note')
+  eq(parseTableRef('https://x.org/a.md#tab:x'), null, 'a web address is not a table reference')
+  eq(tableRefUrl('tab:rmse', 'l96 runs.md'), 'l96%20runs.md#tab:rmse', 'written with %20')
+  eq([refText('Table 3', 2), refText('tables 3 and 4', 5), refText('this one', 1)], ['Table 2', 'tables 5 and 4', 'Table 1'], 'refText')
+  eq([...tableNumbers(doc.join('\n'))], [['tab:sweep', { n: 1, caption: 'Error and wall time per model.' }], ['tab:only-label', { n: 2, caption: '' }]], 'tableNumbers')
+  const tx = toLatex(ts[0].table)
+  eq(tx.includes(String.raw`\caption{Error and wall time per model.}`) && tx.includes(String.raw`\label{tab:sweep}`), true, 'LaTeX carries the caption and label')
+}
 
 console.log(`tables: ${n} checks passed`)

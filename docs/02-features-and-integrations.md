@@ -284,7 +284,16 @@ Easy wins may be pulled earlier (quick capture, download catch).
   `best` bolds a column's `min` or `max`; `sig` rounds what is shown, never the file; `total` = sum / mean / min /
   max, a row computed when drawn (never written). Moving or deleting rows and columns rewrites the names.
   `looks()` in `shared/tables.ts` turns a table into what to draw (rounded text, padding to line up the points,
-  colours, bold, the total row), so the editor and the preview draw the same; `toLatex()` writes it for the paper. `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
+  colours, bold, the total row), so the editor and the preview draw the same; `toLatex()` writes it for the paper.
+  The caption line (P5.15.8) belongs to the table under it (straight under it or after one blank line) and is written
+  back with a blank line between; `findTables()` numbers the tables that have a caption or a label (`n`). A link to a
+  table is an ordinary markdown link, `[Table 2](#tab:x)` or `[Table 2](other-note.md#tab:x)` (the note's file name,
+  spaces as %20): `parseTableRef()` reads it; the editor (`noteLinks.ts`) and the preview draw its text with the
+  number now (`refText()`), from this note's tables or, for another note, from the note index (`noteCards.tsx`:
+  `tableNumbers()` of every note). The stored text keeps the number it was written with. Following a link to another
+  note opens it in the pane and scrolls once its text has loaded (`goToTable()` in `noteTables.ts`). Drag the bar's
+  LaTeX button onto Write, or the command: `view:insertText` into that Write's Overleaf view (the pages hide during
+  the drag, as under a menu, so the drop lands on the pane). `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
   file, never the rows (```` ```tickets ```` / ```` ```csv outputs/…/results.csv ````).
 - **Accept:** notes round-trip as plain .md readable in VS Code.
 

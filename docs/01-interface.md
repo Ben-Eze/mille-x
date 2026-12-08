@@ -695,7 +695,7 @@ P5
 │                  copy the table as LaTeX / Markdown / TSV. Whole rows selected: no column commands, and the other way
 │                  round. Hover a border: a + inserts a row or a column there
 │   P5.15.6 Bar     above the table while the cursor (or a block) is in it (D35), icons only, each a command
-│                  with its key in the tooltip: header row · header column | align left / centre / right | style ▾ ·
+│                  with its key in the tooltip: caption | header row · header column | align left / centre / right | style ▾ ·
 │                  cell colour ▾ · bold the best ▾ · significant figures ▾ · total row ▾ | copy as LaTeX · ⋯ (the
 │                  cell menu). It shows the state where the cursor is (the column's alignment, the cell's colour)
 │   P5.15.7 Looks   styles Grid (new tables), Paper (booktabs: three rules) and Plain (Ctrl+Alt+Shift+S cycles) ·
@@ -708,14 +708,25 @@ P5
 │                  the table, computed, off until switched on · copy as LaTeX: booktabs, numbers in siunitx S
 │                  columns, the best \bfseries (Ctrl+Alt+Shift+L). Colours, widths and the best follow their row /
 │                  column when it moves; Ctrl+Z undoes each change
-│   P5.15.8 Paper   caption and label (the caption box shows only while the table is edited; no caption, none
-│                  shown); tables numbered down the note; "Table 2" in the text is a link that follows renumbering,
-│                  also from another note ([Table](Other note#tab:rmse)) · Copy as LaTeX (booktabs, siunitx,
-│                  multirow), drop on Write · a linked copy in the paper, updated on request (if cheap)
+│   P5.15.8 Paper   caption and label: "Table 2. Error per model" above the table; no caption, none shown.
+│                  The box to type them (caption · #label) opens from the bar's first button, ↑ from the top row,
+│                  Ctrl+Alt+Shift+C or the menu, and stays while the table is edited (Tab: caption → label → first
+│                  cell; Enter: first cell; Esc leaves). Done typing a caption, the table gets a label from its first
+│                  words (tab:error-model). Tables with a caption or label are numbered down the note (as in LaTeX).
+│                  Links to a table: [Table 2](#tab:x) in the note, [Table 2](other-note.md#tab:x) from another
+│                  (plain markdown links: VS Code opens the other note); they show the number the table has now
+│                  (red, wavy, when there's no such table); Ctrl+click (or a click in the preview) goes there, the
+│                  table glowing; Shift: the other note beside. Make one with \ref (this note's tables, then the
+│                  other notes') or ⋯ › Copy a link to this table (Ctrl+Alt+Shift+K). Renaming a label rewrites this
+│                  note's links to it (one Ctrl+Z). A pasted copy of a table already in the note comes without its
+│                  label · Copy as LaTeX carries \caption and \label · put it into the paper: drag the bar's LaTeX
+│                  button onto Write, or ⋯ › Put into the paper (Ctrl+Alt+Shift+W): the LaTeX goes in at Overleaf's
+│                  cursor (and is copied) · the linked copy in the paper (T33): left out for now
 │   P5.15.9 Live    a ticket table from a query (status editable in place) and a table from a CSV in Outputs
 │                  (refreshes; Freeze makes it an ordinary table) · click a header to sort · grips to drag rows and
 │                  columns · merge and split cells · tables in ticket descriptions · on the phone, read-only
-│   built so far: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks); P5.15.8–9 come next
+│   built so far: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks), P5.15.8 (feat/p5-tables-paper);
+│                  P5.15.9 comes next
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import type { ViewState } from '@shared/types'
 import { useThumbs } from '@/panes/minis'
 
-const OVERLAY_SELECTOR = '.overlay, .popover, .scrim, .snap-layer, .sel-bar, .cite-card, .fill-rest-modal'
+const OVERLAY_SELECTOR = '.overlay, .popover, .scrim, .snap-layer, .sel-bar, .cite-card, .fill-rest-modal, .tb-drag-layer'
 
 export const useCovered = create<{ covered: boolean }>(() => ({ covered: false }))
 
