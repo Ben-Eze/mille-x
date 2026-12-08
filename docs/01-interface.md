@@ -650,6 +650,9 @@ P5
 │                  between lines (a line shows where); a paper, ticket or event chip moves to another spot in the text
 │                  (a caret shows where; a space beside it goes with it). One Ctrl+Z, Esc cancels; not into code or
 │                  maths
+│   drag text   select text and drag it (press on the selection and move; no need to hold first, unlike macOS's
+│                  own text drag): another spot moves it, another note or text box gets it. The same in every text
+│                  box in mille-X (components/textDrag.ts)
 │   drag in     from the board (a ticket → its card), the notes list (a note → its card), the calendar (an event →
 │                  its chip where you drop it; a ticket's date → the ticket's card) and the Reader (a passage → its
 │                  reference card, P5.11)
