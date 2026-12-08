@@ -209,6 +209,36 @@ export function moveCol(t: Table, from: number, to: number): Table {
   o.align.splice(to, 0, o.align.splice(from, 1)[0])
   return o
 }
+/** `n` empty rows (columns) at `at`: the menu inserts as many as are selected. */
+export function insertRows(t: Table, at: number, n: number): Table {
+  let o = t
+  for (let i = 0; i < Math.max(1, n); i++) o = insertRow(o, at)
+  return o
+}
+export function insertCols(t: Table, at: number, n: number): Table {
+  let o = t
+  for (let i = 0; i < Math.max(1, n); i++) o = insertCol(o, at)
+  return o
+}
+/** Move rows `r0`…`r1` to the gap before row `gap` (0 … rows.length, counted in `t`). Null when they wouldn't move. */
+export function moveRows(t: Table, r0: number, r1: number, gap: number): { table: Table; at: number } | null {
+  if (gap >= r0 && gap <= r1 + 1) return null
+  const o = clone(t)
+  const block = o.rows.splice(r0, r1 - r0 + 1)
+  const at = gap > r1 ? gap - block.length : gap
+  o.rows.splice(at, 0, ...block)
+  return { table: o, at }
+}
+/** Move columns `c0`…`c1` to the gap before column `gap` (their alignment goes with them). */
+export function moveCols(t: Table, c0: number, c1: number, gap: number): { table: Table; at: number } | null {
+  if (gap >= c0 && gap <= c1 + 1) return null
+  const o = clone(t)
+  const n = c1 - c0 + 1
+  const at = gap > c1 ? gap - n : gap
+  for (const r of o.rows) r.splice(at, 0, ...r.splice(c0, n))
+  o.align.splice(at, 0, ...o.align.splice(c0, n))
+  return { table: o, at }
+}
 export function setCell(t: Table, r: number, c: number, text: string): Table {
   const o = clone(t)
   while (o.rows.length <= r) o.rows.push(Array<string>(cols(o)).fill(''))

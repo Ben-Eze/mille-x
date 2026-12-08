@@ -681,14 +681,19 @@ P5
 │                  row above / below, Ctrl+Alt+Shift+←→ a column left / right · Ctrl+A: the cell, then the table, then
 │                  the note · every change is one Ctrl+Z. From the text: ↓ on the line above (↑ on the line under it)
 │                  goes into it
-│   P5.15.4 Select  drag across cells, Shift+click, or Shift+arrows past a cell's edge → a block of cells (Excel):
+│   P5.15.4 Select  drag across cells, Shift+click, or Shift+arrows past a cell's edge → a block of cells (Excel).
+│                  A grip (⠿) beside a row, above a column: click selects it, Shift+click extends to it, drag moves
+│                  it (the selected rows / columns together; a line shows where; Esc cancels). Ctrl+Alt+arrows move
+│                  a selected block of rows / columns. A block:
 │                  Backspace / Delete empty them (not the table), Ctrl+C copies them (TSV, so Excel pastes cells; a
 │                  web table for Word; a markdown table for notes), Ctrl+X cuts, Ctrl+V pastes a block from its top
 │                  left (adding rows and columns as needed), typing replaces the first cell. A line under the table
 │                  shows the count, Σ and mean of the numbers selected
-│   P5.15.5 Cell menu right-click a cell: insert row above / below, column left / right · delete row / column /
-│                  table · align the column left / centre / right · header row ✓ · header column · copy the table as
-│                  Markdown / TSV. Hover a border: a + inserts a row or a column there
+│   P5.15.5 Cell menu right-click a cell or a selection (it stays selected): insert as many rows above / below,
+│                  columns left / right as are selected (they come selected) · copy / clear the cells · delete the
+│                  rows / columns / table · align the columns left / centre / right · header row ✓ · header column ·
+│                  copy the table as Markdown / TSV. Whole rows selected: no column commands, and the other way
+│                  round. Hover a border: a + inserts a row or a column there
 │   P5.15.6 Bar     above the table while the cursor is in it (D35): header row, align, style, copy as LaTeX, ⋯
 │   P5.15.7 Looks   styles Grid (new tables), Paper (booktabs: three rules) and Plain · header row (on for new
 │                  tables) and header column · numbers right-aligned on the decimal point, mono · cell colours from a
@@ -729,7 +734,7 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   selected lines with `Ctrl+Shift+8` (bullets), `7` (numbered), `6` (lettered), `5` (roman), `9` (tasks).
 - **P5.2 preview:** double-click anywhere in Preview to switch to Edit with the cursor on what you clicked (the word
   is selected). Lists show their markers as written (`1.`, `b)`, `iii)`); bullets show • ◦ ▪ by depth.
-- **P5.2 `\` commands:** type `\` and a few letters, then Enter: `\codeblock`, `\code`, `\inline` (maths), `\maths`
+- **P5.2 `\` commands:** type `\` and a few letters, then Enter or Tab: `\codeblock`, `\code`, `\inline` (maths), `\maths`
   (block), `\h1`–`\h3`, `\bullet`, `\numbered`, `\lettered`, `\roman`, `\task`, `\quote`, `\bold`, `\italic`, `\divider`, `\today`, `\now`
   (date and time), `\ticket` (then pick one: its card alone on a line, else its chip), `\event` (pick one from today on:
   its chip), `\url` (the link box; `\link` becomes it), `\note` (`[[` and the notes), `\cite` (`@` and the library),

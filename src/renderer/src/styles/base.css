@@ -730,6 +730,11 @@ body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 .tb-wrap.editing .tb tbody tr > :first-child::before { content: counter(tbrow); position: absolute; left: -27px; width: 20px; top: 6px; text-align: right; font: 11px var(--mono); color: var(--faint); }
 .tb-status { padding: 2px 0 0 26px; font: 11.5px var(--mono); color: var(--muted); }
 .tb-plus { position: absolute; display: none; place-items: center; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); cursor: pointer; z-index: 3; }
+.tb-grip { position: absolute; display: none; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: var(--bg-pane); color: var(--faint); cursor: grab; z-index: 3; }
+.tb-grip:hover { background: var(--bg-hover); color: var(--text); }
+.tb-grip.grip-col svg { transform: rotate(90deg); }
+.tb-drop { position: absolute; display: none; background: var(--accent); border-radius: 2px; pointer-events: none; z-index: 4; }
+body.tb-dragging, body.tb-dragging * { cursor: grabbing !important; user-select: none; }
 .tb-sink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 .md-table, .tb-wrap.tight { margin: 4px 0; }
 .md-table .tb-scroll { padding: 0; }

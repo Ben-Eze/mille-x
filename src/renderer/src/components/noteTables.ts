@@ -85,6 +85,8 @@ export class TableCtl {
   private tableEl: HTMLTableElement
   private status: HTMLDivElement
   private plus: HTMLButtonElement
+  private grip: HTMLDivElement
+  private drop: HTMLDivElement
   private sink: HTMLTextAreaElement
   private tds: HTMLTableCellElement[][] = []
   private shape = ''
@@ -95,6 +97,7 @@ export class TableCtl {
   cell: EditorView | null = null
   private syncing = false
   private plusAt: { kind: 'row' | 'col'; at: number } | null = null
+  private gripAt: { kind: 'row' | 'col'; at: number } | null = null
 
   constructor(readonly view: EditorView, w: TableWidget) {
     this.w = w
@@ -114,11 +117,17 @@ export class TableCtl {
     this.plus.className = 'tb-plus'
     this.plus.tabIndex = -1
     this.plus.innerHTML = iconSvg('plus', 12)
+    // a row's grip (left of it) and a column's (above it): click selects the row / column, drag moves it
+    this.grip = document.createElement('div')
+    this.grip.className = 'tb-grip'
+    this.grip.innerHTML = iconSvg('grip', 12)
+    this.drop = document.createElement('div')
+    this.drop.className = 'tb-drop'
     // a block of cells takes the keys through a hidden text box (so copy and paste work as in any text box)
     this.sink = document.createElement('textarea')
     this.sink.className = 'tb-sink'
     this.sink.setAttribute('aria-label', 'Selected cells')
-    dom.append(this.scroller, this.status, this.plus, this.sink)
+    dom.append(this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
     this.render()
     this.wire()
     live.add(this)
@@ -168,7 +177,7 @@ export class TableCtl {
   }
 
   /** Write `next` into the note as one change (the pipes lined up); `then` runs once it is drawn. */
-  commit(next: T.Table, userEvent = 'input.table', then?: () => void): void {
+  commit(next: T.Table, userEvent = 'input.table', then?: (c: TableCtl) => void): void {
     const r = this.range()
     if (!r) return
     const md = T.tableToMd(next)
@@ -181,7 +190,7 @@ export class TableCtl {
       this.t = next
       this.view.dispatch({ changes: { from: r[0] + p, to: r[1] - s, insert: md.slice(p, md.length - s) }, userEvent })
     }
-    then?.()
+    then?.(tableAt(this.view, r[0]) ?? this)
   }
 
   setWidget(w: TableWidget): void {
@@ -540,8 +549,10 @@ export class TableCtl {
   private wire(): void {
     const dom = this.dom
     dom.addEventListener('mousedown', (e) => {
+      // a right-click keeps the cell or the block selected (its menu acts on it)
+      if (e.button === 2 && !this.cell?.dom.contains(e.target as Node)) e.preventDefault()
       if (e.button !== 0) return
-      if ((e.target as HTMLElement).closest('.tb-plus')) return
+      if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip')) return
       const at = this.cellOf(e.target)
       if (!at) {
         e.preventDefault()
@@ -594,7 +605,11 @@ export class TableCtl {
     })
     // hover a border: + inserts a row (left edge) or a column (top edge) there
     dom.addEventListener('mousemove', (e) => this.hoverPlus(e))
-    dom.addEventListener('mouseleave', () => this.hidePlus())
+    dom.addEventListener('mouseleave', () => {
+      this.hidePlus()
+      this.hideGrip()
+    })
+    this.grip.addEventListener('mousedown', (e) => this.pressGrip(e))
     this.plus.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -612,6 +627,7 @@ export class TableCtl {
     this.sink.addEventListener('blur', () => {
       // clicking elsewhere ends the block selection
       setTimeout(() => {
+        if (document.querySelector('.tb-menu')) return // its menu is open
         if (document.activeElement !== this.sink && !this.cell) {
           this.setSel(null)
           if (!this.active) this.dom.classList.remove('editing')
@@ -640,7 +656,8 @@ export class TableCtl {
   }
 
   private hoverPlus(e: MouseEvent): void {
-    if ((e.target as HTMLElement).closest('.tb-plus')) return
+    if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip') || (e.buttons & 1)) return
+    this.hoverGrip(e)
     const tb = this.tableEl.getBoundingClientRect()
     const wr = this.dom.getBoundingClientRect()
     const x = e.clientX
@@ -663,6 +680,123 @@ export class TableCtl {
     }
     this.hidePlus()
   }
+  /** Hover the gutter beside a row (the strip above a column), away from its borders: its grip. */
+  private hoverGrip(e: MouseEvent): void {
+    const tb = this.tableEl.getBoundingClientRect()
+    const wr = this.dom.getBoundingClientRect()
+    const x = e.clientX
+    const y = e.clientY
+    if (x < tb.left && x > tb.left - 24 && y > tb.top && y < tb.bottom) {
+      const rows = [...this.tableEl.rows]
+      const i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y > b.top + 6 && y < b.bottom - 6 })
+      if (i >= 0) {
+        const b = rows[i].getBoundingClientRect()
+        return this.showGrip({ kind: 'row', at: i }, tb.left - wr.left - 21, b.top - wr.top + b.height / 2 - 9, 'grip-row')
+      }
+    }
+    if (y < tb.top && y > tb.top - 16 && x > tb.left && x < tb.right) {
+      const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
+      const i = cells.findIndex((c) => { const b = c.getBoundingClientRect(); return x > b.left + 6 && x < b.right - 6 })
+      if (i >= 0) {
+        const b = cells[i].getBoundingClientRect()
+        return this.showGrip({ kind: 'col', at: i }, b.left - wr.left + b.width / 2 - 9, tb.top - wr.top - 15, 'grip-col')
+      }
+    }
+    this.hideGrip()
+  }
+  private showGrip(at: { kind: 'row' | 'col'; at: number }, left: number, top: number, cls: string): void {
+    this.gripAt = at
+    this.grip.className = `tb-grip ${cls}`
+    Object.assign(this.grip.style, { display: 'grid', left: `${left}px`, top: `${top}px` })
+    this.grip.title = at.kind === 'row' ? 'Click: select the row · drag: move it' : 'Click: select the column · drag: move it'
+  }
+  private hideGrip(): void {
+    this.gripAt = null
+    this.grip.style.display = 'none'
+  }
+
+  /** The rows (columns) a grip acts on: the selected ones when it is one of them, else its own. */
+  private gripSpan(kind: 'row' | 'col', i: number): [number, number] {
+    const b = this.sel && T.norm(this.sel)
+    const full = b && (kind === 'row' ? b.c0 === 0 && b.c1 === T.cols(this.t) - 1 : b.r0 === 0 && b.r1 === this.t.rows.length - 1)
+    if (b && full && (kind === 'row' ? i >= b.r0 && i <= b.r1 : i >= b.c0 && i <= b.c1)) return kind === 'row' ? [b.r0, b.r1] : [b.c0, b.c1]
+    return [i, i]
+  }
+  private selectLines(kind: 'row' | 'col', a: number, b: number): void {
+    const lastR = this.t.rows.length - 1
+    const lastC = T.cols(this.t) - 1
+    this.selectBlock(kind === 'row' ? { r0: a, c0: 0, r1: b, c1: lastC } : { r0: 0, c0: a, r1: lastR, c1: b })
+  }
+
+  private pressGrip(e: MouseEvent): void {
+    e.preventDefault()
+    e.stopPropagation()
+    const g = this.gripAt
+    if (!g || e.button !== 0) return
+    const kind = g.kind
+    if (e.shiftKey && this.sel) {
+      const b = T.norm(this.sel)
+      return this.selectLines(kind, Math.min(kind === 'row' ? b.r0 : b.c0, g.at), Math.max(kind === 'row' ? b.r1 : b.c1, g.at))
+    }
+    const [a, b] = this.gripSpan(kind, g.at)
+    const sx = e.clientX
+    const sy = e.clientY
+    let dragging = false
+    let gap: number | null = null
+    const edges = (): number[] => {
+      if (kind === 'row') {
+        const rows = [...this.tableEl.rows].map((r) => r.getBoundingClientRect())
+        return [rows[0].top, ...rows.map((r) => r.bottom)]
+      }
+      const cells = [...this.tableEl.rows[0].cells].map((c) => c.getBoundingClientRect())
+      return [cells[0].left, ...cells.map((c) => c.right)]
+    }
+    const move = (m: MouseEvent): void => {
+      if (!dragging) {
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return
+        dragging = true
+        this.hideGrip()
+        this.selectLines(kind, a, b)
+        document.body.classList.add('tb-dragging')
+      }
+      // the gap nearest the mouse (not inside or next to what's moving)
+      const es = edges()
+      const p = kind === 'row' ? m.clientY : m.clientX
+      let best = 0
+      es.forEach((v, i) => void (Math.abs(v - p) < Math.abs(es[best] - p) && (best = i)))
+      gap = best >= a && best <= b + 1 ? null : best
+      const tb = this.tableEl.getBoundingClientRect()
+      const wr = this.dom.getBoundingClientRect()
+      if (gap === null) return void (this.drop.style.display = 'none')
+      Object.assign(this.drop.style, kind === 'row'
+        ? { display: 'block', left: `${tb.left - wr.left}px`, top: `${es[gap] - wr.top - 2}px`, width: `${tb.width}px`, height: '3px' }
+        : { display: 'block', left: `${es[gap] - wr.left - 2}px`, top: `${tb.top - wr.top}px`, width: '3px', height: `${tb.height}px` })
+    }
+    const end = (ok: boolean): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      window.removeEventListener('keydown', key, true)
+      document.body.classList.remove('tb-dragging')
+      this.drop.style.display = 'none'
+      if (!dragging) return ok ? this.selectLines(kind, a, b) : undefined
+      if (!ok || gap === null) return
+      const r = kind === 'row' ? T.moveRows(this.t, a, b, gap) : T.moveCols(this.t, a, b, gap)
+      if (!r) return
+      const n = b - a
+      this.commit(r.table, 'move.table', (c) => c.selectLines(kind, r.at, r.at + n))
+    }
+    const up = (): void => end(true)
+    const key = (k: KeyboardEvent): void => {
+      if (k.key !== 'Escape') return
+      k.preventDefault()
+      k.stopPropagation()
+      end(false)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    window.addEventListener('keydown', key, true)
+  }
+
   private showPlus(at: { kind: 'row' | 'col'; at: number }, left: number, top: number): void {
     this.plusAt = at
     Object.assign(this.plus.style, { display: 'grid', left: `${left}px`, top: `${top}px` })
@@ -692,17 +826,41 @@ export class TableCtl {
     return [c, c]
   }
 
+  /** Insert as many rows (columns) as are selected; a block selected stays a block: the new rows are selected. */
   insertRow(below: boolean): void {
     const [r0, r1] = this.rows()
+    const n = r1 - r0 + 1
     const at = below ? r1 + 1 : Math.max(r0, T.headerRow(this.t) ? 1 : 0)
     const c = this.here().c
-    this.commit(T.insertRow(this.t, at), 'input.table', () => this.openCell(at, c, 'start'))
+    const block = !!this.sel
+    this.commit(T.insertRows(this.t, at, n), 'input.table', (t) => (block ? t.selectLines('row', at, at + n - 1) : t.openCell(at, c, 'start')))
   }
   insertCol(right: boolean): void {
     const [c0, c1] = this.colsSel()
+    const n = c1 - c0 + 1
     const at = right ? c1 + 1 : c0
     const r = this.here().r
-    this.commit(T.insertCol(this.t, at), 'input.table', () => this.openCell(r, at, 'start'))
+    const block = !!this.sel
+    this.commit(T.insertCols(this.t, at, n), 'input.table', (t) => (block ? t.selectLines('col', at, at + n - 1) : t.openCell(r, at, 'start')))
+  }
+  /** Empty the selected cells (Backspace on a block). */
+  clear(): void {
+    const s = this.sel
+    if (s) this.commit(T.clearBlock(this.t, s), 'delete', (t) => t.selectBlock(s))
+  }
+  /** How many rows, columns and cells the commands act on. */
+  span(): { rows: number; cols: number; cells: number } {
+    const [r0, r1] = this.rows()
+    const [c0, c1] = this.colsSel()
+    return { rows: r1 - r0 + 1, cols: c1 - c0 + 1, cells: this.sel ? (r1 - r0 + 1) * (c1 - c0 + 1) : 1 }
+  }
+  selectedTSV(): string {
+    return this.sel ? T.toTSV(T.block(this.t, this.sel)) : ''
+  }
+  /** Back to what was being edited (after its menu closes with Esc). */
+  refocus(s: T.Rect | null, a: Cell | null): void {
+    if (s) this.selectBlock(s)
+    else if (a) this.openCell(a.r, a.c, 'end')
   }
   deleteRows(): void {
     const [r0, r1] = this.rows()
@@ -736,6 +894,13 @@ export class TableCtl {
   }
   /** Ctrl+Alt+↑↓ move the row, Ctrl+Alt+←→ the column (with the cell being edited). */
   move(dr: number, dc: number): void {
+    if (this.sel) {
+      const b = T.norm(this.sel)
+      const res = dr ? T.moveRows(this.t, b.r0, b.r1, dr < 0 ? b.r0 - 1 : b.r1 + 2) : T.moveCols(this.t, b.c0, b.c1, dc < 0 ? b.c0 - 1 : b.c1 + 2)
+      if (!res || (dr ? b.r0 + dr < 0 || b.r1 + dr >= this.t.rows.length : b.c0 + dc < 0 || b.c1 + dc >= T.cols(this.t))) return
+      const s = { r0: b.r0 + dr, c0: b.c0 + dc, r1: b.r1 + dr, c1: b.c1 + dc }
+      return this.commit(res.table, 'input.table', (t) => t.selectBlock(s))
+    }
     const { r, c } = this.here()
     if (dr) {
       const to = r + dr
@@ -788,12 +953,13 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
     window.removeEventListener('blur', close)
   }
   const off = (e: MouseEvent): void => void (!m.contains(e.target as Node) && close())
+  const was = { sel: c.sel, active: c.active }
   const esc = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return
     e.stopPropagation()
     e.preventDefault()
     close()
-    c.openCell(c.here().r, c.here().c, 'end')
+    c.refocus(was.sel, was.active)
   }
   const item = (icon: Parameters<typeof iconSvg>[0] | null, label: string, cmd: string | null, run: () => void, cls = ''): void => {
     const el = document.createElement('div')
@@ -825,19 +991,33 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
   }
   m.append(row)
   sep()
-  item('up', 'Insert row above', 'table.rowAbove', () => c.insertRow(false))
-  item('down', 'Insert row below', 'table.rowBelow', () => c.insertRow(true))
-  item('back', 'Insert column left', 'table.colLeft', () => c.insertCol(false))
-  item('forward', 'Insert column right', 'table.colRight', () => c.insertCol(true))
+  const n = c.span()
+  const rows = n.rows > 1 ? `${n.rows} rows` : 'row'
+  const cols = n.cols > 1 ? `${n.cols} columns` : 'column'
+  // whole rows selected: no column commands (they would take every column); whole columns: no row commands
+  const b = c.sel && T.norm(c.sel)
+  const allCols = !!b && b.c0 === 0 && b.c1 === T.cols(c.t) - 1
+  const allRows = !!b && b.r0 === 0 && b.r1 === c.t.rows.length - 1
+  const rowCmds = !allRows || allCols
+  const colCmds = !allCols || allRows
+  if (rowCmds) item('up', `Insert ${rows} above`, 'table.rowAbove', () => c.insertRow(false))
+  if (rowCmds) item('down', `Insert ${rows} below`, 'table.rowBelow', () => c.insertRow(true))
+  if (colCmds) item('back', `Insert ${cols} left`, 'table.colLeft', () => c.insertCol(false))
+  if (colCmds) item('forward', `Insert ${cols} right`, 'table.colRight', () => c.insertCol(true))
   sep()
+  if (c.sel) {
+    item('copy', `Copy ${n.cells} cells`, null, () => void api('clipboard:write', c.selectedTSV()))
+    item('eraser', `Clear ${n.cells} cells`, null, () => c.clear())
+    sep()
+  }
   item(T.headerRow(c.t) ? 'tasks' : null, 'Header row', 'table.headerRow', () => c.toggleHeaderRow())
   item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
   sep()
   item('copy', 'Copy table as Markdown', null, () => void api('clipboard:write', c.markdown()))
   item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
   sep()
-  item('bin', 'Delete row', 'table.deleteRow', () => c.deleteRows(), 'bad')
-  item('bin', 'Delete column', 'table.deleteCol', () => c.deleteCols(), 'bad')
+  if (rowCmds && !allRows) item('bin', `Delete ${rows}`, 'table.deleteRow', () => c.deleteRows(), 'bad')
+  if (colCmds && !allCols) item('bin', `Delete ${cols}`, 'table.deleteCol', () => c.deleteCols(), 'bad')
   item('bin', 'Delete table', 'table.delete', () => c.deleteTable(), 'bad')
   document.body.append(m)
   const r = m.getBoundingClientRect()

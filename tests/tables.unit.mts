@@ -1,7 +1,7 @@
 // npm test — tables in notes (P5.15, D35): reading and writing GFM pipe tables, changes, paste formats.
 import assert from 'node:assert/strict'
 import {
-  cellsFromLatex, cellsFromText, clearBlock, deleteCol, emptyTable, findTables, insertCol, insertRow, moveCol, moveRow,
+  cellsFromLatex, cellsFromText, clearBlock, deleteCol, emptyTable, findTables, insertCol, insertCols, insertRow, insertRows, moveCol, moveCols, moveRow, moveRows,
   numberOf, numericCol, parseDelimited, parseTable, pasteBlock, setAlign, setCell, setMeta, splitRow, stats, tableToMd, toTSV, colName
 } from '../src/shared/tables.ts'
 
@@ -52,6 +52,16 @@ eq(moveRow(g, 2, 1).rows.map((r) => r[0]), ['A', '3', '1'], 'move a row up')
 eq(moveRow(g, 2, 3).rows.map((r) => r[0]), ['A', '1', '3'], 'past the end: no move')
 eq(moveCol(setAlign(g, 1, 'r'), 1, 0).rows[0], ['B', 'A'], 'move a column')
 eq(moveCol(setAlign(g, 1, 'r'), 1, 0).align, ['r', null], 'its alignment goes with it')
+eq(insertRows(g, 1, 2).rows.length, 5, 'insert two rows')
+eq(insertCols(g, 2, 3).rows[0], ['A', 'B', '', '', ''], 'insert three columns at the end')
+const five = parseTable('| H |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |')!
+eq(moveRows(five, 1, 2, 4)?.table.rows.flat(), ['H', '3', '1', '2', '4'], 'two rows down past one')
+eq(moveRows(five, 1, 2, 4)?.at, 2, 'where they land')
+eq(moveRows(five, 3, 4, 1)?.table.rows.flat(), ['H', '3', '4', '1', '2'], 'two rows up')
+eq(moveRows(five, 1, 2, 3), null, 'just under themselves: no move')
+eq(moveRows(five, 1, 2, 1), null, 'just above themselves: no move')
+eq(moveCols(setAlign(g, 0, 'r'), 0, 0, 2)?.table.rows[0], ['B', 'A'], 'a column to the end')
+eq(moveCols(setAlign(g, 0, 'r'), 0, 0, 2)?.table.align, [null, 'r'], 'with its alignment')
 eq(clearBlock(g, { r0: 2, c0: 1, r1: 1, c1: 0 }).rows, [['A', 'B'], ['', ''], ['', '']], 'clear a block (any corner order)')
 eq(pasteBlock(g, 2, 1, [['x', 'y'], ['z', 'w']]).rows, [['A', 'B', ''], ['1', '2', ''], ['3', 'x', 'y'], ['', 'z', 'w']], 'paste grows the table')
 eq(g.rows[1], ['1', '2'], 'changes never touch the original')
