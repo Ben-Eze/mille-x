@@ -632,6 +632,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .tc-wrap.dragging .tc-card { opacity: 0.35; }
 .tc-ghost { position: fixed; z-index: 9999; pointer-events: none; width: 320px; opacity: 0.92; box-shadow: 0 8px 24px rgba(0,0,0,.35); border-radius: 7px; }
 .tc-ghost .tc-card { max-width: none; }
+/* a chip or a note card dragged: the ghost is its own size; the one in place goes faint too */
+.tc-ghost.chip { width: auto; border-radius: 10px; }
+.tc-ghost.passage { padding: 8px 12px; background: var(--bg-raised); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); font: 12.5px/1.4 var(--font); color: var(--text); }
+.tc-ghost .nc-card { max-width: none; }
+.sc-wrap.dragging .sc-chip, .nc-wrap.dragging .nc-card { opacity: 0.35; }
 body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 .tc-card.done { border-left-color: var(--green); }
 .tc-card.done .tc-title { color: var(--text-2); }

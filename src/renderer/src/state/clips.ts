@@ -29,7 +29,7 @@ function paneState(id: PaneId): Record<string, unknown> {
 }
 
 /** Where a copy came from, from the element the selection is in. */
-function sourceOf(target: Node | null): { pane?: PaneId; item?: string; page?: number; src: string; tag: ClipTag } {
+export function sourceOf(target: Node | null): { pane?: PaneId; item?: string; page?: number; src: string; tag: ClipTag } {
   const el = (target instanceof Element ? target : target?.parentElement) ?? null
   const pane = (el?.closest('[data-pane-id]') as HTMLElement | null)?.dataset.paneId as PaneId | undefined
   const type = pane ? typeOf(pane) : undefined
@@ -88,11 +88,25 @@ export function installCopyCatch(): () => void {
       })
     }, 30)
   }
+  // P5.11 · a passage of a paper dragged out of the Reader (press on the selected text and drag) carries its reference
+  // card too, so dropped into a note it's the card, as a paste would be; anywhere else it's the text.
+  const onDrag = (e: DragEvent): void => {
+    const sel = window.getSelection()
+    const target = e.target as Node | null
+    if (!e.dataTransfer || !sel || sel.isCollapsed || !target || !sel.containsNode(target, true)) return
+    const src = sourceOf(sel.anchorNode)
+    const text = sel.toString()
+    const key = src.item ? itemById(src.item)?.key : undefined
+    if (!key || !text.trim() || text.length > 20_000 || !useData.getState().research.quotePaste) return
+    e.dataTransfer.setData('text/millex-card', quoteMarkdown(text, key, src.page))
+  }
   document.addEventListener('copy', onCopy, true)
   document.addEventListener('cut', onCopy, true)
+  document.addEventListener('dragstart', onDrag, true)
   return () => {
     document.removeEventListener('copy', onCopy, true)
     document.removeEventListener('cut', onCopy, true)
+    document.removeEventListener('dragstart', onDrag, true)
   }
 }
 

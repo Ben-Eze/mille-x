@@ -24,15 +24,27 @@ import { useStore } from './state/store'
 import { paneLabel, typeOf } from './panes/registry'
 import { LinkOut } from './components/LinkOut'
 import { setWebLink } from './components/mdLink'
+import { setEntryNoteDrag } from './components/calendar/CalParts'
+import { installPassageDrag } from './components/passageDrag'
+import { eventLink } from './state/calendar'
 
 installErrorHooks()
 registerDefaults()
 installKeyboard()
 installCopyCatch()
+installPassageDrag() // P5.11: a passage dragged from the Reader into a note
 installRefIndex()
 setChipRenderer(renderChip, openSmart)
 setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes
 installWindows() // ST.6
+// D32: a calendar entry dragged into a note: an event as its chip, a ticket's date as the ticket's card
+setEntryNoteDrag((e) => {
+  if (e.event) {
+    const { label, md } = eventLink(e.event, e.at)
+    return { type: 'text/millex-inline', data: md, text: label }
+  }
+  return e.key ? { type: 'text/millex-ticket', data: e.key, text: e.key } : null
+})
 log('info', 'renderer', `UI started (${window.millex ? 'Electron' : 'browser preview'})`)
 installShots()
 installDataSync()

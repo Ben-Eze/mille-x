@@ -195,8 +195,15 @@ Easy wins may be pulled earlier (quick capture, download catch).
   (CodeMirror replace widgets, redrawn when papers or tickets change) and Markdown (`setChipRenderer`, plugged in by
   the desktop only, so the phone keeps plain text); one `SmartCard` popover mounted in the app. Ticket copies are
   remembered (`rememberTicketCopy`) so pasting turns them into the key. A ticket card in the editor opens on release
-  (`pressCard` in notesLive); moved 5 px it drags instead, and the drop moves its line with `moveLine`
-  (`components/noteMove.ts`, pure, tests/noteMove.unit.mts): two changes, so the cursor elsewhere stays put.
+  (`pressCard` in notesLive, for every card and chip); moved 5 px it drags instead, and the drop moves its lines
+  with `moveLines` or, for an inline chip, its text with `moveSpan` (`components/noteMove.ts`, pure,
+  tests/noteMove.unit.mts): two changes, so the cursor elsewhere stays put. The range moved is the atomic decoration
+  starting at the widget (`widgetRange`), or the whole reference card for its citation chip.
+- Dragging into a note: `text/millex-ticket`, `text/millex-note`, `text/millex-card` (lines of their own) and
+  `text/millex-inline` (at the drop point). Calendar entries set them through `setEntryNoteDrag` (CalParts; plugged in
+  by main.tsx only, so the phone and iPad calendars don't drag). A passage from the Reader is a hand-made drag
+  (`components/passageDrag.ts`: a press inside the selection, dropped on a `.cm-editor` via `dropLines`), since a
+  native drag of selected text isn't reliable there.
 
 ### D33 · Live side cards
 - `panes/minis.tsx`: `MiniBody` per pane type; rows are `.mini-row` with their own click (stopPropagation), so the card

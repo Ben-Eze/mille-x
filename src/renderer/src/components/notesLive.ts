@@ -11,7 +11,7 @@
 //   - links (P5.9): [text](url) shows as the linked text, bare URLs are underlined; Ctrl+click opens in mille-X;
 //     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
-import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state'
+import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
@@ -26,7 +26,7 @@ import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
-import { moveLine } from './noteMove'
+import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
@@ -177,14 +177,15 @@ class ChipWidget extends WidgetType {
   eq(o: ChipWidget): boolean {
     return o.kind === this.kind && o.key === this.key && o.page === this.page && o.sig === this.sig && o.quote === this.quote
   }
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('span')
     wrap.className = 'sc-wrap'
     wrap.innerHTML = chipHTML(this.kind, this.key, this.page, this.quote)
-    wrap.addEventListener('mousedown', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip')
-      if (el && e.button === 0) chipClick(el, e)
-    })
+    // a reference card's citation drags the whole card; any other chip, itself
+    const what: DragWhat = this.quote
+      ? { kind: 'lines', at: (v) => { const r = widgetRange(v, wrap); const c = r && cardAt(v.state, r[0]); return c ? [c.from, c.to] : null } }
+      : { kind: 'span', at: (v) => widgetRange(v, wrap) }
+    wrap.addEventListener('mousedown', onPress(view, wrap, '.sc-chip', what, chipClick))
     return wrap
   }
   ignoreEvent(): boolean {
@@ -206,14 +207,8 @@ class TicketCardWidget extends WidgetType {
     const wrap = document.createElement('div')
     wrap.className = 'tc-wrap'
     wrap.innerHTML = ticketCardHTML(this.key, true)
-    wrap.addEventListener('mousedown', (e) => {
-      const el = wrap.querySelector<HTMLElement>('.tc-card')
-      if (!el || e.button !== 0) return
-      // a click opens the card (on release, so a press that moves can drag it instead)
-      e.preventDefault()
-      e.stopPropagation()
-      pressCard(view, wrap, el, e)
-    })
+    // a click opens the card (on release, so a press that moves can drag it instead)
+    wrap.addEventListener('mousedown', onPress(view, wrap, '.tc-card', { kind: 'lines', at: (v) => cardLines(v, wrap) }, chipClick))
     wrap.addEventListener('contextmenu', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -227,7 +222,7 @@ class TicketCardWidget extends WidgetType {
 }
 
 /** P5.14 · a link to another note on a line of its own shows as the note's card (title, first lines, when edited);
- *  the line is just [[Title]], never shown as it. Click: open · Shift+click: beside · right-click:
+ *  the line is just [[Title]], never shown as it. Click: open · Shift+click: beside · drag: move it in the note · right-click:
  *  Copy, Delete (out of this note). */
 class NoteCardWidget extends WidgetType {
   constructor(readonly title: string, readonly sig: string) {
@@ -241,7 +236,7 @@ class NoteCardWidget extends WidgetType {
     wrap.className = 'nc-wrap'
     wrap.dataset.specId = 'P5.14'
     wrap.innerHTML = noteCardHTML(this.title)
-    wrap.addEventListener('mousedown', (e) => noteCardClick(wrap, e))
+    wrap.addEventListener('mousedown', onPress(view, wrap, '.nc-card', { kind: 'lines', at: (v) => cardLines(v, wrap) }, (_el, e) => noteCardClick(wrap, e)))
     wrap.addEventListener('contextmenu', (e) => noteCardMenu(this.title, e, () => removeLineAt(view, view.posAtDOM(wrap))))
     return wrap
   }
@@ -250,12 +245,40 @@ class NoteCardWidget extends WidgetType {
   }
 }
 
-/** P5.12 · a press on a ticket card: released where it was, it's a click (the card opens); moved a few pixels, it drags
- *  the card up or down the note: a line shows where it will go, release puts it there (one undo step), Esc cancels. */
-function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start: MouseEvent): void {
+/** P5.12 · what a press on a card or chip drags: whole lines (a ticket, note or reference card) or a span of text (a
+ *  paper, ticket or event chip), found when the drag ends (the note may have changed meanwhile). */
+type DragWhat = { kind: 'lines'; at: (view: EditorView) => [number, number] | null } | { kind: 'span'; at: (view: EditorView) => [number, number] | null }
+
+/** The doc range of the card or chip widget `wrap` draws (the atomic decoration starting where it is). */
+function widgetRange(view: EditorView, wrap: HTMLElement): [number, number] | null {
+  let pos: number
+  try {
+    pos = view.posAtDOM(wrap)
+  } catch {
+    return null
+  }
+  let hit: [number, number] | null = null
+  view.state.field(livePreview).atoms.between(pos, pos, (from, to) => {
+    if (from === pos && to > from) {
+      hit = [from, to]
+      return false
+    }
+    return undefined
+  })
+  return hit
+}
+const cardLines = (view: EditorView, wrap: HTMLElement): [number, number] | null => {
+  const r = widgetRange(view, wrap)
+  return r && [view.state.doc.lineAt(r[0]).from, view.state.doc.lineAt(r[1]).to]
+}
+
+/** P5.12 · a press on a card or chip in the note: released where it was, it's a click (`click`); moved a few pixels,
+ *  it drags it: lines go up or down the note (a line shows where), a chip goes to another spot in the text (a caret
+ *  shows where); release puts it there (one undo step), Esc cancels. Never into code or maths. */
+function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start: MouseEvent, what: DragWhat, click: (e: MouseEvent) => void): void {
   let ghost: HTMLElement | null = null
   let mark: HTMLElement | null = null
-  let gap: number | null = null
+  let gap: number | null = null // lines: the gap above line `gap` (0-based) · span: the position
   const place = (x: number, y: number): void => {
     ghost!.style.left = `${x + 12}px`
     ghost!.style.top = `${y + 12}px`
@@ -264,6 +287,15 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
     const sr = view.scrollDOM.getBoundingClientRect()
     if (x < sr.left || x > sr.right || y < sr.top || y > sr.bottom) return
     const doc = view.state.doc
+    if (what.kind === 'span') {
+      const pos = view.posAtCoords({ x, y })
+      if (pos === null || inCodeOrMaths(view.state, pos) || isCardLine(doc.lineAt(pos).text)) return
+      const c = view.coordsAtPos(pos)
+      if (!c) return
+      gap = pos
+      Object.assign(mark!.style, { display: 'block', left: `${c.left - 1}px`, top: `${c.top}px`, width: '3px', height: `${Math.max(14, c.bottom - c.top)}px` })
+      return
+    }
     const h = y - view.documentTop
     const blk = view.lineBlockAtHeight(h)
     const before = h < blk.top + blk.height / 2
@@ -274,9 +306,9 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
     Object.assign(mark!.style, { display: 'block', left: `${cr.left + 8}px`, top: `${view.documentTop + (before ? blk.top : blk.bottom) - 2}px`, width: `${Math.min(cr.width, 820) - 16}px`, height: '4px' })
   }
   const begin = (): void => {
-    useSmartCard.setState({ at: null }) // an open card would stay where the ticket was
+    useSmartCard.setState({ at: null }) // an open card would stay where the chip was
     ghost = document.createElement('div')
-    ghost.className = 'tc-ghost'
+    ghost.className = `tc-ghost${what.kind === 'span' ? ' chip' : ''}`
     ghost.appendChild(card.cloneNode(true))
     mark = document.createElement('div')
     mark.className = 'millex-img-drop'
@@ -296,7 +328,7 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
     window.removeEventListener('mouseup', up)
     window.removeEventListener('keydown', key, true)
     if (!ghost) {
-      if (e) chipClick(card, e) // never moved: a click
+      if (e) click(e) // never moved: a click
       return
     }
     ghost.remove()
@@ -304,10 +336,13 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
     wrap.classList.remove('dragging')
     document.body.classList.remove('tc-dragging')
     if (!e || gap === null) return
-    const changes = moveLine(view.state.doc.toString(), view.state.doc.lineAt(view.posAtDOM(wrap)).number - 1, gap)
+    const r = what.at(view)
+    if (!r) return
+    const doc = view.state.doc
+    const changes = what.kind === 'span' ? moveSpan(doc.toString(), r[0], r[1], gap) : moveLines(doc.toString(), doc.lineAt(r[0]).number - 1, doc.lineAt(r[1]).number - 1, gap)
     if (!changes) return
     const set = view.state.changes(changes)
-    view.dispatch({ changes: set, selection: view.state.selection.map(set, 1), userEvent: 'move.line' })
+    view.dispatch({ changes: set, selection: view.state.selection.map(set, 1), userEvent: 'move.card' })
   }
   const up = (e: MouseEvent): void => end(e)
   const key = (e: KeyboardEvent): void => {
@@ -319,6 +354,17 @@ function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
   window.addEventListener('keydown', key, true)
+}
+
+/** A press on a chip or card: left button only; the press itself never moves the cursor. */
+function onPress(view: EditorView, wrap: HTMLElement, sel: string, what: DragWhat, click: (el: HTMLElement, e: MouseEvent) => void): (e: MouseEvent) => void {
+  return (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>(sel) ?? wrap.querySelector<HTMLElement>(sel)
+    if (!el || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    pressCard(view, wrap, el, e, what, (up) => click(el, up))
+  }
 }
 
 /** Take out the line at `pos` (with its line break). */
@@ -344,7 +390,7 @@ function insertTicketLine(view: EditorView, key: string, at: number, to = at): v
 }
 
 /** D32 · a calendar event's chip ([Title · Tue 9 Dec, 14:00](event:<id>#<day>)): click: card · Ctrl+click: the
- *  calendar; its markdown comes back while the cursor is on it. */
+ *  calendar · drag: move it in the note. */
 class EventWidget extends WidgetType {
   constructor(readonly id: string, readonly day: string | undefined, readonly label: string, readonly sig: string) {
     super()
@@ -352,14 +398,11 @@ class EventWidget extends WidgetType {
   eq(o: EventWidget): boolean {
     return o.id === this.id && o.day === this.day && o.label === this.label && o.sig === this.sig
   }
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('span')
     wrap.className = 'sc-wrap'
     wrap.innerHTML = eventChipHTML(this.id, this.day, this.label)
-    wrap.addEventListener('mousedown', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('.sc-chip')
-      if (el && e.button === 0) chipClick(el, e)
-    })
+    wrap.addEventListener('mousedown', onPress(view, wrap, '.sc-chip', { kind: 'span', at: (v) => widgetRange(v, wrap) }, chipClick))
     return wrap
   }
   ignoreEvent(): boolean {
@@ -808,16 +851,27 @@ const imageInput = EditorView.domEventHandlers({
   drop(e, view) {
     // P5.12: a ticket dragged from the board goes in as its card, on its own line where it's dropped
     // P5.14: and a note dragged from the notes list, as its card
+    // D32: a calendar event dragged from the calendar goes in as its chip, where it's dropped
+    // P5.11: a passage dragged from a paper in the Reader, as its reference card (text/millex-card: lines of their own)
     const tkey = e.dataTransfer?.getData('text/millex-ticket')
     const note = e.dataTransfer?.getData('text/millex-note')
-    const key = tkey && ticketByKey(tkey) ? tkey : note ? `[[${note}]]` : ''
+    const block = e.dataTransfer?.getData('text/millex-card')
+    const inline = e.dataTransfer?.getData('text/millex-inline')
+    const key = tkey && ticketByKey(tkey) ? tkey : note ? `[[${note}]]` : block || ''
+    const at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
+    if (inline && !inCodeOrMaths(view.state, at) && !isCardLine(view.state.doc.lineAt(at).text)) {
+      e.preventDefault()
+      const doc = view.state.doc
+      const before = at > 0 ? doc.sliceString(at - 1, at) : ''
+      const after = doc.sliceString(at, at + 1)
+      const insert = `${before && !/[\s([]/.test(before) ? ' ' : ''}${inline}${after && !/[\s.,;:!?)\]]/.test(after) ? ' ' : ''}`
+      view.dispatch({ changes: { from: at, insert }, selection: EditorSelection.cursor(at + insert.length), userEvent: 'input.drop' })
+      view.focus()
+      return true
+    }
     if (key) {
       e.preventDefault()
-      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
-      const line = view.state.doc.lineAt(pos)
-      if (line.text.trim()) view.dispatch({ changes: { from: line.to, insert: '\n' + key }, userEvent: 'input.drop' })
-      else view.dispatch({ changes: { from: line.from, to: line.to, insert: key }, userEvent: 'input.drop' })
-      view.focus()
+      dropLines(view, at, key)
       return true
     }
     const files = imageFiles(e.dataTransfer)
@@ -827,6 +881,24 @@ const imageInput = EditorView.domEventHandlers({
     return true
   }
 })
+
+/** Where lines dropped at `at` go: under that line (on it, when it's empty; never inside code or maths). */
+export function dropLineAt(view: EditorView, at: number): Line {
+  const doc = view.state.doc
+  return doc.lineAt(inCodeOrMaths(view.state, at) ? doc.length : at)
+}
+
+/** Put `md` (a card: lines of their own) into the note where it was dropped (`at`), as dropLineAt says. */
+export function dropLines(view: EditorView, at: number, md: string): void {
+  const doc = view.state.doc
+  const line = dropLineAt(view, at)
+  // a quote straight above a line of text would take that line in: a blank line between them
+  const next = line.number < doc.lines ? doc.line(line.number + 1).text : ''
+  const tail = md.startsWith('>') && next.trim() ? '\n' : ''
+  if (line.text.trim()) view.dispatch({ changes: { from: line.to, insert: '\n' + md + tail }, userEvent: 'input.drop' })
+  else view.dispatch({ changes: { from: line.from, to: line.to, insert: md + tail }, userEvent: 'input.drop' })
+  view.focus()
+}
 
 // ------------------------------------------------------------------ links (P5.9)
 

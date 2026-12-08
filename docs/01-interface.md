@@ -598,7 +598,8 @@ P5
 ├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, every time; Ctrl+⇧+C also pins it) from a paper's pages → a reference
 │                  card, `> passage [@key, p. 7]` on its own line (PDF line breaks and hyphens joined); the citation
 │                  counts for the bibliography and backlinks. Plain text via Ctrl+⇧+V (the history) · off in Settings ›
-│                  Research
+│                  Research · or drag it: select a passage, press on it and drag it onto a note → its reference card,
+│                  under the line you drop it on (a line shows where; Esc cancels; a click on it still just clears it)
 ├─ P5.13 Reference cards and links (what a pasted passage can be; switch any time, the text stays plain markdown)
 │   card        the quote with its paper's chip (P5.12); hover → top right [🔗 Just link] [⛓ Remove context]
 │   just link   `[passage](cite:key#page=7)`: the passage as a link, in the reference colour (lavender, not link
@@ -642,6 +643,14 @@ P5
 │                  at the start of the line under a card (Delete at the end of the line over it) takes the card out
 │                  (Ctrl+Z: back), and typing beside a card starts a line of its own. Change one by deleting it and
 │                  pasting again
+│   drag to move  in the editor (not the reading view) any card or chip drags (press and move; a press that doesn't
+│                  move is its click): a ticket or note card, or a reference card by its citation, moves up or down
+│                  between lines (a line shows where); a paper, ticket or event chip moves to another spot in the text
+│                  (a caret shows where; a space beside it goes with it). One Ctrl+Z, Esc cancels; not into code or
+│                  maths
+│   drag in     from the board (a ticket → its card), the notes list (a note → its card), the calendar (an event →
+│                  its chip where you drop it; a ticket's date → the ticket's card) and the Reader (a passage → its
+│                  reference card, P5.11)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
@@ -930,6 +939,7 @@ P12
 │                 month); the wheel / trackpad scrolls through time (week: a day per notch; month: a month per flick);
 │                 today marked, past days dimmed; click a day → new event on it; click an entry → P12.4 / P12.6
 │                 (selecting an event only highlights it); drag an entry to another day → moved, keeping its time
+│                 · drag any entry (agenda too) onto a note → an event's chip / a ticket's card there (P5.14; laptop)
 ├─ P12.3 Agenda   day by day from today ("Today", "Tomorrow", "This Sunday", "Next Monday" + date), empty days folded
 │                 into "3 days with nothing on"; the phone's main view
 ├─ P12.4 Event    title box that reads times ("Lunch with Sam fri 1pm", "Paper due 12 jan", "Group meeting tue 10 for

@@ -17,6 +17,12 @@ export function useColours(data: CalData | null): (slug?: string) => ProjectColo
     return (slug?: string) => (slug ? (m.get(slug) ?? projectColour({ slug })) : NO_PROJECT)
   }, [data?.projects])
 }
+/** D32 · what an entry is when dragged into a note (MIME type, data, plain text): plugged in by the desktop only
+ *  (main.tsx), so the phone and iPad calendars don't start drags. Null: it can't go into a note. */
+export type NoteDrag = (e: CalEntry) => { type: string; data: string; text: string } | null
+let noteDrag: NoteDrag | null = null
+export const setEntryNoteDrag = (f: NoteDrag): void => void (noteDrag = f)
+
 export const projectName = (data: CalData | null, slug?: string): string => (slug ? (data?.projects.find((p) => p.slug === slug)?.name ?? slug) : 'No project')
 
 /** The icon an entry gets: its event type's, a flag for a ticket's deadline, a bell for a reminder, ✓ for done. */
@@ -41,6 +47,19 @@ export function EntryChip({ e, colour, sel, onClick, wide, detail, project, drag
   const cls = ['cal-e', `k-${e.kind}`, sel ? 'sel' : '', e.overdue ? 'overdue' : '', e.ringing ? 'ringing' : '', e.doneTicket ? 'struck' : '', e.allDay ? 'allday' : '', e.cont ? 'cont' : '', e.project ? '' : 'noproj', detail === 2 ? 'card' : ''].filter(Boolean).join(' ')
   const t = entryTime(e)
   if (detail !== undefined) wide = detail >= 1
+  // D32: any entry can also be dragged into a note (moving it to another day stays where the calendar allows it)
+  const toNote = noteDrag
+  const canMove = draggable
+  draggable = canMove || !!toNote
+  const dragStart = (ev: React.DragEvent): void => {
+    if (canMove) onDragStart?.(ev)
+    const d = toNote?.(e)
+    if (d) {
+      ev.dataTransfer.setData(d.type, d.data)
+      ev.dataTransfer.setData('text/plain', d.text)
+    }
+    ev.dataTransfer.effectAllowed = canMove ? 'copyMove' : 'copy'
+  }
   const ctxMenu = onContext && e.kind !== 'done' ? (ev: React.MouseEvent): void => {
     ev.preventDefault()
     ev.stopPropagation()
@@ -49,7 +68,7 @@ export function EntryChip({ e, colour, sel, onClick, wide, detail, project, drag
   if (detail === 2) {
     const note = e.event?.notes?.split('\n')[0]
     return (
-      <div className={cls} style={{ '--pc': colour.accent } as CSSProperties} onClick={(ev) => { ev.stopPropagation(); onClick?.() }} onContextMenu={ctxMenu} draggable={draggable} onDragStart={onDragStart} data-spec-id="P12.1" title={e.title}>
+      <div className={cls} style={{ '--pc': colour.accent } as CSSProperties} onClick={(ev) => { ev.stopPropagation(); onClick?.() }} onContextMenu={ctxMenu} draggable={draggable} onDragStart={dragStart} data-spec-id="P12.1" title={e.title}>
         <span className="cal-c-top">
           <span className="cal-e-ic" style={{ color: ic.colour }}><Icon name={ic.icon} size={14} /></span>
           <span className="cal-e-t">{e.cont ? '↳ continues' : t || 'all day'}</span>
@@ -70,7 +89,7 @@ export function EntryChip({ e, colour, sel, onClick, wide, detail, project, drag
         onClick?.()
       }}
       draggable={draggable}
-      onDragStart={onDragStart}
+      onDragStart={dragStart}
       title={`${e.key ? `${e.key} · ` : ''}${e.title}${t ? ` · ${t}` : ''}${e.kind === 'deadline' ? ' · deadline' : e.kind === 'remind' ? ' · reminder' : e.kind === 'done' ? ' · done' : ` · ${EVENT_TYPE[e.type].label}`}`}
       data-spec-id="P12.1"
     >
