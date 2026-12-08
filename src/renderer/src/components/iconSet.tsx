@@ -145,6 +145,13 @@ const SMALL = {
   alignl: '<path d="M4.5 6h15M4.5 10h9M4.5 14h15M4.5 18h9"/>',
   alignc: '<path d="M4.5 6h15M7.5 10h9M4.5 14h15M7.5 18h9"/>',
   alignr: '<path d="M4.5 6h15M10.5 10h9M4.5 14h15M10.5 18h9"/>',
+  headrow: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path class="f" d="M3.5 6.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3h-17z"/><path d="M3.5 14.5h17M10 9.5v10"/>',
+  headcol: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path class="f" d="M5.5 4.5h4.5v15h-4.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/><path d="M3.5 9.5h17M3.5 14.5h17"/>',
+  tgrid: '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/>',
+  tpaper: '<path d="M3.5 5h17M3.5 9.5h17M3.5 19h17" stroke-width="1.6"/><path d="M5 12.5h4M11 12.5h3M16 12.5h3M5 16h4M11 16h3M16 16h3" opacity=".55"/>',
+  tplain: '<path d="M3.5 9.5h17"/><path d="M5 6h4M11 6h3M16 6h3M5 13h4M11 13h3M16 13h3M5 17h4M11 17h3M16 17h3" opacity=".55"/>',
+  medal: '<circle cx="12" cy="14.5" r="5"/><path d="M8.5 3.5l2.5 6.2M15.5 3.5L13 9.7M10.8 13.2l1.2-.9v4.5"/>',
+  sigma: '<path d="M17.5 5.5h-11l6 6.5-6 6.5h11"/>',
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 4 5.5 4 8.5s-4 4-4 8.5M16 3.5c0 4.5-4 5.5-4 8.5s4 4 4 8.5"/>',
   bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
 } satisfies Record<string, string>

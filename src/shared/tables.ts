@@ -170,44 +170,50 @@ export const cols = (t: Table): number => t.align.length
 
 // ------------------------------------------------------------------ changes (each returns a new table)
 
+const ids = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
+
 export function insertRow(t: Table, at: number): Table {
   const o = clone(t)
-  o.rows.splice(Math.max(0, Math.min(at, o.rows.length)), 0, Array<string>(cols(t)).fill(''))
-  return o
+  const ro = ids(t.rows.length)
+  const r = Math.max(0, Math.min(at, o.rows.length))
+  o.rows.splice(r, 0, Array<string>(cols(t)).fill(''))
+  ro.splice(r, 0, -1)
+  return follow(o, ro, null)
 }
 export function deleteRow(t: Table, at: number): Table {
   const o = clone(t)
-  if (o.rows.length > 1) o.rows.splice(at, 1)
-  return o
+  if (o.rows.length <= 1) return o
+  const ro = ids(t.rows.length)
+  o.rows.splice(at, 1)
+  ro.splice(at, 1)
+  return follow(o, ro, null)
 }
 export function insertCol(t: Table, at: number): Table {
   const o = clone(t)
+  const co = ids(cols(t))
   const c = Math.max(0, Math.min(at, cols(t)))
   for (const r of o.rows) r.splice(c, 0, '')
   o.align.splice(c, 0, null)
-  return o
+  co.splice(c, 0, -1)
+  return follow(o, null, co)
 }
 export function deleteCol(t: Table, at: number): Table {
   const o = clone(t)
   if (cols(o) <= 1) return o
+  const co = ids(cols(t))
   for (const r of o.rows) r.splice(at, 1)
   o.align.splice(at, 1)
-  return o
+  co.splice(at, 1)
+  return follow(o, null, co)
 }
 /** Move row `from` to `to` (both indices in the result). The header row moves too: it is just row 0. */
 export function moveRow(t: Table, from: number, to: number): Table {
-  const o = clone(t)
-  if (to < 0 || to >= o.rows.length || from === to) return o
-  const [r] = o.rows.splice(from, 1)
-  o.rows.splice(to, 0, r)
-  return o
+  if (to < 0 || to >= t.rows.length || from === to) return clone(t)
+  return moveRows(t, from, from, to > from ? to + 1 : to)!.table
 }
 export function moveCol(t: Table, from: number, to: number): Table {
-  const o = clone(t)
-  if (to < 0 || to >= cols(o) || from === to) return o
-  for (const r of o.rows) r.splice(to, 0, r.splice(from, 1)[0])
-  o.align.splice(to, 0, o.align.splice(from, 1)[0])
-  return o
+  if (to < 0 || to >= cols(t) || from === to) return clone(t)
+  return moveCols(t, from, from, to > from ? to + 1 : to)!.table
 }
 /** `n` empty rows (columns) at `at`: the menu inserts as many as are selected. */
 export function insertRows(t: Table, at: number, n: number): Table {
@@ -224,10 +230,12 @@ export function insertCols(t: Table, at: number, n: number): Table {
 export function moveRows(t: Table, r0: number, r1: number, gap: number): { table: Table; at: number } | null {
   if (gap >= r0 && gap <= r1 + 1) return null
   const o = clone(t)
+  const ro = ids(t.rows.length)
   const block = o.rows.splice(r0, r1 - r0 + 1)
   const at = gap > r1 ? gap - block.length : gap
   o.rows.splice(at, 0, ...block)
-  return { table: o, at }
+  ro.splice(at, 0, ...ro.splice(r0, block.length))
+  return { table: follow(o, ro, null), at }
 }
 /** Move columns `c0`…`c1` to the gap before column `gap` (their alignment goes with them). */
 export function moveCols(t: Table, c0: number, c1: number, gap: number): { table: Table; at: number } | null {
@@ -235,9 +243,11 @@ export function moveCols(t: Table, c0: number, c1: number, gap: number): { table
   const o = clone(t)
   const n = c1 - c0 + 1
   const at = gap > c1 ? gap - n : gap
+  const co = ids(cols(t))
   for (const r of o.rows) r.splice(at, 0, ...r.splice(c0, n))
   o.align.splice(at, 0, ...o.align.splice(c0, n))
-  return { table: o, at }
+  co.splice(at, 0, ...co.splice(c0, n))
+  return { table: follow(o, null, co), at }
 }
 export function setCell(t: Table, r: number, c: number, text: string): Table {
   const o = clone(t)
@@ -310,6 +320,271 @@ export function stats(cells: string[][]): { n: number; sum: number; mean: number
   if (!v.length) return null
   const sum = v.reduce((a, b) => a + b, 0)
   return { n: v.length, sum, mean: sum / v.length }
+}
+
+// ------------------------------------------------------------------ looks (P5.15.7)
+//   style=paper|plain (grid when absent) · widths=200,,120 (px; empty = fit) · colour=B2:green,C3:red (spreadsheet
+//   names: row 1 is the header row) · best=B:min,C:max (bold the best per column) · sig=3 (shown rounded; the file
+//   keeps every digit) · total=sum|mean|min|max (a row under the table, computed, never written)
+
+export type Style = 'grid' | 'paper' | 'plain'
+export const STYLES: Style[] = ['grid', 'paper', 'plain']
+export const COLOURS = ['green', 'amber', 'red', 'blue', 'grey'] as const
+export type Colour = (typeof COLOURS)[number]
+export const TOTALS = ['sum', 'mean', 'min', 'max'] as const
+export type Total = (typeof TOTALS)[number]
+
+/** Column name → index: A → 0, AA → 26. */
+export const colIndex = (s: string): number => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
+const cellRef = (r: number, c: number): string => `${colName(c)}${r + 1}`
+const parseRef = (s: string): { r: number; c: number } | null => {
+  const m = /^([A-Z]+)(\d+)$/.exec(s)
+  return m ? { r: Number(m[2]) - 1, c: colIndex(m[1]) } : null
+}
+const pairs = (v: string | undefined): [string, string][] =>
+  (v ?? '').split(',').filter(Boolean).map((p): [string, string] => {
+    const i = p.indexOf(':')
+    return i < 0 ? [p, ''] : [p.slice(0, i), p.slice(i + 1)]
+  })
+const put = (o: Table, key: string, v: string): Table => {
+  if (v) o.meta[key] = v
+  else delete o.meta[key]
+  return o
+}
+
+/** After rows or columns were inserted, deleted or moved, the settings that name them follow them. `ro` (`co`): for
+ *  each row (column) of `o`, the one it was in the old table, -1 for a new one; null when they didn't change. */
+function follow(o: Table, ro: number[] | null, co: number[] | null): Table {
+  const map = (order: number[] | null): ((i: number) => number) => {
+    if (!order) return (i) => i
+    const m = new Map<number, number>()
+    order.forEach((old, i) => old >= 0 && m.set(old, i))
+    return (i) => m.get(i) ?? -1
+  }
+  const R = map(ro)
+  const C = map(co)
+  if (o.meta.colour) {
+    const out: string[] = []
+    for (const [ref, col] of pairs(o.meta.colour)) {
+      const at = parseRef(ref)
+      if (!at) continue
+      const r = R(at.r)
+      const c = C(at.c)
+      if (r >= 0 && c >= 0) out.push(`${cellRef(r, c)}:${col}`)
+    }
+    put(o, 'colour', out.join(','))
+  }
+  if (co && o.meta.widths) {
+    const w = o.meta.widths.split(',')
+    const next = co.map((old) => (old >= 0 ? (w[old] ?? '') : ''))
+    put(o, 'widths', next.some(Boolean) ? next.join(',') : '')
+  }
+  if (co && o.meta.best) {
+    const out: string[] = []
+    for (const [name, how] of pairs(o.meta.best)) {
+      const c = C(colIndex(name))
+      if (c >= 0) out.push(`${colName(c)}:${how}`)
+    }
+    put(o, 'best', out.join(','))
+  }
+  return o
+}
+
+export const styleOf = (t: Table): Style => (STYLES.includes(t.meta.style as Style) ? (t.meta.style as Style) : 'grid')
+export const setStyle = (t: Table, s: Style): Table => put(clone(t), 'style', s === 'grid' ? '' : s)
+
+/** Each column's width in px (null: fit to its content). */
+export function widthsOf(t: Table): (number | null)[] {
+  const w = (t.meta.widths ?? '').split(',')
+  return ids(cols(t)).map((c) => (Number(w[c]) > 0 ? Number(w[c]) : null))
+}
+export function setWidth(t: Table, c: number, px: number | null): Table {
+  const w = widthsOf(t).map((x) => (x ? String(x) : ''))
+  w[c] = px && px > 0 ? String(Math.round(px)) : ''
+  return put(clone(t), 'widths', w.some(Boolean) ? w.join(',') : '')
+}
+
+export function colourOf(t: Table): Map<string, Colour> {
+  const m = new Map<string, Colour>()
+  for (const [ref, col] of pairs(t.meta.colour)) {
+    const at = parseRef(ref)
+    if (at && (COLOURS as readonly string[]).includes(col)) m.set(`${at.r},${at.c}`, col as Colour)
+  }
+  return m
+}
+/** Colour a block of cells (null: no colour). */
+export function setColour(t: Table, s: Rect, colour: Colour | null): Table {
+  const m = colourOf(t)
+  const b = norm(s)
+  for (let r = b.r0; r <= b.r1; r++) for (let c = b.c0; c <= b.c1; c++) colour ? m.set(`${r},${c}`, colour) : m.delete(`${r},${c}`)
+  const list = [...m].map(([k, v]) => [...k.split(',').map(Number), v] as [number, number, string]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  return put(clone(t), 'colour', list.map(([r, c, v]) => `${cellRef(r, c)}:${v}`).join(','))
+}
+
+export function bestOf(t: Table): ('min' | 'max' | null)[] {
+  const b: ('min' | 'max' | null)[] = Array(cols(t)).fill(null)
+  for (const [name, how] of pairs(t.meta.best)) {
+    const c = colIndex(name)
+    if (c >= 0 && c < b.length && (how === 'min' || how === 'max')) b[c] = how
+  }
+  return b
+}
+/** Bold the lowest (min) or highest (max) number of column c, or nothing (null). */
+export function setBest(t: Table, c: number, how: 'min' | 'max' | null): Table {
+  const b = bestOf(t)
+  b[c] = how
+  return put(clone(t), 'best', b.map((h, i) => (h ? `${colName(i)}:${h}` : '')).filter(Boolean).join(','))
+}
+export const sigOf = (t: Table): number | null => (Number(t.meta.sig) >= 1 && Number(t.meta.sig) <= 12 ? Number(t.meta.sig) : null)
+export const setSig = (t: Table, n: number | null): Table => put(clone(t), 'sig', n ? String(n) : '')
+export const totalOf = (t: Table): Total | null => (t.meta.total === 'on' ? 'sum' : (TOTALS as readonly string[]).includes(t.meta.total) ? (t.meta.total as Total) : null)
+export const setTotal = (t: Table, k: Total | null): Table => put(clone(t), 'total', k ?? '')
+
+/** A number to `sig` significant figures, trailing zeros kept (0.1 to 3 → 0.100), as a scientist would write it. */
+export function roundSig(v: number, sig: number): string {
+  if (v === 0) return '0'
+  const e = Math.floor(Math.log10(Math.abs(v)))
+  if (e >= 6 || e < -4) return v.toExponential(sig - 1)
+  return v.toFixed(Math.max(0, sig - 1 - e))
+}
+/** Plain numbers only (a cell like $0.5$ or 12 % keeps its own form). */
+const plainNumber = (s: string): boolean => /^\s*[-+−]?(\d[\d  ]*(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?\s*$/i.test(s)
+const decimals = (s: string): number => {
+  const m = /[.,](\d+)\s*$/.exec(s.trim())
+  return /e/i.test(s) || !m ? 0 : m[1].length
+}
+
+export interface Looks {
+  style: Style
+  widths: (number | null)[]
+  /** per column: a column of numbers (right-aligned, mono, rounded, lined up on the point) */
+  num: boolean[]
+  colour: (Colour | null)[][]
+  bold: boolean[][]
+  /** what a cell shows when it isn't being edited: its text, a number rounded to sig figs */
+  shown: string[][]
+  /** figure spaces after a number so the points line up down its column */
+  pad: number[][]
+  /** the total / mean / min / max row: a label in the first column, then a value under each column of numbers */
+  foot: { kind: Total; cells: string[]; pad: number[] } | null
+}
+
+/** How a table looks: what the editor and the preview draw (the same in both). */
+export function looks(t: Table): Looks {
+  const n = cols(t)
+  const hr = headerRow(t)
+  const sig = sigOf(t)
+  const num = ids(n).map((c) => numericCol(t, c))
+  const body = (r: number): boolean => !(hr && r === 0)
+  const cm = colourOf(t)
+  const colour = t.rows.map((row, r) => row.map((_, c) => cm.get(`${r},${c}`) ?? null))
+  const shown = t.rows.map((row, r) => row.map((s, c) => (sig && num[c] && body(r) && plainNumber(s) ? roundSig(numberOf(s)!, sig) : s)))
+  const best = bestOf(t)
+  const bold = t.rows.map((row, r) => row.map(() => false))
+  best.forEach((how, c) => {
+    if (!how) return
+    const vals = t.rows.map((row, r) => (body(r) ? numberOf(shown[r][c]) : null))
+    const v = vals.filter((x): x is number => x !== null)
+    if (!v.length) return
+    const want = how === 'min' ? Math.min(...v) : Math.max(...v)
+    vals.forEach((x, r) => x === want && (bold[r][c] = true))
+  })
+  // the total row
+  const kind = totalOf(t)
+  let foot: Looks['foot'] = null
+  if (kind) {
+    const cells = ids(n).map((c) => {
+      if (!num[c]) return ''
+      const v = t.rows.map((row, r) => (body(r) ? numberOf(row[c]) : null)).filter((x): x is number => x !== null)
+      if (!v.length) return ''
+      const x = kind === 'sum' ? v.reduce((a, b) => a + b, 0) : kind === 'mean' ? v.reduce((a, b) => a + b, 0) / v.length : kind === 'min' ? Math.min(...v) : Math.max(...v)
+      if (sig) return roundSig(x, sig)
+      const d = Math.max(0, ...t.rows.map((row, r) => (body(r) ? decimals(shown[r][c]) : 0)))
+      return x.toFixed(Math.min(8, kind === 'mean' ? d + 1 : d))
+    })
+    if (!num[0]) cells[0] = { sum: 'Total', mean: 'Mean', min: 'Min', max: 'Max' }[kind]
+    foot = { kind, cells, pad: [] }
+  }
+  // line the points up: pad each number with as many figure spaces as its column has more decimals
+  const pad = t.rows.map((row) => row.map(() => 0))
+  const fpad: number[] = Array(n).fill(0)
+  for (let c = 0; c < n; c++) {
+    if (!num[c]) continue
+    const a = t.align[c] ?? 'r'
+    if (a !== 'r') continue
+    const ds: [number, number][] = [] // [row (-1: the total), decimals]
+    t.rows.forEach((_, r) => body(r) && numberOf(shown[r][c]) !== null && ds.push([r, decimals(shown[r][c])]))
+    if (foot && foot.cells[c]) ds.push([-1, decimals(foot.cells[c])])
+    const most = Math.max(0, ...ds.map(([, d]) => d))
+    for (const [r, d] of ds) {
+      const p = most - d + (d === 0 && most > 0 ? 1 : 0)
+      if (r < 0) fpad[c] = p
+      else pad[r][c] = p
+    }
+  }
+  if (foot) foot.pad = fpad
+  return { style: styleOf(t), widths: widthsOf(t), num, colour, bold, shown, pad, foot }
+}
+
+// ------------------------------------------------------------------ LaTeX (P5.15.6 Copy as LaTeX, P5.15.8)
+
+/** A cell's markdown → LaTeX: maths kept, the special characters escaped, bold / italic / code / links turned. */
+export function texCell(s: string): string {
+  const esc = (x: string): string =>
+    x
+      .replace(/\\/g, '\u0000')
+      .replace(/([&%#_{}$])/g, '\\$1')
+      .replace(/~/g, '\\textasciitilde{}')
+      .replace(/\^/g, '\\textasciicircum{}')
+      .replace(/\u0000/g, '\\textbackslash{}')
+  const re = /(\$[^$\n]+\$)|\*\*(.+?)\*\*|(?<![*\w])[*_](.+?)[*_](?![*\w])|`([^`]+)`|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|\[([^\]]+)\]\([^)]*\)|(\n)|\[([ xX])\]/g
+  let out = ''
+  let i = 0
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    out += esc(s.slice(i, m.index))
+    i = m.index + m[0].length
+    if (m[1]) out += m[1]
+    else if (m[2] !== undefined) out += `\\textbf{${texCell(m[2])}}`
+    else if (m[3] !== undefined) out += `\\emph{${texCell(m[3])}}`
+    else if (m[4] !== undefined) out += `\\texttt{${esc(m[4])}}`
+    else if (m[5] !== undefined) out += esc(m[6] ?? m[5])
+    else if (m[7] !== undefined) out += texCell(m[7])
+    else if (m[8]) out += ' '
+    else out += m[9] === ' ' ? '$\\square$' : '$\\boxtimes$'
+  }
+  return (out + esc(s.slice(i))).trim()
+}
+
+/** The table as LaTeX (booktabs; columns of numbers as siunitx S columns, the best bold), ready for the paper. */
+export function toLatex(t: Table, opts: { caption?: string; label?: string } = {}): string {
+  const L = looks(t)
+  const n = cols(t)
+  const hr = headerRow(t)
+  const spec = ids(n).map((c) => (L.num[c] ? 'S' : (t.align[c] ?? 'l'))).join(' ')
+  const line = (cells: string[]): string => `    ${cells.join(' & ')} \\\\`
+  const cellTex = (r: number, c: number): string => {
+    const head = hr && r === 0
+    if (L.num[c] && !head) {
+      const v = numberOf(L.shown[r][c])
+      if (v === null) return L.shown[r][c].trim() ? `{${texCell(L.shown[r][c])}}` : ''
+      const x = plainNumber(L.shown[r][c]) ? L.shown[r][c].trim().replace(/[  ]/g, '').replace('−', '-') : String(v)
+      return L.bold[r][c] ? `\\bfseries ${x}` : x
+    }
+    const x = texCell(t.rows[r][c])
+    const y = L.bold[r][c] ? `\\textbf{${x}}` : x
+    return L.num[c] && head ? `{${y}}` : y
+  }
+  const out = ['\\begin{table}[t]', '  \\centering']
+  if (opts.caption) out.push(`  \\caption{${texCell(opts.caption)}}`)
+  if (opts.label) out.push(`  \\label{${opts.label}}`)
+  out.push(`  \\begin{tabular}{${spec}}`, '    \\toprule')
+  t.rows.forEach((_, r) => {
+    out.push(line(ids(n).map((c) => cellTex(r, c))))
+    if (hr && r === 0) out.push('    \\midrule')
+  })
+  if (L.foot) out.push('    \\midrule', line(L.foot.cells.map((x, c) => (L.num[c] ? x : texCell(x)))))
+  out.push('    \\bottomrule', '  \\end{tabular}', '\\end{table}')
+  return out.join('\n')
 }
 
 // ------------------------------------------------------------------ in and out (P5.15.2, P5.15.4)
@@ -403,7 +678,7 @@ export function cellsFromLatex(s: string): string[][] | null {
     .filter((r) => r)
   if (!rows.length) return null
   const unTex = (c: string): string => {
-    let t = c.trim()
+    let t = c.trim().replace(/^\\(bfseries|itshape|bf|it)\b\s*/, '')
     t = t.replace(/\\multicolumn\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1').replace(/\\multirow\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1')
     t = t.replace(/\\textbf\{((?:[^{}]|\{[^{}]*\})*)\}/g, '*$1*').replace(/\\(textit|emph)\{((?:[^{}]|\{[^{}]*\})*)\}/g, '_$2_').replace(/\\texttt\{((?:[^{}]|\{[^{}]*\})*)\}/g, '`$1`')
     t = t.replace(/\\(num|SI)\{([^}]*)\}(\{[^}]*\})?/g, '$2').replace(/\\%/g, '%').replace(/\\&/g, '&').replace(/\\_/g, '_')

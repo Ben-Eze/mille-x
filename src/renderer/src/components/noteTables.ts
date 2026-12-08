@@ -11,7 +11,7 @@ import { defaultKeymap, isolateHistory, redo, undo } from '@codemirror/commands'
 import * as T from '@shared/tables'
 import { keyLabel } from '@/commands/keys'
 import { keysFor } from '@/commands/registry'
-import { iconSvg } from './iconSet'
+import { iconSvg, type IconName } from './iconSet'
 import { cellsFromClipboard } from './tablePaste'
 import { api } from '@/state/data'
 
@@ -71,6 +71,10 @@ export class TableWidget extends WidgetType {
 }
 
 const CTL = Symbol('table')
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')
+/** Figure spaces (as wide as a digit) after a number, so the points line up down its column. */
+const figPad = (n: number): string => (n > 0 ? `<span class="tb-pad">${'\u2007'.repeat(n)}</span>` : '')
+const STYLE_ICON: Record<T.Style, IconName> = { grid: 'tgrid', paper: 'tpaper', plain: 'tplain' }
 const ctlOf = (dom: HTMLElement): TableCtl | undefined => (dom as unknown as Record<symbol, TableCtl>)[CTL]
 
 /** The table drawn at `from` in `view` (just after a change drew it). */
@@ -87,7 +91,12 @@ export class TableCtl {
   private plus: HTMLButtonElement
   private grip: HTMLDivElement
   private drop: HTMLDivElement
+  private bar: HTMLDivElement
+  private barBtns: Record<string, HTMLButtonElement> = {}
   private sink: HTMLTextAreaElement
+  /** how it looks now (P5.15.7): what render() drew */
+  L: T.Looks
+  private lastEdge = { c: -1, at: 0 }
   private tds: HTMLTableCellElement[][] = []
   private shape = ''
   w: TableWidget
@@ -102,6 +111,7 @@ export class TableCtl {
   constructor(readonly view: EditorView, w: TableWidget) {
     this.w = w
     this.t = w.table
+    this.L = T.looks(w.table)
     const dom = (this.dom = document.createElement('div'))
     dom.className = 'tb-wrap'
     dom.dataset.specId = 'P5.15'
@@ -127,7 +137,9 @@ export class TableCtl {
     this.sink = document.createElement('textarea')
     this.sink.className = 'tb-sink'
     this.sink.setAttribute('aria-label', 'Selected cells')
-    dom.append(this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
+    this.bar = this.buildBar()
+    dom.append(this.bar, this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
+    view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true })
     this.render()
     this.wire()
     live.add(this)
@@ -151,6 +163,7 @@ export class TableCtl {
     }
     this.cell?.destroy()
     this.cell = null
+    this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
     live.delete(this)
     if (focused === this) focused = null
   }
@@ -206,8 +219,9 @@ export class TableCtl {
     const n = T.cols(t)
     const hr = T.headerRow(t)
     const hc = T.headerCol(t)
-    const shape = `${t.rows.length}x${n}|${hr}|${hc}`
-    const num = Array.from({ length: n }, (_, c) => T.numericCol(t, c))
+    const L = (this.L = T.looks(t))
+    const shape = `${t.rows.length}x${n}|${hr}|${hc}|${L.foot ? 1 : 0}`
+    const num = L.num
     if (shape !== this.shape) {
       // a new shape: draw it again (the cell being edited moves into its new place)
       const ed = this.cell && this.active ? this.cell.dom.parentElement : null
@@ -224,6 +238,10 @@ export class TableCtl {
           return td
         }))
       })
+      if (L.foot) {
+        const tr = this.tableEl.createTFoot().insertRow()
+        for (let c = 0; c < n; c++) tr.append(document.createElement('td'))
+      }
       this.shape = shape
       if (ed && this.active) {
         this.active = { r: Math.min(this.active.r, t.rows.length - 1), c: Math.min(this.active.c, n - 1) }
@@ -237,7 +255,10 @@ export class TableCtl {
       row.forEach((text, c) => {
         const td = this.tds[r][c]
         const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
-        td.className = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', td.classList.contains('editing') ? 'editing' : '', this.inSel(r, c) ? 'sel' : ''].filter(Boolean).join(' ')
+        td.className = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : '', td.classList.contains('editing') ? 'editing' : '', this.inSel(r, c) ? 'sel' : ''].filter(Boolean).join(' ')
+        // a column made wider (or narrower) by dragging its border: its width is set on the first row
+        td.style.width = r === 0 && L.widths[c] ? `${L.widths[c]}px` : ''
+        td.style.maxWidth = r === 0 && L.widths[c] ? 'none' : ''
         if (this.active && this.active.r === r && this.active.c === c && this.cell) {
           // the cell being edited: its editor follows the note (an undo, a change made elsewhere); not when it only
           // differs by what writing the table drops (a space typed at its end, before the next word)
@@ -249,16 +270,52 @@ export class TableCtl {
           }
           return
         }
-        if (td.dataset.src !== text || td.dataset.sig !== this.w.sig) {
-          td.dataset.src = text
+        // what it shows: its text, a number rounded to the table's significant figures, padded to line up the points
+        const shown = L.shown[r][c]
+        const key = `${shown}|${L.pad[r][c]}`
+        if (td.dataset.src !== key || td.dataset.sig !== this.w.sig) {
+          td.dataset.src = key
           td.dataset.sig = this.w.sig
-          td.innerHTML = host ? host.cellHTML(text) : text.replace(/[&<]/g, (ch) => (ch === '&' ? '&amp;' : '&lt;'))
+          td.innerHTML = (host ? host.cellHTML(shown) : esc(shown)) + figPad(L.pad[r][c])
         }
       })
     )
+    this.tableEl.className = `tb style-${L.style}`
+    if (L.foot && this.tableEl.tFoot) {
+      const f = L.foot
+      ;[...this.tableEl.tFoot.rows[0].cells].forEach((td, c) => {
+        td.className = num[c] ? `num al-${t.align[c] ?? 'r'}` : 'tb-foot-label'
+        td.innerHTML = esc(f.cells[c]) + figPad(f.pad[c])
+      })
+    }
     this.dom.classList.toggle('editing', !!this.active || !!this.sel)
     this.showStatus()
+    this.drawBar()
     this.fitGutter()
+    this.onScroll()
+  }
+
+  /** A long table's header row stays in sight while the note scrolls past it (P5.15.7). */
+  private onScroll = (): void => {
+    const head = this.tableEl.tHead
+    if (!head) return
+    if (this.t.rows.length < 10) {
+      if (head.style.transform) head.style.transform = ''
+      return
+    }
+    this.view.requestMeasure({
+      key: `${this.shape}-stick`,
+      read: () => {
+        const top = this.view.scrollDOM.getBoundingClientRect().top
+        const tb = this.tableEl.getBoundingClientRect()
+        const hh = head.getBoundingClientRect().height
+        return Math.max(0, Math.min(top - tb.top, tb.height - hh * 2))
+      },
+      write: (y) => {
+        head.style.transform = y > 0 ? `translateY(${y}px)` : ''
+        head.classList.toggle('stuck', y > 0)
+      }
+    })
   }
 
   /** The gutter (row numbers, the row +) sits left of the text when the note has room there; in a narrow pane the
@@ -552,7 +609,12 @@ export class TableCtl {
       // a right-click keeps the cell or the block selected (its menu acts on it)
       if (e.button === 2 && !this.cell?.dom.contains(e.target as Node)) e.preventDefault()
       if (e.button !== 0) return
-      if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip')) return
+      if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip, .tb-bar')) return
+      const edge = this.borderAt(e)
+      if (edge !== null) {
+        e.preventDefault()
+        return this.pressBorder(e, edge)
+      }
       const at = this.cellOf(e.target)
       if (!at) {
         e.preventDefault()
@@ -604,7 +666,10 @@ export class TableCtl {
       openTableMenu(this, e.clientX, e.clientY)
     })
     // hover a border: + inserts a row (left edge) or a column (top edge) there
-    dom.addEventListener('mousemove', (e) => this.hoverPlus(e))
+    dom.addEventListener('mousemove', (e) => {
+      if (!(e.buttons & 1)) this.dom.classList.toggle('tb-edge', this.borderAt(e) !== null)
+      this.hoverPlus(e)
+    })
     dom.addEventListener('mouseleave', () => {
       this.hidePlus()
       this.hideGrip()
@@ -680,6 +745,46 @@ export class TableCtl {
     }
     this.hidePlus()
   }
+  /** The column whose right border the mouse is on (within 4 px), in the table's rows. */
+  private borderAt(e: MouseEvent): number | null {
+    if (this.dom.classList.contains('md-table')) return null
+    const tb = this.tableEl.getBoundingClientRect()
+    if (e.clientY < tb.top || e.clientY > tb.bottom) return null
+    const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
+    for (let c = 0; c < cells.length; c++) if (Math.abs(e.clientX - cells[c].getBoundingClientRect().right) <= 4) return c
+    return null
+  }
+  /** Drag a column's border to make it wider or narrower; a double-click fits it to its content again. */
+  private pressBorder(e: MouseEvent, c: number): void {
+    const now = Date.now()
+    if (this.lastEdge.c === c && now - this.lastEdge.at < 400) {
+      this.lastEdge = { c: -1, at: 0 }
+      return this.keep(T.setWidth(this.t, c, null))
+    }
+    this.lastEdge = { c, at: now }
+    const head = this.tableEl.rows[0].cells[c]
+    const w0 = head.getBoundingClientRect().width
+    const x0 = e.clientX
+    let w = w0
+    let moved = false
+    document.body.classList.add('tb-col-resize')
+    const move = (m: MouseEvent): void => {
+      if (Math.abs(m.clientX - x0) > 2) moved = true
+      if (!moved) return
+      w = Math.max(40, w0 + m.clientX - x0)
+      head.style.width = `${w}px`
+      head.style.maxWidth = 'none'
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      document.body.classList.remove('tb-col-resize')
+      if (moved) this.keep(T.setWidth(this.t, c, w))
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
   /** Hover the gutter beside a row (the strip above a column), away from its borders: its grip. */
   private hoverGrip(e: MouseEvent): void {
     const tb = this.tableEl.getBoundingClientRect()
@@ -928,7 +1033,161 @@ export class TableCtl {
   private keep(t: T.Table): void {
     const a = this.active
     const s = this.sel
-    this.commit(t, 'input.table', () => (a ? this.openCell(a.r, a.c, 'end') : s ? this.selectBlock(s) : undefined))
+    this.commit(t, 'input.table', (c) => (a ? c.openCell(a.r, a.c, 'end') : s ? c.selectBlock(s) : undefined))
+  }
+
+  // ---------------------------------------------------------------- looks (P5.15.7)
+
+  /** The cells the looks act on: the block selected, else the cell being edited. */
+  private target(): T.Rect {
+    if (this.sel) return T.norm(this.sel)
+    const { r, c } = this.here()
+    return { r0: r, c0: c, r1: r, c1: c }
+  }
+  setStyle(st: T.Style): void {
+    this.keep(T.setStyle(this.t, st))
+  }
+  cycleStyle(): void {
+    this.setStyle(T.STYLES[(T.STYLES.indexOf(this.L.style) + 1) % T.STYLES.length])
+  }
+  colour(col: T.Colour | null): void {
+    this.keep(T.setColour(this.t, this.target(), col))
+  }
+  /** Bold the lowest / highest number in the selected columns (null: neither). */
+  best(how: 'min' | 'max' | null): void {
+    const [c0, c1] = this.colsSel()
+    let t = this.t
+    for (let c = c0; c <= c1; c++) t = T.setBest(t, c, how)
+    this.keep(t)
+  }
+  cycleBest(): void {
+    const cur = T.bestOf(this.t)[this.here().c]
+    this.best(cur === null ? 'min' : cur === 'min' ? 'max' : null)
+  }
+  sig(n: number | null): void {
+    this.keep(T.setSig(this.t, n))
+  }
+  total(k: T.Total | null): void {
+    this.keep(T.setTotal(this.t, k))
+  }
+  cycleTotal(): void {
+    const cur = T.totalOf(this.t)
+    const i = cur ? T.TOTALS.indexOf(cur) + 1 : 0
+    this.total(i < T.TOTALS.length ? T.TOTALS[i] : null)
+  }
+  /** Columns back to fitting their content. */
+  fitColumns(): void {
+    this.keep(T.setMeta(this.t, 'widths', ''))
+  }
+  copyLatex(): void {
+    void api('clipboard:write', T.toLatex(this.t))
+    const b = this.barBtns.tex
+    b?.classList.add('done')
+    setTimeout(() => b?.classList.remove('done'), 900)
+  }
+
+  // ---------------------------------------------------------------- the bar (P5.15.6): above the table while it's edited
+
+  private buildBar(): HTMLDivElement {
+    const bar = document.createElement('div')
+    bar.className = 'tb-bar'
+    bar.dataset.specId = 'P5.15.6'
+    const btn = (id: string, icon: IconName | null, title: string, cmd: string | null, run: (b: HTMLButtonElement) => void): void => {
+      const b = document.createElement('button')
+      b.className = 'btn ghost sm'
+      b.tabIndex = -1
+      b.dataset.cmd = cmd ?? ''
+      b.dataset.title = title
+      if (icon) b.innerHTML = iconSvg(icon, 15)
+      b.addEventListener('mousedown', (e) => e.preventDefault())
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        run(b)
+      })
+      bar.append(b)
+      this.barBtns[id] = b
+    }
+    const gap = (): void => void bar.append(Object.assign(document.createElement('span'), { className: 'tb-bar-sep' }))
+    btn('head', 'headrow', 'Header row', 'table.headerRow', () => this.toggleHeaderRow())
+    btn('headcol', 'headcol', 'Header column', 'table.headerCol', () => this.toggleHeaderCol())
+    gap()
+    btn('l', 'alignl', 'Align left', 'table.alignLeft', () => this.align('l'))
+    btn('c', 'alignc', 'Centre', 'table.alignCentre', () => this.align('c'))
+    btn('r', 'alignr', 'Align right', 'table.alignRight', () => this.align('r'))
+    gap()
+    btn('style', 'tgrid', 'Style: Grid, Paper, Plain', 'table.style', (b) => this.barMenu(b, 'style'))
+    btn('colour', null, 'Cell colour', 'table.colour', (b) => this.barMenu(b, 'colour'))
+    btn('best', 'medal', 'Bold the best in the column', 'table.best', (b) => this.barMenu(b, 'best'))
+    btn('sig', null, 'Significant figures', 'table.sig', (b) => this.barMenu(b, 'sig'))
+    btn('total', 'sigma', 'A total / mean / min / max row', 'table.total', (b) => this.barMenu(b, 'total'))
+    gap()
+    btn('tex', 'overleaf', 'Copy as LaTeX', 'table.copyLatex', () => this.copyLatex())
+    btn('more', 'more', 'More', null, (b) => {
+      const r = b.getBoundingClientRect()
+      openTableMenu(this, r.left, r.bottom + 4)
+    })
+    return bar
+  }
+
+  /** The bar shows the state where the cursor is (the column's alignment, the cell's colour …). */
+  private drawBar(): void {
+    const B = this.barBtns
+    if (!B.head) return
+    const t = this.t
+    const { r, c } = this.here()
+    B.head.classList.toggle('on', T.headerRow(t))
+    B.headcol.classList.toggle('on', T.headerCol(t))
+    for (const a of ['l', 'c', 'r'] as const) B[a].classList.toggle('on', t.align[c] === a)
+    B.style.innerHTML = iconSvg(STYLE_ICON[this.L.style], 15)
+    const col = this.L.colour[r]?.[c]
+    B.colour.innerHTML = `<span class="tb-swatch ${col ? `c-${col}` : 'none'}"></span>`
+    B.best.classList.toggle('on', !!T.bestOf(t)[c])
+    const sig = T.sigOf(t)
+    B.sig.innerHTML = `<span class="tb-bar-t">${sig ? `${sig} sf` : 'sf'}</span>`
+    B.sig.classList.toggle('on', !!sig)
+    B.total.classList.toggle('on', !!T.totalOf(t))
+    for (const b of Object.values(B)) {
+      // the key, read when drawn (the user may have changed it)
+      const k = b.dataset.cmd ? keysFor(b.dataset.cmd)[0] : undefined
+      b.title = k ? `${b.dataset.title} (${keyLabel(k)})` : (b.dataset.title ?? '')
+    }
+  }
+
+  /** A bar button's small menu. */
+  barMenu(b: HTMLElement | null, kind: 'style' | 'colour' | 'best' | 'sig' | 'total'): void {
+    const box = (b ?? this.barBtns[kind] ?? this.bar).getBoundingClientRect()
+    const x = box.left
+    const y = box.bottom + 4
+    const t = this.t
+    const c = this.here().c
+    menuKit(this, x, y, 'P5.15.7', (k) => {
+      if (kind === 'style') {
+        for (const st of T.STYLES) k.item(STYLE_ICON[st], { grid: 'Grid', paper: 'Paper (booktabs)', plain: 'Plain' }[st], null, () => this.setStyle(st), this.L.style === st ? 'on' : '')
+      } else if (kind === 'colour') {
+        const row = k.row()
+        const cur = this.L.colour[this.here().r]?.[c] ?? null
+        for (const col of [...T.COLOURS, null]) {
+          const sw = k.rowBtn(row, `<span class="tb-swatch ${col ? `c-${col}` : 'none'}"></span>`, col ?? 'No colour', () => this.colour(col))
+          sw.classList.toggle('on', cur === col)
+        }
+      } else if (kind === 'best') {
+        const cur = T.bestOf(t)[c]
+        k.item('down', 'Lowest in bold', null, () => this.best('min'), cur === 'min' ? 'on' : '')
+        k.item('up', 'Highest in bold', null, () => this.best('max'), cur === 'max' ? 'on' : '')
+        k.item(null, 'None', null, () => this.best(null), cur === null ? 'on' : '')
+      } else if (kind === 'sig') {
+        const row = k.row()
+        const cur = T.sigOf(t)
+        for (const n of [null, 1, 2, 3, 4, 5, 6]) {
+          const sb = k.rowBtn(row, `<span class="tb-bar-t">${n ?? 'all'}</span>`, n ? `${n} significant figures` : 'As typed', () => this.sig(n))
+          sb.classList.toggle('on', cur === n)
+        }
+      } else {
+        const cur = T.totalOf(t)
+        for (const kk of T.TOTALS) k.item(null, { sum: 'Total', mean: 'Mean', min: 'Min', max: 'Max' }[kk], null, () => this.total(kk), cur === kk ? 'on' : '')
+        k.item(null, 'None', null, () => this.total(null), cur === null ? 'on' : '')
+      }
+    })
   }
   markdown(): string {
     return T.tableToMd(this.t)
@@ -940,11 +1199,20 @@ export class TableCtl {
 
 // ------------------------------------------------------------------ the cell menu (P5.15.5)
 
-function openTableMenu(c: TableCtl, x: number, y: number): void {
+interface Kit {
+  m: HTMLDivElement
+  item(icon: IconName | null, label: string, cmd: string | null, run: () => void, cls?: string): void
+  sep(): void
+  row(): HTMLDivElement
+  rowBtn(row: HTMLDivElement, html: string, title: string, run: () => void): HTMLButtonElement
+}
+
+/** A small menu at (x, y) that leaves the focus where it is (in the cell or on the block); Esc goes back to it. */
+function menuKit(c: TableCtl, x: number, y: number, spec: string, fill: (k: Kit) => void): void {
   document.querySelector('.tb-menu')?.remove()
   const m = document.createElement('div')
   m.className = 'popover fadein note-ctx tb-menu'
-  m.dataset.specId = 'P5.15.5'
+  m.dataset.specId = spec
   Object.assign(m.style, { position: 'fixed', zIndex: '95', left: `${x}px`, top: `${y}px` })
   const close = (): void => {
     m.remove()
@@ -975,21 +1243,41 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
     m.append(el)
   }
   const sep = (): void => void m.append(Object.assign(document.createElement('div'), { className: 'note-ctx-sep' }))
-  const row = document.createElement('div')
-  row.className = 'note-ctx-row'
-  for (const [icon, a, title] of [['alignl', 'l', 'Align left'], ['alignc', 'c', 'Centre'], ['alignr', 'r', 'Align right']] as const) {
+  const row = (): HTMLDivElement => {
+    const r = document.createElement('div')
+    r.className = 'note-ctx-row'
+    m.append(r)
+    return r
+  }
+  const rowBtn = (r: HTMLDivElement, html: string, title: string, run: () => void): HTMLButtonElement => {
     const b = document.createElement('button')
-    b.className = `btn ghost sm${c.t.align[c.here().c] === a ? ' on' : ''}`
+    b.className = 'btn ghost sm'
     b.title = title
-    b.innerHTML = iconSvg(icon, 15)
+    b.innerHTML = html
     b.addEventListener('mousedown', (e) => e.preventDefault())
     b.addEventListener('click', () => {
       close()
-      c.align(a)
+      run()
     })
-    row.append(b)
+    r.append(b)
+    return b
   }
-  m.append(row)
+  fill({ m, item, sep, row, rowBtn })
+  document.body.append(m)
+  const r = m.getBoundingClientRect()
+  m.style.left = `${Math.max(6, Math.min(x, window.innerWidth - r.width - 6))}px`
+  m.style.top = `${y + r.height > window.innerHeight - 6 ? Math.max(6, y - r.height) : y}px`
+  window.addEventListener('mousedown', off, true)
+  window.addEventListener('keydown', esc, true)
+  window.addEventListener('blur', close)
+}
+
+function openTableMenu(c: TableCtl, x: number, y: number): void {
+  menuKit(c, x, y, 'P5.15.5', ({ item, sep, row, rowBtn }) => {
+  const align = row()
+  for (const [icon, a, title] of [['alignl', 'l', 'Align left'], ['alignc', 'c', 'Centre'], ['alignr', 'r', 'Align right']] as const) {
+    rowBtn(align, iconSvg(icon, 15), title, () => c.align(a)).classList.toggle('on', c.t.align[c.here().c] === a)
+  }
   sep()
   const n = c.span()
   const rows = n.rows > 1 ? `${n.rows} rows` : 'row'
@@ -1012,20 +1300,16 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
   }
   item(T.headerRow(c.t) ? 'tasks' : null, 'Header row', 'table.headerRow', () => c.toggleHeaderRow())
   item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
+  if (T.widthsOf(c.t).some((w) => w)) item(null, 'Fit the columns to their content', null, () => c.fitColumns())
   sep()
+  item('overleaf', 'Copy table as LaTeX', 'table.copyLatex', () => c.copyLatex())
   item('copy', 'Copy table as Markdown', null, () => void api('clipboard:write', c.markdown()))
   item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
   sep()
   if (rowCmds && !allRows) item('bin', `Delete ${rows}`, 'table.deleteRow', () => c.deleteRows(), 'bad')
   if (colCmds && !allCols) item('bin', `Delete ${cols}`, 'table.deleteCol', () => c.deleteCols(), 'bad')
   item('bin', 'Delete table', 'table.delete', () => c.deleteTable(), 'bad')
-  document.body.append(m)
-  const r = m.getBoundingClientRect()
-  m.style.left = `${Math.max(6, Math.min(x, window.innerWidth - r.width - 6))}px`
-  m.style.top = `${y + r.height > window.innerHeight - 6 ? Math.max(6, y - r.height) : y}px`
-  window.addEventListener('mousedown', off, true)
-  window.addEventListener('keydown', esc, true)
-  window.addEventListener('blur', close)
+  })
 }
 
 // ------------------------------------------------------------------ \table: the size grid (P5.15.2)

@@ -739,6 +739,47 @@ body.tb-dragging, body.tb-dragging * { cursor: grabbing !important; user-select:
 .md-table, .tb-wrap.tight { margin: 4px 0; }
 .md-table .tb-scroll { padding: 0; }
 .md-table .tb th, .md-table .tb td { cursor: default; }
+/* P5.15.7 · looks: styles (Grid is the default above), cell colours, the best bold, points lined up, the total row */
+.tb th, .tb td { box-sizing: border-box; }
+.tb.style-paper { border-top: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); }
+.tb.style-paper th, .tb.style-paper td { border: 0; padding: 4px 14px; }
+.tb.style-paper th { background: none; font-weight: 400; color: var(--text); }
+.tb.style-paper thead tr { border-bottom: 1px solid var(--text-2); }
+.tb.style-paper tfoot tr { border-top: 1px solid var(--muted); }
+.tb.style-plain th, .tb.style-plain td { border: 0; padding: 4px 12px 4px 0; }
+.tb.style-plain th { background: none; color: var(--text); }
+.tb.style-plain thead tr { border-bottom: 1px solid var(--line-strong); }
+.tb-wrap.editing .tb.style-paper td, .tb-wrap.editing .tb.style-paper th, .tb-wrap.editing .tb.style-plain td, .tb-wrap.editing .tb.style-plain th { outline: 1px dashed var(--line); outline-offset: -1px; }
+.tb .c-green { background: color-mix(in srgb, var(--green) 16%, transparent); }
+.tb .c-amber { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.tb .c-red { background: color-mix(in srgb, var(--red) 15%, transparent); }
+.tb .c-blue { background: color-mix(in srgb, var(--blue) 16%, transparent); }
+.tb .c-grey { background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.tb .best { font-weight: 700; color: var(--text); }
+.tb-pad { white-space: pre; }
+.tb tfoot td { border-top: 2px solid var(--line-strong); color: var(--text); font-weight: 600; cursor: default; }
+.tb.style-paper tfoot td, .tb.style-plain tfoot td { border-top: 0; }
+.tb thead.stuck { position: relative; z-index: 2; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .5); }
+.tb.style-paper thead.stuck th, .tb.style-plain thead.stuck th { background: var(--bg-pane); }
+.tb-wrap.tb-edge .tb td, .tb-wrap.tb-edge .tb th, body.tb-col-resize, body.tb-col-resize * { cursor: col-resize !important; }
+body.tb-col-resize { user-select: none; }
+/* P5.15.6 · the bar: above the table while it is being edited (D4) */
+.tb-bar { position: absolute; left: 26px; top: -30px; display: none; align-items: center; gap: 1px; padding: 2px; z-index: 5; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); box-shadow: var(--sh); }
+.tb-wrap.editing .tb-bar { display: flex; }
+.tb-wrap.tight .tb-bar { left: 0; }
+.tb-bar .btn { height: 24px; min-width: 24px; padding: 0 4px; display: inline-grid; place-items: center; }
+.tb-bar .btn.on { background: var(--bg-sel); color: var(--accent); }
+.tb-bar .btn.done { color: var(--green); }
+.tb-bar-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--line-strong); }
+.tb-bar-t { font: 600 11px var(--mono); }
+.tb-swatch { display: inline-block; width: 13px; height: 13px; border-radius: 4px; border: 1px solid var(--line-strong); }
+.tb-swatch.c-green { background: color-mix(in srgb, var(--green) 55%, transparent); }
+.tb-swatch.c-amber { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.tb-swatch.c-red { background: color-mix(in srgb, var(--red) 55%, transparent); }
+.tb-swatch.c-blue { background: color-mix(in srgb, var(--blue) 55%, transparent); }
+.tb-swatch.c-grey { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tb-swatch.none { background: linear-gradient(135deg, transparent 45%, var(--red) 45% 55%, transparent 55%); }
+.tb-menu .menu-item.on { color: var(--accent); }
 .tb-menu .menu-item { display: flex; align-items: center; gap: 8px; }
 .tb-menu .menu-item.bad { color: var(--bad); }
 .tb-menu .btn.on { background: var(--bg-sel); color: var(--accent); }

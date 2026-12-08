@@ -477,7 +477,15 @@ export function registerDefaults(): void {
     { id: 'table.headerCol', title: 'Table: header column on / off', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.toggleHeaderCol()) },
     { id: 'table.alignLeft', title: 'Table: align the column left', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('l')) },
     { id: 'table.alignCentre', title: 'Table: centre the column', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('c')) },
-    { id: 'table.alignRight', title: 'Table: align the column right', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('r')) }
+    { id: 'table.alignRight', title: 'Table: align the column right', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('r')) },
+    // P5.15.6–7: the bar's items
+    { id: 'table.style', title: 'Table: style (Grid, Paper, Plain)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+S'], spec: 'P5.15.7', when: inTable, run: tb((t) => t.cycleStyle()) },
+    { id: 'table.colour', title: 'Table: cell colour…', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'colour')) },
+    { id: 'table.best', title: 'Table: bold the best in the column…', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+B'], spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'best')) },
+    { id: 'table.sig', title: 'Table: significant figures…', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'sig')) },
+    { id: 'table.total', title: 'Table: total / mean / min / max row…', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'total')) },
+    { id: 'table.fit', title: 'Table: fit the columns to their content', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.fitColumns()) },
+    { id: 'table.copyLatex', title: 'Table: copy as LaTeX', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+L'], spec: 'P5.15.6', when: inTable, run: tb((t) => t.copyLatex()) }
   )
 
   // P10.6.7: the Stage editor (while focus is in it; the canvas is an iframe that forwards its keys here)
