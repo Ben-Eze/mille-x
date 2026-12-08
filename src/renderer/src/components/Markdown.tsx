@@ -13,6 +13,7 @@ import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
 import { isWebUrl, webLink } from './mdLink'
 import { parseRefCard, parseRefUrl } from '@shared/quote'
+import { cols, findTables, headerCol, headerRow, numericCol, type Table } from '@shared/tables'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -168,8 +169,52 @@ function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
   )
 }
 
+/** P5.15 · a table as in the editor: header row and column, alignment, numbers right-aligned in mono, a ticked box
+ *  at a cell's start, line breaks in a cell. Wide tables scroll sideways. */
+function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNode {
+  const hr = headerRow(t)
+  const hc = headerCol(t)
+  const num = Array.from({ length: cols(t) }, (_, c) => numericCol(t, c))
+  const cell = (text: string, r: number, c: number): ReactNode => {
+    const head = (r === 0 && hr) || (c === 0 && hc)
+    const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
+    const cls = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : ''].filter(Boolean).join(' ') || undefined
+    const body = text.split('\n').map((line, j) => {
+      const task = /^\s*\[( |x|X)\]\s?/.exec(line)
+      const rest = inline(task ? line.slice(task[0].length) : line, h, `${k}-${r}-${c}-${j}`)
+      return (
+        <span key={j}>
+          {j > 0 && <br />}
+          {task && <span className={`md-box${task[1] !== ' ' ? ' on' : ''}`}>{task[1] !== ' ' ? '✓' : ''}</span>}
+          {task && task[1] !== ' ' ? <span className="md-done">{rest}</span> : rest}
+        </span>
+      )
+    })
+    return head ? <th key={c} className={cls}>{body}</th> : <td key={c} className={cls}>{body}</td>
+  }
+  return (
+    <div className="tb-wrap md-table" data-spec-id="P5.15">
+      <div className="tb-scroll">
+        <table className="tb">
+          {hr && (
+            <thead>
+              <tr>{t.rows[0].map((x, c) => cell(x, 0, c))}</tr>
+            </thead>
+          )}
+          <tbody>
+            {t.rows.slice(hr ? 1 : 0).map((row, i) => (
+              <tr key={i}>{row.map((x, c) => cell(x, i + (hr ? 1 : 0), c))}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
   const lines = src.split('\n')
+  const tables = new Map(findTables(lines).map((t) => [t.first, t]))
   const blocks: ReactNode[] = []
   // Every block carries the line it starts on (data-line), so a double-click can open the editor right there.
   let start = 0
@@ -179,7 +224,11 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     const k = `b${i}`
     start = i
     if (!l.trim()) continue
-    if (l.startsWith('```')) {
+    const tb = tables.get(i)
+    if (tb) {
+      push(<TableView key={k} t={tb.table} h={h} k={k} />)
+      i = tb.last
+    } else if (l.startsWith('```')) {
       const body: string[] = []
       while (i + 1 < lines.length && !lines[i + 1].startsWith('```')) body.push(lines[++i])
       i++
@@ -256,7 +305,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       push(cardRenderer(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1]))) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1])) && !tables.has(i + 1)) para.push(lines[++i])
       push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }

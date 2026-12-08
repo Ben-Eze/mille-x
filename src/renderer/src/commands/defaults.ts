@@ -451,7 +451,33 @@ export function registerDefaults(): void {
     { id: 'notes.imgNarrower', title: 'Notes: picture narrower', group: 'Pane keys', keys: ['Ctrl+Alt+-'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.resizeImage(v, -10) || (S().toast('Put the cursor on a picture’s line', 'info'), false)) },
     { id: 'notes.imgBeside', title: 'Notes: picture beside the one above', group: 'Pane keys', keys: ['Ctrl+Alt+J'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.imageBeside(v) || (S().toast('Put the cursor on a picture, below another picture', 'info'), false)) },
     { id: 'notes.imgApart', title: 'Notes: picture onto its own line', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+J'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.imageApart(v) || (S().toast('Put the cursor on a picture in a row', 'info'), false)) },
-    { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) }
+    { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) },
+    // P5.15: a table (\table and the toolbar do the same: pick its size)
+    { id: 'notes.table', title: 'Notes: table… (pick its size)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+T'], leader: 'n t', spec: 'P5.15.2', run: fmt((v) => NL.insertTable(v) || (S().toast('A table can’t go inside a table', 'info'), false)) }
+  )
+  // P5.15.3 / P5.15.5: while a table's cell (or a block of cells) is being edited; Ctrl+Alt+arrows snap panes elsewhere
+  const inTable = (): boolean => !!NL.activeTable()
+  const tb = (f: (t: NonNullable<ReturnType<typeof NL.activeTable>>) => void) => (): void => {
+    const t = NL.activeTable()
+    if (t) f(t)
+  }
+  cmds.push(
+    { id: 'table.moveUp', title: 'Table: move the row up', group: 'Pane keys', keys: ['Ctrl+Alt+Up'], spec: 'P5.15.3', when: inTable, run: tb((t) => t.move(-1, 0)) },
+    { id: 'table.moveDown', title: 'Table: move the row down', group: 'Pane keys', keys: ['Ctrl+Alt+Down'], spec: 'P5.15.3', when: inTable, run: tb((t) => t.move(1, 0)) },
+    { id: 'table.moveLeft', title: 'Table: move the column left', group: 'Pane keys', keys: ['Ctrl+Alt+Left'], spec: 'P5.15.3', when: inTable, run: tb((t) => t.move(0, -1)) },
+    { id: 'table.moveRight', title: 'Table: move the column right', group: 'Pane keys', keys: ['Ctrl+Alt+Right'], spec: 'P5.15.3', when: inTable, run: tb((t) => t.move(0, 1)) },
+    { id: 'table.rowAbove', title: 'Table: insert a row above', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+Up'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.insertRow(false)) },
+    { id: 'table.rowBelow', title: 'Table: insert a row below', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+Down'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.insertRow(true)) },
+    { id: 'table.colLeft', title: 'Table: insert a column left', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+Left'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.insertCol(false)) },
+    { id: 'table.colRight', title: 'Table: insert a column right', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+Right'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.insertCol(true)) },
+    { id: 'table.deleteRow', title: 'Table: delete the row', group: 'Pane keys', keys: ['Ctrl+Alt+Backspace'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.deleteRows()) },
+    { id: 'table.deleteCol', title: 'Table: delete the column', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+Backspace'], spec: 'P5.15.5', when: inTable, run: tb((t) => t.deleteCols()) },
+    { id: 'table.delete', title: 'Table: delete the table', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.deleteTable()) },
+    { id: 'table.headerRow', title: 'Table: header row on / off', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.toggleHeaderRow()) },
+    { id: 'table.headerCol', title: 'Table: header column on / off', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.toggleHeaderCol()) },
+    { id: 'table.alignLeft', title: 'Table: align the column left', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('l')) },
+    { id: 'table.alignCentre', title: 'Table: centre the column', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('c')) },
+    { id: 'table.alignRight', title: 'Table: align the column right', group: 'Pane keys', spec: 'P5.15.5', when: inTable, run: tb((t) => t.align('r')) }
   )
 
   // P10.6.7: the Stage editor (while focus is in it; the canvas is an iframe that forwards its keys here)

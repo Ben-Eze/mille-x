@@ -663,6 +663,46 @@ P5
 │   drag in     from the board (a ticket → its card), the notes list (a note → its card), the calendar (an event →
 │                  its chip where you drop it; a ticket's date → the ticket's card) and the Reader (a passage → its
 │                  reference card, P5.11)
+├─ P5.15 Tables (D35; design: the tables canvas, boards 1–6)
+│   P5.15.1 In the editor  always drawn as a table, never as its pipes (like the cards, P5.14), in the editor and the
+│                  preview. Fits its content; a wide table scrolls sideways. Cells hold what a line can: inline maths,
+│                  chips (papers, tickets, events), links, code, *bold*, ticked boxes; Shift+Enter makes a second line
+│                  in a cell. While you edit a cell its markdown shows (maths as $…$, chips stay chips), the other
+│                  cells stay drawn. Row numbers show only while the table is being edited
+│   P5.15.2 Insert  \table → a size grid (arrows or mouse, Enter; header row on, Grid style); the toolbar's table
+│                  button; Ctrl+Alt+Shift+T. Or paste one: cells from Excel / Sheets (TSV), a CSV, a web page's
+│                  table, a markdown table or a LaTeX tabular all paste as a table (Ctrl+Z once: the plain text).
+│                  No typing shortcut (| a | b | stays text)
+│   P5.15.3 Keys    Tab / Shift+Tab next / previous cell, its text selected as in Word (Tab in the last cell adds a
+│                  row) · Enter the cell below, the same way (in the last row, a new row) · Shift+Enter a new line in
+│                  the cell · arrows cross cell edges and leave
+│                  the table at its top or bottom · Esc leaves it (the cursor goes to the line under it) · Ctrl+Alt+↑↓
+│                  move the row, Ctrl+Alt+←→ the column (elsewhere they still snap panes) · Ctrl+Alt+Shift+↑↓ insert a
+│                  row above / below, Ctrl+Alt+Shift+←→ a column left / right · Ctrl+A: the cell, then the table, then
+│                  the note · every change is one Ctrl+Z. From the text: ↓ on the line above (↑ on the line under it)
+│                  goes into it
+│   P5.15.4 Select  drag across cells, Shift+click, or Shift+arrows past a cell's edge → a block of cells (Excel):
+│                  Backspace / Delete empty them (not the table), Ctrl+C copies them (TSV, so Excel pastes cells; a
+│                  web table for Word; a markdown table for notes), Ctrl+X cuts, Ctrl+V pastes a block from its top
+│                  left (adding rows and columns as needed), typing replaces the first cell. A line under the table
+│                  shows the count, Σ and mean of the numbers selected
+│   P5.15.5 Cell menu right-click a cell: insert row above / below, column left / right · delete row / column /
+│                  table · align the column left / centre / right · header row ✓ · header column · copy the table as
+│                  Markdown / TSV. Hover a border: a + inserts a row or a column there
+│   P5.15.6 Bar     above the table while the cursor is in it (D35): header row, align, style, copy as LaTeX, ⋯
+│   P5.15.7 Looks   styles Grid (new tables), Paper (booktabs: three rules) and Plain · header row (on for new
+│                  tables) and header column · numbers right-aligned on the decimal point, mono · cell colours from a
+│                  small palette · drag a column border to resize (double-click fits) · sticky header in a long
+│                  table · bold the best value per column; round to N significant figures · a total / mean / min /
+│                  max row, off until switched on per table
+│   P5.15.8 Paper   caption and label (the caption box shows only while the table is edited; no caption, none
+│                  shown); tables numbered down the note; "Table 2" in the text is a link that follows renumbering,
+│                  also from another note ([Table](Other note#tab:rmse)) · Copy as LaTeX (booktabs, siunitx,
+│                  multirow), drop on Write · a linked copy in the paper, updated on request (if cheap)
+│   P5.15.9 Live    a ticket table from a query (status editable in place) and a table from a CSV in Outputs
+│                  (refreshes; Freeze makes it an ordinary table) · click a header to sort · grips to drag rows and
+│                  columns · merge and split cells · tables in ticket descriptions · on the phone, read-only
+│   built so far: P5.15.1–5 (feat/p5-tables-core); P5.15.6–9 come next, in that order
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

@@ -140,6 +140,11 @@ const SMALL = {
   bold: '<path d="M7 4.5h6a3.6 3.6 0 0 1 0 7.2H7zM7 11.7h7a3.9 3.9 0 0 1 0 7.8H7z" stroke-width="2.3"/>',
   italic: '<path d="M10.5 4.5h7M6.5 19.5h7M14 4.5l-4 15"/>',
   heading: '<path d="M5.5 4.5v15M15.5 4.5v15M5.5 12h10"/><path d="M18.5 13.5l2-1.5v7.5" stroke-width="1.5"/>',
+  // P5.15 · a table, and a column's alignment (lines of text flush left / centred / flush right)
+  table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10"/>',
+  alignl: '<path d="M4.5 6h15M4.5 10h9M4.5 14h15M4.5 18h9"/>',
+  alignc: '<path d="M4.5 6h15M7.5 10h9M4.5 14h15M7.5 18h9"/>',
+  alignr: '<path d="M4.5 6h15M10.5 10h9M4.5 14h15M10.5 18h9"/>',
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 4 5.5 4 8.5s-4 4-4 8.5M16 3.5c0 4.5-4 5.5-4 8.5s4 4 4 8.5"/>',
   bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
 } satisfies Record<string, string>

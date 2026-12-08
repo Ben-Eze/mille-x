@@ -265,6 +265,23 @@ Easy wins may be pulled earlier (quick capture, download catch).
   `notesLive.ts`); the link box and the right-click menu (P5.10) are `panes/notes/NoteMenus.tsx`. Names come from the
   library, then a guess from the address, then `ingest:linkTitle` (main: arXiv / Crossref / YouTube / GitHub / the
   page's title, 8 s limit). Pasting a URL over selected text links it.
+- Tables (P5.15, D35): `shared/tables.ts` (pure, tests/tables.unit.mts) finds, parses and writes GFM pipe tables and
+  turns pasted TSV / CSV / markdown / LaTeX tabular into one (`components/tablePaste.ts` adds web-page tables). The
+  editor draws each as one block widget (`components/noteTables.ts`, an atom like the cards); the cell being edited
+  is a small CodeMirror of its own (the notes look, lite: chips, maths, links) whose every change rewrites the table
+  in the note as one change, so the note's own Ctrl+Z undoes it. The preview draws the same table
+  (`Markdown.tsx`). On disk:
+  ```
+  Table: Error and wall time per model. {#tab:sweep}        ← caption and label, pandoc's form (P5.15.8)
+
+  | Model           |  RMSE | Notes                 |      ← pipes lined up whenever mille-X writes the table
+  | :-------------- | ----: | :-------------------- |      ← alignment
+  | Sparse, $k = 8$ | 0.097 | two lines<br>in a cell |
+  <!-- table: header=off headcol=on style=paper widths=200,120,210 colour=B2:green merge=A1:A2 total=on -->
+  ```
+  The comment holds only what markdown can't (losing it loses the look, never the data); merged-away cells stay in
+  the file, empty. `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
+  file, never the rows (```` ```tickets ```` / ```` ```csv outputs/…/results.csv ````).
 - **Accept:** notes round-trip as plain .md readable in VS Code.
 
 ### ST.4 / FM / K · Layout and keyboard
