@@ -7,6 +7,7 @@ import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { byLastOpened, openedTimes } from '@shared/opened'
 import { openItem } from '@/state/open'
 import { Menu } from '@/components/ui'
+import { useEnterSubmit } from '@/components/enterSubmits'
 
 export function QuickCapture(): ReactNode {
   const s = useStore()
@@ -61,6 +62,7 @@ export function QuickCapture(): ReactNode {
     }
   }
 
+  const enter = useEnterSubmit(() => save(false)) // Enter anywhere in it saves (not in a text box)
   return (
     <>
       <div className="scrim" onMouseDown={s.closeOverlay} />
@@ -70,7 +72,7 @@ export function QuickCapture(): ReactNode {
         style={{ position: 'fixed', left: '50%', top: '14vh', transform: 'translateX(-50%)', width: 'min(680px, 92vw)', padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(true)
-          else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') save(false)
+          else enter(e)
         }}
       >
         <div className="row-flex">
