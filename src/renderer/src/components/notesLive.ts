@@ -12,7 +12,7 @@
 //     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
@@ -207,7 +207,7 @@ class TicketCardWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'tc-wrap'
-    wrap.innerHTML = ticketCardHTML(this.key, true)
+    wrap.innerHTML = ticketCardHTML(this.key, true) + CARET
     // a click opens the card (on release, so a press that moves can drag it instead)
     wrap.addEventListener('mousedown', onPress(view, wrap, '.tc-card', { kind: 'lines', at: (v) => cardLines(v, wrap) }, chipClick))
     wrap.addEventListener('contextmenu', (e) => {
@@ -236,7 +236,7 @@ class NoteCardWidget extends WidgetType {
     const wrap = document.createElement('div')
     wrap.className = 'nc-wrap'
     wrap.dataset.specId = 'P5.14'
-    wrap.innerHTML = noteCardHTML(this.title)
+    wrap.innerHTML = noteCardHTML(this.title) + CARET
     wrap.addEventListener('mousedown', onPress(view, wrap, '.nc-card', { kind: 'lines', at: (v) => cardLines(v, wrap) }, (_el, e) => noteCardClick(wrap, e)))
     wrap.addEventListener('contextmenu', (e) => noteCardMenu(this.title, e, () => removeLineAt(view, view.posAtDOM(wrap))))
     return wrap
@@ -524,6 +524,7 @@ class ImageRowWidget extends WidgetType {
     wrap.className = 'cm-md-img'
     wrap.dataset.row = this.row ? '1' : ''
     this.imgs.forEach((im, idx) => wrap.appendChild(imageBox(view, wrap, im, idx)))
+    wrap.insertAdjacentHTML('beforeend', CARET)
     // beside the pictures (the row is wider than they are): the cursor goes to the end of the line
     wrap.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || e.target !== wrap) return
@@ -794,19 +795,65 @@ const cardKeys = Prec.highest(keymap.of([
   { key: 'Delete', run: (v) => deleteCardNext(v, false) }
 ]))
 
+/** The cursor beside a card or a row of pictures: their line is drawn as a block, so CodeMirror would draw the cursor
+ *  under it; with the cursor at the end of that line, the card's own caret (CARET, after the card) blinks instead. */
+const CARET = '<span class="card-caret" aria-hidden="true"></span>'
+const caretBeside = ViewPlugin.fromClass(
+  class {
+    constructor(view: EditorView) {
+      this.sync(view)
+    }
+    update(u: ViewUpdate): void {
+      if (u.selectionSet || u.docChanged || u.focusChanged || u.viewportChanged || u.geometryChanged) this.sync(u.view)
+    }
+    sync(view: EditorView): void {
+      view.requestMeasure({
+        key: this,
+        read: () => {
+          const sel = view.state.selection
+          const head = sel.main.head
+          const line = view.state.doc.lineAt(head)
+          if (!view.hasFocus || !sel.main.empty || sel.ranges.length > 1 || head !== line.to) return null
+          for (const w of view.contentDOM.querySelectorAll<HTMLElement>('.tc-wrap, .nc-wrap, .cm-md-img')) {
+            const r = widgetRange(view, w)
+            if (r && r[0] === line.from && r[1] === line.to) return w
+          }
+          return null
+        },
+        write: (on) => {
+          for (const w of view.contentDOM.querySelectorAll('.caret-here')) if (w !== on) w.classList.remove('caret-here')
+          on?.classList.add('caret-here')
+        }
+      })
+    }
+  }
+)
+
 /** P5.14 · typing next to a card on its line (right after it, or just before it) starts a line of its own, so the
  *  card stays a card instead of the text running into its key. */
-const besideCard = EditorView.inputHandler.of((view, from, to, text) => {
-  if (from !== to || !text || text.includes('\n') || view.state.selection.ranges.length > 1) return false
+function typeBesideCard(view: EditorView, from: number, text: string): boolean {
+  if (!text || text.includes('\n') || view.state.selection.ranges.length > 1) return false
   const line = view.state.doc.lineAt(from)
-  const t = TICKET_LINE.exec(line.text)
-  if (!isCardLine(line.text) || (from !== line.to && from !== line.from)) return false
-  if (t && from === line.to && /^\d+$/.test(text)) return false // still typing a key by hand (MX-1 → MX-12)
+  if (!(isCardLine(line.text) || imageRow(line.text)) || (from !== line.to && from !== line.from)) return false
   const after = from === line.to
   const insert = after ? '\n' + text : text + '\n'
   view.dispatch({ changes: { from, insert }, selection: EditorSelection.cursor(after ? from + insert.length : from + text.length), scrollIntoView: true, userEvent: 'input.type' })
   return true
-})
+}
+const besideCard = [
+  EditorView.inputHandler.of((view, from, to, text) => from === to && typeBesideCard(view, from, text)),
+  // the card's line is a block with no text, so the browser's own caret sits at the start of the next line and would
+  // type there: with the cursor beside a card or pictures, take the keystroke before the browser does
+  EditorView.domEventHandlers({
+    beforeinput(e, view) {
+      const r = view.state.selection.main
+      if (e.inputType !== 'insertText' || !e.data || !r.empty || r.head !== view.state.doc.lineAt(r.head).to) return false
+      if (!typeBesideCard(view, r.head, e.data)) return false
+      e.preventDefault()
+      return true
+    }
+  })
+]
 
 const imageInput = EditorView.domEventHandlers({
   paste(e, view) {
@@ -1330,6 +1377,13 @@ const liveTheme = EditorView.theme({
   '.cm-md-bold span': { fontStyle: 'normal' },
   // P5.8: a line's pictures in a row (1% between them, as noteImages.fitRow counts); sized ones take their %.
   '.cm-md-img': { padding: '6px 0', display: 'flex', columnGap: '1%', alignItems: 'flex-start' },
+  // the cursor beside a card or pictures (caretBeside): their own caret, as CodeMirror's would sit under them
+  '.tc-wrap, .nc-wrap': { display: 'flex', alignItems: 'center' },
+  '.tc-wrap > .tc-card, .nc-wrap > .nc-card': { flex: '1 1 auto', minWidth: '0' },
+  '.card-caret': { display: 'none', flex: 'none', alignSelf: 'center', width: '2px', height: '1.3em', marginLeft: '2px', background: 'var(--accent)', animation: 'card-caret-blink 1.2s steps(1) infinite' },
+  '.caret-here > .card-caret': { display: 'block' },
+  '@keyframes card-caret-blink': { '50%': { opacity: '0' } },
+  '&:has(.caret-here) .cm-cursor-primary': { display: 'none !important' }, // (a class on view.dom wouldn't last: CodeMirror resets it)
   '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid var(--line)', display: 'block', cursor: 'text' },
   '.cm-md-img-box:not(.sized)': { flex: '0 1 auto', minWidth: '0' },
   '.cm-md-img-box.sized': { flex: '0 0 auto' },
@@ -1383,7 +1437,7 @@ const liveTheme = EditorView.theme({
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
