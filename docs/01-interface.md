@@ -636,7 +636,8 @@ P5
 │               card up or down the note in the editor (not the reading view) → a line shows where it goes; release
 │               moves its line there (one undo), Esc cancels; not into code or maths
 │   beside      a click to the right of a card (ticket, note, reference) or of pictures isn't a click on it: the
-│               cursor goes to the end of that line; in the preview, nothing opens
+│               cursor goes to the end of that line and blinks right beside the card; typing there starts a new line
+│               under it (the card stays a card); in the preview, nothing opens
 │   not chips   a key inside a path or file name (tickets/MX-12.md) or inside a link; a link to a ticket's file opens
 │               the ticket (Ctrl+click; a click in the preview)
 ├─ P5.14 Note cards  a link to another note on a line of its own ([[Its title]]) → the note's card: page icon · title ·
