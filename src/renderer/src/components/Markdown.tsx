@@ -53,22 +53,15 @@ type CardRenderer = (key: string, k: string, onDelete?: () => void) => ReactNode
 let cardRenderer: CardRenderer | null = null
 export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
 // P5.14: and a link to a note ([[Title]]) on a line of its own, its note's card
-const TICKET_LINE = /^\s*([A-Z][A-Z0-9]{1,9}-\d{1,5}|\[\[[^\]\n]{1,200}\]\])\s*$/
+// a ticket's link ([MX-12](ticket:MX-12)) or a note's ([[Title]]) on a line of its own: the card's key
+const TICKET_LINE = /^\s*(?:\[[^\]\n]{0,200}\]\(ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})\)|(\[\[[^\]\n]{1,200}\]\]))\s*$/
+const cardKey = (l: string): string => { const m = TICKET_LINE.exec(l)!; return m[1] ?? m[2] }
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {
-  if (!chipRenderer) return [t]
-  const out: ReactNode[] = []
-  let last = 0
-  for (const m of t.matchAll(/(?<![\w/\\.-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w)/g)) {
-    const chip = chipRenderer('ticket', m[1], undefined, `${k}t${m.index}`)
-    if (!chip) continue
-    if (m.index! > last) out.push(t.slice(last, m.index))
-    out.push(chip)
-    last = m.index! + m[0].length
-  }
-  if (last < t.length) out.push(t.slice(last))
-  return out
+  // a bare key (MX-12) is just text: a ticket is its link, [MX-12](ticket:MX-12) (see the links below)
+  void k
+  return [t]
 }
 
 export interface MdHandlers {
@@ -130,7 +123,10 @@ function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): R
       const ev = /^event:([\w-]+)(?:#(\d{4}-\d{2}-\d{2}))?$/.exec(url)
       // P5.13: a reference link: the passage, linking to its place in the paper
       const ticket = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)?.[1]
+      const tk = /^ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})$/.exec(url)?.[1]
       if (ev) out.push(chipRenderer?.('event', ev[1], undefined, k, ev[2], mm[1]) ?? <span key={k}>{mm[1]}</span>)
+      // P5.12: a ticket's link: its chip
+      else if (tk) out.push(chipRenderer?.('ticket', tk, undefined, k) ?? <span key={k}>{mm[1]}</span>)
       else if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
       // a link to a ticket's file (Copy › Markdown link) opens the ticket on the board
       else if (ticket && opener) out.push(<a key={k} className="md-link" href="#" title={`${ticket} · open on the board`} onClick={(e) => { e.preventDefault(); opener?.('ticket', ticket) }}>{mm[1]}</a>)
@@ -255,9 +251,9 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     } else if (imageRow(l)) {
       // P5.8: a line of only pictures is a row, side by side, each at its {width=…%}.
       push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => <NoteImg key={j} im={im} h={h} />)}</div>)
-    } else if (cardRenderer && TICKET_LINE.test(l) && cardRenderer(TICKET_LINE.exec(l)![1], k)) {
+    } else if (cardRenderer && TICKET_LINE.test(l) && cardRenderer(cardKey(l), k)) {
       const at = i
-      push(cardRenderer(TICKET_LINE.exec(l)![1], k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
+      push(cardRenderer(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
     } else {
       const para: string[] = [l]
       while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1]))) para.push(lines[++i])

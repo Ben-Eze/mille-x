@@ -3,6 +3,7 @@
 // P5.11 · the last copy is remembered so Notes can paste a passage from the Reader as a quote with its citation.
 import type { ClipTag } from '@shared/types'
 import { quoteMarkdown, sameText, sameWords } from '@shared/quote'
+import { ticketLink } from '@shared/tickets'
 import { typeOf, paneLabel, type PaneId } from '@/panes/registry'
 import { useStore } from './store'
 import { api, itemById, shortLabel, useData } from './data'
@@ -137,7 +138,7 @@ export function smartPasteText(pasted: string, before: string, after: string): s
   const sm = smartFor(pasted)
   if (sm) return sm
   const t = ticketFor(pasted)
-  if (t) return t
+  if (t) return ticketLink(t) // P5.12: a ticket in a description is its link, so it shows as its chip
   const q = quoteFor(pasted)
   if (!q) return null
   const nl = '\n'

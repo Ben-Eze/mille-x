@@ -15,7 +15,7 @@ import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
-import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
+import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import type { SyntaxNode } from '@lezer/common'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
@@ -31,10 +31,11 @@ import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
 import { quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
-import { useCal } from '@/state/calendar'
+import { eventLink, eventWhen, useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
+import { TICKET_LINK_LINE, TICKET_URL, ticketLink } from '@shared/tickets'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
-import { CITE_RE, TICKET_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
+import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
@@ -376,16 +377,16 @@ function removeLineAt(view: EditorView, pos: number): void {
   view.dispatch({ changes: { from, to }, userEvent: 'delete' })
 }
 
-/** A line of only a ticket key (its card). */
-const TICKET_LINE = /^[ \t]*([A-Z][A-Z0-9]{1,9}-\d{1,5})[ \t]*$/
+/** A line of only a ticket's link, [MX-12](ticket:MX-12) (its card). */
+const TICKET_LINE = TICKET_LINK_LINE
 
-/** Put a ticket into the note as a line of its own (so it shows as its card), replacing `at`…`to`: text before it on
+/** Put a ticket's link (or a note's [[link]]) into the note as a line of its own (so it shows as its card), replacing `at`…`to`: text before it on
  *  the line stays above, text after it moves to the next line, and the cursor goes there (off the card's line, so the
  *  card shows straight away). */
-function insertTicketLine(view: EditorView, key: string, at: number, to = at): void {
+function insertTicketLine(view: EditorView, md: string, at: number, to = at): void {
   const line = view.state.doc.lineAt(at)
   to += /^[ \t]*/.exec(view.state.doc.sliceString(to, view.state.doc.lineAt(to).to))![0].length // no stray space starting the next line
-  const insert = `${view.state.doc.sliceString(line.from, at).trim() ? '\n' : ''}${key}\n`
+  const insert = `${view.state.doc.sliceString(line.from, at).trim() ? '\n' : ''}${md}\n`
   view.dispatch({ changes: { from: at, to, insert }, selection: EditorSelection.cursor(at + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
 }
 
@@ -821,7 +822,7 @@ const imageInput = EditorView.domEventHandlers({
     const tk = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? ticketFor(pasted) : null
     if (tk) {
       e.preventDefault()
-      insertTicketLine(view, tk, r.from, r.to)
+      insertTicketLine(view, ticketLink(tk), r.from, r.to)
       return true
     }
     // P5.14: a note copied (right-click › Copy in the list, ⋯ › Copy as a card) goes in as its card, on a line of its own
@@ -857,7 +858,7 @@ const imageInput = EditorView.domEventHandlers({
     const note = e.dataTransfer?.getData('text/millex-note')
     const block = e.dataTransfer?.getData('text/millex-card')
     const inline = e.dataTransfer?.getData('text/millex-inline')
-    const key = tkey && ticketByKey(tkey) ? tkey : note ? `[[${note}]]` : block || ''
+    const key = tkey && ticketByKey(tkey) ? ticketLink(tkey) : note ? `[[${note}]]` : block || ''
     const at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
     if (inline && !inCodeOrMaths(view.state, at) && !isCardLine(view.state.doc.lineAt(at).text)) {
       e.preventDefault()
@@ -1158,10 +1159,10 @@ function build(state: EditorState): Built {
   // P5.12: a ticket on a line of its own is its card (always: P5.14)
   for (let l = 1; l <= (lite ? 0 : doc.lines); l++) {
     const line = doc.line(l)
-    if (line.length > 30) continue
+    if (line.length > 260 || !line.text.includes('](ticket:')) continue
     const m = TICKET_LINE.exec(line.text)
     const t = m ? ticketByKey(m[1]) : undefined
-    if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f) || linkAt(state, line.from)) continue
+    if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f)) continue
     blocks.push([line.from, line.to])
     asCard(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
   }
@@ -1188,13 +1189,14 @@ function build(state: EditorState): Built {
     const card = cards.find((c) => from >= c.from && to <= c.to && !text.slice(to, c.to).trim())
     asCard(Decoration.replace({ widget: new ChipWidget('cite', key, m[2] ? Number(m[2]) : undefined, it ? `${it.title}|${it.status}|${it.type}` : '-', card?.passage) }).range(from, to))
   }
-  for (const m of text.matchAll(TICKET_RE)) {
-    const from = m.index!
-    const to = from + m[0].length
-    const t = ticketByKey(m[1])
-    if (!t || taken(from, to)) continue
-    asCard(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(from, to))
+  // P5.12: a ticket's link inside a line, as its chip (a bare key, MX-12, stays text)
+  for (const l of findLinks(text)) {
+    const m = TICKET_URL.exec(l.url)
+    const t = m ? ticketByKey(m[1]) : undefined
+    if (!t || inSkip(l.from, l.to) || blocks.some(([f, to]) => l.from < to && l.to > f)) continue
+    asCard(Decoration.replace({ widget: new ChipWidget('ticket', t.key, undefined, `${t.title}|${t.status}|${t.type}`) }).range(l.from, l.to))
   }
+
 
   if (images && !lite) {
     const seen = new Set<number>()
@@ -1534,7 +1536,7 @@ const insertText = (text: string) => (view: EditorView): boolean => {
 // ------------------------------------------------------------------ \ commands
 
 /** Type \ and a few letters, Enter: \codeblock, \inline (maths), \maths (block), \code, \h1, \bullet, \task, … */
-const SLASH: { name: string; detail: string; run: (v: EditorView) => boolean }[] = [
+const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: EditorView) => boolean }[] = [
   { name: 'codeblock', detail: '``` code block', run: insertCodeBlockFenced },
   { name: 'code', detail: '`inline code`', run: insertInlineCode },
   { name: 'inline', detail: '$ inline maths $', run: insertInlineMath },
@@ -1552,8 +1554,59 @@ const SLASH: { name: string; detail: string; run: (v: EditorView) => boolean }[]
   { name: 'italic', detail: '_italic_', run: toggleItalic },
   { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
   { name: 'imglatex', detail: 'image → LaTeX…', run: () => (void import('@/commands/registry').then((m) => m.run('notes.imgLatex', 'key')), true) },
-  { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) }
+  { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) },
+  { name: 'now', detail: 'date and time', run: (v) => insertText(new Date().toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))(v) },
+  { name: 'ticket', detail: 'a ticket… (its card or chip)', run: pickNext('\\ticket ') },
+  { name: 'event', detail: 'a calendar event… (its chip)', run: pickNext('\\event ') },
+  { name: 'url', detail: 'link… (a web address, named)', aliases: ['link'], run: (v) => (void import('@/panes/notes/NoteMenus').then((m) => m.openLinkEditor(v)), true) },
+  { name: 'note', detail: '[[ a link to a note (its card on a line of its own)', run: pickNext('[[') },
+  { name: 'cite', detail: '@ a paper from your library', run: pickNext('@') },
+  { name: 'newticket', detail: 'new ticket… (from this line)', run: () => (void import('@/commands/registry').then((m) => m.run('board.new', 'key')), true) }
 ]
+
+/** Put `text` in and open the completions that follow it (\ticket → the tickets, [[ → the notes, @ → the library). */
+function pickNext(text: string): (v: EditorView) => boolean {
+  return (v) => {
+    insertText(text)(v)
+    setTimeout(() => startCompletion(v), 0)
+    return true
+  }
+}
+
+/** Put a ticket's or event's markdown where `from`…`to` was: a ticket alone on its line as its card, else inline. */
+function putLink(view: EditorView, from: number, to: number, md: string, card: boolean): void {
+  const line = view.state.doc.lineAt(from)
+  const alone = !view.state.sliceDoc(line.from, from).trim() && !view.state.sliceDoc(to, line.to).trim()
+  if (card && alone) return insertTicketLine(view, md, from, to)
+  const before = from > 0 ? view.state.sliceDoc(from - 1, from) : ''
+  const after = view.state.sliceDoc(to, to + 1)
+  const insert = `${before && !/[\s([]/.test(before) ? ' ' : ''}${md}${/[\s.,;:!?)\]]/.test(after) ? '' : ' '}`
+  view.dispatch({ changes: { from, to, insert }, selection: EditorSelection.cursor(from + insert.length), userEvent: 'input.complete' })
+}
+
+/** \ticket …: the project's tickets (open ones first); \event …: the calendar's events from today on. */
+function pickList(kind: 'ticket' | 'event'): Completion[] {
+  if (kind === 'ticket') {
+    const order = { doing: 0, todo: 1, backlog: 2, done: 3 } as const
+    const ts = [...(useData.getState().data?.tickets ?? [])].sort((a, b) => order[a.status] - order[b.status])
+    return ts.map((t, i) => ({
+      label: `\\ticket ${t.key} ${t.title}`,
+      displayLabel: `${t.key}  ${t.title}`,
+      detail: t.status,
+      boost: -i / 1000,
+      apply: (view: EditorView, _c: Completion, from: number, to: number) => putLink(view, from, to, ticketLink(t.key), true)
+    }))
+  }
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const evs = (useCal.getState().data?.events ?? []).filter((e) => new Date(e.end ?? e.start) >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 60)
+  return evs.map((e, i) => ({
+    label: `\\event ${e.title} ${eventWhen(e, new Date(e.start))}`,
+    displayLabel: `${e.title}  ·  ${eventWhen(e, new Date(e.start))}`,
+    boost: -i / 1000,
+    apply: (view: EditorView, _c: Completion, from: number, to: number) => putLink(view, from, to, eventLink(e).md, false)
+  }))
+}
 
 function insertCodeBlockFenced(v: EditorView): boolean {
   return block(v, '```python', '```')
@@ -1573,6 +1626,11 @@ function inCodeOrMaths(state: EditorState, pos: number): boolean {
 
 /** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
 export function slashCompletions(ctx: CompletionContext): CompletionResult | null {
+  // \ticket … / \event …: pick one
+  const pick = ctx.matchBefore(/\\(ticket|event) [^\n]*/i)
+  if (pick && (pick.from === 0 || /\s/.test(ctx.state.sliceDoc(pick.from - 1, pick.from))) && !inCodeOrMaths(ctx.state, pick.from)) {
+    return { from: pick.from, options: pickList(/^\\ticket/i.test(pick.text) ? 'ticket' : 'event') }
+  }
   const m = ctx.matchBefore(/\\[a-z0-9]*/i)
   if (!m) return null
   if (m.from > 0 && !/\s/.test(ctx.state.sliceDoc(m.from - 1, m.from))) return null
@@ -1580,15 +1638,34 @@ export function slashCompletions(ctx: CompletionContext): CompletionResult | nul
   return {
     from: m.from,
     validFor: /^\\[a-z0-9]*$/i,
-    options: SLASH.map((c) => ({
-      label: `\\${c.name}`,
-      detail: c.detail,
-      apply: (view: EditorView, _c: unknown, from: number, to: number) => {
-        view.dispatch({ changes: { from, to, insert: '' } })
-        c.run(view)
-      }
-    }))
+    // an alias (\link) shows as the command it stands for (\url)
+    options: SLASH.flatMap((c) =>
+      [c.name, ...(c.aliases ?? [])].map((name) => ({
+        label: `\\${name}`,
+        displayLabel: `\\${c.name}`,
+        detail: c.detail,
+        apply: (view: EditorView, _c: unknown, from: number, to: number) => {
+          view.dispatch({ changes: { from, to, insert: '' } })
+          c.run(view)
+        }
+      }))
+    )
   }
+}
+
+/** P5.12 · notes written before tickets were links: their ticket keys (MX-12, of tickets that exist; not in code,
+ *  maths or links) become [MX-12](ticket:MX-12), so they show as cards and chips again. One Ctrl+Z undoes it. */
+export function upgradeTicketKeys(view: EditorView): number {
+  const text = view.state.doc.toString()
+  const changes: { from: number; to: number; insert: string }[] = []
+  for (const m of text.matchAll(/(?<![\w/\\.\[:-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w|\]\(ticket:)/g)) {
+    const from = m.index!
+    const to = from + m[0].length
+    if (!ticketByKey(m[1]) || inCodeOrMaths(view.state, from) || linkAt(view.state, from)) continue
+    changes.push({ from, to, insert: ticketLink(m[1]) })
+  }
+  if (changes.length) view.dispatch({ changes, userEvent: 'input.upgrade' })
+  return changes.length
 }
 
 // ------------------------------------------------------------------ the editor the commands act on
