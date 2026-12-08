@@ -319,15 +319,23 @@
 .web-search input { width: 150px; background: transparent; border: 0; outline: 0; color: var(--text); font: 12px var(--font); }
 
 /* FM.4 · holding Alt in focus mode: the rail's keys and icons, slim, at the left edge */
-.alt-rail { position: fixed; left: 8px; top: 50%; transform: translateY(-50%); z-index: 120; display: flex; flex-direction: column; gap: 2px; padding: 6px 5px; background: var(--glass-2); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgb(0 0 0 / calc(0.5 * var(--sh))); backdrop-filter: blur(6px); animation: alt-rail-in 0.14s ease-out; }
-@keyframes alt-rail-in { from { opacity: 0; transform: translate(-8px, -50%); } }
-@media (prefers-reduced-motion: reduce) { .alt-rail { animation: none; } }
-.alt-rail-item { position: relative; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
-.alt-rail-item:hover { background: var(--bg-hover); }
-.alt-rail-item.on { background: rgba(242, 165, 65, 0.14); }
-.alt-rail-item kbd { min-width: 18px; text-align: center; font: 600 11px var(--mono); color: var(--text-2); background: var(--bg-raised); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 3px; line-height: 16px; }
-.alt-rail-item.on kbd { color: var(--accent); border-color: var(--accent); }
-.alt-rail-item .ic { display: grid; }
+/* FM.4 · the Alt notch: hangs from the top edge like a phone's notch (black, rounded below, curved shoulders where it
+   meets the edge); slides down on a hold of Alt, back up when let go, and up out of the way while one of its panes is
+   being dragged (the drop picker's hint sits there). */
+.alt-notch { --notch: #000; --ear: 14px; position: fixed; top: 0; left: 50%; z-index: 120; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 14px 2px; background: var(--notch); border-radius: 0 0 20px 20px; box-shadow: 0 8px 28px rgb(0 0 0 / calc(0.45 * var(--sh))); transform: translate(-50%, 0); animation: alt-notch-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15); transition: transform 0.16s ease-in; }
+.alt-notch.out, .alt-notch.lifted { transform: translate(-50%, calc(-100% - 2px)); }
+@keyframes alt-notch-in { from { transform: translate(-50%, calc(-100% - 2px)); } }
+.alt-notch-ear { position: absolute; top: 0; width: var(--ear); height: var(--ear); pointer-events: none; }
+.alt-notch-ear.l { right: 100%; background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
+.alt-notch-ear.r { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--notch) var(--ear)); }
+@media (prefers-reduced-motion: reduce) { .alt-notch { animation: none; transition: none; } }
+.alt-notch-item { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 5px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; }
+.alt-notch-item:hover { background: rgb(255 255 255 / 0.1); }
+.alt-notch-item:active { cursor: grabbing; }
+.alt-notch-item.on { background: rgba(242, 165, 65, 0.2); }
+.alt-notch-item kbd { min-width: 17px; text-align: center; font: 600 10.5px var(--mono); color: #b8bec7; background: #1a1d22; border: 1px solid #3a3f47; border-bottom-width: 2px; border-radius: 4px; padding: 0 3px; line-height: 15px; }
+.alt-notch-item.on kbd { color: #F2A541; border-color: #F2A541; }
+.alt-notch-item .ic { display: grid; }
 
 /* T.6 · Settings › Layout: the rail's order and shown panes, with the rail as it will look */
 .lay-set { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 22px; align-items: start; }

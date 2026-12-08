@@ -163,7 +163,7 @@ SHELL
 ├─ L   Launcher rail (56px, left)
 │   └─ 0 Board, 1 Library (with the Map), 2 Browser, 3 Reader, 4 Notes, 5 Code, 6 Write, 7 Bibliography, 8 Outputs,
 │      9 Claude, - Calendar (Alt+0…9, Alt+-), by default. A pane's number is its place in the rail, the same everywhere:
-│      rail, pane header, side columns, fill the rest, Alt bar (FM.4)
+│      rail, pane header, side columns, fill the rest, Alt notch (FM.4)
 │      Settings › Look › Rail (T.6): drag to reorder (keys follow), eye to hide (out of the rail and side columns, no key;
 │      the palette still opens it), live preview of the rail, [Reset]; per computer
 │      click → open in focus · shift+click → open beside (halves) · badge → e.g. 3 new from phone
@@ -352,8 +352,10 @@ FM  F11 (leader f)
 ├─ FM.1      pill for 3s: layout name · "F11 to exit"
 ├─ FM.2      split dividers stay; Ctrl+⇧+← → moves between zones
 ├─ FM.3      24px bottom strip: hidden panes; Ctrl+Tab and Ctrl+⇧+V (clipboard history) still work
-├─ FM.4      hold Alt (~¼ s): a slim bar at the left edge with each pane's key and icon, in rail order, the active
-│            one lit; click one or press Alt+key; goes when Alt is let go (a quick Alt+key doesn't flash it)
+├─ FM.4      hold Alt (~¼ s): a notch slides down from the top edge (black, like a phone's notch) with each pane's
+│            key and icon, in rail order, the active one lit; click (shift+click: beside) or press Alt+key; drag a
+│            pane out of it into the drop picker (ST.4) or onto another window (ST.6), as from the rail; it slides
+│            back up when Alt is let go (a quick Alt+key doesn't flash it) and out of the way during a drag
 └─ remembered per saved layout
 ```
 
