@@ -886,9 +886,13 @@ P11
 ├─ P11.2 Card     KEY (e.g. MX-12) · ▲ high · [→ promote] · ☆/★ star · title · type tag · #labels · ☑ 2/5 · ⎇ commits
 │                 · ↗ references · 📱 made on the phone; drag a clipboard-history row onto it → reference + quote
 ├─ P11.3 Detail   beside the columns (wide pane) or instead of them (narrow): title · column · ★ · {Task|Bug|Idea}
-│                 · ▲ High · labels · description (markdown, tick checklists in place) · References (click → back
+│                 · ▲ High · labels · description · References (click → back
 │                 to the source) · Commits · Activity · [Copy] (its key: a card in a note; D32) ·
 │                 [→ Claude] · Delete (to Recently deleted, D32) · right-click a card: Copy · Delete
+│   description   written as it shows, like a note with fewer features: - bullets, - [ ] checkboxes (click to
+│                 tick), 1. lists (Tab / Shift+Tab indent), $inline maths$, [links](url), `inline code`, paper /
+│                 ticket chips; no pictures, maths blocks or whole-line cards. Saved as you go and when you leave it.
+│                 Esc leaves the box (Ctrl+Enter too); the next Esc closes the ticket. Same box in O9 New ticket
 ├─ P11.4 Filter   words, #label, *star, !high
 ├─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)
 │                 moves it to Done once; [+ Link commit] picks from recent commits

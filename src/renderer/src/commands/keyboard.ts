@@ -25,6 +25,14 @@ export function installKeyboard(): () => void {
     if (!key) return
 
     if (key === 'Esc') {
+      // P11.3: a box where Tab indents (a ticket's description) is left with Esc first; the next Esc does the rest
+      const box = (e.target as HTMLElement | null)?.closest?.('[data-esc-blur]')
+      if (box && !document.querySelector('.cm-tooltip-autocomplete')) {
+        e.preventDefault()
+        e.stopPropagation()
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        return
+      }
       if (s.presenting !== null) return useStore.setState({ presenting: null, presentUrl: null })
       if (s.picking) return useStore.setState({ picking: false })
       if (s.overlay) return s.closeOverlay()

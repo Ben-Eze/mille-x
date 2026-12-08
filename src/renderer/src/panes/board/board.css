@@ -120,9 +120,6 @@
   text-transform: uppercase;
 }
 .td-sec .btn, .td-sec .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
-.td-body { font-size: 13px; line-height: 1.55; min-height: 24px; cursor: text; }
-.td-body blockquote { margin: 4px 0; }
-.td-body-edit { min-height: 180px; resize: vertical; font: 12.5px/1.5 var(--mono); padding: 8px 10px; }
 .td-row {
   display: flex;
   align-items: center;

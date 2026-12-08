@@ -1,15 +1,14 @@
 // P11.3 · Ticket detail: title, column, star, type, priority, labels, description (markdown, tick checklists in
 // place), references (click → back to the source), commits (P11.5), copy-as, Claude Code, activity.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { STATUSES, STATUS_LABEL, TYPES, minutesLabel, relTime, ticketAlert, type Ticket, type TicketCommit, type TicketType } from '@shared/tickets'
 import { shortWhen } from '@shared/when'
 import { WhenPicker } from '@/components/WhenPicker'
 import { useStore } from '@/state/store'
-import { api, useData } from '@/state/data'
+import { api } from '@/state/data'
 import { TYPE_COLOUR, copyTicket, deleteTicket, markSeen, moveTo, openRef, sendToClaude, nextWorkLabel, setDeadline, setRemind, snooze, snoozeTomorrow, toggleStar, updateTicket } from '@/state/tickets'
 import { copyTicketKey } from '@/components/SmartChips'
-import { Markdown } from '@/components/Markdown'
-import { smartPaste } from '@/components/smartPaste'
+import { TicketText } from '@/components/TicketText'
 import { IconText } from '@/components/icons'
 import { Menu, Seg } from '@/components/ui'
 
@@ -22,16 +21,14 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
   const toast = useStore.getState().toast
   const [title, setTitle] = useState(t.title)
   const [body, setBody] = useState(t.body)
-  const [editing, setEditing] = useState(false)
+  const typing = useRef(false) // in the description: its text isn't replaced from outside meanwhile
   const [labels, setLabels] = useState(t.labels.join(', '))
   const [recent, setRecent] = useState<TicketCommit[] | null>(null)
-  const data = useData((s) => s.data)
   useEffect(() => {
     setTitle(t.title)
     setLabels(t.labels.join(', '))
-    if (!editing) setBody(t.body)
+    if (!typing.current) setBody(t.body)
   }, [t.key, t.updated])
-  useEffect(() => setEditing(false), [t.key])
 
   const commits = [...t.commits, ...found.filter((c) => !t.commits.some((x) => x.hash === c.hash))].sort((a, b) => b.date.localeCompare(a.date))
   const saveTitle = (): void => {
@@ -42,9 +39,15 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
     if (l.join(',') !== t.labels.join(',')) void updateTicket(t.key, { labels: l })
   }
   const saveBody = (): void => {
-    setEditing(false)
+    typing.current = false
     if (body !== t.body) void updateTicket(t.key, { body })
   }
+  // saved a moment after you stop typing too (a ticked checkbox, a ticket left open), as well as when you leave the box
+  useEffect(() => {
+    if (body === t.body) return
+    const id = setTimeout(() => void updateTicket(t.key, { body }), 800)
+    return () => clearTimeout(id)
+  }, [body])
 
   return (
     <div className={`ticket-detail${full ? ' full' : ''}`} data-spec-id="P11.3">
@@ -74,43 +77,16 @@ export function TicketDetail({ t, found, full, onClose }: { t: Ticket; found: Ti
 
         <div className="td-sec">
           <span>Description</span>
-          <button className="btn sm ghost" onClick={() => (editing ? saveBody() : setEditing(true))}>{editing ? 'Done' : 'Edit'}</button>
+          <span className="muted" style={{ fontSize: 11 }}>- bullets · - [ ] checkboxes · $maths$ · `code` · Tab indents · Esc leaves the box</span>
         </div>
-        {editing ? (
-          <textarea
-            className="fld td-body-edit"
-            autoFocus
+        <div onFocus={() => void (typing.current = true)}>
+          <TicketText
             value={body}
-            onChange={(e) => setBody(e.target.value)}
-            onPaste={(e) => smartPaste(e, setBody)}
+            onChange={setBody}
             onBlur={saveBody}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' || (e.key === 'Enter' && e.ctrlKey)) {
-                e.preventDefault()
-                e.stopPropagation()
-                saveBody()
-              }
-            }}
+            placeholder="No description · write one: - bullets, - [ ] checkboxes, $maths$, [links](url), `code`; paste from a paper or a ticket"
           />
-        ) : (
-          <div className="td-body" onDoubleClick={() => setEditing(true)}>
-            {t.body.trim() ? (
-              <Markdown
-                src={t.body}
-                h={{
-                  citeExists: (k) => !!data?.allItems.some((i) => i.key === k),
-                  onToggleTask: (line) => {
-                    const ls = t.body.split('\n')
-                    ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]'))
-                    void updateTicket(t.key, { body: ls.join('\n') })
-                  }
-                }}
-              />
-            ) : (
-              <span className="muted" style={{ fontSize: 12 }}>No description · double-click to write one (markdown, - [ ] checklists, $maths$; paste from a paper or a ticket)</span>
-            )}
-          </div>
-        )}
+        </div>
 
         <div className="td-sec"><span>References</span><span className="muted" style={{ fontSize: 11 }}>drag a copy from the clipboard history (Ctrl+Shift+V) onto the ticket to add one</span></div>
         {t.refs.length === 0 && <span className="muted" style={{ fontSize: 12 }}>None</span>}

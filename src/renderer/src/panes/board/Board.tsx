@@ -136,7 +136,7 @@ export function Board(): ReactNode {
       const s = useStore.getState()
       if (e.key !== 'Escape' || !s.panes.board.detail || s.overlay || s.layout.focus.active !== 'board') return
       const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return el.blur()
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return el.blur()
       s.setPane('board', { detail: null })
     }
     window.addEventListener('keydown', onKey)
