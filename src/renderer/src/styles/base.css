@@ -669,3 +669,6 @@ body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 .ticket-text { display: flex; padding: 0; overflow: auto; cursor: text; }
 .ticket-text:focus-within { border-color: var(--accent); }
 .ticket-text .cm-editor { min-height: inherit; }
+
+/* a selection being dragged: a small picture of its text */
+.text-drag-ghost { position: fixed; left: -1000px; top: -1000px; max-width: 320px; padding: 4px 8px; border-radius: 6px; background: var(--bg-raised); border: 1px solid var(--line-strong); color: var(--text); font: 12.5px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

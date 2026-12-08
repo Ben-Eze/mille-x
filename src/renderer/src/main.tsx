@@ -26,6 +26,7 @@ import { LinkOut } from './components/LinkOut'
 import { setWebLink } from './components/mdLink'
 import { setEntryNoteDrag } from './components/calendar/CalParts'
 import { installPassageDrag } from './components/passageDrag'
+import { installTextDrag } from './components/textDrag'
 import { eventLink } from './state/calendar'
 
 installErrorHooks()
@@ -33,6 +34,7 @@ registerDefaults()
 installKeyboard()
 installCopyCatch()
 installPassageDrag() // P5.11: a passage dragged from the Reader into a note
+installTextDrag() // selected text drags in notes and text boxes (no macOS hold delay)
 installRefIndex()
 setChipRenderer(renderChip, openSmart)
 setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes
