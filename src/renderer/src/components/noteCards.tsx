@@ -124,7 +124,7 @@ function NoteCard({ title, onDelete }: { title: string; onDelete?: () => void })
       className="nc-wrap"
       data-spec-id="P5.14"
       dangerouslySetInnerHTML={{ __html: noteCardHTML(title) }}
-      onClick={(e) => noteCardClick(e.currentTarget, e)}
+      onClick={(e) => (e.target as HTMLElement).closest('.nc-card') && noteCardClick(e.currentTarget, e)} // on the card itself, not beside it
       onContextMenu={(e) => noteCardMenu(title, e, onDelete)}
     />
   )
