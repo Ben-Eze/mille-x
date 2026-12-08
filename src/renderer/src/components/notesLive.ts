@@ -26,6 +26,7 @@ import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
+import { moveLine } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
 import { useStore } from '@/state/store'
@@ -33,7 +34,7 @@ import { quoteFor, smartFor, ticketFor } from '@/state/clips'
 import { useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
-import { CITE_RE, TICKET_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useTicketMenu } from './SmartChips'
+import { CITE_RE, TICKET_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
 
@@ -191,7 +192,9 @@ class ChipWidget extends WidgetType {
   }
 }
 
-/** P5.12 · a ticket on a line of its own shows as its card (the line is just the key; P5.14: never shown as it). Click: more · Ctrl+click: the board · right-click: Copy, Delete (out of the note, not off the board). */
+/** P5.12 · a ticket on a line of its own shows as its card (the line is just the key; P5.14: never shown as it). Click:
+ *  more · Ctrl+click: the board · drag: move it up or down the note · right-click: Copy, Delete (out of the note, not
+ *  off the board). */
 class TicketCardWidget extends WidgetType {
   constructor(readonly key: string, readonly sig: string) {
     super()
@@ -202,10 +205,14 @@ class TicketCardWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'tc-wrap'
-    wrap.innerHTML = ticketCardHTML(this.key)
+    wrap.innerHTML = ticketCardHTML(this.key, true)
     wrap.addEventListener('mousedown', (e) => {
       const el = wrap.querySelector<HTMLElement>('.tc-card')
-      if (el && e.button === 0) chipClick(el, e)
+      if (!el || e.button !== 0) return
+      // a click opens the card (on release, so a press that moves can drag it instead)
+      e.preventDefault()
+      e.stopPropagation()
+      pressCard(view, wrap, el, e)
     })
     wrap.addEventListener('contextmenu', (e) => {
       e.preventDefault()
@@ -241,6 +248,77 @@ class NoteCardWidget extends WidgetType {
   ignoreEvent(): boolean {
     return true
   }
+}
+
+/** P5.12 · a press on a ticket card: released where it was, it's a click (the card opens); moved a few pixels, it drags
+ *  the card up or down the note: a line shows where it will go, release puts it there (one undo step), Esc cancels. */
+function pressCard(view: EditorView, wrap: HTMLElement, card: HTMLElement, start: MouseEvent): void {
+  let ghost: HTMLElement | null = null
+  let mark: HTMLElement | null = null
+  let gap: number | null = null
+  const place = (x: number, y: number): void => {
+    ghost!.style.left = `${x + 12}px`
+    ghost!.style.top = `${y + 12}px`
+    gap = null
+    mark!.style.display = 'none'
+    const sr = view.scrollDOM.getBoundingClientRect()
+    if (x < sr.left || x > sr.right || y < sr.top || y > sr.bottom) return
+    const doc = view.state.doc
+    const h = y - view.documentTop
+    const blk = view.lineBlockAtHeight(h)
+    const before = h < blk.top + blk.height / 2
+    const g = before ? doc.lineAt(blk.from).number - 1 : doc.lineAt(blk.to).number // the gap above line g (0-based)
+    if (g < doc.lines && inCodeOrMaths(view.state, doc.line(g + 1).from)) return // not inside code or maths
+    gap = g
+    const cr = view.contentDOM.getBoundingClientRect()
+    Object.assign(mark!.style, { display: 'block', left: `${cr.left + 8}px`, top: `${view.documentTop + (before ? blk.top : blk.bottom) - 2}px`, width: `${Math.min(cr.width, 820) - 16}px`, height: '4px' })
+  }
+  const begin = (): void => {
+    useSmartCard.setState({ at: null }) // an open card would stay where the ticket was
+    ghost = document.createElement('div')
+    ghost.className = 'tc-ghost'
+    ghost.appendChild(card.cloneNode(true))
+    mark = document.createElement('div')
+    mark.className = 'millex-img-drop'
+    document.body.append(ghost, mark)
+    wrap.classList.add('dragging')
+    document.body.classList.add('tc-dragging')
+  }
+  const move = (e: MouseEvent): void => {
+    if (!ghost) {
+      if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 5) return
+      begin()
+    }
+    place(e.clientX, e.clientY)
+  }
+  const end = (e: MouseEvent | null): void => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+    window.removeEventListener('keydown', key, true)
+    if (!ghost) {
+      if (e) chipClick(card, e) // never moved: a click
+      return
+    }
+    ghost.remove()
+    mark!.remove()
+    wrap.classList.remove('dragging')
+    document.body.classList.remove('tc-dragging')
+    if (!e || gap === null) return
+    const changes = moveLine(view.state.doc.toString(), view.state.doc.lineAt(view.posAtDOM(wrap)).number - 1, gap)
+    if (!changes) return
+    const set = view.state.changes(changes)
+    view.dispatch({ changes: set, selection: view.state.selection.map(set, 1), userEvent: 'move.line' })
+  }
+  const up = (e: MouseEvent): void => end(e)
+  const key = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    end(null)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+  window.addEventListener('keydown', key, true)
 }
 
 /** Take out the line at `pos` (with its line break). */
