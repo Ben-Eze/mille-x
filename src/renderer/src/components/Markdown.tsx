@@ -228,7 +228,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       push(
         <div key={k} className="md-task" style={{ marginLeft: depthOf(l) * 22 }} onClick={() => h.onToggleTask?.(line)}>
           <span className={`md-box${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
-          <span style={{ textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--muted)' : undefined }}>{inline(l.replace(/^\s*[-*+]\s\[( |x)\]\s*/i, ''), h, k)}</span>
+          <span className={done ? 'md-done' : undefined}>{inline(l.replace(/^\s*[-*+]\s\[( |x)\]\s*/i, ''), h, k)}</span>
         </div>
       )
     } else if (LIST_ITEM.test(l)) {

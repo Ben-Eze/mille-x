@@ -674,7 +674,7 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note), `Ctrl+Alt+1/2/3` make
   the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text); the cursor stays with the
   text, after the `# `.
-- **P5.2 lists:** bullets `-`, tasks `- [ ]`, numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
+- **P5.2 lists:** bullets `-`, tasks `- [ ]` (a ticked one is struck through with a faint line, its text still clear), numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
   numerals take `)` only, so "A. Smith" stays text. `Enter` adds the next item (`2.`, `b)`, `iv)`; later items
   renumber); `Enter` on an empty item ends the list (a nested one steps out a level first). `Tab` nests an item into
   its content column, starting a sub-list `1.` → `a)` → `i)` → `1.`; `Shift+Tab` steps out a level, and at the top

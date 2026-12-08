@@ -1290,7 +1290,8 @@ const liveTheme = EditorView.theme({
     verticalAlign: '-2px', border: '1.5px solid var(--faint)', borderRadius: '4px', fontSize: '10px', fontWeight: '800', color: '#0E1114', cursor: 'pointer'
   },
   '.cm-md-task.on': { backgroundColor: 'var(--task-on)', borderColor: 'var(--task-on)' },
-  '.cm-md-done': { color: 'var(--st-unread)', textDecoration: 'line-through' },
+  // a ticked item: struck through with a faint line, so it still reads
+  '.cm-md-done': { color: 'var(--text-2)', textDecoration: 'line-through', textDecorationColor: 'color-mix(in srgb, currentColor 35%, transparent)', textDecorationThickness: '1px' },
   // P5.12 · quotes: a block with a bar, as in Confluence
   '.cm-md-quote': { borderLeft: '3px solid var(--purple)', backgroundColor: 'rgba(181,156,255,.07)', paddingLeft: '14px !important', paddingRight: '10px !important', color: 'var(--text)' },
   '.cm-md-quote.first': { borderTopRightRadius: '7px', paddingTop: '5px !important', marginTop: '4px' },
