@@ -352,10 +352,10 @@ FM  F11 (leader f)
 ├─ FM.1      pill for 3s: layout name · "F11 to exit"
 ├─ FM.2      split dividers stay; Ctrl+⇧+← → moves between zones
 ├─ FM.3      24px bottom strip: hidden panes; Ctrl+Tab and Ctrl+⇧+V (clipboard history) still work
-├─ FM.4      hold Alt (~¼ s): a notch slides down from the top edge (black, like a phone's notch) with each pane's
-│            key and icon, in rail order, the active one lit; click (shift+click: beside) or press Alt+key; drag a
-│            pane out of it into the drop picker (ST.4) or onto another window (ST.6), as from the rail; it slides
-│            back up when Alt is let go (a quick Alt+key doesn't flash it) and out of the way during a drag
+├─ FM.4      hold Alt (~¼ s): a notch slides in from the left edge (black, a phone's notch on its side) with
+│            each pane's key and icon, in rail order, the active one lit; click (shift+click: beside) or press
+│            Alt+key; drag a pane out of it into the drop picker (ST.4) or onto another window (ST.6), as from the
+│            rail; it slides back out when Alt is let go (a quick Alt+key doesn't flash it) and during a drag
 └─ remembered per saved layout
 ```
 
