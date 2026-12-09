@@ -1242,6 +1242,7 @@ function build(state: EditorState): Built {
 
   // P5.15: a table is always drawn as a table (never its pipes): one block, an atom like the cards
   const tables: [number, number][] = []
+  const maths: [number, number][] = []
   // P5.15.8: the labelled tables' numbers, for the "Table 2" links
   const labels = new Map<string, { n: number; caption: string }>()
   if (!state.facet(inCell) && (text.includes('|') || text.includes('```'))) {
@@ -1300,6 +1301,7 @@ function build(state: EditorState): Built {
       if (ownLines) out.push(Decoration.widget({ widget: new MathWidget(tex, true, true), block: true, side: 1 }).range(b.to))
     } else if (ownLines) {
       out.push(Decoration.replace({ widget: new MathWidget(tex, true), block: true }).range(a.from, b.to))
+      maths.push([a.from, b.to])
     } else if (a.number === b.number) {
       out.push(Decoration.replace({ widget: new MathWidget(tex, true) }).range(from, to))
     }
@@ -1391,7 +1393,7 @@ function build(state: EditorState): Built {
     }
   }
 
-  return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true), tables }
+  return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true), tables, maths }
 }
 
 /** Papers or tickets changed (a title, a status): redraw the chips (P5.12). */
@@ -1443,6 +1445,8 @@ interface Built {
   atoms: DecorationSet
   /** P5.15: the tables' lines (from the header row's start to the last line's end, the comment's included) */
   tables: [number, number][]
+  /** P5.3: maths blocks drawn in place of their lines (↑ / ↓ step into their source, not over them) */
+  maths: [number, number][]
 }
 
 const livePreview = StateField.define<Built>({
@@ -1567,10 +1571,23 @@ function intoTable(view: EditorView, dir: 'up' | 'down' | 'left' | 'right'): boo
   c.enter(back ? 'bottom' : 'top')
   return true
 }
+/** ↑ / ↓ next to a maths block drawn in place of its lines: into its source (its last line from below, its first from
+ *  above), so it opens for editing, rather than over it to the line beyond (it is one piece, like a table). */
+function intoMaths(view: EditorView, down: boolean): boolean {
+  const s = view.state.selection.main
+  if (!s.empty || view.state.selection.ranges.length > 1) return false
+  const line = view.state.doc.lineAt(s.head)
+  const m = view.state.field(livePreview).maths.find(([f, to]) => (down ? f === line.to + 1 : to === line.from - 1))
+  if (!m) return false
+  const next = view.moveVertically(s, down)
+  if (next.head !== s.head && next.head >= line.from && next.head <= line.to) return false // a wrapped line: not yet
+  view.dispatch({ selection: EditorSelection.cursor(down ? m[0] : m[1]), scrollIntoView: true, userEvent: 'select' })
+  return true
+}
 const tableNav = Prec.high(
   keymap.of([
-    { key: 'ArrowUp', run: (v) => intoTable(v, 'up') },
-    { key: 'ArrowDown', run: (v) => intoTable(v, 'down') },
+    { key: 'ArrowUp', run: (v) => intoTable(v, 'up') || intoMaths(v, false) },
+    { key: 'ArrowDown', run: (v) => intoTable(v, 'down') || intoMaths(v, true) },
     { key: 'ArrowLeft', run: (v) => intoTable(v, 'left') },
     { key: 'ArrowRight', run: (v) => intoTable(v, 'right') }
   ])
