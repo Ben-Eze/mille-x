@@ -1981,7 +1981,7 @@ export function insertTable(view: EditorView): boolean {
   return true
 }
 
-/** P5.15.9 · \tickets, \csv: a live table at the cursor (or in place of `from`…`to`); a ticket table's filter is
+/** P5.15.9 · \tab_tickets, \tab_csv: a live table at the cursor (or in place of `from`…`to`); a ticket table's filter is
  *  typed straight away, a file's table is selected. */
 export function insertLiveTable(view: EditorView, kind: T.Live['kind'], arg: string, from?: number, to?: number): boolean {
   if (tableOfCell(view)) return false // not inside a table's cell

@@ -38,14 +38,15 @@ import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useN
 import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink, type TableRefLook } from './noteLinks'
-import { findTables, labelFor, mdFromCells, parseTableRef, refText, tableRefUrl, tableToMd } from '@shared/tables'
+import { cellsFromText, findTables, labelFor, mdFromCells, parseTableRef, refText, tableRefUrl, tableToMd } from '@shared/tables'
 import { TableWidget, activeTable, goToTable, insertLiveTable, insertTable, insertTableMd, noteOf, setTableHost, tableAt, tableOfCell } from './noteTables'
 import { csvList, liveResult, liveSig, onLiveChange } from './liveData'
 import { tableFromClipboard } from './tablePaste'
 export { activeTable, insertTable, tableOfCell }
-/** P5.15.9 · a live table of tickets (its filter typed next), or of a CSV (\csv: pick the file). */
+/** P5.15.9 · a live table of tickets (its filter typed next), or a table from a CSV (\tab_csv: a file in Outputs,
+ *  the clipboard, or any file on the computer). */
 export const insertTicketTable = (v: EditorView): boolean => insertLiveTable(v, 'tickets', 'status:open')
-export const insertCsvTable = (v: EditorView): boolean => pickNext('\\csv ')(v)
+export const insertCsvTable = (v: EditorView): boolean => pickNext('\\tab_csv ')(v)
 
 // ------------------------------------------------------------------ language
 
@@ -1540,7 +1541,7 @@ const liveTheme = EditorView.theme({
   '.cm-md-math .katex': { fontSize: '1.08em' },
   '.cm-md-math-block': { cursor: 'text', padding: '6px 0', overflowX: 'auto', overflowY: 'hidden' },
   '.cm-md-math-block .katex-display': { margin: '0' },
-  '.cm-md-math-block.preview': { opacity: '0.75', borderLeft: '2px solid var(--line-strong)', paddingLeft: '10px', margin: '2px 0 6px' }
+  '.cm-md-math-block.preview': { opacity: '0.75', borderLeft: '2px solid var(--line-strong)', padding: '8px 0 12px 10px' }, // padding, not margin: CM doesn't count a block widget's margins, so ↑ / ↓ would land on the wrong line
 })
 
 /** P5.15.3 · the cursor reaching a table from the text goes into its top or bottom row: ↓ on the line above it, ↑ on
@@ -1860,8 +1861,8 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'italic', detail: '_italic_', run: toggleItalic },
   { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
   { name: 'table', detail: '▦ table… (pick its size)', run: (v) => insertTable(v) },
-  { name: 'tickets', detail: '▦ a live table of tickets (a filter)', run: (v) => insertLiveTable(v, 'tickets', 'status:open') },
-  { name: 'csv', detail: '▦ a live table from a CSV in Outputs…', run: pickNext('\\csv ') },
+  { name: 'tab_csv', detail: '▦ a table from a CSV…', run: pickNext('\\tab_csv ') },
+  { name: 'tab_tickets', detail: '▦ a live table of tickets (a filter)', run: (v) => insertLiveTable(v, 'tickets', 'status:open') },
   { name: 'imglatex', detail: 'image → LaTeX…', run: () => (void import('@/commands/registry').then((m) => m.run('notes.imgLatex', 'key')), true) },
   { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) },
   { name: 'now', detail: 'date and time', run: (v) => insertText(new Date().toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))(v) },
@@ -1873,6 +1874,32 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'cite', detail: '@ a paper from your library', run: pickNext('@') },
   { name: 'newticket', detail: 'new ticket… (from this line)', run: () => (void import('@/commands/registry').then((m) => m.run('board.new', 'key')), true) }
 ]
+
+/** P5.15.9 · \tab_csv › Paste: the CSV (or cells) on the clipboard as an ordinary table, in place of `from`…`to`; and a
+ *  reminder that pasting it straight into the note does the same. */
+async function pasteCsvTable(view: EditorView, from: number, to: number): Promise<void> {
+  view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(from), userEvent: 'input.complete' })
+  const clip = ((await api<string>('clipboard:read').catch(() => '')) ?? '').replace(/\r/g, '')
+  const tb = clip.trim() ? cellsFromText(clip) : null
+  const toast = useStore.getState().toast
+  if (!tb || (tb.cells.length < 2 && (tb.cells[0]?.length ?? 0) < 2)) return void toast('No table on the clipboard', 'info')
+  const taken = tb.table?.label && findTables(view.state.doc.toString().split('\n')).some((x) => x.table.label === tb.table!.label)
+  const md = tb.table ? tableToMd(taken ? { ...tb.table, label: undefined } : tb.table) : mdFromCells(tb.cells)
+  const at = view.state.selection.main.from
+  insertTableMd(view, md, at, at, 'input.paste')
+  view.focus()
+  toast('Next time, just paste it into the note: Ctrl+V', 'info')
+}
+
+/** P5.15.9 · \tab_csv › Other file…: pick a CSV anywhere on the computer; a live table of it. */
+async function pickCsvFile(view: EditorView, from: number, to: number): Promise<void> {
+  view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(from), userEvent: 'input.complete' })
+  const p = await api<string | null>('tables:csvPick').catch(() => null)
+  view.focus()
+  if (!p) return
+  const at = view.state.selection.main.from
+  insertLiveTable(view, 'csv', p, at, at)
+}
 
 /** Put `text` in and open the completions that follow it (\ticket → the tickets, [[ → the notes, @ → the library). */
 function pickNext(text: string): (v: EditorView) => boolean {
@@ -1977,22 +2004,27 @@ function inCodeOrMaths(state: EditorState, pos: number): boolean {
 
 /** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
 export function slashCompletions(ctx: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> {
-  // P5.15.9 · \csv …: a CSV in the project's outputs (or the path typed), as a live table
-  const csv = ctx.matchBefore(/\\csv [^\n]*/i)
+  // P5.15.9 · \tab_csv …: a CSV in the project's outputs (or the path typed) as a live table; the CSV on the clipboard;
+  // or any file on the computer (live too)
+  const csv = ctx.matchBefore(/\\tab_csv [^\n]*/i)
   if (csv && (csv.from === 0 || /\s/.test(ctx.state.sliceDoc(csv.from - 1, csv.from))) && !inCodeOrMaths(ctx.state, csv.from)) {
-    const typed = csv.text.slice(5).trim()
+    const typed = csv.text.slice(9).trim()
     return csvList().then((paths) => {
       const list = [...paths.filter((p) => !typed || p.toLowerCase().includes(typed.toLowerCase())), ...(typed && !paths.includes(typed) ? [typed] : [])]
+      const files: Completion[] = list.map((p, i) => ({
+        label: `\\tab_csv ${p}`,
+        displayLabel: p,
+        boost: 99 - i / 1000,
+        apply: (view: EditorView, _c: Completion, from: number, to: number) => void insertLiveTable(view, 'csv', p, from, to)
+      }))
       return {
         from: csv.from,
         filter: false,
-        options: list.map((p, i) => ({
-          label: `\\csv ${p}`,
-          displayLabel: p,
-          detail: !paths.length ? 'no CSV in Outputs yet' : undefined,
-          boost: -i / 1000,
-          apply: (view: EditorView, _c: Completion, from: number, to: number) => void insertLiveTable(view, 'csv', p, from, to)
-        }))
+        options: [
+          ...files,
+          { label: '\\tab_csv ⎘', displayLabel: 'Paste', detail: 'Ctrl+V', boost: -1, apply: (view: EditorView, _c: Completion, from: number, to: number) => void pasteCsvTable(view, from, to) },
+          { label: '\\tab_csv …', displayLabel: 'Other file…', boost: -2, apply: (view: EditorView, _c: Completion, from: number, to: number) => void pickCsvFile(view, from, to) }
+        ]
       }
     })
   }
@@ -2002,13 +2034,13 @@ export function slashCompletions(ctx: CompletionContext): CompletionResult | nul
     if (/^\\ref/i.test(pick.text)) return { from: pick.from, options: tableRefList(ctx) }
     return { from: pick.from, options: pickList(/^\\ticket/i.test(pick.text) ? 'ticket' : 'event') }
   }
-  const m = ctx.matchBefore(/\\[a-z0-9]*/i)
+  const m = ctx.matchBefore(/\\[a-z0-9_]*/i)
   if (!m) return null
   if (m.from > 0 && !/\s/.test(ctx.state.sliceDoc(m.from - 1, m.from))) return null
   if (inCodeOrMaths(ctx.state, m.from)) return null
   return {
     from: m.from,
-    validFor: /^\\[a-z0-9]*$/i,
+    validFor: /^\\[a-z0-9_]*$/i,
     // an alias (\link) shows as the command it stands for (\url)
     options: SLASH.flatMap((c) =>
       [c.name, ...(c.aliases ?? [])].map((name) => ({

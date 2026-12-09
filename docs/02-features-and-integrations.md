@@ -299,7 +299,7 @@ Easy wins may be pulled earlier (quick capture, download catch).
   sort=C:desc align=l,,r` (the comment's settings), then ```` ``` ````. `findTables()` reads them with the pipe tables
   (so they're numbered and linked alike); `shared/liveTables.ts` fills in the rows (the ticket filter, CSV / TSV with
   the separator guessed); `components/liveData.ts` reads a CSV through `tables:csv` (main, `outputs.ts`: the text
-  only when its time changed) every 2 s while a table shows it, and `tables:csvList` lists Outputs' CSVs for `\csv`.
+  only when its time changed) every 2 s while a table shows it, `tables:csvList` lists Outputs' CSVs for `\tab_csv`, and `tables:csvPick` opens the file dialog for Other file….
   The editor draws a live table with the same widget in a read-only mode (its cells select, never type); Freeze
   writes the rows out as a pipe table. Status columns (`status=B`), merged cells (`merge=A2:B3`, D5: in the comment,
   so the rows stay plain GFM and losing the comment loses only the merge) and a live table's sort (`sort=C:desc`)

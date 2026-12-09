@@ -456,7 +456,7 @@ export function registerDefaults(): void {
     { id: 'notes.table', title: 'Notes: table… (pick its size)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+T'], leader: 'n t', spec: 'P5.15.2', run: fmt((v) => NL.insertTable(v) || (S().toast('A table can’t go inside a table', 'info'), false)) },
     // P5.15.9: live tables (their rows from the tickets or a file)
     { id: 'notes.ticketTable', title: 'Notes: a live table of tickets', group: 'Pane keys', spec: 'P5.15.9', run: fmt((v) => NL.insertTicketTable(v)) },
-    { id: 'notes.csvTable', title: 'Notes: a live table from a CSV…', group: 'Pane keys', spec: 'P5.15.9', run: fmt((v) => NL.insertCsvTable(v)) }
+    { id: 'notes.csvTable', title: 'Notes: a table from a CSV…', group: 'Pane keys', spec: 'P5.15.9', run: fmt((v) => NL.insertCsvTable(v)) }
   )
   // P5.15.3 / P5.15.5: while a table's cell (or a block of cells) is being edited; Ctrl+Alt+arrows snap panes elsewhere
   const inTable = (): boolean => !!NL.activeTable()

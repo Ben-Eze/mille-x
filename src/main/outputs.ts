@@ -2,7 +2,8 @@
 // Maths is rendered as MathML (KaTeX), which Chromium displays natively, so outputs work offline with no CSS bundle.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative } from 'node:path'
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { quiet } from './quiet'
 import katex from 'katex'
 import type { Item } from '@shared/types'
 import { readMathBlock } from '@shared/mathBlock'
@@ -211,6 +212,21 @@ export function registerOutputs(): void {
     }
   })
   ipcMain.handle('tables:csvList', () => csvFiles())
+  // P5.15.9 · \tab_csv › Other file…: a CSV anywhere; in the project folder it's kept as a path from there (so it
+  // follows the project to another computer), elsewhere as the full path. --hidden: no dialog (MILLEX_PICK_CSV stands in)
+  ipcMain.handle('tables:csvPick', async (e) => {
+    let f: string | undefined
+    if (quiet) f = process.env.MILLEX_PICK_CSV || undefined
+    else {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = { title: 'A table from a CSV', filters: [{ name: 'CSV', extensions: ['csv', 'tsv'] }], properties: ['openFile' as const] }
+      const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+      f = r.canceled ? undefined : r.filePaths[0]
+    }
+    if (!f) return null
+    const rel = relative(projectDir(), f)
+    return (rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : f).split('\\').join('/')
+  })
   ipcMain.handle('outputs:fromNote', (_e, note: string) => {
     const d = D.projectData()
     const md = D.readNote(d.project.slug, note)
