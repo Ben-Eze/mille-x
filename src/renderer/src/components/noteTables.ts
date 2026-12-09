@@ -1939,8 +1939,21 @@ export function pickTableSize(view: EditorView, put: (rows: number, cols: number
   }
   const off = (e: MouseEvent): void => void (!p.contains(e.target as Node) && done(false))
   set(rows, cols)
-  Object.assign(p.style, { position: 'fixed', zIndex: '95', left: `${Math.max(6, Math.min((head?.left ?? 200) - 6, window.innerWidth - 200))}px`, top: `${(head?.bottom ?? 200) + 6}px` })
+  Object.assign(p.style, { position: 'fixed', zIndex: '95', left: '0px', top: '0px', visibility: 'hidden' })
   document.body.append(p)
+  // Fully on screen: under the cursor, or above it when there isn't room below; clamped sideways
+  const { width: w, height: h } = p.getBoundingClientRect()
+  const W = window.innerWidth
+  const H = window.innerHeight
+  const x = head?.left ?? 200
+  const below = (head?.bottom ?? 200) + 6
+  const above = (head?.top ?? 200) - 6 - h
+  const y = below + h <= H - 6 || above < 6 ? below : above
+  Object.assign(p.style, {
+    left: `${Math.max(6, Math.min(x - 6, W - w - 6))}px`,
+    top: `${Math.max(6, Math.min(y, H - h - 6))}px`,
+    visibility: '',
+  })
   window.addEventListener('keydown', key, true)
   window.addEventListener('mousedown', off, true)
 }
