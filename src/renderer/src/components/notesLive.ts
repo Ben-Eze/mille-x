@@ -1594,6 +1594,12 @@ const tableNav = Prec.high(
 )
 const tableEnter = [
   tableNav,
+  // a note that starts with a table gets room above it for the table's bar (and its caption stays clear of it)
+  EditorView.editorAttributes.compute([livePreview], (s): Record<string, string> => {
+    const t = s.field(livePreview).tables[0]
+    // (a caption line still being typed above it is text of its own: it counts as the table's)
+    return t && /^\s*(Table:[^\n]*\n\s*)?$/.test(s.doc.sliceString(0, t[0])) ? { class: 'cm-table-top' } : {}
+  }),
   EditorView.updateListener.of((u) => {
     if (!u.selectionSet || document.activeElement !== u.view.contentDOM) return
     const s = u.state.selection.main
