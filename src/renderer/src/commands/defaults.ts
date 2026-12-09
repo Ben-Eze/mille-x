@@ -453,7 +453,10 @@ export function registerDefaults(): void {
     { id: 'notes.imgApart', title: 'Notes: picture onto its own line', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+J'], spec: 'P5.8', when: inNote, run: fmt((v) => NL.imageApart(v) || (S().toast('Put the cursor on a picture in a row', 'info'), false)) },
     { id: 'notes.h0', title: 'Notes: plain text (no heading)', group: 'Pane keys', keys: ['Ctrl+Alt+0'], spec: 'P5.2', when: inNote, run: fmt((v) => NL.setHeading(v, 0)) },
     // P5.15: a table (\table and the toolbar do the same: pick its size)
-    { id: 'notes.table', title: 'Notes: table… (pick its size)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+T'], leader: 'n t', spec: 'P5.15.2', run: fmt((v) => NL.insertTable(v) || (S().toast('A table can’t go inside a table', 'info'), false)) }
+    { id: 'notes.table', title: 'Notes: table… (pick its size)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+T'], leader: 'n t', spec: 'P5.15.2', run: fmt((v) => NL.insertTable(v) || (S().toast('A table can’t go inside a table', 'info'), false)) },
+    // P5.15.9: live tables (their rows from the tickets or a file)
+    { id: 'notes.ticketTable', title: 'Notes: a live table of tickets', group: 'Pane keys', spec: 'P5.15.9', run: fmt((v) => NL.insertTicketTable(v)) },
+    { id: 'notes.csvTable', title: 'Notes: a live table from a CSV…', group: 'Pane keys', spec: 'P5.15.9', run: fmt((v) => NL.insertCsvTable(v)) }
   )
   // P5.15.3 / P5.15.5: while a table's cell (or a block of cells) is being edited; Ctrl+Alt+arrows snap panes elsewhere
   const inTable = (): boolean => !!NL.activeTable()
@@ -488,7 +491,11 @@ export function registerDefaults(): void {
     { id: 'table.copyLatex', title: 'Table: copy as LaTeX', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+L'], spec: 'P5.15.6', when: inTable, run: tb((t) => t.copyLatex()) },
     { id: 'table.caption', title: 'Table: caption and label', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+C'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.focusCaption()) },
     { id: 'table.copyRef', title: 'Table: copy a link to it (Table 2)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+K'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.copyRef()) },
-    { id: 'table.toWrite', title: 'Table: put it into the paper (Write)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+W'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.toWrite()) }
+    { id: 'table.toWrite', title: 'Table: put it into the paper (Write)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+W'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.toWrite()) },
+    { id: 'table.sort', title: 'Table: sort by the column (A → Z, Z → A)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+O'], spec: 'P5.15.9', when: inTable, run: tb((t) => t.cycleSort()) },
+    { id: 'table.merge', title: 'Table: merge the cells selected / split the cell', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+M'], spec: 'P5.15.9', when: inTable, run: tb((t) => t.mergeOrSplit()) },
+    { id: 'table.statusCol', title: 'Table: status column on / off', group: 'Pane keys', spec: 'P5.15.9', when: inTable, run: tb((t) => t.toggleStatusCol()) },
+    { id: 'table.freeze', title: 'Table: freeze a live table (an ordinary table)', group: 'Pane keys', spec: 'P5.15.9', when: inTable, run: tb((t) => t.freeze()) }
   )
 
   // P10.6.7: the Stage editor (while focus is in it; the canvas is an iframe that forwards its keys here)

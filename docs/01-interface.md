@@ -722,11 +722,27 @@ P5
 │                  label · Copy as LaTeX carries \caption and \label · put it into the paper: drag the bar's LaTeX
 │                  button onto Write, or ⋯ › Put into the paper (Ctrl+Alt+Shift+W): the LaTeX goes in at Overleaf's
 │                  cursor (and is copied) · the linked copy in the paper (T33): left out for now
-│   P5.15.9 Live    a ticket table from a query (status editable in place) and a table from a CSV in Outputs
-│                  (refreshes; Freeze makes it an ordinary table) · click a header to sort · grips to drag rows and
-│                  columns · merge and split cells · tables in ticket descriptions · on the phone, read-only
-│   built so far: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks), P5.15.8 (feat/p5-tables-paper);
-│                  P5.15.9 comes next
+│   P5.15.9 Live    a live table: its rows come from elsewhere and stay current. \tickets: the tickets matching a
+│                  filter (the box at the bar's start: words, #label, status:todo,doing, status:open, -status:done,
+│                  type:bug, *star, !high), Key · Title · Status · Labels by default (⋯: Type, Deadline, Updated,
+│                  Created), in board order; its Status pills move the ticket (as on the board); a key opens its
+│                  card. \csv: a CSV or TSV from Outputs (or any path), read again when the file changes (a long one:
+│                  the first 300 rows, the line under it says how many); a missing file says so. A live table keeps
+│                  its looks (style, alignment, widths, sig figs, best, total, caption, label) but its cells aren't
+│                  typed in: they're selected and copied. Freeze (bar, ⋯): an ordinary table with the rows it shows
+│                  (Ctrl+Z: live again)
+│                  sort: the heading's arrow (on hover) or Ctrl+Alt+Shift+O: A → Z, then Z → A (statuses in board
+│                  order, numbers as numbers, words 2 before 10). An ordinary table has its rows put in order (one
+│                  Ctrl+Z); a live table keeps the sort as a setting (A → Z, Z → A, as it comes)
+│                  status column (⋯ › Status column): its cells are pills, Backlog · To do · Doing · Done in the
+│                  tickets' colours; click one to pick another. Written as the words, so the file still reads
+│                  merge (a block selected, Ctrl+Alt+Shift+M or ⋯ › Merge cells): one cell, the texts kept a line each;
+│                  on a merged cell the same key splits it. Tab and the arrows step past it; rows and columns
+│                  inserted inside grow it; a row moved out of it, or a sort, splits it. LaTeX: \multicolumn and
+│                  \multirow. Stored in the comment under the table (D5): `merge=A2:B3`
+│                  tables in ticket descriptions (P11.3) as in notes; the phone shows tables read-only (later)
+│   built: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks), P5.15.8 (feat/p5-tables-paper),
+│                  P5.15.9 (feat/p5-tables-live). Not built: the linked copy in the paper (T33), the phone
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
@@ -745,7 +761,7 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note), `Ctrl+Alt+1/2/3` make
   the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text); the cursor stays with the
   text, after the `# `.
-- **P5.2 lists:** bullets `-`, tasks `- [ ]` (a ticked one is struck through with a faint line, its text still clear), numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
+- **P5.2 lists:** bullets `-`, tasks `- [ ]` (also `1. [ ]`, or a box at a line's start: `[ ] x`, `[] x`; a ticked one is struck through with a faint line, its text still clear), numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
   numerals take `)` only, so "A. Smith" stays text. `Enter` adds the next item (`2.`, `b)`, `iv)`; later items
   renumber); `Enter` on an empty item ends the list (a nested one steps out a level first). `Tab` nests an item into
   its content column, starting a sub-list `1.` → `a)` → `i)` → `1.`; `Shift+Tab` steps out a level, and at the top
@@ -969,7 +985,7 @@ P11
 │                 [→ Claude] · Delete (to Recently deleted, D32) · right-click a card: Copy · Delete
 │   description   written as it shows, like a note with fewer features: - bullets, - [ ] checkboxes (click to
 │                 tick), 1. lists (Tab / Shift+Tab indent), $inline maths$, [links](url), `inline code`, paper /
-│                 ticket chips; no pictures, maths blocks or whole-line cards. Saved as you go and when you leave it.
+│                 ticket chips, tables (P5.15, live ones too); no pictures, maths blocks or whole-line cards. Saved as you go and when you leave it.
 │                 Esc leaves the box (Ctrl+Enter too); the next Esc closes the ticket. Same box in O9 New ticket
 ├─ P11.4 Filter   words, #label, *star, !high
 ├─ P11.5 Commits  any commit in the project's code folders mentioning KEY is listed; "fixes KEY" (closes, resolves)

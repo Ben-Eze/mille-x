@@ -301,7 +301,7 @@ export function Notes(): ReactNode {
                 resolveImg: imgUrl,
                 onCite: (k) => { const it = data?.allItems.find((i) => i.key === k); if (it) openItem(it, { beside: true }) },
                 onLink: (t) => { const n = notes.find((x) => x.title === t); if (n) set({ note: n.name }); else void create(t) },
-                onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) },
+                onToggleTask: (line) => { const ls = text.split('\n'); ls[line] = ls[line].replace(/\[( |x)?\]/i, (m) => (m.toLowerCase() === '[x]' ? '[ ]' : '[x]')); write(ls.join('\n')) },
                 onDeleteLine: (line) => { const ls = text.split('\n'); ls.splice(line, 1); write(ls.join('\n')) }
               }}
             />

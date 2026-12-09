@@ -16,6 +16,22 @@ import { cellsFromClipboard } from './tablePaste'
 import { api } from '@/state/data'
 import { useStore } from '@/state/store'
 import { copySuffix, typeOf } from '@/panes/registry'
+import { STATUS_COLOUR, STATUS_LABEL, type TicketStatus } from '@shared/tickets'
+import { moveTo, ticketByKey } from '@/state/tickets'
+import { watchCsv } from './liveData'
+import { DEFAULT_TICKET_COLS, TICKET_COLS } from '@shared/liveTables'
+
+/** P5.15.9 · a live table: where its rows come from, and what working them out found. */
+export interface LiveInfo {
+  live: T.Live
+  /** tickets: each row's ticket ('' for the heading row) */
+  keys?: string[]
+  /** tickets: the columns' names (key, title, status …) */
+  columns?: string[]
+  /** rows not drawn (a long file) */
+  more: number
+  error?: string
+}
 
 type Place = 'start' | 'end' | 'all' | { x: number; y: number }
 interface Cell {
@@ -49,7 +65,7 @@ let resumeCap: { view: EditorView; from: number; label: boolean; caret: number; 
 
 export class TableWidget extends WidgetType {
   /** `num`: its number down the note (P5.15.8), 0 when it has no caption or label */
-  constructor(readonly src: string, readonly table: T.Table, readonly sig: string, readonly num = 0) {
+  constructor(readonly src: string, readonly table: T.Table, readonly sig: string, readonly num = 0, readonly live?: LiveInfo) {
     super()
   }
   eq(o: TableWidget): boolean {
@@ -80,6 +96,14 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 /** Figure spaces (as wide as a digit) after a number, so the points line up down its column. */
 const figPad = (n: number): string => (n > 0 ? `<span class="tb-pad">${'\u2007'.repeat(n)}</span>` : '')
 const STYLE_ICON: Record<T.Style, IconName> = { grid: 'tgrid', paper: 'tpaper', plain: 'tplain' }
+/** P5.15.9 · a status cell: a pill in the status's colour (a word that isn't a status: a grey one). */
+const pillHTML = (text: string): string => {
+  const st = T.statusOfText(text)
+  if (!text.trim()) return '<span class="tb-pill empty" title="Pick a status">·</span>'
+  return `<span class="tb-pill${st ? ` s-${st}` : ''}" style="--pill:${st ? STATUS_COLOUR[st] : '#7D8794'}" title="Click: change">${esc(st ? STATUS_LABEL[st] : text)}</span>`
+}
+/** A heading's sort arrow (P5.15.9): ↑ A to Z, ↓ Z to A. */
+const sortHTML = (dir: T.SortDir | null, on: boolean): string => `<span class="tb-sort${on ? ' on' : ''}" title="Sort by this column">${iconSvg(dir === 'desc' ? 'down' : 'up', 11)}</span>`
 const ctlOf = (dom: HTMLElement): TableCtl | undefined => (dom as unknown as Record<symbol, TableCtl>)[CTL]
 
 /** The table drawn at `from` in `view` (just after a change drew it). */
@@ -98,6 +122,9 @@ export class TableCtl {
   private drop: HTMLDivElement
   private bar: HTMLDivElement
   private barBtns: Record<string, HTMLButtonElement> = {}
+  /** P5.15.9: a live table's source (the ticket filter, the file), typed into at the bar's start */
+  private srcIn!: HTMLInputElement
+  private srcBox!: HTMLSpanElement
   private sink: HTMLTextAreaElement
   /** P5.15.8: the caption above it ("Table 2. …"; typed into while the table is edited) and its label */
   private cap: HTMLDivElement
@@ -170,6 +197,7 @@ export class TableCtl {
     this.cap.append(this.capN, this.capText, this.capIn, lab)
     dom.append(this.bar, this.cap, this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
     view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true })
+    this.watch()
     this.render()
     this.wire()
     live.add(this)
@@ -209,13 +237,15 @@ export class TableCtl {
     }
     this.cell?.destroy()
     this.cell = null
+    this.watching?.off()
+    this.watching = null
     this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
     live.delete(this)
     if (focused === this) focused = null
   }
 
   editing(): boolean {
-    return !!(this.cellFocused() || this.capFocused() || (this.sel && document.activeElement === this.sink))
+    return !!(this.cellFocused() || this.capFocused() || document.activeElement === this.srcIn || (this.sel && document.activeElement === this.sink))
   }
   /** The caption or the label is being typed (P5.15.8). */
   capFocused(): boolean {
@@ -243,7 +273,8 @@ export class TableCtl {
   commit(next: T.Table, userEvent = 'input.table', then?: (c: TableCtl) => void, extra: { from: number; to: number; insert: string }[] = []): void {
     const r = this.range()
     if (!r) return
-    const md = T.tableToMd(next)
+    // a live table is written as its block: its source and settings, never its rows (P5.15.9)
+    const md = this.w.live ? T.liveToMd(next, this.w.live.live) : T.tableToMd(next)
     const old = this.view.state.sliceDoc(r[0], r[1])
     if (md !== old || extra.length) {
       let p = 0
@@ -260,7 +291,18 @@ export class TableCtl {
   setWidget(w: TableWidget): void {
     this.w = w
     this.t = w.table
+    this.watch()
     this.render()
+  }
+
+  /** P5.15.9 · a live table from a file: the file is checked for changes while the table is drawn. */
+  private watching: { path: string; off: () => void } | null = null
+  private watch(): void {
+    const lv = this.w.live
+    const path = lv?.live.kind === 'csv' ? lv.live.arg.trim() : ''
+    if (this.watching?.path === path) return
+    this.watching?.off()
+    this.watching = path ? { path, off: watchCsv(path) } : null
   }
 
   // ---------------------------------------------------------------- drawing
@@ -271,8 +313,9 @@ export class TableCtl {
     const hr = T.headerRow(t)
     const hc = T.headerCol(t)
     const L = (this.L = T.looks(t))
-    const shape = `${t.rows.length}x${n}|${hr}|${hc}|${L.foot ? 1 : 0}`
+    const shape = `${t.rows.length}x${n}|${hr}|${hc}|${L.foot ? 1 : 0}|${t.meta.merge ?? ''}`
     const num = L.num
+    const lv = this.w.live
     if (shape !== this.shape) {
       // a new shape: draw it again (the cell being edited moves into its new place)
       const ed = this.cell && this.active ? this.cell.dom.parentElement : null
@@ -293,23 +336,38 @@ export class TableCtl {
         const tr = this.tableEl.createTFoot().insertRow()
         for (let c = 0; c < n; c++) tr.append(document.createElement('td'))
       }
+      // P5.15.9: a merged block is its top left cell, spanning; the cells inside it aren't drawn
+      L.span.forEach((row, r) =>
+        row.forEach((sp, c) => {
+          const td = this.tds[r][c]
+          td.rowSpan = sp?.rs ?? 1
+          td.colSpan = sp?.cs ?? 1
+          td.style.display = sp ? '' : 'none'
+        })
+      )
       this.shape = shape
       if (ed && this.active) {
-        this.active = { r: Math.min(this.active.r, t.rows.length - 1), c: Math.min(this.active.c, n - 1) }
+        this.active = T.anchorOf(t, Math.min(this.active.r, t.rows.length - 1), Math.min(this.active.c, n - 1))
         const td = this.tds[this.active.r][this.active.c]
         td.classList.add('editing')
         td.append(ed)
         if (had) this.cell?.focus() // moving it lost the focus (an undo that changed the table's shape)
       }
     }
+    // a column made wider (or narrower) by dragging its border: its width is set on its first cell of its own
+    const widthRow = Array.from({ length: n }, (_, c) => L.span.findIndex((row) => row[c]?.cs === 1))
+    const sort = lv ? T.sortOf(t) : null
     t.rows.forEach((row, r) =>
       row.forEach((text, c) => {
         const td = this.tds[r][c]
-        const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
-        td.className = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : '', td.classList.contains('editing') ? 'editing' : '', this.inSel(r, c) ? 'sel' : ''].filter(Boolean).join(' ')
-        // a column made wider (or narrower) by dragging its border: its width is set on the first row
-        td.style.width = r === 0 && L.widths[c] ? `${L.widths[c]}px` : ''
-        td.style.maxWidth = r === 0 && L.widths[c] ? 'none' : ''
+        if (!L.span[r][c]) return
+        const head = r === 0 && hr
+        const a = t.align[c] ?? (num[c] && !head ? 'r' : null)
+        const st = L.status[c] && !head
+        const col = lv?.columns?.[c]
+        td.className = [a ? `al-${a}` : '', num[c] && !head ? 'num' : '', st ? 'tb-st' : '', col ? `tb-col-${col}` : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : '', td.classList.contains('editing') ? 'editing' : '', this.inSel(r, c) ? 'sel' : ''].filter(Boolean).join(' ')
+        td.style.width = r === widthRow[c] && L.widths[c] ? `${L.widths[c]}px` : ''
+        td.style.maxWidth = r === widthRow[c] && L.widths[c] ? 'none' : ''
         if (this.active && this.active.r === r && this.active.c === c && this.cell) {
           // the cell being edited: its editor follows the note (an undo, a change made elsewhere); not when it only
           // differs by what writing the table drops (a space typed at its end, before the next word)
@@ -321,17 +379,21 @@ export class TableCtl {
           }
           return
         }
-        // what it shows: its text, a number rounded to the table's significant figures, padded to line up the points
+        // what it shows: its text, a number rounded to the table's significant figures, padded to line up the points;
+        // a status as its pill (P5.15.9); a heading its sort arrow
         const shown = L.shown[r][c]
-        const key = `${shown}|${L.pad[r][c]}`
+        const arrow = head && t.rows.length > 2 ? (sort?.c === c ? sortHTML(sort.dir, true) : sortHTML(lv ? null : T.sortedBy(t, c) === 'asc' ? 'desc' : null, false)) : ''
+        const key = `${shown}|${L.pad[r][c]}|${st}|${arrow}`
         if (td.dataset.src !== key || td.dataset.sig !== this.w.sig) {
           td.dataset.src = key
           td.dataset.sig = this.w.sig
-          td.innerHTML = (host ? host.cellHTML(shown) : esc(shown)) + figPad(L.pad[r][c])
+          td.innerHTML = (st ? pillHTML(shown) : (host ? host.cellHTML(shown) : esc(shown)) + figPad(L.pad[r][c])) + arrow
         }
       })
     )
     this.tableEl.className = `tb style-${L.style}`
+    this.dom.classList.toggle('live', !!lv)
+    this.dom.classList.toggle('live-tickets', lv?.live.kind === 'tickets')
     if (L.foot && this.tableEl.tFoot) {
       const f = L.foot
       ;[...this.tableEl.tFoot.rows[0].cells].forEach((td, c) => {
@@ -393,8 +455,12 @@ export class TableCtl {
     const b = this.sel && T.norm(this.sel)
     const st = b ? T.stats(T.block(this.t, b)) : null
     const fmt = (v: number): string => (Math.abs(v) >= 1e6 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(3) : String(Math.round(v * 1000) / 1000))
-    this.status.textContent = b ? `${b.r1 - b.r0 + 1} × ${b.c1 - b.c0 + 1}${st ? ` · Σ ${fmt(st.sum)} · mean ${fmt(st.mean)}` : ''}` : ''
-    this.status.style.display = b ? '' : 'none'
+    // P5.15.9: under a live table, what it couldn't show (its file can't be read; a long file's other rows)
+    const lv = this.w.live
+    const note = lv?.error ? lv.error : lv?.more ? `${(this.t.rows.length - 1).toLocaleString()} of ${(this.t.rows.length - 1 + lv.more).toLocaleString()} rows` : ''
+    this.status.textContent = b ? `${b.r1 - b.r0 + 1} × ${b.c1 - b.c0 + 1}${st ? ` · Σ ${fmt(st.sum)} · mean ${fmt(st.mean)}` : ''}` : note
+    this.status.classList.toggle('warn', !b && !!lv?.error)
+    this.status.style.display = b || note ? '' : 'none'
   }
 
   // ---------------------------------------------------------------- the cell being edited
@@ -402,6 +468,10 @@ export class TableCtl {
   openCell(r: number, c: number, place: Place = 'end'): void {
     r = Math.max(0, Math.min(r, this.t.rows.length - 1))
     c = Math.max(0, Math.min(c, T.cols(this.t) - 1))
+    // inside a merged block: its top left cell (P5.15.9)
+    ;({ r, c } = T.anchorOf(this.t, r, c))
+    // a live table's cells come from elsewhere: they're selected, not typed in (P5.15.9)
+    if (this.w.live) return this.selectBlock({ r0: r, c0: c, r1: r, c1: c })
     this.closeCell()
     this.setSel(null)
     const td = this.tds[r][c]
@@ -501,6 +571,19 @@ export class TableCtl {
     }
     const cur = (): Cell => this.active ?? { r: 0, c: 0 }
     const n = (): number => T.cols(this.t)
+    // P5.15.9: the cell being edited may be a merged block: step past all of it
+    const size = (): { rs: number; cs: number } => this.L.span[cur().r]?.[cur().c] ?? { rs: 1, cs: 1 }
+    /** The next cell drawn in reading order after (r, c) (the cells inside merged blocks aren't). */
+    const next = (r: number, c: number): Cell => {
+      for (;;) {
+        c++
+        if (c >= n()) {
+          c = 0
+          r++
+        }
+        if (r >= this.t.rows.length || this.L.span[r]?.[c]) return { r, c }
+      }
+    }
     const extend = (dr: number, dc: number): boolean => {
       const { r, c } = cur()
       const r1 = Math.max(0, Math.min(this.t.rows.length - 1, r + dr))
@@ -510,15 +593,15 @@ export class TableCtl {
     }
     return Prec.highest(
       keymap.of([
-        { key: 'Tab', run: () => { const { r, c } = cur(); c + 1 < n() ? this.go(r, c + 1, 'all') : this.go(r + 1, 0, 'all', true); return true } },
+        { key: 'Tab', run: () => { const to = next(cur().r, cur().c + size().cs - 1); this.go(to.r, to.c, 'all', true); return true } },
         { key: 'Shift-Tab', run: () => { const { r, c } = cur(); if (c > 0) this.go(r, c - 1, 'all'); else if (r > 0) this.go(r - 1, n() - 1, 'all'); return true } },
-        { key: 'Enter', run: () => { const { r, c } = cur(); this.go(r + 1, c, 'all', true); return true } },
+        { key: 'Enter', run: () => { const { r, c } = cur(); this.go(r + size().rs, c, 'all', true); return true } },
         { key: 'Shift-Enter', run: (v) => { v.dispatch(v.state.replaceSelection('\n'), { userEvent: 'input' }); return true } },
         { key: 'Escape', run: () => (this.leave('down'), true) },
         { key: 'ArrowUp', run: (v) => { if (!v.state.selection.main.empty || !at(v, 'up')) return false; const { r, c } = cur(); this.go(r - 1, c, 'end'); return true } },
-        { key: 'ArrowDown', run: (v) => { if (!v.state.selection.main.empty || !at(v, 'down')) return false; const { r, c } = cur(); this.go(r + 1, c, 'end'); return true } },
+        { key: 'ArrowDown', run: (v) => { if (!v.state.selection.main.empty || !at(v, 'down')) return false; const { r, c } = cur(); this.go(r + size().rs, c, 'end'); return true } },
         { key: 'ArrowLeft', run: (v) => { const s = v.state.selection.main; if (!s.empty || s.head > 0) return false; const { r, c } = cur(); if (c > 0) this.go(r, c - 1, 'end'); else this.go(r - 1, n() - 1, 'end'); return true } },
-        { key: 'ArrowRight', run: (v) => { const s = v.state.selection.main; if (!s.empty || s.head < v.state.doc.length) return false; const { r, c } = cur(); if (c + 1 < n()) this.go(r, c + 1, 'start'); else this.go(r + 1, 0, 'start'); return true } },
+        { key: 'ArrowRight', run: (v) => { const s = v.state.selection.main; if (!s.empty || s.head < v.state.doc.length) return false; const to = next(cur().r, cur().c + size().cs - 1); this.go(to.r, to.c, 'start'); return true } },
         // past the cell's edge, Shift+arrows select cells
         { key: 'Shift-ArrowUp', run: (v) => at(v, 'up') && v.state.selection.main.head === 0 ? extend(-1, 0) : false },
         { key: 'Shift-ArrowDown', run: (v) => at(v, 'down') && v.state.selection.main.head === v.state.doc.length ? extend(1, 0) : false },
@@ -575,7 +658,7 @@ export class TableCtl {
       this.openCell(clampR(s.r1 + d[0]), clampC(s.c1 + d[1]), 'end')
     } else if ((k === 'Backspace' || k === 'Delete') && !mod) {
       stop()
-      this.commit(T.clearBlock(this.t, s), 'delete', () => this.selectBlock(s))
+      if (!this.w.live) this.commit(T.clearBlock(this.t, s), 'delete', () => this.selectBlock(s))
     } else if (k === 'Escape') {
       stop()
       this.leave('down')
@@ -605,7 +688,7 @@ export class TableCtl {
   private onSinkInput(): void {
     const s = this.sel
     const text = this.sink.value
-    if (!s || this.sink.selectionStart !== this.sink.selectionEnd || !text.trim()) return
+    if (!s || this.w.live || this.sink.selectionStart !== this.sink.selectionEnd || !text.trim()) return
     const b = T.norm(s)
     const typed = text.slice(-1)
     this.commit(T.setCell(this.t, b.r0, b.c0, typed), 'input.type', () => this.openCell(b.r0, b.c0, 'end'))
@@ -619,12 +702,13 @@ export class TableCtl {
     e.clipboardData.setData('text/plain', T.toTSV(cells))
     e.clipboardData.setData('text/html', T.toHTML(cells, b.r0 === 0 && T.headerRow(this.t)))
     e.clipboardData.setData('text/millex-table', T.mdFromCells(cells))
-    if (cut) this.commit(T.clearBlock(this.t, this.sel), 'delete.cut', () => this.selectBlock(this.sel))
+    if (cut && !this.w.live) this.commit(T.clearBlock(this.t, this.sel), 'delete.cut', () => this.selectBlock(this.sel))
   }
 
   /** Paste cells (from Excel, a web page, CSV, markdown, LaTeX) at the cell or the block's top left. Text that isn't
    *  cells goes into the cell as usual. */
   private onPaste(e: ClipboardEvent): void {
+    if (this.w.live) return e.preventDefault()
     const cells = cellsFromClipboard(e.clipboardData)
     const at = this.sel ? { r: T.norm(this.sel).r0, c: T.norm(this.sel).c0 } : this.active
     if (!at) return
@@ -683,6 +767,10 @@ export class TableCtl {
       // a ticked box in a drawn cell ticks; a chip opens its card (on release); Ctrl+click on a link opens it
       const el = e.target as HTMLElement
       e.preventDefault()
+      // P5.15.9: a heading's arrow sorts by its column; a status pill picks another status
+      if (el.closest('.tb-sort')) return this.cycleSort(at.c)
+      const pill = el.closest<HTMLElement>('.tb-pill')
+      if (pill && !e.shiftKey) return this.pickStatus(at, pill)
       if (el.closest('.tb-task')) return this.toggleTask(at)
       const chip = el.closest<HTMLElement>('.sc-chip, a')
       if (chip && !e.shiftKey) {
@@ -748,13 +836,14 @@ export class TableCtl {
     this.sink.addEventListener('cut', (e) => this.onCopy(e, true))
     this.sink.addEventListener('paste', (e) => this.onPaste(e))
     this.wireCaption()
+    this.wireSource()
     this.sink.addEventListener('blur', () => {
       // clicking elsewhere ends the block selection
       setTimeout(() => {
         if (document.querySelector('.tb-menu')) return // its menu is open
         if (document.activeElement !== this.sink && !this.cell) {
           this.setSel(null)
-          if (!this.active) this.dom.classList.remove('editing')
+          if (!this.active && !this.dom.contains(document.activeElement)) this.dom.classList.remove('editing')
         }
       })
     })
@@ -774,14 +863,16 @@ export class TableCtl {
   }
 
   private toggleTask(at: Cell): void {
+    if (this.w.live) return
     const text = this.t.rows[at.r][at.c]
-    const next = text.replace(/^\s*\[( |x|X)\]/, (_m, x: string) => (x === ' ' ? '[x]' : '[ ]'))
+    const next = text.replace(/^\s*\[( |x|X)?\]/, (_m, x?: string) => (!x || x === ' ' ? '[x]' : '[ ]'))
     if (next !== text) this.commit(T.setCell(this.t, at.r, at.c, next), 'input')
   }
 
   private hoverPlus(e: MouseEvent): void {
     if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip') || (e.buttons & 1)) return
     this.hoverGrip(e)
+    if (this.w.live) return this.hidePlus()
     const tb = this.tableEl.getBoundingClientRect()
     const wr = this.dom.getBoundingClientRect()
     const x = e.clientX
@@ -797,8 +888,8 @@ export class TableCtl {
     }
     // the strip above the table: columns
     if (y < tb.top + 8 && y > tb.top - 18 && x > tb.left - near && x < tb.right + near) {
-      const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
-      const edges = [cells[0]?.getBoundingClientRect().left ?? tb.left, ...cells.map((c) => c.getBoundingClientRect().right)]
+      const ce = this.colEdges()
+      const edges = [ce[0]?.left ?? tb.left, ...ce.map((c) => c.right)]
       const i = edges.findIndex((b) => Math.abs(b - x) <= near)
       if (i >= 0) return this.showPlus({ kind: 'col', at: i }, edges[i] - wr.left - 8, tb.top - wr.top - 9)
     }
@@ -809,9 +900,29 @@ export class TableCtl {
     if (this.dom.classList.contains('md-table')) return null
     const tb = this.tableEl.getBoundingClientRect()
     if (e.clientY < tb.top || e.clientY > tb.bottom) return null
-    const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
-    for (let c = 0; c < cells.length; c++) if (Math.abs(e.clientX - cells[c].getBoundingClientRect().right) <= 4) return c
+    const ce = this.colEdges()
+    for (let c = 0; c < ce.length; c++) if (Math.abs(e.clientX - ce[c].right) <= 4) return c
     return null
+  }
+  /** P5.15.9 · the cell that sets column c's width: its first cell of its own (not inside a block merged across
+   *  columns), else the top left of the block it's in. */
+  private colCell(c: number): HTMLTableCellElement {
+    const r = this.L.span.findIndex((row) => row[c]?.cs === 1)
+    if (r >= 0) return this.tds[r][c]
+    const a = T.anchorOf(this.t, 0, c)
+    return this.tds[a.r][a.c]
+  }
+  /** Each column's left and right edges on screen (merged blocks span several columns). */
+  private colEdges(): { left: number; right: number }[] {
+    return Array.from({ length: T.cols(this.t) }, (_, c) => {
+      const td = this.colCell(c)
+      const b = td.getBoundingClientRect()
+      if (td.colSpan <= 1) return { left: b.left, right: b.right }
+      // every cell of it is inside a block merged across columns: share the block's width out
+      const a = T.anchorOf(this.t, 0, c)
+      const w = b.width / td.colSpan
+      return { left: b.left + (c - a.c) * w, right: b.left + (c - a.c + 1) * w }
+    })
   }
   /** Drag a column's border to make it wider or narrower; a double-click fits it to its content again. */
   private pressBorder(e: MouseEvent, c: number): void {
@@ -821,7 +932,7 @@ export class TableCtl {
       return this.keep(T.setWidth(this.t, c, null))
     }
     this.lastEdge = { c, at: now }
-    const head = this.tableEl.rows[0].cells[c]
+    const head = this.colCell(c)
     const w0 = head.getBoundingClientRect().width
     const x0 = e.clientX
     let w = w0
@@ -859,11 +970,11 @@ export class TableCtl {
       }
     }
     if (y < tb.top && y > tb.top - 16 && x > tb.left && x < tb.right) {
-      const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
-      const i = cells.findIndex((c) => { const b = c.getBoundingClientRect(); return x > b.left + 6 && x < b.right - 6 })
+      const ce = this.colEdges()
+      const i = ce.findIndex((b) => x > b.left + 6 && x < b.right - 6)
       if (i >= 0) {
-        const b = cells[i].getBoundingClientRect()
-        return this.showGrip({ kind: 'col', at: i }, b.left - wr.left + b.width / 2 - 9, tb.top - wr.top - 15, 'grip-col')
+        const b = ce[i]
+        return this.showGrip({ kind: 'col', at: i }, (b.left + b.right) / 2 - wr.left - 9, tb.top - wr.top - 15, 'grip-col')
       }
     }
     this.hideGrip()
@@ -903,6 +1014,7 @@ export class TableCtl {
       return this.selectLines(kind, Math.min(kind === 'row' ? b.r0 : b.c0, g.at), Math.max(kind === 'row' ? b.r1 : b.c1, g.at))
     }
     const [a, b] = this.gripSpan(kind, g.at)
+    if (this.w.live) return this.selectLines(kind, a, b)
     const sx = e.clientX
     const sy = e.clientY
     let dragging = false
@@ -912,8 +1024,8 @@ export class TableCtl {
         const rows = [...this.tableEl.rows].map((r) => r.getBoundingClientRect())
         return [rows[0].top, ...rows.map((r) => r.bottom)]
       }
-      const cells = [...this.tableEl.rows[0].cells].map((c) => c.getBoundingClientRect())
-      return [cells[0].left, ...cells.map((c) => c.right)]
+      const ce = this.colEdges()
+      return [ce[0].left, ...ce.map((c) => c.right)]
     }
     const move = (m: MouseEvent): void => {
       if (!dragging) {
@@ -992,6 +1104,7 @@ export class TableCtl {
 
   /** Insert as many rows (columns) as are selected; a block selected stays a block: the new rows are selected. */
   insertRow(below: boolean): void {
+    if (this.w.live) return
     const [r0, r1] = this.rows()
     const n = r1 - r0 + 1
     const at = below ? r1 + 1 : Math.max(r0, T.headerRow(this.t) ? 1 : 0)
@@ -1000,6 +1113,7 @@ export class TableCtl {
     this.commit(T.insertRows(this.t, at, n), 'input.table', (t) => (block ? t.selectLines('row', at, at + n - 1) : t.openCell(at, c, 'start')))
   }
   insertCol(right: boolean): void {
+    if (this.w.live) return
     const [c0, c1] = this.colsSel()
     const n = c1 - c0 + 1
     const at = right ? c1 + 1 : c0
@@ -1010,7 +1124,7 @@ export class TableCtl {
   /** Empty the selected cells (Backspace on a block). */
   clear(): void {
     const s = this.sel
-    if (s) this.commit(T.clearBlock(this.t, s), 'delete', (t) => t.selectBlock(s))
+    if (s && !this.w.live) this.commit(T.clearBlock(this.t, s), 'delete', (t) => t.selectBlock(s))
   }
   /** How many rows, columns and cells the commands act on. */
   span(): { rows: number; cols: number; cells: number } {
@@ -1027,6 +1141,7 @@ export class TableCtl {
     else if (a) this.openCell(a.r, a.c, 'end')
   }
   deleteRows(): void {
+    if (this.w.live) return
     const [r0, r1] = this.rows()
     if (r1 - r0 + 1 >= this.t.rows.length) return this.deleteTable()
     let t = this.t
@@ -1035,6 +1150,7 @@ export class TableCtl {
     this.commit(t, 'delete', () => this.openCell(Math.min(r0, t.rows.length - 1), c, 'end'))
   }
   deleteCols(): void {
+    if (this.w.live) return
     const [c0, c1] = this.colsSel()
     if (c1 - c0 + 1 >= T.cols(this.t)) return this.deleteTable()
     let t = this.t
@@ -1058,6 +1174,7 @@ export class TableCtl {
   }
   /** Ctrl+Alt+↑↓ move the row, Ctrl+Alt+←→ the column (with the cell being edited). */
   move(dr: number, dc: number): void {
+    if (this.w.live) return
     if (this.sel) {
       const b = T.norm(this.sel)
       const res = dr ? T.moveRows(this.t, b.r0, b.r1, dr < 0 ? b.r0 - 1 : b.r1 + 2) : T.moveCols(this.t, b.c0, b.c1, dc < 0 ? b.c0 - 1 : b.c1 + 2)
@@ -1083,6 +1200,7 @@ export class TableCtl {
     this.keep(t)
   }
   toggleHeaderRow(): void {
+    if (this.w.live) return // a live table always has its heading row
     this.keep(T.setMeta(this.t, 'header', T.headerRow(this.t) ? 'off' : ''))
   }
   toggleHeaderCol(): void {
@@ -1093,6 +1211,106 @@ export class TableCtl {
     const a = this.active
     const s = this.sel
     this.commit(t, 'input.table', (c) => (a ? c.openCell(a.r, a.c, 'end') : s ? c.selectBlock(s) : undefined))
+  }
+
+  // ---------------------------------------------------------------- sort, status, merge, live (P5.15.9)
+
+  /** The heading's arrow, Ctrl+Alt+Shift+O: sort by the column, A to Z, then Z to A. A live table keeps its sort as
+   *  a setting (A to Z, Z to A, then as it comes); an ordinary table has its rows put in order (one Ctrl+Z). */
+  cycleSort(c = this.here().c): void {
+    if (this.w.live) {
+      const cur = T.sortOf(this.t)
+      const next: { c: number; dir: T.SortDir } | null = cur?.c !== c ? { c, dir: 'asc' } : cur.dir === 'asc' ? { c, dir: 'desc' } : null
+      return this.keep(T.setSort(this.t, next))
+    }
+    this.sort(c, T.sortedBy(this.t, c) === 'asc' ? 'desc' : 'asc')
+  }
+  sort(c: number, dir: T.SortDir | null): void {
+    if (this.w.live) return this.keep(T.setSort(this.t, dir ? { c, dir } : null))
+    if (dir) this.keep(T.sortRows(this.t, c, dir))
+  }
+
+  /** A status column (its cells drawn as pills: Backlog, To do, Doing, Done), on or off for the columns selected. */
+  toggleStatusCol(): void {
+    if (this.w.live) return
+    const [c0, c1] = this.colsSel()
+    const on = !this.L.status[c0]
+    let t = this.t
+    for (let c = c0; c <= c1; c++) t = T.setStatusCol(t, c, on)
+    this.keep(t)
+  }
+  /** A status pill clicked: pick another status. In a live ticket table, the ticket moves (as on the board). */
+  pickStatus(at: Cell, el: HTMLElement): void {
+    const key = this.w.live?.keys?.[at.r]
+    if (this.w.live && !key) return
+    if (!this.w.live) this.selectBlock({ r0: at.r, c0: at.c, r1: at.r, c1: at.c })
+    const cur = T.statusOfText(this.t.rows[at.r][at.c])
+    const b = el.getBoundingClientRect()
+    menuKit(this, b.left, b.bottom + 4, 'P5.15.9', (k) => {
+      for (const st of T.STATUSES) {
+        k.item(null, STATUS_LABEL[st], null, () => this.setStatus(at, st, key), cur === st ? 'on' : '')
+        const dot = k.m.lastElementChild!.firstElementChild as HTMLElement
+        dot.className = 'tb-dot'
+        dot.style.background = STATUS_COLOUR[st]
+      }
+    })
+  }
+  private setStatus(at: Cell, st: TicketStatus, key?: string): void {
+    if (key) {
+      const tk = ticketByKey(key)
+      if (tk) void moveTo(tk, st)
+      return
+    }
+    if (this.w.live) return
+    this.commit(T.setCell(this.t, at.r, at.c, T.statusText(st)), 'input', (c) => c.selectBlock({ r0: at.r, c0: at.c, r1: at.r, c1: at.c }))
+  }
+
+  /** Ctrl+Alt+Shift+M: merge the cells selected into one; on a merged cell, split it again. */
+  mergeOrSplit(): void {
+    if (this.w.live) return
+    const b = this.sel && T.norm(this.sel)
+    if (b && (b.r0 !== b.r1 || b.c0 !== b.c1)) return this.commit(T.mergeCells(this.t, b), 'input.table', (c) => c.openCell(b.r0, b.c0, 'end'))
+    const { r, c } = this.here()
+    if (T.mergeAt(this.t, r, c)) this.commit(T.splitCell(this.t, r, c), 'input.table', (t) => t.openCell(r, c, 'end'))
+  }
+  /** What the menu offers here: merge (a block selected) or split (a merged cell), else nothing. */
+  mergeState(): 'merge' | 'split' | null {
+    if (this.w.live) return null
+    const b = this.sel && T.norm(this.sel)
+    if (b && (b.r0 !== b.r1 || b.c0 !== b.c1)) return 'merge'
+    const { r, c } = this.here()
+    return T.mergeAt(this.t, r, c) ? 'split' : null
+  }
+
+  /** A live table's source or columns changed (the filter, the file, which columns). */
+  setLive(patch: Partial<T.Live>): void {
+    const lv = this.w.live
+    const r = this.range()
+    if (!lv || !r) return
+    const md = T.liveToMd(this.t, { ...lv.live, ...patch })
+    if (md === this.view.state.sliceDoc(r[0], r[1])) return
+    this.view.dispatch({ changes: { from: r[0], to: r[1], insert: md }, userEvent: 'input.table' })
+  }
+  /** Freeze a live table: an ordinary table with the rows it shows now (it stops following; Ctrl+Z: live again). */
+  freeze(): void {
+    const r = this.range()
+    if (!this.w.live || !r) return
+    const t: T.Table = { ...this.t, rows: this.t.rows.map((x) => [...x]), align: [...this.t.align], meta: { ...this.t.meta } }
+    delete t.meta.sort
+    this.closeCell()
+    this.setSel(null)
+    this.view.dispatch({ changes: { from: r[0], to: r[1], insert: T.tableToMd(t) }, userEvent: 'input.table', scrollIntoView: true })
+    tableAt(this.view, r[0])?.openCell(1, 0, 'end')
+    useStore.getState().toast('Frozen: an ordinary table now · Ctrl+Z makes it live again', 'ok')
+  }
+  /** Type a live table's filter (tickets) or file (CSV): the box at the start of its bar. */
+  focusSource(): void {
+    this.closeCell()
+    this.setSel(null)
+    focused = this
+    this.dom.classList.add('editing')
+    this.srcIn.focus()
+    this.srcIn.select()
   }
 
   // ---------------------------------------------------------------- looks (P5.15.7)
@@ -1110,6 +1328,7 @@ export class TableCtl {
     this.setStyle(T.STYLES[(T.STYLES.indexOf(this.L.style) + 1) % T.STYLES.length])
   }
   colour(col: T.Colour | null): void {
+    if (this.w.live) return // its rows come and go: a colour wouldn't stay on its row
     this.keep(T.setColour(this.t, this.target(), col))
   }
   /** Bold the lowest / highest number in the selected columns (null: neither). */
@@ -1218,6 +1437,33 @@ export class TableCtl {
       e.stopPropagation()
     })
     this.labIn.addEventListener('blur', () => setTimeout(() => this.dom.isConnected && document.activeElement !== this.labIn && this.renameLabel(this.labIn.value)))
+  }
+
+  /** P5.15.9 · the source box: Enter (or leaving it) applies what's typed; Esc puts it back; ↓ goes to the rows. */
+  private wireSource(): void {
+    const box = this.srcIn
+    box.addEventListener('focus', () => {
+      this.dom.classList.add('editing')
+      focused = this
+    })
+    box.addEventListener('input', () => (box.size = Math.max(12, Math.min(48, box.value.length + 2))))
+    box.addEventListener('keydown', (e) => {
+      const k = e.key
+      if (k === 'Enter' || k === 'ArrowDown') {
+        this.setLive({ arg: box.value.trim() })
+        const from = this.range()?.[0]
+        setTimeout(() => (from !== undefined ? tableAt(this.view, from) ?? this : this).openCell(1, 0))
+      } else if (k === 'Escape') {
+        box.value = this.w.live?.live.arg ?? ''
+        this.leave('down')
+      } else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) {
+        if (k.toLowerCase() === 'y' || e.shiftKey) redo(this.view)
+        else undo(this.view)
+      } else return
+      e.preventDefault()
+      e.stopPropagation()
+    })
+    box.addEventListener('blur', () => setTimeout(() => this.dom.isConnected && document.activeElement !== box && this.w.live && box.value.trim() !== this.w.live.live.arg && this.setLive({ arg: box.value.trim() })))
   }
 
   /** The labels of the note's tables (but `except`). */
@@ -1362,6 +1608,14 @@ export class TableCtl {
       this.barBtns[id] = b
     }
     const gap = (): void => void bar.append(Object.assign(document.createElement('span'), { className: 'tb-bar-sep' }))
+    // P5.15.9: a live table's source: the tickets' filter, or the file
+    this.srcBox = document.createElement('span')
+    this.srcBox.className = 'tb-src'
+    this.srcIn = document.createElement('input')
+    this.srcIn.spellcheck = false
+    this.srcIn.setAttribute('aria-label', 'Source')
+    this.srcBox.append(document.createElement('span'), this.srcIn)
+    bar.append(this.srcBox)
     btn('cap', 'captions', 'Caption and label', 'table.caption', () => this.focusCaption())
     gap()
     btn('head', 'headrow', 'Header row', 'table.headerRow', () => this.toggleHeaderRow())
@@ -1379,6 +1633,7 @@ export class TableCtl {
     gap()
     btn('tex', 'overleaf', 'Copy as LaTeX · drag onto Write to put it in the paper', 'table.copyLatex', (b) => b.dataset.dragged || this.copyLatex())
     this.barBtns.tex.addEventListener('mousedown', (e) => this.pressTex(e))
+    btn('freeze', 'pin', 'Freeze: an ordinary table with these rows (it stops following)', 'table.freeze', () => this.freeze())
     btn('more', 'more', 'More', null, (b) => {
       const r = b.getBoundingClientRect()
       openTableMenu(this, r.left, r.bottom + 4)
@@ -1404,6 +1659,22 @@ export class TableCtl {
     B.sig.innerHTML = `<span class="tb-bar-t">${sig ? `${sig} sf` : 'sf'}</span>`
     B.sig.classList.toggle('on', !!sig)
     B.total.classList.toggle('on', !!T.totalOf(t))
+    // P5.15.9: a live table: its source first; nothing that would change its rows (they come from elsewhere)
+    const lv = this.w.live
+    this.srcBox.style.display = lv ? '' : 'none'
+    if (lv) {
+      this.srcBox.dataset.kind = lv.live.kind
+      this.srcBox.title = lv.live.kind === 'tickets' ? 'The tickets shown: words, #label, status:todo,doing (status:open), type:bug, *star, !high' : 'The file (from the project folder, e.g. outputs/run/results.csv)'
+      const icon = this.srcBox.firstElementChild as HTMLElement
+      if (icon.dataset.kind !== lv.live.kind) {
+        icon.dataset.kind = lv.live.kind
+        icon.innerHTML = iconSvg(lv.live.kind === 'tickets' ? 'funnel' : 'folder', 13)
+      }
+      if (document.activeElement !== this.srcIn) this.srcIn.value = lv.live.arg
+      this.srcIn.size = Math.max(12, Math.min(48, this.srcIn.value.length + 2))
+    }
+    for (const k of ['head', 'colour']) B[k].style.display = lv ? 'none' : ''
+    B.freeze.style.display = lv ? '' : 'none'
     for (const b of Object.values(B)) {
       // the key, read when drawn (the user may have changed it)
       const k = b.dataset.cmd ? keysFor(b.dataset.cmd)[0] : undefined
@@ -1537,6 +1808,37 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
     rowBtn(align, iconSvg(icon, 15), title, () => c.align(a)).classList.toggle('on', c.t.align[c.here().c] === a)
   }
   sep()
+  const lv = c.w.live
+  const col = c.here().c
+  // P5.15.9: sort by this column
+  const sorted = lv ? T.sortOf(c.t) : null
+  item('up', 'Sort A → Z', 'table.sort', () => c.sort(col, 'asc'), sorted?.c === col && sorted.dir === 'asc' ? 'on' : '')
+  item('down', 'Sort Z → A', null, () => c.sort(col, 'desc'), sorted?.c === col && sorted.dir === 'desc' ? 'on' : '')
+  if (sorted) item(null, 'As it comes', null, () => c.sort(col, null))
+  sep()
+  if (lv) {
+    // a live table: which columns (tickets), Freeze; nothing that would change its rows
+    if (lv.live.kind === 'tickets') {
+      const have = lv.columns ?? DEFAULT_TICKET_COLS
+      for (const [k, name] of Object.entries(TICKET_COLS)) {
+        const on = have.includes(k)
+        item(on ? 'tasks' : null, name, null, () => c.setLive({ columns: on ? have.filter((x) => x !== k) : [...have, k] }))
+      }
+      sep()
+    }
+    item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
+    item('captions', c.t.caption ? 'Caption and label' : 'Add a caption', 'table.caption', () => c.focusCaption())
+    item(lv.live.kind === 'tickets' ? 'funnel' : 'folder', lv.live.kind === 'tickets' ? 'Which tickets…' : 'Which file…', null, () => c.focusSource())
+    item('pin', 'Freeze (an ordinary table)', 'table.freeze', () => c.freeze())
+    sep()
+    item('link', 'Copy a link to this table', 'table.copyRef', () => c.copyRef())
+    item('send', 'Put into the paper (Write)', 'table.toWrite', () => c.toWrite())
+    item('overleaf', 'Copy table as LaTeX', 'table.copyLatex', () => c.copyLatex())
+    item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
+    sep()
+    item('bin', 'Delete table', 'table.delete', () => c.deleteTable(), 'bad')
+    return
+  }
   const n = c.span()
   const rows = n.rows > 1 ? `${n.rows} rows` : 'row'
   const cols = n.cols > 1 ? `${n.cols} columns` : 'column'
@@ -1554,10 +1856,15 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
   if (c.sel) {
     item('copy', `Copy ${n.cells} cells`, null, () => void api('clipboard:write', c.selectedTSV()))
     item('eraser', `Clear ${n.cells} cells`, null, () => c.clear())
-    sep()
   }
+  // P5.15.9: merge the cells selected, or split a merged one
+  const ms = c.mergeState()
+  if (ms === 'merge') item('table', `Merge ${n.cells} cells`, 'table.merge', () => c.mergeOrSplit())
+  if (ms === 'split') item('table', 'Split the cell', 'table.merge', () => c.mergeOrSplit())
+  if (c.sel || ms) sep()
   item(T.headerRow(c.t) ? 'tasks' : null, 'Header row', 'table.headerRow', () => c.toggleHeaderRow())
   item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
+  if (colCmds) item(c.L.status[col] ? 'tasks' : 'status', n.cols > 1 ? 'Status columns' : 'Status column', 'table.statusCol', () => c.toggleStatusCol())
   if (T.widthsOf(c.t).some((w) => w)) item(null, 'Fit the columns to their content', null, () => c.fitColumns())
   item('captions', c.t.caption ? 'Caption and label' : 'Add a caption', 'table.caption', () => c.focusCaption())
   sep()
@@ -1671,6 +1978,19 @@ export function insertTable(view: EditorView): boolean {
     const at = insertTableMd(view, T.tableToMd(T.emptyTable(rows, cols)), r.from, r.to)
     tableAt(view, at)?.openCell(0, 0, 'start')
   })
+  return true
+}
+
+/** P5.15.9 · \tickets, \csv: a live table at the cursor (or in place of `from`…`to`); a ticket table's filter is
+ *  typed straight away, a file's table is selected. */
+export function insertLiveTable(view: EditorView, kind: T.Live['kind'], arg: string, from?: number, to?: number): boolean {
+  if (tableOfCell(view)) return false // not inside a table's cell
+  const r = view.state.selection.main
+  const md = T.liveToMd({ rows: [], align: [], meta: {} }, { kind, arg, columns: null, align: [] })
+  const at = insertTableMd(view, md, from ?? r.from, to ?? r.to)
+  const c = tableAt(view, at)
+  if (kind === 'tickets') c?.focusSource()
+  else c?.selectBlock({ r0: 0, c0: 0, r1: 0, c1: 0 })
   return true
 }
 

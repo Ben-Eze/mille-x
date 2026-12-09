@@ -6,6 +6,13 @@
 // A caption and label (P5.15.8) are pandoc's line above it: `Table: Error per model. {#tab:sweep}` (then a blank line).
 // A cell's line breaks are written <br>, its pipes \|. Writing lines the pipes up, so the file reads as a table in any
 // editor. Pure (no DOM): the editor, the preview, the phone and the tests share it.
+// P5.15.9 · a live table is a fenced block holding where its rows come from, never the rows (so it stays current):
+//   ```tickets #l96 status:open           ← the tickets matching a filter (as the board's, plus status: / type:)
+//   ```csv outputs/l96/results.csv        ← a CSV (or TSV) file, read again when it changes
+//   columns: key title status             ← optional (tickets): which columns, in order
+//   table: style=paper sort=C:desc        ← optional: the same settings as a table's comment
+//   ```
+import { STATUSES, STATUS_LABEL, type TicketStatus } from './tickets'
 
 export type Align = 'l' | 'c' | 'r' | null
 
@@ -80,7 +87,22 @@ export interface TableAt {
   table: Table
   /** P5.15.8: its number down the note (tables with a caption or a label are numbered, as in LaTeX), else 0 */
   n: number
+  /** P5.15.9: a live table (its rows are filled in from the source; `table.rows` is empty here) */
+  live?: Live
 }
+
+/** P5.15.9 · where a live table's rows come from. */
+export interface Live {
+  kind: 'tickets' | 'csv'
+  /** the filter (tickets) or the file's path (csv) */
+  arg: string
+  /** the columns asked for (tickets), else null: the default ones */
+  columns: string[] | null
+  /** each column's alignment, as written (`align=l,,r`) */
+  align: Align[]
+}
+const LIVE_FENCE = /^\s*```(tickets|csv)(?:[ \t]+(.*?))?[ \t]*$/
+const FENCE_END = /^\s*```\s*$/
 
 /** Every table in `lines` (none inside a ``` fence or a $$ block). A table is a pipe row, then a delimiter row with as
  *  many cells, then pipe rows; a `<!-- table: … -->` line straight under it belongs to it. */
@@ -92,6 +114,36 @@ export function findTables(lines: string[]): TableAt[] {
   let after = 0 // the first line the table before didn't take
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
+    // P5.15.9: a live table (a ```tickets or ```csv block that is closed)
+    const lv = !fence ? LIVE_FENCE.exec(l) : null
+    if (lv) {
+      let j = i + 1
+      while (j < lines.length && !FENCE_END.test(lines[j])) j++
+      if (j < lines.length) {
+        const live: Live = { kind: lv[1] as Live['kind'], arg: (lv[2] ?? '').trim(), columns: null, align: [] }
+        let meta: Record<string, string> = {}
+        for (const b of lines.slice(i + 1, j)) {
+          const m = /^\s*(columns|table)\s*:\s*(.*)$/i.exec(b)
+          if (m && m[1].toLowerCase() === 'columns') live.columns = m[2].split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase())
+          else if (m) meta = parseMeta(m[2])
+        }
+        if (meta.align !== undefined) {
+          live.align = meta.align.split(',').map((a): Align => (a === 'l' || a === 'c' || a === 'r' ? a : null))
+          delete meta.align
+        }
+        const table: Table = { rows: [], align: [], meta }
+        const above = captionAbove(lines, i, after)
+        if (above >= 0) {
+          const c = CAPTION.exec(lines[above])!
+          if (c[1]) table.caption = c[1]
+          if (c[2]) table.label = c[2]
+        }
+        out.push({ first: above >= 0 ? above : i, head: i, last: j, table, n: table.caption || table.label ? ++numbered : 0, live })
+        i = j
+        after = j + 1
+        continue
+      }
+    }
     if (/^\s*(```|~~~)/.test(l)) {
       fence = !fence
       continue
@@ -130,7 +182,7 @@ export function findTables(lines: string[]): TableAt[] {
       return left && right ? 'c' : right ? 'r' : left ? 'l' : null
     })
     // a caption straight above it, or above the blank line above it
-    const above = i - 1 >= after && CAPTION.test(lines[i - 1]) ? i - 1 : i - 2 >= after && !lines[i - 1].trim() && CAPTION.test(lines[i - 2]) ? i - 2 : -1
+    const above = captionAbove(lines, i, after)
     const table: Table = { rows, align, meta }
     if (above >= 0) {
       const c = CAPTION.exec(lines[above])!
@@ -144,11 +196,15 @@ export function findTables(lines: string[]): TableAt[] {
   return out
 }
 
+/** The caption line straight above line `i`, or above the blank line above it (not before line `after`), else -1. */
+const captionAbove = (lines: string[], i: number, after: number): number =>
+  i - 1 >= after && CAPTION.test(lines[i - 1]) ? i - 1 : i - 2 >= after && !lines[i - 1].trim() && CAPTION.test(lines[i - 2]) ? i - 2 : -1
+
 /** Parse markdown that is exactly one table (and its comment), else null. */
 export function parseTable(md: string): Table | null {
   const lines = md.replace(/\r/g, '').replace(/\n+$/, '').split('\n')
   const t = findTables(lines)
-  return t.length === 1 && t[0].first === 0 && t[0].last === lines.length - 1 ? t[0].table : null
+  return t.length === 1 && !t[0].live && t[0].first === 0 && t[0].last === lines.length - 1 ? t[0].table : null
 }
 
 /** How wide a cell's text is in a monospace editor (a wide character counts twice). */
@@ -176,8 +232,31 @@ export function tableToMd(t: Table): string {
     line(align.map((a, c) => (a === 'c' ? ':' + '-'.repeat(w[c] - 2) + ':' : a === 'r' ? '-'.repeat(w[c] - 1) + ':' : a === 'l' ? ':' + '-'.repeat(w[c] - 1) : '-'.repeat(w[c])))),
     ...rows.slice(1).map((r) => line(r.map((s, c) => pad(s, w[c], align[c]))))
   ]
-  const meta = Object.entries(t.meta).filter(([, v]) => v !== '' && v != null)
-  if (meta.length) out.push(`<!-- table: ${meta.map(([k, v]) => (v === 'on' ? k : `${k}=${v}`)).join(' ')} -->`)
+  const meta = metaText(t.meta)
+  if (meta) out.push(`<!-- table: ${meta} -->`)
+  const cap = captionLine(t)
+  return (cap ? `${cap}\n\n` : '') + out.join('\n')
+}
+const metaText = (meta: Record<string, string>): string =>
+  Object.entries(meta)
+    .filter(([, v]) => v !== '' && v != null)
+    .map(([k, v]) => (v === 'on' ? k : `${k}=${v}`))
+    .join(' ')
+
+/** P5.15.9 · the settings a live table works out itself (not written: they follow the source). */
+const LIVE_OWN = ['status', 'colour', 'merge', 'header']
+
+/** Write a live table: its caption, the fence with its source, its columns and settings (never its rows). */
+export function liveToMd(t: Table, live: Live): string {
+  const meta: Record<string, string> = {}
+  for (const [k, v] of Object.entries(t.meta)) if (!LIVE_OWN.includes(k)) meta[k] = v
+  const align = t.align.length ? t.align : live.align
+  if (align.some(Boolean)) meta.align = align.map((a) => a ?? '').join(',')
+  const m = metaText(meta)
+  const out = ['```' + live.kind + (live.arg.trim() ? ` ${live.arg.trim()}` : '')]
+  if (live.columns?.length) out.push(`columns: ${live.columns.join(' ')}`)
+  if (m) out.push(`table: ${m}`)
+  out.push('```')
   const cap = captionLine(t)
   return (cap ? `${cap}\n\n` : '') + out.join('\n')
 }
@@ -485,6 +564,34 @@ function follow(o: Table, ro: number[] | null, co: number[] | null): Table {
     }
     put(o, 'best', out.join(','))
   }
+  if (co && o.meta.status) {
+    const out: string[] = []
+    for (const [name] of pairs(o.meta.status)) {
+      const c = C(colIndex(name))
+      if (c >= 0) out.push(colName(c))
+    }
+    put(o, 'status', out.sort((a, b) => colIndex(a) - colIndex(b)).join(','))
+  }
+  if (o.meta.merge) {
+    // a merged block keeps the rows (columns) it had, plus any put in between; one torn apart (a row moved out of
+    // it, its first row deleted …) is split
+    const span = (order: number[] | null, a: number, b: number): [number, number] | null => {
+      if (!order) return [a, b]
+      const at = order.map((old, i) => (old >= a && old <= b ? i : -1)).filter((i) => i >= 0)
+      if (!at.length) return null
+      const lo = Math.min(...at)
+      const hi = Math.max(...at)
+      for (let i = lo; i <= hi; i++) if (order[i] >= 0 && (order[i] < a || order[i] > b)) return null
+      return [lo, hi]
+    }
+    const out: Rect[] = []
+    for (const m of mergesOf(o, true)) {
+      const rs = span(ro, m.r0, m.r1)
+      const cs = span(co, m.c0, m.c1)
+      if (rs && cs && (rs[0] !== rs[1] || cs[0] !== cs[1])) out.push({ r0: rs[0], r1: rs[1], c0: cs[0], c1: cs[1] })
+    }
+    putMerges(o, out)
+  }
   return o
 }
 
@@ -565,6 +672,10 @@ export interface Looks {
   pad: number[][]
   /** the total / mean / min / max row: a label in the first column, then a value under each column of numbers */
   foot: { kind: Total; cells: string[]; pad: number[] } | null
+  /** P5.15.9: per column, a status column (its cells drawn as pills) */
+  status: boolean[]
+  /** P5.15.9: per cell, how many rows and columns it spans (a merged block's top left), or null: inside a merged block */
+  span: ({ rs: number; cs: number } | null)[][]
 }
 
 /** How a table looks: what the editor and the preview draw (the same in both). */
@@ -572,7 +683,8 @@ export function looks(t: Table): Looks {
   const n = cols(t)
   const hr = headerRow(t)
   const sig = sigOf(t)
-  const num = ids(n).map((c) => numericCol(t, c))
+  const st = statusCols(t)
+  const num = ids(n).map((c) => !st[c] && numericCol(t, c))
   const body = (r: number): boolean => !(hr && r === 0)
   const cm = colourOf(t)
   const colour = t.rows.map((row, r) => row.map((_, c) => cm.get(`${r},${c}`) ?? null))
@@ -621,8 +733,161 @@ export function looks(t: Table): Looks {
     }
   }
   if (foot) foot.pad = fpad
-  return { style: styleOf(t), widths: widthsOf(t), num, colour, bold, shown, pad, foot }
+  return { style: styleOf(t), widths: widthsOf(t), num, colour, bold, shown, pad, foot, status: statusCols(t), span: spansOf(t) }
 }
+
+// ------------------------------------------------------------------ status columns, sorting, merged cells (P5.15.9)
+
+/** A status cell's status: Backlog, To do, Doing, Done (the tickets' words; "todo", "in progress" too), else null. */
+export function statusOfText(s: string): TicketStatus | null {
+  const k = s.trim().toLowerCase().replace(/[\s_-]+/g, '')
+  return k === 'backlog' ? 'backlog' : k === 'todo' ? 'todo' : k === 'doing' || k === 'inprogress' ? 'doing' : k === 'done' ? 'done' : null
+}
+/** What a status cell is written as. */
+export const statusText = (s: TicketStatus): string => STATUS_LABEL[s]
+export { STATUSES }
+
+/** Per column: a status column (`status=C` in the comment). */
+export function statusCols(t: Table): boolean[] {
+  const on = new Set(pairs(t.meta.status).map(([name]) => colIndex(name)))
+  return ids(cols(t)).map((c) => on.has(c))
+}
+export function setStatusCol(t: Table, c: number, on: boolean): Table {
+  const s = statusCols(t)
+  s[c] = on
+  return put(clone(t), 'status', s.map((x, i) => (x ? colName(i) : '')).filter(Boolean).join(','))
+}
+
+export type SortDir = 'asc' | 'desc'
+/** A cell's text without its markdown, to sort by. */
+const sortText = (s: string): string =>
+  s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\[( |x|X)?\]\s*/, '').replace(/[*_`$]/g, '').trim()
+/** Two (non-empty) cells in order: statuses as on the board, numbers as numbers (before words), words A to Z
+ *  (2 before 10, case ignored). */
+export function compareCells(a: string, b: string, status = false): number {
+  if (status) {
+    const x = statusOfText(a)
+    const y = statusOfText(b)
+    if (x && y) return STATUSES.indexOf(x) - STATUSES.indexOf(y)
+    if (x || y) return x ? -1 : 1
+  }
+  const na = numberOf(a)
+  const nb = numberOf(b)
+  if (na !== null && nb !== null) return na - nb
+  if (na !== null || nb !== null) return na !== null ? -1 : 1
+  return sortText(a).localeCompare(sortText(b), undefined, { numeric: true, sensitivity: 'base' })
+}
+/** The body rows (not the header row) in the order of column `c`; empty cells last, ties keep their order. */
+export function sortOrder(t: Table, c: number, dir: SortDir): number[] {
+  const start = headerRow(t) ? Math.min(1, t.rows.length) : 0
+  const st = statusCols(t)[c]
+  const body = ids(t.rows.length).slice(start)
+  const sorted = [...body].sort((a, b) => {
+    const x = t.rows[a][c] ?? ''
+    const y = t.rows[b][c] ?? ''
+    const ex = !x.trim()
+    const ey = !y.trim()
+    if (ex || ey) return ex === ey ? a - b : ex ? 1 : -1
+    return (dir === 'asc' ? 1 : -1) * compareCells(x, y, st) || a - b
+  })
+  return [...ids(start), ...sorted]
+}
+/** Sort the rows by column `c` (the header row stays on top; colours go with their rows). Blocks merged across rows
+ *  can't follow a sort: they are split. */
+export function sortRows(t: Table, c: number, dir: SortDir): Table {
+  const ro = sortOrder(t, c, dir)
+  const o = clone(t)
+  putMerges(o, mergesOf(t).filter((m) => m.r0 === m.r1))
+  o.rows = ro.map((i) => [...t.rows[i]])
+  return follow(o, ro, null)
+}
+/** How the body is sorted by column `c` now: 'asc', 'desc', or null (neither, or too few rows to tell). */
+export function sortedBy(t: Table, c: number): SortDir | null {
+  const start = headerRow(t) ? 1 : 0
+  const v = t.rows.slice(start).map((r) => r[c] ?? '').filter((x) => x.trim())
+  if (v.length < 2) return null
+  const st = statusCols(t)[c]
+  let up = true
+  let down = true
+  for (let i = 1; i < v.length; i++) {
+    const d = compareCells(v[i - 1], v[i], st)
+    if (d > 0) up = false
+    if (d < 0) down = false
+  }
+  return up && !down ? 'asc' : down && !up ? 'desc' : null
+}
+/** A live table's sort (`sort=C:desc`), else null. */
+export function sortOf(t: Table): { c: number; dir: SortDir } | null {
+  const m = /^([A-Z]+):(asc|desc)$/.exec(t.meta.sort ?? '')
+  return m ? { c: colIndex(m[1]), dir: m[2] as SortDir } : null
+}
+export const setSort = (t: Table, s: { c: number; dir: SortDir } | null): Table => put(clone(t), 'sort', s ? `${colName(s.c)}:${s.dir}` : '')
+
+/** The merged blocks (`merge=A1:B2,C3:C4`): inside the table, more than one cell, not overlapping one before it
+ *  (`raw`: as written, unchecked). */
+export function mergesOf(t: Table, raw = false): Rect[] {
+  const out: Rect[] = []
+  for (const part of (t.meta.merge ?? '').split(',')) {
+    const [a, b] = part.split(':').map(parseRef)
+    if (!a || !b) continue
+    const m = norm({ r0: a.r, c0: a.c, r1: b.r, c1: b.c })
+    if (raw) {
+      out.push(m)
+      continue
+    }
+    if (m.r1 >= t.rows.length || m.c1 >= cols(t) || (m.r0 === m.r1 && m.c0 === m.c1)) continue
+    if (out.some((x) => overlaps(x, m))) continue
+    out.push(m)
+  }
+  return out
+}
+const overlaps = (a: Rect, b: Rect): boolean => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1
+function putMerges(o: Table, ms: Rect[]): Table {
+  const list = [...ms].sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0)
+  return put(o, 'merge', list.map((m) => `${cellRef(m.r0, m.c0)}:${cellRef(m.r1, m.c1)}`).join(','))
+}
+/** Per cell: its span (rows, columns) when it starts a merged block or stands alone, null inside a merged block. */
+export function spansOf(t: Table): ({ rs: number; cs: number } | null)[][] {
+  const out = t.rows.map((row) => row.map((): { rs: number; cs: number } | null => ({ rs: 1, cs: 1 })))
+  for (const m of mergesOf(t)) {
+    for (let r = m.r0; r <= m.r1; r++) for (let c = m.c0; c <= m.c1; c++) out[r][c] = null
+    out[m.r0][m.c0] = { rs: m.r1 - m.r0 + 1, cs: m.c1 - m.c0 + 1 }
+  }
+  return out
+}
+/** The merged block cell (r, c) is in, else null. */
+export const mergeAt = (t: Table, r: number, c: number): Rect | null => mergesOf(t).find((m) => r >= m.r0 && r <= m.r1 && c >= m.c0 && c <= m.c1) ?? null
+/** The cell that shows (r, c): the top left of its merged block, else itself. */
+export function anchorOf(t: Table, r: number, c: number): { r: number; c: number } {
+  const m = mergeAt(t, r, c)
+  return m ? { r: m.r0, c: m.c0 } : { r, c }
+}
+/** Merge a block into one cell: its texts in the top left one, a line each (nothing is lost), blocks it touches taken in. */
+export function mergeCells(t: Table, s: Rect): Table {
+  let b = norm(s)
+  let ms = mergesOf(t)
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const m of ms) {
+      if (!overlaps(m, b)) continue
+      b = { r0: Math.min(b.r0, m.r0), c0: Math.min(b.c0, m.c0), r1: Math.max(b.r1, m.r1), c1: Math.max(b.c1, m.c1) }
+      ms = ms.filter((x) => x !== m)
+      grew = true
+    }
+  }
+  if (b.r0 === b.r1 && b.c0 === b.c1) return clone(t)
+  const o = clone(t)
+  const texts: string[] = []
+  for (let r = b.r0; r <= b.r1; r++)
+    for (let c = b.c0; c <= b.c1; c++) {
+      if (o.rows[r][c].trim()) texts.push(o.rows[r][c].trim())
+      o.rows[r][c] = ''
+    }
+  o.rows[b.r0][b.c0] = texts.join('\n')
+  return putMerges(o, [...ms, b])
+}
+/** Split the merged block cell (r, c) is in back into its cells (the text stays in the top left one). */
+export const splitCell = (t: Table, r: number, c: number): Table => putMerges(clone(t), mergesOf(t).filter((m) => !(r >= m.r0 && r <= m.r1 && c >= m.c0 && c <= m.c1)))
 
 // ------------------------------------------------------------------ LaTeX (P5.15.6 Copy as LaTeX, P5.15.8)
 
@@ -678,12 +943,36 @@ export function toLatex(t: Table, opts: { caption?: string; label?: string } = {
   if (caption) out.push(`  \\caption{${texCell(caption)}}`)
   if (label) out.push(`  \\label{${label}}`)
   out.push(`  \\begin{tabular}{${spec}}`, '    \\toprule')
+  // P5.15.9: merged cells as \multicolumn (across columns) and \multirow (across rows)
+  const ms = mergesOf(t)
+  let multirow = false
   t.rows.forEach((_, r) => {
-    out.push(line(ids(n).map((c) => cellTex(r, c))))
+    const cells: string[] = []
+    for (let c = 0; c < n; ) {
+      const sp = L.span[r][c]
+      if (sp) {
+        let x = cellTex(r, c)
+        if (sp.rs > 1) {
+          x = `\\multirow{${sp.rs}}{*}{${x}}`
+          multirow = true
+        }
+        if (sp.cs > 1) x = `\\multicolumn{${sp.cs}}{${t.align[c] ?? 'c'}}{${x}}`
+        cells.push(x)
+        c += sp.cs
+        continue
+      }
+      // under a block merged across rows: its columns, empty
+      const m = ms.find((x) => r >= x.r0 && r <= x.r1 && c >= x.c0 && c <= x.c1)!
+      const w = m.c1 - m.c0 + 1
+      cells.push(w > 1 ? `\\multicolumn{${w}}{${t.align[m.c0] ?? 'c'}}{}` : '')
+      c = m.c1 + 1
+    }
+    out.push(line(cells))
     if (hr && r === 0) out.push('    \\midrule')
   })
   if (L.foot) out.push('    \\midrule', line(L.foot.cells.map((x, c) => (L.num[c] ? x : texCell(x)))))
   out.push('    \\bottomrule', '  \\end{tabular}', '\\end{table}')
+  if (multirow) out.unshift('% needs \\usepackage{multirow}')
   return out.join('\n')
 }
 
