@@ -485,7 +485,10 @@ export function registerDefaults(): void {
     { id: 'table.sig', title: 'Table: significant figures…', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'sig')) },
     { id: 'table.total', title: 'Table: total / mean / min / max row…', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.barMenu(null, 'total')) },
     { id: 'table.fit', title: 'Table: fit the columns to their content', group: 'Pane keys', spec: 'P5.15.7', when: inTable, run: tb((t) => t.fitColumns()) },
-    { id: 'table.copyLatex', title: 'Table: copy as LaTeX', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+L'], spec: 'P5.15.6', when: inTable, run: tb((t) => t.copyLatex()) }
+    { id: 'table.copyLatex', title: 'Table: copy as LaTeX', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+L'], spec: 'P5.15.6', when: inTable, run: tb((t) => t.copyLatex()) },
+    { id: 'table.caption', title: 'Table: caption and label', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+C'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.focusCaption()) },
+    { id: 'table.copyRef', title: 'Table: copy a link to it (Table 2)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+K'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.copyRef()) },
+    { id: 'table.toWrite', title: 'Table: put it into the paper (Write)', group: 'Pane keys', keys: ['Ctrl+Alt+Shift+W'], spec: 'P5.15.8', when: inTable, run: tb((t) => t.toWrite()) }
   )
 
   // P10.6.7: the Stage editor (while focus is in it; the canvas is an iframe that forwards its keys here)

@@ -1,7 +1,8 @@
 // P5.9 · Links in notes: find the link under the cursor, write [text](url) safely, suggest a name for a URL, and show
 // links as links while editing (the markdown comes back when the cursor touches it; Ctrl+click opens).
 import { EditorSelection, type EditorState, type Range } from '@codemirror/state'
-import { Decoration, EditorView } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import { parseTableRef } from '@shared/tables'
 
 export interface NoteLink {
   from: number
@@ -57,6 +58,7 @@ export function looksLikeUrl(s: string): boolean {
 export function normaliseUrl(s: string): string {
   const t = s.trim().replace(/^<|>$/g, '')
   if (!t) return ''
+  if (t.startsWith('#') || parseTableRef(t)) return t // P5.15.8: a link to a table, here or in another note
   if (/^10\.\d{4,9}\//.test(t)) return `https://doi.org/${t}`
   const ax = /^(?:arxiv:)?(\d{4}\.\d{4,5}(v\d+)?)$/i.exec(t)
   if (ax) return `https://arxiv.org/abs/${ax[1]}`
@@ -119,8 +121,36 @@ const linkMark = (url: string): Decoration =>
     : Decoration.mark({ class: 'cm-md-link', attributes: { title: `${url}\nCtrl+click to open · right-click for more`, 'data-href': url } })
 const hide = Decoration.replace({})
 
-/** Decorations for the links on the visible text: [text](url) shows only "text"; bare URLs are underlined. */
-export function linkDecorations(state: EditorState, skip: (a: number, b: number) => boolean): Range<Decoration>[] {
+/** P5.15.8 · what a link to a table shows: "Table 2" with the number it has now (red when there's no such table). */
+export interface TableRefLook {
+  text: string
+  title: string
+  ok: boolean
+}
+class TableRefWidget extends WidgetType {
+  constructor(readonly look: TableRefLook, readonly url: string) {
+    super()
+  }
+  eq(o: TableRefWidget): boolean {
+    return o.url === this.url && o.look.text === this.look.text && o.look.ok === this.look.ok && o.look.title === this.look.title
+  }
+  toDOM(): HTMLElement {
+    const el = document.createElement('span')
+    el.className = `cm-md-link cm-md-tabref${this.look.ok ? '' : ' broken'}`
+    el.dataset.href = this.url
+    el.dataset.specId = 'P5.15.8'
+    el.title = this.look.title
+    el.textContent = this.look.text
+    return el
+  }
+  ignoreEvent(): boolean {
+    return false
+  }
+}
+
+/** Decorations for the links on the visible text: [text](url) shows only "text"; bare URLs are underlined. A link to a
+ *  table (`tableRef` knows it) shows the table's number now. */
+export function linkDecorations(state: EditorState, skip: (a: number, b: number) => boolean, tableRef?: (url: string, text: string) => TableRefLook | null): Range<Decoration>[] {
   const out: Range<Decoration>[] = []
   const text = state.doc.toString()
   const touches = (a: number, b: number): boolean => state.selection.ranges.some((r) => r.from <= b && r.to >= a)
@@ -128,7 +158,10 @@ export function linkDecorations(state: EditorState, skip: (a: number, b: number)
     // a calendar event's or a ticket's link is its chip or card (notesLive: D32, P5.12), never shown as a link
     if (skip(l.from, l.to) || l.textTo <= l.textFrom || /^(event|ticket):/.test(l.url)) continue
     const url = normaliseUrl(l.url)
-    if (l.text && !touches(l.from, l.to)) {
+    const tab = l.text && tableRef ? tableRef(l.url, l.text) : null
+    if (tab && !touches(l.from, l.to)) {
+      out.push(Decoration.replace({ widget: new TableRefWidget(tab, l.url) }).range(l.from, l.to))
+    } else if (l.text && !touches(l.from, l.to)) {
       out.push(hide.range(l.from, l.textFrom), linkMark(url).range(l.textFrom, l.textTo), hide.range(l.textTo, l.to))
     } else {
       out.push(linkMark(url).range(l.textFrom, l.textTo))
@@ -150,6 +183,8 @@ export function urlAtEvent(view: EditorView, e: MouseEvent): string | null {
 export const linkTheme = {
   '.cm-md-link': { color: 'var(--blue)', textDecoration: 'underline', textDecorationColor: 'color-mix(in srgb, var(--blue) 45%, transparent)', textUnderlineOffset: '3px', cursor: 'text' },
   '&.cm-ctrl .cm-md-link': { cursor: 'pointer', textDecorationColor: 'var(--blue)' },
+  '.cm-md-tabref': { textDecorationStyle: 'solid' },
+  '.cm-md-tabref.broken': { color: 'var(--red)', textDecorationStyle: 'wavy', textDecorationColor: 'var(--red)' },
   '.cm-md-ref': { color: 'var(--ref)', textDecorationStyle: 'dotted', textDecorationColor: 'color-mix(in srgb, var(--ref) 55%, transparent)' },
   '&.cm-ctrl .cm-md-ref': { textDecorationColor: 'var(--ref)' },
   // a pasted address while its page's title is being read

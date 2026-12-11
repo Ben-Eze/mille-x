@@ -767,6 +767,29 @@ body.tb-col-resize { user-select: none; }
 .tb-bar { position: absolute; left: 26px; top: -30px; display: none; align-items: center; gap: 1px; padding: 2px; z-index: 5; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); box-shadow: var(--sh); }
 .tb-wrap.editing .tb-bar { display: flex; }
 .tb-wrap.tight .tb-bar { left: 0; }
+/* P5.15.8 · the caption ("Table 2. …") above the table; typed into, with its label, while the table is edited (the
+   empty box opens from the bar, ↑ from the top row or Ctrl+Alt+Shift+C, so clicking a cell never moves the table) */
+.tb-cap { display: none; align-items: baseline; gap: 6px; padding: 8px 2px 0 26px; font-size: 13.5px; line-height: 1.45; }
+.tb-cap.has, .tb-cap.open { display: flex; }
+.md-table .tb-cap { padding-left: 0; }
+.md-table .tb-cap { padding-top: 0; padding-bottom: 6px; }
+.tb-cap-n { font-weight: 600; white-space: nowrap; }
+.tb-cap.has .tb-cap-n::after { content: '.'; }
+.tb-cap-text { min-width: 0; cursor: text; }
+.tb-cap-in, .tb-cap-lab { display: none; }
+.tb-wrap.editing .tb-cap-text, .tb-cap.open .tb-cap-text { display: none; }
+.tb-wrap.editing .tb-cap-in, .tb-cap.open .tb-cap-in { display: block; flex: 1; min-width: 80px; }
+.tb-wrap.editing .tb-cap-lab, .tb-cap.open .tb-cap-lab { display: inline-flex; align-items: baseline; font: 11.5px var(--mono); color: var(--faint); }
+.tb-cap-in, .tb-cap-lab input { font: inherit; color: var(--text); background: transparent; border: none; border-bottom: 1px dashed var(--line-strong); padding: 1px 2px; outline: none; }
+.tb-cap-lab input { width: 16ch; color: var(--muted); }
+.tb-cap-in:focus, .tb-cap-lab input:focus { border-bottom: 1px solid var(--accent); }
+.tb-glow { animation: tb-glow 1.6s ease-out; border-radius: 6px; }
+@keyframes tb-glow { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 50%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+.md-tabref.broken { color: var(--red); text-decoration-style: wavy; }
+/* dragging a table's LaTeX button onto Write (the pages hide meanwhile, as under a menu) */
+.tb-drag-layer { position: fixed; inset: 0; z-index: 9998; pointer-events: none; }
+.tb-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; display: flex; gap: 6px; align-items: center; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--bg-raised); box-shadow: var(--sh); font-size: 12px; }
+[data-pane-id].tb-drop-on { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tb-bar .btn { height: 24px; min-width: 24px; padding: 0 4px; display: inline-grid; place-items: center; }
 .tb-bar .btn.on { background: var(--bg-sel); color: var(--accent); }
 .tb-bar .btn.done { color: var(--green); }

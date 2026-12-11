@@ -3,6 +3,7 @@
 //   | :---- | ---: |            ← alignment: :--- left, ---: right, :--: centre, --- none
 //   | a     | 0.1  |
 //   <!-- table: header=off headcol=on style=paper … -->   ← what markdown can't hold (optional, one line)
+// A caption and label (P5.15.8) are pandoc's line above it: `Table: Error per model. {#tab:sweep}` (then a blank line).
 // A cell's line breaks are written <br>, its pipes \|. Writing lines the pipes up, so the file reads as a table in any
 // editor. Pure (no DOM): the editor, the preview, the phone and the tests share it.
 
@@ -14,10 +15,15 @@ export interface Table {
   align: Align[]
   /** the comment's settings, in order (header, headcol, style, widths, colour, merge, total …) */
   meta: Record<string, string>
+  /** P5.15.8: the caption and label (`tab:sweep`), from the `Table: … {#tab:sweep}` line above it */
+  caption?: string
+  label?: string
 }
 
 const DELIM_CELL = /^\s*:?-+:?\s*$/
 const META = /^\s*<!--\s*table:(.*?)-->\s*$/
+/** pandoc's caption line: `Table: the caption {#tab:label}` (either part may be missing) */
+const CAPTION = /^Table:[ \t]*(.*?)[ \t]*(?:\{#(tab:[^\s{}]+)\})?[ \t]*$/
 
 /** The cells of a pipe row: split on pipes that aren't escaped (\|), outer pipes optional, cells trimmed. */
 export function splitRow(line: string): string[] {
@@ -66,10 +72,14 @@ function parseMeta(s: string): Record<string, string> {
 }
 
 export interface TableAt {
-  /** 0-based line numbers: the header row, and the last line (the comment's, when there is one) */
+  /** 0-based line numbers: the first (the caption's, when there is one, else the header row's) and the last (the
+   *  comment's, when there is one); `head` is the header row's */
   first: number
+  head: number
   last: number
   table: Table
+  /** P5.15.8: its number down the note (tables with a caption or a label are numbered, as in LaTeX), else 0 */
+  n: number
 }
 
 /** Every table in `lines` (none inside a ``` fence or a $$ block). A table is a pipe row, then a delimiter row with as
@@ -78,6 +88,8 @@ export function findTables(lines: string[]): TableAt[] {
   const out: TableAt[] = []
   let fence = false
   let maths = false
+  let numbered = 0
+  let after = 0 // the first line the table before didn't take
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
     if (/^\s*(```|~~~)/.test(l)) {
@@ -117,8 +129,17 @@ export function findTables(lines: string[]): TableAt[] {
       const right = t.endsWith(':')
       return left && right ? 'c' : right ? 'r' : left ? 'l' : null
     })
-    out.push({ first: i, last, table: { rows, align, meta } })
+    // a caption straight above it, or above the blank line above it
+    const above = i - 1 >= after && CAPTION.test(lines[i - 1]) ? i - 1 : i - 2 >= after && !lines[i - 1].trim() && CAPTION.test(lines[i - 2]) ? i - 2 : -1
+    const table: Table = { rows, align, meta }
+    if (above >= 0) {
+      const c = CAPTION.exec(lines[above])!
+      if (c[1]) table.caption = c[1]
+      if (c[2]) table.label = c[2]
+    }
+    out.push({ first: above >= 0 ? above : i, head: i, last, table, n: table.caption || table.label ? ++numbered : 0 })
     i = last
+    after = last + 1
   }
   return out
 }
@@ -157,7 +178,84 @@ export function tableToMd(t: Table): string {
   ]
   const meta = Object.entries(t.meta).filter(([, v]) => v !== '' && v != null)
   if (meta.length) out.push(`<!-- table: ${meta.map(([k, v]) => (v === 'on' ? k : `${k}=${v}`)).join(' ')} -->`)
-  return out.join('\n')
+  const cap = captionLine(t)
+  return (cap ? `${cap}\n\n` : '') + out.join('\n')
+}
+
+// ------------------------------------------------------------------ caption, label, references (P5.15.8)
+
+/** The `Table: … {#tab:x}` line, or '' when the table has neither. */
+export function captionLine(t: Table): string {
+  const cap = (t.caption ?? '').replace(/\s*\n\s*/g, ' ').trim()
+  if (!cap && !t.label) return ''
+  return `Table: ${cap}${t.label ? `${cap ? ' ' : ''}{#${t.label}}` : ''}`
+}
+
+/** The table with this caption (and, unless `label` is undefined, this label; null or '' takes it away). */
+export function setCaption(t: Table, caption: string, label?: string | null): Table {
+  const o = clone(t)
+  const cap = caption.replace(/\s*\n\s*/g, ' ').trim()
+  if (cap) o.caption = cap
+  else delete o.caption
+  if (label !== undefined) {
+    const l = label ? cleanLabel(label) : ''
+    if (l) o.label = l
+    else delete o.label
+  }
+  return o
+}
+
+/** A label as written: `tab:` then letters, digits and - _ : . (spaces become -). */
+export function cleanLabel(s: string): string {
+  const body = s
+    .trim()
+    .replace(/^#/, '')
+    .replace(/^tab:/i, '')
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w:.-]/g, '')
+    .replace(/^[-.:]+|[-.:]+$/g, '')
+  return body ? `tab:${body}` : ''
+}
+
+const STOP = new Set(['a', 'an', 'the', 'of', 'and', 'or', 'for', 'per', 'in', 'on', 'to', 'with', 'by', 'at', 'vs', 'from'])
+/** A label made from the caption's first words (tab:error-wall-time), unlike any in `taken`. */
+export function labelFor(caption: string, taken: Iterable<string>, n = 1): string {
+  const words = caption
+    .replace(/\$[^$]*\$/g, ' ')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !STOP.has(w))
+  const base = cleanLabel(words.slice(0, 3).join('-')) || `tab:${n}`
+  const used = new Set(taken)
+  let l = base
+  for (let i = 2; used.has(l); i++) l = `${base}-${i}`
+  return l
+}
+
+/** A link to a table: `#tab:x` (in this note) or `other-note.md#tab:x` (in another). */
+export function parseTableRef(url: string): { note: string | null; label: string } | null {
+  const m = /^([^\s#()/\\:]+\.md)?#(tab:[^\s()]+)$/.exec(url)
+  if (!m) return null
+  let note: string | null = null
+  try {
+    note = m[1] ? decodeURIComponent(m[1]) : null
+  } catch {
+    note = m[1]
+  }
+  return { note, label: m[2] }
+}
+export const tableRefUrl = (label: string, note?: string | null): string => `${note ? encodeURI(note) : ''}#${label}`
+
+/** A reference's text with the table's number now: "Table 3" → "Table 2" (its first number), else "Table 2". */
+export const refText = (text: string, n: number): string => (/\d+/.test(text) ? text.replace(/\d+/, String(n)) : `Table ${n}`)
+
+/** Every labelled table in a note's text, by label: its number and caption. */
+export function tableNumbers(text: string): Map<string, { n: number; caption: string }> {
+  const out = new Map<string, { n: number; caption: string }>()
+  if (!text.includes('{#tab:')) return out
+  for (const t of findTables(text.split('\n'))) if (t.table.label) out.set(t.table.label, { n: t.n, caption: t.table.caption ?? '' })
+  return out
 }
 
 /** A new empty table: `cols` × `rows` (the header row counted), header row on (D3). */
@@ -165,7 +263,7 @@ export function emptyTable(rows: number, cols: number): Table {
   return { rows: Array.from({ length: Math.max(1, rows) }, () => Array<string>(Math.max(1, cols)).fill('')), align: Array<Align>(Math.max(1, cols)).fill(null), meta: {} }
 }
 
-const clone = (t: Table): Table => ({ rows: t.rows.map((r) => [...r]), align: [...t.align], meta: { ...t.meta } })
+const clone = (t: Table): Table => ({ ...t, rows: t.rows.map((r) => [...r]), align: [...t.align], meta: { ...t.meta } })
 export const cols = (t: Table): number => t.align.length
 
 // ------------------------------------------------------------------ changes (each returns a new table)
@@ -575,8 +673,10 @@ export function toLatex(t: Table, opts: { caption?: string; label?: string } = {
     return L.num[c] && head ? `{${y}}` : y
   }
   const out = ['\\begin{table}[t]', '  \\centering']
-  if (opts.caption) out.push(`  \\caption{${texCell(opts.caption)}}`)
-  if (opts.label) out.push(`  \\label{${opts.label}}`)
+  const caption = opts.caption ?? t.caption
+  const label = opts.label ?? t.label
+  if (caption) out.push(`  \\caption{${texCell(caption)}}`)
+  if (label) out.push(`  \\label{${label}}`)
   out.push(`  \\begin{tabular}{${spec}}`, '    \\toprule')
   t.rows.forEach((_, r) => {
     out.push(line(ids(n).map((c) => cellTex(r, c))))

@@ -14,6 +14,8 @@ import { keysFor } from '@/commands/registry'
 import { iconSvg, type IconName } from './iconSet'
 import { cellsFromClipboard } from './tablePaste'
 import { api } from '@/state/data'
+import { useStore } from '@/state/store'
+import { copySuffix, typeOf } from '@/panes/registry'
 
 type Place = 'start' | 'end' | 'all' | { x: number; y: number }
 interface Cell {
@@ -42,13 +44,16 @@ export const activeTable = (): TableCtl | null => (focused && focused.dom.isConn
 
 /** A table drawn after its widget was rebuilt (not updated in place) picks up editing where the old one was. */
 let resume: { view: EditorView; from: number; cell: Cell; anchor: number; head: number; at: number } | null = null
+/** … or the caption (or label) being typed (P5.15.8) */
+let resumeCap: { view: EditorView; from: number; label: boolean; caret: number; at: number } | null = null
 
 export class TableWidget extends WidgetType {
-  constructor(readonly src: string, readonly table: T.Table, readonly sig: string) {
+  /** `num`: its number down the note (P5.15.8), 0 when it has no caption or label */
+  constructor(readonly src: string, readonly table: T.Table, readonly sig: string, readonly num = 0) {
     super()
   }
   eq(o: TableWidget): boolean {
-    return o.src === this.src && o.sig === this.sig
+    return o.src === this.src && o.sig === this.sig && o.num === this.num
   }
   toDOM(view: EditorView): HTMLElement {
     return new TableCtl(view, this).dom
@@ -94,6 +99,12 @@ export class TableCtl {
   private bar: HTMLDivElement
   private barBtns: Record<string, HTMLButtonElement> = {}
   private sink: HTMLTextAreaElement
+  /** P5.15.8: the caption above it ("Table 2. …"; typed into while the table is edited) and its label */
+  private cap: HTMLDivElement
+  private capN: HTMLSpanElement
+  private capText: HTMLSpanElement
+  private capIn: HTMLInputElement
+  private labIn: HTMLInputElement
   /** how it looks now (P5.15.7): what render() drew */
   L: T.Looks
   private lastEdge = { c: -1, at: 0 }
@@ -138,7 +149,26 @@ export class TableCtl {
     this.sink.className = 'tb-sink'
     this.sink.setAttribute('aria-label', 'Selected cells')
     this.bar = this.buildBar()
-    dom.append(this.bar, this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
+    this.cap = document.createElement('div')
+    this.cap.className = 'tb-cap'
+    this.cap.dataset.specId = 'P5.15.8'
+    this.capN = document.createElement('span')
+    this.capN.className = 'tb-cap-n'
+    this.capText = document.createElement('span')
+    this.capText.className = 'tb-cap-text'
+    this.capIn = document.createElement('input')
+    this.capIn.className = 'tb-cap-in'
+    this.capIn.spellcheck = true
+    this.capIn.setAttribute('aria-label', 'Caption')
+    const lab = document.createElement('span')
+    lab.className = 'tb-cap-lab'
+    lab.title = 'Label: links to this table use it (#tab:…)'
+    this.labIn = document.createElement('input')
+    this.labIn.spellcheck = false
+    this.labIn.setAttribute('aria-label', 'Label')
+    lab.append('#', this.labIn)
+    this.cap.append(this.capN, this.capText, this.capIn, lab)
+    dom.append(this.bar, this.cap, this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
     view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true })
     this.render()
     this.wire()
@@ -153,9 +183,25 @@ export class TableCtl {
         }
       })
     }
+    if (resumeCap && resumeCap.view === view && Date.now() - resumeCap.at < 1000) {
+      const r = resumeCap
+      queueMicrotask(() => {
+        if (this.dom.isConnected && this.range()?.[0] === r.from && !this.editing()) {
+          resumeCap = null
+          const box = r.label ? this.labIn : this.capIn
+          this.focusCaption(r.label)
+          box.setSelectionRange(r.caret, r.caret)
+        }
+      })
+    }
   }
 
   destroy(): void {
+    const box = document.activeElement === this.capIn ? this.capIn : document.activeElement === this.labIn ? this.labIn : null
+    if (box) {
+      const r = this.range()
+      if (r) resumeCap = { view: this.view, from: r[0], label: box === this.labIn, caret: box.selectionStart ?? box.value.length, at: Date.now() }
+    }
     if (this.active && this.cell) {
       const r = this.range()
       const s = this.cell.state.selection.main
@@ -169,7 +215,11 @@ export class TableCtl {
   }
 
   editing(): boolean {
-    return !!(this.cellFocused() || (this.sel && document.activeElement === this.sink))
+    return !!(this.cellFocused() || this.capFocused() || (this.sel && document.activeElement === this.sink))
+  }
+  /** The caption or the label is being typed (P5.15.8). */
+  capFocused(): boolean {
+    return document.activeElement === this.capIn || document.activeElement === this.labIn
   }
   /** The cell's editor has the keyboard (not view.hasFocus: that also wants the window focused). */
   private cellFocused(): boolean {
@@ -190,18 +240,19 @@ export class TableCtl {
   }
 
   /** Write `next` into the note as one change (the pipes lined up); `then` runs once it is drawn. */
-  commit(next: T.Table, userEvent = 'input.table', then?: (c: TableCtl) => void): void {
+  commit(next: T.Table, userEvent = 'input.table', then?: (c: TableCtl) => void, extra: { from: number; to: number; insert: string }[] = []): void {
     const r = this.range()
     if (!r) return
     const md = T.tableToMd(next)
     const old = this.view.state.sliceDoc(r[0], r[1])
-    if (md !== old) {
+    if (md !== old || extra.length) {
       let p = 0
       while (p < md.length && p < old.length && md[p] === old[p]) p++
       let s = 0
       while (s < md.length - p && s < old.length - p && md[md.length - 1 - s] === old[old.length - 1 - s]) s++
       this.t = next
-      this.view.dispatch({ changes: { from: r[0] + p, to: r[1] - s, insert: md.slice(p, md.length - s) }, userEvent })
+      const own = md !== old ? [{ from: r[0] + p, to: r[1] - s, insert: md.slice(p, md.length - s) }] : []
+      this.view.dispatch({ changes: [...own, ...extra], userEvent })
     }
     then?.(tableAt(this.view, r[0]) ?? this)
   }
@@ -288,7 +339,8 @@ export class TableCtl {
         td.innerHTML = esc(f.cells[c]) + figPad(f.pad[c])
       })
     }
-    this.dom.classList.toggle('editing', !!this.active || !!this.sel)
+    this.dom.classList.toggle('editing', !!this.active || !!this.sel || this.capFocused())
+    this.drawCaption()
     this.showStatus()
     this.drawBar()
     this.fitGutter()
@@ -410,7 +462,7 @@ export class TableCtl {
       if (!grow) return this.leave('down')
       return this.commit(T.insertRow(this.t, this.t.rows.length), 'input.table', () => this.openCell(this.t.rows.length - 1, Math.min(c, n - 1), place))
     }
-    if (r < 0) return this.leave('up')
+    if (r < 0) return this.focusCaption()
     this.openCell(r, c, place)
   }
 
@@ -610,6 +662,12 @@ export class TableCtl {
       if (e.button === 2 && !this.cell?.dom.contains(e.target as Node)) e.preventDefault()
       if (e.button !== 0) return
       if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip, .tb-bar')) return
+      if ((e.target as HTMLElement).closest('.tb-cap')) {
+        // the caption: typed into while the table is edited; a click on it (drawn) starts that
+        if ((e.target as HTMLElement).closest('input')) return
+        e.preventDefault()
+        return this.focusCaption((e.target as HTMLElement).closest('.tb-cap-lab') !== null)
+      }
       const edge = this.borderAt(e)
       if (edge !== null) {
         e.preventDefault()
@@ -689,6 +747,7 @@ export class TableCtl {
     this.sink.addEventListener('copy', (e) => this.onCopy(e, false))
     this.sink.addEventListener('cut', (e) => this.onCopy(e, true))
     this.sink.addEventListener('paste', (e) => this.onPaste(e))
+    this.wireCaption()
     this.sink.addEventListener('blur', () => {
       // clicking elsewhere ends the block selection
       setTimeout(() => {
@@ -1086,6 +1145,201 @@ export class TableCtl {
     setTimeout(() => b?.classList.remove('done'), 900)
   }
 
+  // ---------------------------------------------------------------- caption, label, links to it, the paper (P5.15.8)
+
+  private drawCaption(): void {
+    const t = this.t
+    this.cap.classList.toggle('has', !!(t.caption || t.label))
+    this.cap.classList.toggle('open', this.capFocused())
+    this.capN.textContent = this.w.num ? `Table ${this.w.num}` : 'Table'
+    const key = `${t.caption ?? ''}|${this.w.sig}`
+    if (this.capText.dataset.src !== key) {
+      this.capText.dataset.src = key
+      this.capText.innerHTML = t.caption ? (host ? host.cellHTML(t.caption) : esc(t.caption)) : ''
+    }
+    if (document.activeElement !== this.capIn) this.capIn.value = t.caption ?? ''
+    if (document.activeElement !== this.labIn) this.labIn.value = (t.label ?? '').replace(/^tab:/, '')
+  }
+
+  /** Type the caption (or the label): the box above the table. */
+  focusCaption(label = false): void {
+    this.closeCell()
+    this.setSel(null)
+    focused = this
+    this.dom.classList.add('editing')
+    this.cap.classList.add('open') // shown before it can take the focus
+    const box = label ? this.labIn : this.capIn
+    box.focus()
+    if (label) box.select()
+    else box.setSelectionRange(box.value.length, box.value.length)
+  }
+
+  private wireCaption(): void {
+    // the note's own undo, as in the cells
+    const history = (e: KeyboardEvent): boolean => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !/^[zy]$/i.test(e.key)) return false
+      e.preventDefault()
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) redo(this.view)
+      else undo(this.view)
+      return true
+    }
+    const first = (c: TableCtl): void => c.openCell(0, 0, 'all')
+    // the box stays open while it's typed in (an empty caption closes when left)
+    for (const box of [this.capIn, this.labIn]) {
+      box.addEventListener('focus', () => {
+        this.cap.classList.add('open')
+        this.dom.classList.add('editing')
+        focused = this
+      })
+      box.addEventListener('blur', () => setTimeout(() => !this.capFocused() && this.cap.classList.remove('open')))
+    }
+    this.capIn.addEventListener('input', () => this.commit(T.setCaption(this.t, this.capIn.value), 'input.caption'))
+    this.capIn.addEventListener('keydown', (e) => {
+      if (history(e)) return
+      const k = e.key
+      if (k === 'Tab' && !e.shiftKey) this.finishCaption((c) => c.focusCaption(true))
+      else if (k === 'Enter' || k === 'ArrowDown') this.finishCaption(first)
+      else if (k === 'ArrowUp' || k === 'Escape') this.finishCaption((c) => c.leave(k === 'Escape' ? 'down' : 'up'))
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    })
+    this.capIn.addEventListener('blur', () => setTimeout(() => this.dom.isConnected && !this.capFocused() && this.finishCaption()))
+    this.labIn.addEventListener('keydown', (e) => {
+      if (history(e)) return
+      const k = e.key
+      if (k === 'Enter' || k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)) this.renameLabel(this.labIn.value, first)
+      else if (k === 'Tab') this.renameLabel(this.labIn.value, (c) => c.focusCaption())
+      else if (k === 'Escape') {
+        this.labIn.value = (this.t.label ?? '').replace(/^tab:/, '')
+        this.leave('down')
+      } else return
+      e.preventDefault()
+      e.stopPropagation()
+    })
+    this.labIn.addEventListener('blur', () => setTimeout(() => this.dom.isConnected && document.activeElement !== this.labIn && this.renameLabel(this.labIn.value)))
+  }
+
+  /** The labels of the note's tables (but `except`). */
+  private labelsInNote(except?: string): string[] {
+    return T.findTables(this.view.state.doc.toString().split('\n'))
+      .map((x) => x.table.label)
+      .filter((l): l is string => !!l && l !== except)
+  }
+
+  /** Done typing the caption: a captioned table gets a label from it (tab:error-wall-time), so links can point at it. */
+  private finishCaption(then?: (c: TableCtl) => void): void {
+    const t = this.t
+    if (t.caption && !t.label) this.commit(T.setCaption(t, t.caption, T.labelFor(t.caption, this.labelsInNote(), this.w.num || 1)), 'input.caption', then)
+    else then?.(this)
+  }
+
+  /** A new label: the links to the table in this note follow it (one change, one Ctrl+Z). */
+  private renameLabel(raw: string, then?: (c: TableCtl) => void): void {
+    const old = this.t.label
+    const want = T.cleanLabel(raw)
+    const taken = new Set(this.labelsInNote(old))
+    let l = want
+    for (let i = 2; l && taken.has(l); i++) l = `${want}-${i}`
+    if (l === (old ?? '')) {
+      this.labIn.value = (old ?? '').replace(/^tab:/, '')
+      return then?.(this)
+    }
+    const extra: { from: number; to: number; insert: string }[] = []
+    const r = this.range()
+    if (old && l && r) {
+      const me = noteOf(this.dom)?.note
+      for (const m of this.view.state.doc.toString().matchAll(/\]\(([^()\s]*#tab:[^\s()]+)\)/g)) {
+        const ref = T.parseTableRef(m[1])
+        const from = m.index! + 2
+        if (!ref || ref.label !== old || (ref.note && ref.note !== me) || (from < r[1] && from + m[1].length > r[0])) continue
+        extra.push({ from, to: from + m[1].length, insert: T.tableRefUrl(l, ref.note) })
+      }
+    }
+    this.commit(T.setCaption(this.t, this.t.caption ?? '', l || null), 'input.label', then, extra)
+  }
+
+  /** Copy a link to this table ("Table 2", here or pasted into another note); it gets a label first if it has none. */
+  copyRef(): void {
+    const copy = (c: TableCtl): void => {
+      const md = `[Table ${c.w.num || 1}](${T.tableRefUrl(c.t.label!, noteOf(c.dom)?.note || null)})`
+      void api('clipboard:write', md)
+      useStore.getState().toast(`Copied a link to Table ${c.w.num || 1} · paste it in any note`, 'ok')
+    }
+    if (this.t.label) copy(this)
+    else this.commit(T.setCaption(this.t, this.t.caption ?? '', T.labelFor(this.t.caption ?? '', this.labelsInNote(), this.w.num || 1)), 'input.label', copy)
+  }
+
+  /** Put the table into the paper: its LaTeX at the cursor in Write (Overleaf): `pane`, else the first Write open. */
+  toWrite(pane?: string): void {
+    const tex = T.toLatex(this.t)
+    const write = pane ?? [...document.querySelectorAll<HTMLElement>('[data-pane-id]')].map((e) => e.dataset.paneId!).find((id) => typeOf(id) === 'write')
+    const toast = useStore.getState().toast
+    void api('clipboard:write', tex)
+    if (!write) return toast('Copied as LaTeX · open Write to put it straight into the paper', 'info')
+    setTimeout(async () => {
+      const ok = await window.millex?.invoke<boolean>('view:insertText', `overleaf${copySuffix(write)}`, tex)
+      toast(ok ? `Put Table${this.w.num ? ` ${this.w.num}` : ''} into the paper (Write) · also copied` : 'Copied as LaTeX · click in the paper, then paste', ok ? 'ok' : 'info')
+    }, 120) // the page comes back once the drag or menu is gone
+  }
+
+  /** Drag the LaTeX button onto Write: the table goes into the paper there. A press that doesn't move is a click. */
+  private pressTex(e: MouseEvent): void {
+    if (e.button !== 0) return
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let ghost: HTMLDivElement | null = null
+    let layer: HTMLDivElement | null = null
+    let over: HTMLElement | null = null
+    const target = (x: number, y: number): HTMLElement | null => {
+      const p = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pane-id]')
+      return p && typeOf(p.dataset.paneId!) === 'write' ? p : null
+    }
+    const move = (m: MouseEvent): void => {
+      if (!ghost) {
+        if (Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return
+        // the pages hide while something is dragged (they'd draw over it), so the drop lands on Write's pane
+        layer = Object.assign(document.createElement('div'), { className: 'tb-drag-layer' })
+        ghost = Object.assign(document.createElement('div'), { className: 'tb-ghost' })
+        ghost.innerHTML = `${iconSvg('overleaf', 14)}<span>Table${this.w.num ? ` ${this.w.num}` : ''}</span>`
+        document.body.append(layer, ghost)
+      }
+      ghost.style.transform = `translate(${m.clientX + 12}px, ${m.clientY + 10}px)`
+      const t = target(m.clientX, m.clientY)
+      if (t !== over) {
+        over?.classList.remove('tb-drop-on')
+        t?.classList.add('tb-drop-on')
+        over = t
+      }
+    }
+    const end = (u: MouseEvent | null): void => {
+      window.removeEventListener('mousemove', move, true)
+      window.removeEventListener('mouseup', up, true)
+      window.removeEventListener('keydown', key, true)
+      over?.classList.remove('tb-drop-on')
+      const dropped = ghost && u ? target(u.clientX, u.clientY) : null
+      ghost?.remove()
+      layer?.remove()
+      if (ghost) {
+        // not a click: the button's click (copy) doesn't follow
+        const b = this.barBtns.tex
+        b.dataset.dragged = '1'
+        setTimeout(() => delete b.dataset.dragged, 0)
+      }
+      if (dropped) this.toWrite(dropped.dataset.paneId)
+    }
+    const up = (u: MouseEvent): void => end(u)
+    const key = (k: KeyboardEvent): void => {
+      if (k.key !== 'Escape') return
+      k.preventDefault()
+      k.stopPropagation()
+      end(null)
+    }
+    window.addEventListener('mousemove', move, true)
+    window.addEventListener('mouseup', up, true)
+    window.addEventListener('keydown', key, true)
+  }
+
   // ---------------------------------------------------------------- the bar (P5.15.6): above the table while it's edited
 
   private buildBar(): HTMLDivElement {
@@ -1108,6 +1362,8 @@ export class TableCtl {
       this.barBtns[id] = b
     }
     const gap = (): void => void bar.append(Object.assign(document.createElement('span'), { className: 'tb-bar-sep' }))
+    btn('cap', 'captions', 'Caption and label', 'table.caption', () => this.focusCaption())
+    gap()
     btn('head', 'headrow', 'Header row', 'table.headerRow', () => this.toggleHeaderRow())
     btn('headcol', 'headcol', 'Header column', 'table.headerCol', () => this.toggleHeaderCol())
     gap()
@@ -1121,7 +1377,8 @@ export class TableCtl {
     btn('sig', null, 'Significant figures', 'table.sig', (b) => this.barMenu(b, 'sig'))
     btn('total', 'sigma', 'A total / mean / min / max row', 'table.total', (b) => this.barMenu(b, 'total'))
     gap()
-    btn('tex', 'overleaf', 'Copy as LaTeX', 'table.copyLatex', () => this.copyLatex())
+    btn('tex', 'overleaf', 'Copy as LaTeX · drag onto Write to put it in the paper', 'table.copyLatex', (b) => b.dataset.dragged || this.copyLatex())
+    this.barBtns.tex.addEventListener('mousedown', (e) => this.pressTex(e))
     btn('more', 'more', 'More', null, (b) => {
       const r = b.getBoundingClientRect()
       openTableMenu(this, r.left, r.bottom + 4)
@@ -1135,6 +1392,7 @@ export class TableCtl {
     if (!B.head) return
     const t = this.t
     const { r, c } = this.here()
+    B.cap.classList.toggle('on', !!t.caption)
     B.head.classList.toggle('on', T.headerRow(t))
     B.headcol.classList.toggle('on', T.headerCol(t))
     for (const a of ['l', 'c', 'r'] as const) B[a].classList.toggle('on', t.align[c] === a)
@@ -1301,7 +1559,10 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
   item(T.headerRow(c.t) ? 'tasks' : null, 'Header row', 'table.headerRow', () => c.toggleHeaderRow())
   item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
   if (T.widthsOf(c.t).some((w) => w)) item(null, 'Fit the columns to their content', null, () => c.fitColumns())
+  item('captions', c.t.caption ? 'Caption and label' : 'Add a caption', 'table.caption', () => c.focusCaption())
   sep()
+  item('link', 'Copy a link to this table', 'table.copyRef', () => c.copyRef())
+  item('send', 'Put into the paper (Write)', 'table.toWrite', () => c.toWrite())
   item('overleaf', 'Copy table as LaTeX', 'table.copyLatex', () => c.copyLatex())
   item('copy', 'Copy table as Markdown', null, () => void api('clipboard:write', c.markdown()))
   item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
@@ -1417,4 +1678,66 @@ export function insertTable(view: EditorView): boolean {
 export function tableOfCell(v: EditorView): TableCtl | null {
   for (const c of live) if (c.cell === v) return c
   return null
+}
+
+// ------------------------------------------------------------------ links to tables (P5.15.8)
+
+/** The pane an element is in, and the note that pane shows (its file name, e.g. "l96-runs.md"). */
+export function noteOf(el: Element): { pane: string; note: string } | null {
+  const pane = el.closest<HTMLElement>('[data-pane-id]')?.dataset.paneId
+  if (!pane) return null
+  const st = (useStore.getState().panes as unknown as Record<string, { note?: string } | undefined>)[pane]
+  return { pane, note: st?.note ?? '' }
+}
+
+/** Scroll to the table labelled `label` in the pane `root` (its editor, else its preview), and make it glow. */
+function revealTable(root: Element, label: string): boolean {
+  const ed = root.querySelector<HTMLElement>('.cm-editor')
+  const view = ed ? EditorView.findFromDOM(ed) : null
+  if (view) {
+    const at = T.findTables(view.state.doc.toString().split('\n')).find((x) => x.table.label === label)
+    if (!at) return false
+    const pos = view.state.doc.line(at.first + 1).from
+    view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 48 }) })
+    requestAnimationFrame(() => glow(tableAt(view, pos)?.dom))
+    return true
+  }
+  const el = root.querySelector<HTMLElement>(`.md-table[data-label="${CSS.escape(label)}"]`)
+  if (!el) return false
+  el.scrollIntoView({ block: 'start' })
+  glow(el)
+  return true
+}
+function glow(el: HTMLElement | null | undefined): void {
+  if (!el) return
+  el.classList.remove('tb-glow')
+  void el.offsetWidth
+  el.classList.add('tb-glow')
+  setTimeout(() => el.classList.remove('tb-glow'), 1600)
+}
+
+/** Follow a link to a table ([Table 2](#tab:x) or [Table 2](other-note.md#tab:x)) from `from` (where it was clicked):
+ *  in this note, scroll to it; in another, open that note in this pane (`beside`: next to it), then scroll to it. */
+export function goToTable(from: Element, url: string, beside = false): void {
+  const r = T.parseTableRef(url)
+  if (!r) return
+  const here = noteOf(from)
+  const toast = useStore.getState().toast
+  const root = from.closest('[data-pane-id]')
+  if (!r.note || (here && r.note === here.note)) {
+    if (!root || !revealTable(root, r.label)) toast(`No table labelled ${r.label} in this note`, 'info')
+    return
+  }
+  const s = useStore.getState()
+  const note = r.note
+  const pane = beside || !here || typeOf(here.pane) !== 'notes' ? s.newCopy('notes', 'beside', { note }) : (s.setCopy(here.pane, { note }), here.pane)
+  // once the note is open (its text read), scroll to the table
+  const t0 = Date.now()
+  const tryIt = (): void => {
+    const el = document.querySelector(`[data-pane-id="${CSS.escape(pane)}"]`)
+    if (el && revealTable(el, r.label)) return
+    if (Date.now() - t0 < 3000) setTimeout(tryIt, 80)
+    else toast(`No table labelled ${r.label} in ${note}`, 'info')
+  }
+  setTimeout(tryIt, 60)
 }

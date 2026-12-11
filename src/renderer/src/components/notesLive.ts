@@ -37,9 +37,9 @@ import { TICKET_LINK_LINE, TICKET_URL, ticketLink } from '@shared/tickets'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
 import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
-import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
-import { findTables, mdFromCells, tableToMd } from '@shared/tables'
-import { TableWidget, activeTable, insertTable, insertTableMd, setTableHost, tableAt, tableOfCell } from './noteTables'
+import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink, type TableRefLook } from './noteLinks'
+import { findTables, labelFor, mdFromCells, parseTableRef, refText, tableRefUrl, tableToMd } from '@shared/tables'
+import { TableWidget, activeTable, goToTable, insertTable, insertTableMd, noteOf, setTableHost, tableAt, tableOfCell } from './noteTables'
 import { tableFromClipboard } from './tablePaste'
 export { activeTable, insertTable, tableOfCell }
 
@@ -925,7 +925,9 @@ const imageInput = EditorView.domEventHandlers({
     const tb = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? tableFromClipboard(e.clipboardData) : null
     if (tb && (tb.cells.length > 1 || (tb.cells[0]?.length ?? 0) > 1)) {
       e.preventDefault()
-      const md = tb.table ? tableToMd(tb.table) : mdFromCells(tb.cells)
+      // P5.15.8: a copy of a table already here (its label taken) comes without the label, so links stay one-to-one
+      const taken = tb.table?.label && findTables(view.state.doc.toString().split('\n')).some((x) => x.table.label === tb.table!.label)
+      const md = tb.table ? tableToMd(taken ? { ...tb.table, label: undefined } : tb.table) : mdFromCells(tb.cells)
       const plain = pasted.replace(/\r/g, '')
       if (plain) view.dispatch({ changes: { from: r.from, to: r.to, insert: plain }, selection: EditorSelection.cursor(r.from + plain.length), scrollIntoView: true, userEvent: 'input.paste' })
       insertTableMd(view, md, r.from, plain ? r.from + plain.length : r.to, 'input.paste', !!plain)
@@ -1044,6 +1046,22 @@ function pasteUrlNamed(view: EditorView, pasted: string): boolean {
   return true
 }
 
+/** P5.15.8 · a link to a table ([Table 2](#tab:x), [Table 2](other-note.md#tab:x)): the number the table has now. */
+function tableRefLook(url: string, text: string, here: Map<string, { n: number; caption: string }>): TableRefLook | null {
+  const r = parseTableRef(url)
+  if (!r) return null
+  const about = (t: { n: number; caption: string }, where: string): string => `Table ${t.n}${where}${t.caption ? ` · ${t.caption}` : ''}\nCtrl+click to go to it`
+  if (!r.note) {
+    const t = here.get(r.label)
+    return t ? { text: refText(text, t.n), title: about(t, ''), ok: true } : { text, title: `No table labelled ${r.label} in this note`, ok: false }
+  }
+  const info = useNoteIndex.getState().byName.get(r.note)
+  // a link to this note's own table (copied here): the index may not know the table yet
+  const t = info?.tables.get(r.label) ?? (info && here.get(r.label))
+  if (info && t) return { text: refText(text, t.n), title: about(t, ` in “${info.title}”`), ok: true }
+  return { text, title: info ? `No table labelled ${r.label} in “${info.title}”` : `No note ${r.note} in this project`, ok: false }
+}
+
 /** Ctrl+click a link: open it in mille-X's Browser; a citation: open the paper (P5.11). */
 const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
@@ -1057,6 +1075,7 @@ const linkClicks = EditorView.domEventHandlers({
       const tk = /[\\/]tickets[\\/]([A-Z][A-Z0-9]{1,9}-\d{1,5})\.md$/.exec(url)
       if (ref) openSmart('cite', ref.key, ref.page, (pos != null && linkAt(view.state, pos)?.text) || undefined)
       else if (tk && ticketByKey(tk[1])) openSmart('ticket', tk[1])
+      else if (parseTableRef(url)) goToTable(view.dom, url, e.shiftKey) // P5.15.8: a link to a table
       else openUrl(url)
       return true
     }
@@ -1211,14 +1230,21 @@ function build(state: EditorState): Built {
 
   // P5.15: a table is always drawn as a table (never its pipes): one block, an atom like the cards
   const tables: [number, number][] = []
+  // P5.15.8: the labelled tables' numbers, for the "Table 2" links
+  const labels = new Map<string, { n: number; caption: string }>()
   if (!lite && text.includes('|')) {
     for (const t of findTables(text.split('\n'))) {
-      const from = doc.line(t.first + 1).from
+      // a caption line being typed by hand stays text until the cursor leaves it (then the table takes it)
+      const head = doc.line(t.head + 1).from
+      const capOpen = t.first < t.head && state.selection.ranges.some((r) => r.head >= doc.line(t.first + 1).from && r.head < head)
+      const from = capOpen ? head : doc.line(t.first + 1).from
       const to = doc.line(t.last + 1).to
       if (inSkip(from, to)) continue
+      if (t.table.label) labels.set(t.table.label, { n: t.n, caption: t.table.caption ?? '' })
+      const table = capOpen ? { ...t.table, caption: undefined, label: undefined } : t.table
       blocks.push([from, to])
       tables.push([from, to])
-      asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), t.table, `${chipsSeq}|${macrosVersion()}`), block: true }).range(from, to))
+      asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), table, `${chipsSeq}|${macrosVersion()}`, capOpen ? 0 : t.n), block: true }).range(from, to))
     }
   }
 
@@ -1249,7 +1275,7 @@ function build(state: EditorState): Built {
     out.push(Decoration.replace({ widget: new MathWidget(m[1] ?? m[2], false) }).range(from, to))
   }
 
-  out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f)))
+  out.push(...linkDecorations(state, (a, b) => inSkip(a, b) || blocks.some(([f, t]) => a < t && b > f), lite ? undefined : (url, txt) => tableRefLook(url, txt, labels)))
   // D32: calendar events as their chips
   for (const l of findLinks(text)) {
     const m = EVENT_LINK.exec(l.url)
@@ -1591,6 +1617,7 @@ setTableHost({
     if (!href || !(e.ctrlKey || e.metaKey)) return false
     const ref = parseRefUrl(href)
     if (ref) openSmart('cite', ref.key, ref.page, el.textContent ?? undefined)
+    else if (parseTableRef(href)) goToTable(el, href, e.shiftKey)
     else openUrl(href)
     return true
   }
@@ -1797,6 +1824,7 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'event', detail: 'a calendar event… (its chip)', run: pickNext('\\event ') },
   { name: 'url', detail: 'link… (a web address, named)', aliases: ['link'], run: (v) => (void import('@/panes/notes/NoteMenus').then((m) => m.openLinkEditor(v)), true) },
   { name: 'note', detail: '[[ a link to a note (its card on a line of its own)', run: pickNext('[[') },
+  { name: 'ref', detail: 'Table 2… a link to a table (here or in another note)', aliases: ['tableref'], run: pickNext('\\ref ') },
   { name: 'cite', detail: '@ a paper from your library', run: pickNext('@') },
   { name: 'newticket', detail: 'new ticket… (from this line)', run: () => (void import('@/commands/registry').then((m) => m.run('board.new', 'key')), true) }
 ]
@@ -1845,6 +1873,47 @@ function pickList(kind: 'ticket' | 'event'): Completion[] {
   }))
 }
 
+/** P5.15.8 · \ref …: the tables to link to: this note's with a caption or label (one without a label gets one from
+ *  its caption), then the other notes' labelled ones. Puts in [Table 2](#tab:x), or [Table 2](other-note.md#tab:x). */
+function tableRefList(ctx: CompletionContext): Completion[] {
+  const here = findTables(ctx.state.doc.toString().split('\n')).filter((t) => t.n > 0)
+  const taken = here.map((t) => t.table.label).filter((l): l is string => !!l)
+  const me = ctx.view ? noteOf(ctx.view.dom)?.note : ''
+  const out: Completion[] = here.map((t, i) => ({
+    label: `\\ref Table ${t.n} ${t.table.caption ?? ''} ${t.table.label ?? ''}`,
+    displayLabel: `Table ${t.n}${t.table.caption ? `  ·  ${t.table.caption}` : ''}`,
+    detail: 'here',
+    boost: -i / 1000,
+    apply: (view: EditorView, _c: Completion, from: number, to: number) => {
+      let label = t.table.label
+      if (!label) {
+        // the caption line gets a label: {#tab:…}
+        label = labelFor(t.table.caption ?? '', taken, t.n)
+        const line = view.state.doc.line(t.first + 1)
+        const ch = view.state.changes({ from: line.to, insert: ` {#${label}}` })
+        view.dispatch({ changes: ch, userEvent: 'input.label' })
+        from = ch.mapPos(from)
+        to = ch.mapPos(to, 1)
+      }
+      putLink(view, from, to, `[Table ${t.n}](${tableRefUrl(label)})`, false)
+    }
+  }))
+  let i = 0
+  for (const info of useNoteIndex.getState().byName.values()) {
+    if (info.name === me) continue
+    for (const [label, t] of info.tables) {
+      out.push({
+        label: `\\ref Table ${t.n} ${t.caption} ${label} ${info.title}`,
+        displayLabel: `Table ${t.n}${t.caption ? `  ·  ${t.caption}` : ''}`,
+        detail: info.title,
+        boost: -1 - i++ / 1000,
+        apply: (view: EditorView, _c: Completion, from: number, to: number) => putLink(view, from, to, `[Table ${t.n}](${tableRefUrl(label, info.name)})`, false)
+      })
+    }
+  }
+  return out
+}
+
 function insertCodeBlockFenced(v: EditorView): boolean {
   return block(v, '```python', '```')
 }
@@ -1863,9 +1932,10 @@ function inCodeOrMaths(state: EditorState, pos: number): boolean {
 
 /** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
 export function slashCompletions(ctx: CompletionContext): CompletionResult | null {
-  // \ticket … / \event …: pick one
-  const pick = ctx.matchBefore(/\\(ticket|event) [^\n]*/i)
+  // \ticket … / \event … / \ref …: pick one
+  const pick = ctx.matchBefore(/\\(ticket|event|ref) [^\n]*/i)
   if (pick && (pick.from === 0 || /\s/.test(ctx.state.sliceDoc(pick.from - 1, pick.from))) && !inCodeOrMaths(ctx.state, pick.from)) {
+    if (/^\\ref/i.test(pick.text)) return { from: pick.from, options: tableRefList(ctx) }
     return { from: pick.from, options: pickList(/^\\ticket/i.test(pick.text) ? 'ticket' : 'event') }
   }
   const m = ctx.matchBefore(/\\[a-z0-9]*/i)
