@@ -737,6 +737,10 @@ body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 body.tb-dragging, body.tb-dragging * { cursor: grabbing !important; user-select: none; }
 .tb-sink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 .md-table, .tb-wrap.tight { margin: 4px 0; }
+/* In the editor the table is a block widget: CodeMirror measures it without its margins, so vertical margins would put
+   its height map out by 8px a table and ↑ / ↓ would land on the wrong line further down. Padding instead. */
+.cm-content > .tb-wrap { margin-top: 0; margin-bottom: 0; padding: 4px 0; }
+.cm-content > .tb-wrap .tb-bar { top: -26px; }
 .md-table .tb-scroll { padding: 0; }
 .md-table .tb th, .md-table .tb td { cursor: default; }
 /* P5.15.7 · looks: styles (Grid is the default above), cell colours, the best bold, points lined up, the total row */

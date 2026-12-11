@@ -6,7 +6,7 @@ import { CodeEditor } from '@/components/CodeEditor'
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { notesLive, notesMarkdown, setActiveNotesView, setNoteImages, slashCompletions } from '@/components/notesLive'
-import { run, tooltip } from '@/commands/registry'
+import { keysFor, run, tooltip } from '@/commands/registry'
 import type { Clip, Item, TrashedNote } from '@shared/types'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
@@ -17,7 +17,7 @@ import { Markdown } from '@/components/Markdown'
 import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
 import { NoteMenus } from './NoteMenus'
-import { onCtx } from '@/components/ContextMenu'
+import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
 
@@ -369,11 +369,24 @@ const FORMATS: { id: string; label: string; icon: IconName }[] = [
   { id: 'notes.imgLatex', label: 'Image', icon: 'imgsum' }
 ]
 
+/** P5.15.9 · the Table button: a table of a size you pick, one from a CSV, or a live table of tickets. */
+function tableMenu(btn: HTMLElement): void {
+  const r = btn.getBoundingClientRect()
+  const item = (id: string, icon: IconName, label: string): CtxItem => ({ icon, label, hint: keysFor(id)[0], run: () => run(id, 'mouse') })
+  openCtxMenu(r.left, r.bottom + 2, [item('notes.table', 'table', 'Table'), item('notes.csvTable', 'page', 'CSV'), item('notes.ticketTable', 'kanban', 'Tickets')], 'P5.15')
+}
+
 function FormatBar({ compact }: { compact: boolean }): ReactNode {
   return (
     <div className="row-flex" style={{ gap: 2 }} data-spec-id="P5.2">
       {FORMATS.map((f) => (
-        <button key={f.id} className="btn ghost sm" title={tooltip(f.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => run(f.id, 'mouse')}>
+        <button
+          key={f.id}
+          className="btn ghost sm"
+          title={tooltip(f.id)}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => (f.id === 'notes.table' ? tableMenu(e.currentTarget) : run(f.id, 'mouse'))}
+        >
           <IconText icon={f.icon} label={f.label} size={15} words={compact ? false : undefined} />
         </button>
       ))}

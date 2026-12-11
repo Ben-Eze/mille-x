@@ -722,11 +722,15 @@ P5
 │                  label · Copy as LaTeX carries \caption and \label · put it into the paper: drag the bar's LaTeX
 │                  button onto Write, or ⋯ › Put into the paper (Ctrl+Alt+Shift+W): the LaTeX goes in at Overleaf's
 │                  cursor (and is copied) · the linked copy in the paper (T33): left out for now
-│   P5.15.9 Live    a live table: its rows come from elsewhere and stay current. \tickets: the tickets matching a
+│   P5.15.9 Live    a live table: its rows come from elsewhere and stay current. The bar's Table button opens a menu:
+│                  Table (pick its size) · CSV · Tickets. \tab_tickets: the tickets matching a
 │                  filter (the box at the bar's start: words, #label, status:todo,doing, status:open, -status:done,
 │                  type:bug, *star, !high), Key · Title · Status · Labels by default (⋯: Type, Deadline, Updated,
 │                  Created), in board order; its Status pills move the ticket (as on the board); a key opens its
-│                  card. \csv: a CSV or TSV from Outputs (or any path), read again when the file changes (a long one:
+│                  card. \tab_csv: a CSV or TSV from Outputs (or a path typed), then Paste (the CSV on the clipboard
+│                  as an ordinary table, with a reminder that Ctrl+V in the note does the same) and Other file… (any
+│                  file on the computer; one in the project folder is kept as a path from there). Read again when
+│                  the file changes (a long one:
 │                  the first 300 rows, the line under it says how many); a missing file says so. A live table keeps
 │                  its looks (style, alignment, widths, sig figs, best, total, caption, label) but its cells aren't
 │                  typed in: they're selected and copied. Freeze (bar, ⋯): an ordinary table with the rows it shows

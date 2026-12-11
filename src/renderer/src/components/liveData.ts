@@ -95,7 +95,7 @@ export function liveSig(at: TableAt): string {
   return `c${f?.mtime ?? 0}|${f?.error ?? ''}`
 }
 
-/** The project's CSV files in its outputs, newest first (for \csv). */
+/** The project's CSV files in its outputs, newest first (for \tab_csv). */
 export async function csvList(): Promise<string[]> {
   if (!window.millex) return []
   try {
