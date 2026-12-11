@@ -19,6 +19,8 @@ import { useNoteIndex } from './noteCards'
 import { goToTable } from './noteTables'
 import { liveResult, onLiveChange, watchCsv } from './liveData'
 import { useData } from '@/state/data'
+import { COPY_IMG_TITLE, copyImage } from './noteImageCopy'
+import { Icon } from './iconSet'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -170,12 +172,30 @@ const BULLET_MARKS = ['•', '◦', '▪']
 function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
   const src = /^(https?|millex-file|data):/.test(im.path) ? im.path : h.resolveImg?.(im.path) ?? im.path
   const sized = im.width !== null
+  // P5.8: hover for the copy button at the top right
   return (
-    <img
-      src={src}
-      alt={im.alt}
-      style={{ width: sized ? `${im.width}%` : undefined, maxWidth: '100%', maxHeight: sized ? undefined : 480, flex: sized ? '0 0 auto' : '0 1 auto', minWidth: 0, borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }}
-    />
+    <span className="md-img-box" style={{ width: sized ? `${im.width}%` : 'fit-content', flex: sized ? '0 0 auto' : '0 1 auto', margin: '6px 0' }}>
+      <img
+        src={src}
+        alt={im.alt}
+        style={{ width: sized ? '100%' : undefined, maxWidth: '100%', maxHeight: sized ? undefined : 480, borderRadius: 8, border: '1px solid var(--line)', display: 'block' }}
+      />
+      <button
+        className="millex-img-copy"
+        data-spec-id="P5.8"
+        title={COPY_IMG_TITLE}
+        aria-label={COPY_IMG_TITLE}
+        onMouseDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          void copyImage(src)
+        }}
+      >
+        <Icon name="copy" size={14} />
+      </button>
+    </span>
   )
 }
 

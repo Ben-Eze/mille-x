@@ -601,7 +601,7 @@ P5
 ├─ P5.6 LaTeX macros (Settings › Windows › Notes, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
-├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
+├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J), copy (⧉ top right)
 ├─ P5.9 Links: [name](url) shown as the name; link box (toolbar 🔗, Ctrl+Alt+K, right-click › Link); paste URL on text
 ├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, every time; Ctrl+⇧+C also pins it) from a paper's pages → a reference
 │                  card, `> passage [@key, p. 7]` on its own line (PDF line breaks and hyphens joined); the citation
@@ -835,6 +835,9 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   apart), or between lines to move it onto a line of its own (an amber bar shows where; Esc cancels). Keys, with the
   cursor on the picture's line: `Ctrl+Alt+=` / `Ctrl+Alt+-` wider / narrower by 10%, `Ctrl+Alt+J` beside the row
   above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
+  **Copy:** hover a picture (Edit or Preview, and ticket descriptions) and click the **⧉** at its top right: the
+  picture itself goes on the clipboard as a PNG ("Picture copied"), ready to paste into another note, Word, slides or
+  a chat. Pictures from the web are fetched first; the cursor stays where it was.
   The picture's markdown is never shown in the editor: the cursor steps over a picture, and Backspace / Delete next to
   one removes it whole (Undo brings it back). The markdown is still in the `.md` file.
 - **P5.6 LaTeX macros:** Settings › Windows › Notes (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it

@@ -1,7 +1,7 @@
 // IPC for the data layer. Every mutation broadcasts a fresh ProjectData snapshot so all panes stay in sync.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, net, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
 import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
@@ -25,6 +25,13 @@ export function broadcast(): void {
   } catch (e) {
     log('error', 'data', (e as Error).message)
   }
+}
+
+/** Put a picture (PNG or JPEG bytes) on the clipboard, as PNG. */
+async function writeImage(buf: Buffer): Promise<void> {
+  const img = nativeImage.createFromBuffer(buf)
+  if (img.isEmpty()) throw new Error('not a picture the clipboard takes (PNG or JPEG)')
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })])
 }
 
 type Handler = (...args: never[]) => unknown
@@ -222,6 +229,14 @@ export const dataHandlers: Record<string, Handler> = {
 
   'clipboard:read': () => clipboard.readText(),
   'clipboard:write': (t: string) => clipboard.writeText(t),
+  // P5.8 · copy a picture in a note: PNG bytes from the renderer, or a web address fetched here
+  'clipboard:writeImage': (bytes: Uint8Array) => writeImage(Buffer.from(bytes)),
+  'clipboard:writeImageUrl': async (url: string) => {
+    if (!/^https?:\/\//i.test(url)) throw new Error('not a web address')
+    const res = await net.fetch(url)
+    if (!res.ok) throw new Error(`the web page answered ${res.status}`)
+    await writeImage(Buffer.from(await res.arrayBuffer()))
+  },
   'shell:openPath': (p: string) => shell.openPath(p),
   'shell:openExternal': (u: string) => {
     if (/^https?:\/\//.test(u)) shell.openExternal(u)

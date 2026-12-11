@@ -42,6 +42,7 @@ import { cellsFromText, findTables, labelFor, mdFromCells, parseTableRef, refTex
 import { TableWidget, activeTable, goToTable, insertLiveTable, insertTable, insertTableMd, noteOf, setTableHost, tableAt, tableOfCell } from './noteTables'
 import { csvList, liveResult, liveSig, onLiveChange } from './liveData'
 import { tableFromClipboard } from './tablePaste'
+import { copyImageButton } from './noteImageCopy'
 export { activeTable, insertTable, tableOfCell }
 /** P5.15.9 · a live table of tickets (its filter typed next), or a table from a CSV (\tab_csv: a file in Outputs,
  *  the clipboard, or any file on the computer). */
@@ -638,6 +639,9 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
     dragImage(view, wrap, box, img, idx, e)
   }
   box.appendChild(grip)
+
+  // Copy: the picture itself onto the clipboard (top right, on hover)
+  box.appendChild(copyImageButton(() => img.src))
 
   // P5.7: if the model reads this picture as maths, it shines now and then, and offers its LaTeX on hover.
   void import('./mathocr/ocr').then(({ detect }) =>
@@ -1505,6 +1509,8 @@ const liveTheme = EditorView.theme({
   '.cm-md-img-box.dragging': { opacity: '0.35' },
   '.cm-md-img-grip, .cm-md-img-size': { position: 'absolute', opacity: '0', transition: 'opacity .12s', zIndex: '3', userSelect: 'none' },
   '.cm-md-img-box:hover .cm-md-img-grip, .cm-md-img-box:hover .cm-md-img-size, .cm-md-img-box.resizing .cm-md-img-size': { opacity: '1' },
+  // the copy button (P5.8, .millex-img-copy in base.css) hides while resizing: the % badge sits there
+  '.cm-md-img-box.resizing .millex-img-copy, .cm-md-img-box.dragging .millex-img-copy': { display: 'none' },
   '.cm-md-img-grip': {
     top: '6px', left: '6px', padding: '1px 5px', borderRadius: '5px', background: 'rgba(14,17,20,.8)', color: '#C9CED6',
     border: '1px solid #3A424D', fontSize: '13px', lineHeight: '18px', cursor: 'grab'

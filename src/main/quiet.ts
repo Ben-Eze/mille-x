@@ -33,4 +33,6 @@ if (quiet) {
   let text = ''
   clipboard.writeText = async (t: string) => void (text = t)
   clipboard.readText = async () => text
+  // …but copying a picture from a note (P5.8) never replaces what you copied either
+  clipboard.write = async (items: Electron.ClipboardItem[]) => say(`clipboard.write ${items.flatMap((i) => i.types).join(', ')}`)
 }
