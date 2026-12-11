@@ -62,6 +62,10 @@ Notation: `[Button]`, `{segmented | control}`, `Ctrl+K` shortcut, `→` "opens /
    never copies.
 5. **Focus in the middle, context at the edges.** One focus area; the rest sit smaller in side columns, stacked,
    never behind each other. Splitting the focus takes one gesture.
+   Nothing floating is ever cut off: a bar, menu, popover or picker that would draw outside the window or the pane
+   that scrolls it is nudged back into view (and stays where it was while it fits); a table's bar stays over its
+   table (`components/keepInView.ts`; others opt in with `data-keep-in-view`). A note that starts with a table gets
+   room above it, so the bar covers neither the caption nor the rows.
 6. **Don't clutter.** Around one paper, or your topics folded to a line each. Tabs work the same way: grouped.
 7. **Claude is a guest, not the engine.** Painless hand-off to and from Claude, on the subscription.
 8. **Laptop is the hub.** iPad and phone are thin companions; everything lands on the laptop.

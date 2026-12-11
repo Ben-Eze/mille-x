@@ -741,6 +741,8 @@ body.tb-dragging, body.tb-dragging * { cursor: grabbing !important; user-select:
    its height map out by 8px a table and ↑ / ↓ would land on the wrong line further down. Padding instead. */
 .cm-content > .tb-wrap { margin-top: 0; margin-bottom: 0; padding: 4px 0; }
 .cm-content > .tb-wrap .tb-bar { top: -26px; }
+/* a note (or description) that starts with a table: room above it for the bar, so it covers neither caption nor rows */
+.cm-editor.cm-table-top > .cm-scroller > .cm-content { padding-top: 34px; }
 .md-table .tb-scroll { padding: 0; }
 .md-table .tb th, .md-table .tb td { cursor: default; }
 /* P5.15.7 · looks: styles (Grid is the default above), cell colours, the best bold, points lined up, the total row */
