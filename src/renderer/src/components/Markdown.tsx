@@ -1,6 +1,6 @@
 // Compact markdown renderer for notes (P5.2): headings, paragraphs, lists, tasks, quotes and clip blocks, code
 // fences, inline code/bold/italic/links, $maths$ / $$display$$ (KaTeX), @citekey chips and [[links]].
-import { cloneElement, isValidElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useEffect, useReducer, type ReactNode } from 'react'
 import { findImages, imageRow, type Img } from './noteImages'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
@@ -13,9 +13,12 @@ import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
 import { isWebUrl, webLink } from './mdLink'
 import { parseRefCard, parseRefUrl } from '@shared/quote'
-import { findTables, headerCol, headerRow, looks, parseTableRef, refText, type Table } from '@shared/tables'
+import { findTables, headerCol, headerRow, looks, parseTableRef, refText, sortOf, statusOfText, type Table, type TableAt } from '@shared/tables'
+import { STATUS_COLOUR, STATUS_LABEL } from '@shared/tickets'
 import { useNoteIndex } from './noteCards'
 import { goToTable } from './noteTables'
+import { liveResult, onLiveChange, watchCsv } from './liveData'
+import { useData } from '@/state/data'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -160,7 +163,8 @@ const depthOf = (line: string): number => {
 
 // List items: - * + bullets, 1. 1) numbers, a) letters, i) roman numerals (as the editor, notesLists.ts).
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)]|[a-zA-Z]\)|[ivxlcdmIVXLCDM]+\))\s/
-const TASK_ITEM = /^\s*[-*+]\s\[( |x)\]/i
+// a box: after a bullet, after a number or letter ("1. [ ] x"), or at the line's start ("[ ] x", "[] x")
+const TASK_ITEM = /^\s*(?:[-*+]\s+|\d+[.)]\s+|[a-zA-Z]\)\s+)?\[( |x)?\](?=\s|$)/i
 const BULLET_MARKS = ['•', '◦', '▪']
 
 function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
@@ -198,35 +202,48 @@ function TableRefLink({ text, url, r, here }: { text: string; url: string; r: { 
 
 /** P5.15 · a table as in the editor: header row and column, alignment, numbers right-aligned in mono, a ticked box
  *  at a cell's start, line breaks in a cell. Wide tables scroll sideways. */
-function TableView({ t, h, k, n }: { t: Table; h: MdHandlers; k: string; n: number }): ReactNode {
+function TableView({ t, h, k, n, live }: { t: Table; h: MdHandlers; k: string; n: number; live?: { columns?: string[]; note?: string; error?: boolean } }): ReactNode {
   const hr = headerRow(t)
   const hc = headerCol(t)
   const L = looks(t)
   const num = L.num
+  const sort = live ? sortOf(t) : null
+  const widthRow = t.align.map((_, c) => L.span.findIndex((row) => row[c]?.cs === 1))
   const fig = (n: number): ReactNode => (n > 0 ? <span className="tb-pad">{'\u2007'.repeat(n)}</span> : null)
   const cell = (raw: string, r: number, c: number): ReactNode => {
+    const sp = L.span[r][c]
+    if (!sp) return null // inside a merged block (P5.15.9)
     const head = (r === 0 && hr) || (c === 0 && hc)
     const text = L.shown[r][c] ?? raw
     const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
-    const cls = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : ''].filter(Boolean).join(' ') || undefined
-    const style = r === 0 && L.widths[c] ? { width: L.widths[c]! } : undefined
+    const pill = L.status[c] && !(r === 0 && hr)
+    const cls = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', pill ? 'tb-st' : '', live?.columns?.[c] ? `tb-col-${live.columns[c]}` : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : ''].filter(Boolean).join(' ') || undefined
+    const style = r === widthRow[c] && L.widths[c] ? { width: L.widths[c]! } : undefined
+    const span = { rowSpan: sp.rs > 1 ? sp.rs : undefined, colSpan: sp.cs > 1 ? sp.cs : undefined }
+    if (pill) {
+      const st = statusOfText(text)
+      const body = text.trim() ? <span className="tb-pill" style={{ ['--pill' as string]: st ? STATUS_COLOUR[st] : '#7D8794' }}>{st ? STATUS_LABEL[st] : text}</span> : null
+      return <td key={c} className={cls} style={style} {...span}>{body}</td>
+    }
     const lines = text.split('\n')
     const body = lines.map((line, j) => {
-      const task = /^\s*\[( |x|X)\]\s?/.exec(line)
+      const task = /^\s*\[( |x|X)?\](?:\s|$)/.exec(line)
+      const ticked = !!task?.[1] && task[1] !== ' '
       const rest = inline(task ? line.slice(task[0].length) : line, h, `${k}-${r}-${c}-${j}`)
       return (
         <span key={j}>
           {j > 0 && <br />}
-          {task && <span className={`md-box${task[1] !== ' ' ? ' on' : ''}`}>{task[1] !== ' ' ? '✓' : ''}</span>}
-          {task && task[1] !== ' ' ? <span className="md-done">{rest}</span> : rest}
+          {task && <span className={`md-box${ticked ? ' on' : ''}`}>{ticked ? '✓' : ''}</span>}
+          {ticked ? <span className="md-done">{rest}</span> : rest}
           {j === lines.length - 1 && fig(L.pad[r][c])}
         </span>
       )
     })
-    return head ? <th key={c} className={cls} style={style}>{body}</th> : <td key={c} className={cls} style={style}>{body}</td>
+    const arrow = r === 0 && hr && sort?.c === c ? <span className="tb-sort on">{sort.dir === 'desc' ? '↓' : '↑'}</span> : null
+    return head ? <th key={c} className={cls} style={style} {...span}>{body}{arrow}</th> : <td key={c} className={cls} style={style} {...span}>{body}</td>
   }
   return (
-    <div className="tb-wrap md-table" data-spec-id="P5.15" data-label={t.label}>
+    <div className={`tb-wrap md-table${live ? ' live' : ''}${live?.columns ? ' live-tickets' : ''}`} data-spec-id={live ? 'P5.15.9' : 'P5.15'} data-label={t.label}>
       {t.caption && (
         <div className="tb-cap has" data-spec-id="P5.15.8">
           <span className="tb-cap-n">Table {n}</span>
@@ -259,8 +276,21 @@ function TableView({ t, h, k, n }: { t: Table; h: MdHandlers; k: string; n: numb
           )}
         </table>
       </div>
+      {live?.note && <div className={`tb-status${live.error ? ' warn' : ''}`}>{live.note}</div>}
     </div>
   )
+}
+
+/** P5.15.9 · a live table in the preview: its rows from the tickets or its file, redrawn when they change. */
+function LiveTableView({ at, h, k }: { at: TableAt; h: MdHandlers; k: string }): ReactNode {
+  const [, redraw] = useReducer((x: number) => x + 1, 0)
+  useData((s) => s.data?.tickets) // the tickets changed: drawn again
+  const path = at.live!.kind === 'csv' ? at.live!.arg.trim() : ''
+  useEffect(() => onLiveChange(redraw), [])
+  useEffect(() => (path ? watchCsv(path) : undefined), [path])
+  const res = liveResult(at)
+  const note = res.error ?? (res.more ? `${res.table.rows.length - 1} of ${res.table.rows.length - 1 + res.more} rows` : '')
+  return <TableView t={res.table} h={h} k={k} n={at.n} live={{ columns: res.columns, note, error: !!res.error }} />
 }
 
 export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): ReactNode {
@@ -280,7 +310,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     if (!l.trim()) continue
     const tb = tables.get(i)
     if (tb) {
-      push(<TableView key={k} t={tb.table} h={h} k={k} n={tb.n} />)
+      push(tb.live ? <LiveTableView key={k} at={tb} h={h} k={k} /> : <TableView key={k} t={tb.table} h={h} k={k} n={tb.n} />)
       i = tb.last
     } else if (l.startsWith('```')) {
       const body: string[] = []
@@ -324,10 +354,12 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
     } else if (TASK_ITEM.test(l)) {
       const done = /\[x\]/i.test(l)
       const line = i
+      const mark = /^\s*(\d+[.)]|[a-zA-Z]\))\s/.exec(l)?.[1]
       push(
         <div key={k} className="md-task" style={{ marginLeft: depthOf(l) * 22 }} onClick={() => h.onToggleTask?.(line)}>
+          {mark && <span className="md-li-mark">{mark}</span>}
           <span className={`md-box${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
-          <span className={done ? 'md-done' : undefined}>{inline(l.replace(/^\s*[-*+]\s\[( |x)\]\s*/i, ''), h, k)}</span>
+          <span className={done ? 'md-done' : undefined}>{inline(l.replace(TASK_ITEM, '').trimStart(), h, k)}</span>
         </div>
       )
     } else if (LIST_ITEM.test(l)) {
@@ -359,7 +391,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       push(cardRenderer(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1])) && !tables.has(i + 1)) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !TASK_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1])) && !tables.has(i + 1)) para.push(lines[++i])
       push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }

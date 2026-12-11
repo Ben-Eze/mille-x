@@ -39,9 +39,13 @@ import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, open
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink, type TableRefLook } from './noteLinks'
 import { findTables, labelFor, mdFromCells, parseTableRef, refText, tableRefUrl, tableToMd } from '@shared/tables'
-import { TableWidget, activeTable, goToTable, insertTable, insertTableMd, noteOf, setTableHost, tableAt, tableOfCell } from './noteTables'
+import { TableWidget, activeTable, goToTable, insertLiveTable, insertTable, insertTableMd, noteOf, setTableHost, tableAt, tableOfCell } from './noteTables'
+import { csvList, liveResult, liveSig, onLiveChange } from './liveData'
 import { tableFromClipboard } from './tablePaste'
 export { activeTable, insertTable, tableOfCell }
+/** P5.15.9 · a live table of tickets (its filter typed next), or of a CSV (\csv: pick the file). */
+export const insertTicketTable = (v: EditorView): boolean => insertLiveTable(v, 'tickets', 'status:open')
+export const insertCsvTable = (v: EditorView): boolean => pickNext('\\csv ')(v)
 
 // ------------------------------------------------------------------ language
 
@@ -139,10 +143,10 @@ class TaskWidget extends WidgetType {
       e.stopPropagation()
       const pos = view.posAtDOM(el)
       const line = view.state.doc.lineAt(pos)
-      const m = /\[( |x|X)\]/.exec(line.text)
+      const m = /\[( |x|X)?\]/.exec(line.text)
       if (!m) return
-      const at = line.from + m.index + 1
-      view.dispatch({ changes: { from: at, to: at + 1, insert: this.done ? ' ' : 'x' } })
+      const at = line.from + m.index
+      view.dispatch({ changes: { from: at, to: at + m[0].length, insert: this.done ? '[ ]' : '[x]' } })
     })
     return el
   }
@@ -1144,6 +1148,12 @@ const BLOCK_MATH = /(?<!\\)\$\$([\s\S]+?)\$\$/g
 /** P11.3 · a ticket's description: notes' look with fewer features (lists, checkboxes, inline maths, links, inline
  *  code, chips): no pictures, maths blocks or cards on lines of their own. */
 const liteNotes = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) })
+/** P5.15 · a table's cell being edited: no tables inside it (a ticket's description may have them) */
+const inCell = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) })
+/** A box at a line's start outside a bullet list: "[ ] x", "[x] x", "[] x", "1. [ ] x" (P5.4). */
+const BOX_LINE = /^(\s*(?:(?:\d+[.)]|[a-zA-Z]\)|[ivxlcdmIVXLCDM]+\))\s+)?)\[( |x|X)?\](?=\s|$)/
+/** A fence that is a live table (P5.15.9): drawn as the table, not as code. */
+const LIVE_FENCE_LINE = /^\s*```(tickets|csv)\b/
 
 function build(state: EditorState): Built {
   const lite = state.facet(liteNotes)
@@ -1161,6 +1171,7 @@ function build(state: EditorState): Built {
       if (n.name === 'CodeBlock' && LIST_LINE.test(doc.lineAt(n.from).text)) return false
       if (n.name === 'FencedCode' || n.name === 'CodeBlock') {
         skip.push([n.from, n.to])
+        if (n.name === 'FencedCode' && LIVE_FENCE_LINE.test(doc.lineAt(n.from).text)) return false
         const first = doc.lineAt(n.from).number
         const last = doc.lineAt(n.to).number
         for (let l = first; l <= last; l++) {
@@ -1232,19 +1243,44 @@ function build(state: EditorState): Built {
   const tables: [number, number][] = []
   // P5.15.8: the labelled tables' numbers, for the "Table 2" links
   const labels = new Map<string, { n: number; caption: string }>()
-  if (!lite && text.includes('|')) {
+  if (!state.facet(inCell) && (text.includes('|') || text.includes('```'))) {
     for (const t of findTables(text.split('\n'))) {
       // a caption line being typed by hand stays text until the cursor leaves it (then the table takes it)
       const head = doc.line(t.head + 1).from
       const capOpen = t.first < t.head && state.selection.ranges.some((r) => r.head >= doc.line(t.first + 1).from && r.head < head)
       const from = capOpen ? head : doc.line(t.first + 1).from
       const to = doc.line(t.last + 1).to
-      if (inSkip(from, to)) continue
+      // (a live table is a fence of its own: only another block around it counts)
+      if (t.live ? skip.some(([f, e]) => f < from && e > from) : inSkip(from, to)) continue
       if (t.table.label) labels.set(t.table.label, { n: t.n, caption: t.table.caption ?? '' })
-      const table = capOpen ? { ...t.table, caption: undefined, label: undefined } : t.table
       blocks.push([from, to])
       tables.push([from, to])
-      asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), table, `${chipsSeq}|${macrosVersion()}`, capOpen ? 0 : t.n), block: true }).range(from, to))
+      const sig = `${chipsSeq}|${macrosVersion()}`
+      if (t.live) {
+        // P5.15.9: its rows from the tickets or the file, now
+        const res = liveResult(t)
+        const table = capOpen ? { ...res.table, caption: undefined, label: undefined } : res.table
+        const info = { live: t.live, keys: res.keys, columns: res.columns, more: res.more, error: res.error }
+        asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), table, `${sig}|${liveSig(t)}`, capOpen ? 0 : t.n, info), block: true }).range(from, to))
+        continue
+      }
+      const table = capOpen ? { ...t.table, caption: undefined, label: undefined } : t.table
+      asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), table, sig, capOpen ? 0 : t.n), block: true }).range(from, to))
+    }
+  }
+
+  // P5.4: a box at the start of a line outside a bullet list ("[ ] x", "1. [x] x"): drawn as the list's checkbox
+  if (text.includes('[')) {
+    for (let l = 1; l <= doc.lines; l++) {
+      const line = doc.line(l)
+      const m = line.length < 2000 ? BOX_LINE.exec(line.text) : null
+      if (!m) continue
+      const from = line.from + m[1].length
+      const end = Math.min(line.from + m[0].length + 1, line.to)
+      if (inSkip(from, end) || blocks.some(([f, t]) => from < t && end > f) || /^\s*[-*+]\s/.test(line.text) || touches(state, from, end)) continue
+      const done = !!m[2] && m[2] !== ' '
+      out.push(Decoration.replace({ widget: new TaskWidget(done) }).range(from, end))
+      if (done && end < line.to) out.push(doneMark.range(end, line.to))
     }
   }
 
@@ -1381,11 +1417,14 @@ const chipsWatch = ViewPlugin.define((view) => {
   })
   // P5.14: and notes (their cards: a title, the first lines)
   const offNotes = useNoteIndex.subscribe(() => (chipsSeq++, view.dispatch({ effects: chipsChanged.of(null) })))
+  // P5.15.9: and live tables' files (a CSV read again)
+  const offLive = onLiveChange(() => (chipsSeq++, view.dispatch({ effects: chipsChanged.of(null) })))
   return {
     destroy: () => {
       off()
       offCal()
       offNotes()
+      offLive()
     }
   }
 })
@@ -1555,9 +1594,9 @@ const CELL_INLINE = /((?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$
 function cellLineHTML(line: string): string {
   let out = ''
   let rest = line
-  const task = /^\s*\[( |x|X)\]\s?/.exec(line)
+  const task = /^\s*\[( |x|X)?\](?:\s|$)/.exec(line)
   if (task) {
-    const done = task[1] !== ' '
+    const done = !!task[1] && task[1] !== ' '
     out += `<span class="tb-task cm-md-task${done ? ' on' : ''}" title="${done ? 'Done · click to untick' : 'Click to tick'}">${done ? '✓' : ''}</span>`
     rest = line.slice(task[0].length)
     if (done) return `${out}<span class="cm-md-done">${cellLineHTML(rest)}</span>`
@@ -1594,6 +1633,7 @@ setTableHost({
   // the cell being edited: notes' look with fewer features (as a ticket's description), its own markdown
   cellExtensions: () => [
     liteNotes.of(true),
+    inCell.of(true),
     notesMarkdown,
     livePreview,
     macrosWatch,
@@ -1687,7 +1727,10 @@ export function ticketText(): Extension {
     Prec.highest(keymap.of([{ key: 'Mod-Enter', run: (v) => (v.contentDOM.blur(), true) }])),
     linkClicks,
     ctrlHeld,
+    // P5.15.9: tables in a description: ↓ / ↑ go into them, and the table keys (Ctrl+Alt+Shift+T …) act here
+    tableEnter,
     EditorView.domEventHandlers({
+      focus: (_e, view) => void (activeNotes = view),
       paste(e, view) {
         const pasted = e.clipboardData?.getData('text/plain')
         if (!pasted) return false
@@ -1817,6 +1860,8 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'italic', detail: '_italic_', run: toggleItalic },
   { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
   { name: 'table', detail: '▦ table… (pick its size)', run: (v) => insertTable(v) },
+  { name: 'tickets', detail: '▦ a live table of tickets (a filter)', run: (v) => insertLiveTable(v, 'tickets', 'status:open') },
+  { name: 'csv', detail: '▦ a live table from a CSV in Outputs…', run: pickNext('\\csv ') },
   { name: 'imglatex', detail: 'image → LaTeX…', run: () => (void import('@/commands/registry').then((m) => m.run('notes.imgLatex', 'key')), true) },
   { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) },
   { name: 'now', detail: 'date and time', run: (v) => insertText(new Date().toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))(v) },
@@ -1931,7 +1976,26 @@ function inCodeOrMaths(state: EditorState, pos: number): boolean {
 }
 
 /** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
-export function slashCompletions(ctx: CompletionContext): CompletionResult | null {
+export function slashCompletions(ctx: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> {
+  // P5.15.9 · \csv …: a CSV in the project's outputs (or the path typed), as a live table
+  const csv = ctx.matchBefore(/\\csv [^\n]*/i)
+  if (csv && (csv.from === 0 || /\s/.test(ctx.state.sliceDoc(csv.from - 1, csv.from))) && !inCodeOrMaths(ctx.state, csv.from)) {
+    const typed = csv.text.slice(5).trim()
+    return csvList().then((paths) => {
+      const list = [...paths.filter((p) => !typed || p.toLowerCase().includes(typed.toLowerCase())), ...(typed && !paths.includes(typed) ? [typed] : [])]
+      return {
+        from: csv.from,
+        filter: false,
+        options: list.map((p, i) => ({
+          label: `\\csv ${p}`,
+          displayLabel: p,
+          detail: !paths.length ? 'no CSV in Outputs yet' : undefined,
+          boost: -i / 1000,
+          apply: (view: EditorView, _c: Completion, from: number, to: number) => void insertLiveTable(view, 'csv', p, from, to)
+        }))
+      }
+    })
+  }
   // \ticket … / \event … / \ref …: pick one
   const pick = ctx.matchBefore(/\\(ticket|event|ref) [^\n]*/i)
   if (pick && (pick.from === 0 || /\s/.test(ctx.state.sliceDoc(pick.from - 1, pick.from))) && !inCodeOrMaths(ctx.state, pick.from)) {

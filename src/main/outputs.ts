@@ -1,7 +1,7 @@
 // P10 · Outputs: web pages from notes, slide decks from threads, PDFs (printToPDF). Files go in projects\<slug>\outputs\.
 // Maths is rendered as MathML (KaTeX), which Chromium displays natively, so outputs work offline with no CSS bundle.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import katex from 'katex'
 import type { Item } from '@shared/types'
@@ -164,7 +164,53 @@ function buildDeck(threadName: string, itemIds: string[]): string {
   return name
 }
 
+// P5.15.9 · a live table from a CSV: its path is the project folder's (outputs/run/results.csv) or a full one
+const projectDir = (): string => dirname(D.outputsDir(D.currentProject().slug))
+const csvPath = (p: string): string => (isAbsolute(p) ? p : join(projectDir(), p))
+const CSV_FILE = /\.(csv|tsv)$/i
+
+/** The CSV and TSV files in the project's outputs (newest first), as paths from the project folder. */
+function csvFiles(): string[] {
+  const root = projectDir()
+  const out: { path: string; at: number }[] = []
+  const walk = (dir: string, depth: number): void => {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const n of names) {
+      if (n.startsWith('.') || out.length >= 300) continue
+      const f = join(dir, n)
+      try {
+        const st = statSync(f)
+        if (st.isDirectory()) depth < 5 && walk(f, depth + 1)
+        else if (CSV_FILE.test(n)) out.push({ path: relative(root, f).split('\\').join('/'), at: st.mtimeMs })
+      } catch {
+        /* gone meanwhile */
+      }
+    }
+  }
+  walk(join(root, 'outputs'), 0)
+  return out.sort((a, b) => b.at - a.at).map((x) => x.path)
+}
+
 export function registerOutputs(): void {
+  // P5.15.9: the file's text, or null when it hasn't changed since `known` (its time, as last read)
+  ipcMain.handle('tables:csv', (_e, p: string, known = 0) => {
+    const f = csvPath(String(p))
+    if (!CSV_FILE.test(f)) return known === -2 ? null : { error: 'Not a .csv or .tsv file', mtime: -2 }
+    try {
+      const st = statSync(f)
+      if (st.mtimeMs === known) return null
+      if (st.size > 20_000_000) return { error: 'The file is over 20 MB', mtime: st.mtimeMs }
+      return { text: readFileSync(f, 'utf8').replace(/^﻿/, ''), mtime: st.mtimeMs }
+    } catch {
+      return known === -1 ? null : { error: 'No such file (yet)', mtime: -1 }
+    }
+  })
+  ipcMain.handle('tables:csvList', () => csvFiles())
   ipcMain.handle('outputs:fromNote', (_e, note: string) => {
     const d = D.projectData()
     const md = D.readNote(d.project.slug, note)

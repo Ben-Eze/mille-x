@@ -293,8 +293,18 @@ Easy wins may be pulled earlier (quick capture, download catch).
   `tableNumbers()` of every note). The stored text keeps the number it was written with. Following a link to another
   note opens it in the pane and scrolls once its text has loaded (`goToTable()` in `noteTables.ts`). Drag the bar's
   LaTeX button onto Write, or the command: `view:insertText` into that Write's Overleaf view (the pages hide during
-  the drag, as under a menu, so the drop lands on the pane). `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
-  file, never the rows (```` ```tickets ```` / ```` ```csv outputs/…/results.csv ````).
+  the drag, as under a menu, so the drop lands on the pane). `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the filter or the
+  file, never the rows: ```` ```tickets #l96 status:open ```` or ```` ```csv outputs/l96/results.csv ```` (a path from
+  the project folder, or a full one), then optional lines `columns: key title status` and `table: style=paper
+  sort=C:desc align=l,,r` (the comment's settings), then ```` ``` ````. `findTables()` reads them with the pipe tables
+  (so they're numbered and linked alike); `shared/liveTables.ts` fills in the rows (the ticket filter, CSV / TSV with
+  the separator guessed); `components/liveData.ts` reads a CSV through `tables:csv` (main, `outputs.ts`: the text
+  only when its time changed) every 2 s while a table shows it, and `tables:csvList` lists Outputs' CSVs for `\csv`.
+  The editor draws a live table with the same widget in a read-only mode (its cells select, never type); Freeze
+  writes the rows out as a pipe table. Status columns (`status=B`), merged cells (`merge=A2:B3`, D5: in the comment,
+  so the rows stay plain GFM and losing the comment loses only the merge) and a live table's sort (`sort=C:desc`)
+  are settings in the comment; an ordinary table's sort reorders its rows. Settings naming cells, rows or columns
+  follow them through inserts, deletes, moves and sorts (`follow()` in `shared/tables.ts`).
 - **Accept:** notes round-trip as plain .md readable in VS Code.
 
 ### ST.4 / FM / K · Layout and keyboard
