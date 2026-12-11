@@ -700,6 +700,12 @@
     }
     e.preventDefault()
   })
+  // A press on an image moves it; the browser's own image (or link) drag would start too, and its drop came back in as
+  // a copy. Selected text in an element being edited still drags.
+  addEventListener('dragstart', (e) => {
+    const el = e.target instanceof Element ? e.target : e.target && e.target.parentElement
+    if (!(el && el.closest('[contenteditable="true"]'))) e.preventDefault()
+  })
   addEventListener('dragover', (e) => {
     e.preventDefault()
   })

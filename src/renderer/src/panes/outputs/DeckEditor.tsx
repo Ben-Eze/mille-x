@@ -721,7 +721,20 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropHot(false)}
           onDrop={(e) => void onDrop(e)}
         >
-          <div ref={stage} className="deck-stage" onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
+          <div
+            ref={stage}
+            className="deck-stage"
+            onPointerDown={onPointerDown}
+            onDoubleClick={onDoubleClick}
+            // a press on an image moves it (onPointerDown); the browser's own image drag would also start, and its drop
+            // (the picture's file and address) landed here as a second copy of the image
+            // (selected text in the box being edited still drags)
+            onDragStart={(e) => {
+              const n = e.nativeEvent.composedPath()[0] as Node | undefined
+              const el = n instanceof Element ? n : n?.parentElement
+              if (!el?.closest('[contenteditable="true"]')) e.preventDefault()
+            }}
+          >
             {slide && <SlideView html={mainHtml} css={css} scale={scale} editable onRoot={(r) => (mainRoot.current = r)} />}
             {box && sel && !editing && (
               <div className="deck-sel" style={{ left: box.l * scale, top: box.t * scale, width: box.w * scale, height: box.h * scale }}>
