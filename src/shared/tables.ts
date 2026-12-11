@@ -1,0 +1,428 @@
+// P5.15 · Tables in notes (D35): GFM pipe tables, read and written as plain markdown.
+//   | Model | RMSE |            ← the header row (D3: new tables have one; header=off draws it as a plain row)
+//   | :---- | ---: |            ← alignment: :--- left, ---: right, :--: centre, --- none
+//   | a     | 0.1  |
+//   <!-- table: header=off headcol=on style=paper … -->   ← what markdown can't hold (optional, one line)
+// A cell's line breaks are written <br>, its pipes \|. Writing lines the pipes up, so the file reads as a table in any
+// editor. Pure (no DOM): the editor, the preview, the phone and the tests share it.
+
+export type Align = 'l' | 'c' | 'r' | null
+
+export interface Table {
+  /** every row has `align.length` cells; row 0 is the header row (drawn as one unless meta.header === 'off') */
+  rows: string[][]
+  align: Align[]
+  /** the comment's settings, in order (header, headcol, style, widths, colour, merge, total …) */
+  meta: Record<string, string>
+}
+
+const DELIM_CELL = /^\s*:?-+:?\s*$/
+const META = /^\s*<!--\s*table:(.*?)-->\s*$/
+
+/** The cells of a pipe row: split on pipes that aren't escaped (\|), outer pipes optional, cells trimmed. */
+export function splitRow(line: string): string[] {
+  let s = line.trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
+  const out: string[] = []
+  let cur = ''
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (ch === '\\' && s[i + 1] === '|') {
+      cur += '\\|'
+      i++
+    } else if (ch === '|') {
+      out.push(cur)
+      cur = ''
+    } else cur += ch
+  }
+  out.push(cur)
+  return out.map((c) => c.trim())
+}
+
+/** A pipe row: has an unescaped pipe. */
+const isRow = (line: string): boolean => /(^|[^\\])\|/.test(line) && line.trim() !== ''
+/** The line under the header: only dashes, colons and pipes (at least one dash per cell). */
+export function isDelimiter(line: string): boolean {
+  if (!line.includes('-') || !/^[\s|:-]+$/.test(line)) return false
+  const cells = splitRow(line)
+  return cells.length > 0 && cells.every((c) => DELIM_CELL.test(c))
+}
+
+/** A cell as written → its text (\| → |, <br> → a line break). */
+export const cellFromMd = (s: string): string => s.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n')
+/** A cell's text → as written (| → \|, a line break → <br>). */
+export const cellToMd = (s: string): string => s.replace(/\r/g, '').replace(/\|/g, '\\|').replace(/\n/g, '<br>').trim()
+
+function parseMeta(s: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const part of s.trim().split(/\s+/)) {
+    if (!part) continue
+    const eq = part.indexOf('=')
+    if (eq < 0) out[part] = 'on'
+    else out[part.slice(0, eq)] = part.slice(eq + 1)
+  }
+  return out
+}
+
+export interface TableAt {
+  /** 0-based line numbers: the header row, and the last line (the comment's, when there is one) */
+  first: number
+  last: number
+  table: Table
+}
+
+/** Every table in `lines` (none inside a ``` fence or a $$ block). A table is a pipe row, then a delimiter row with as
+ *  many cells, then pipe rows; a `<!-- table: … -->` line straight under it belongs to it. */
+export function findTables(lines: string[]): TableAt[] {
+  const out: TableAt[] = []
+  let fence = false
+  let maths = false
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (/^\s*(```|~~~)/.test(l)) {
+      fence = !fence
+      continue
+    }
+    if (fence) continue
+    // a $$ … $$ block: opened by a line starting with $$ (not closed on it), closed by the next line with a $$
+    const dollars = (l.match(/(?<!\\)\$\$/g) ?? []).length
+    if (maths) {
+      if (dollars % 2 === 1) maths = false
+      continue
+    }
+    if (/^\s*\$\$/.test(l) && dollars % 2 === 1) {
+      maths = true
+      continue
+    }
+    if (!isRow(l) || i + 1 >= lines.length || !isDelimiter(lines[i + 1])) continue
+    const head = splitRow(l)
+    const delim = splitRow(lines[i + 1])
+    if (head.length !== delim.length) continue
+    let j = i + 2
+    while (j < lines.length && isRow(lines[j]) && !/^\s*(```|~~~|\$\$|>)/.test(lines[j])) j++
+    let last = j - 1
+    let meta: Record<string, string> = {}
+    const m = j < lines.length ? META.exec(lines[j]) : null
+    if (m) {
+      meta = parseMeta(m[1])
+      last = j
+    }
+    const n = head.length
+    const fit = (r: string[]): string[] => (r.length >= n ? r.slice(0, n) : [...r, ...Array<string>(n - r.length).fill('')])
+    const rows = [head, ...lines.slice(i + 2, j).map(splitRow)].map((r) => fit(r).map(cellFromMd))
+    const align = delim.map((d): Align => {
+      const t = d.trim()
+      const left = t.startsWith(':')
+      const right = t.endsWith(':')
+      return left && right ? 'c' : right ? 'r' : left ? 'l' : null
+    })
+    out.push({ first: i, last, table: { rows, align, meta } })
+    i = last
+  }
+  return out
+}
+
+/** Parse markdown that is exactly one table (and its comment), else null. */
+export function parseTable(md: string): Table | null {
+  const lines = md.replace(/\r/g, '').replace(/\n+$/, '').split('\n')
+  const t = findTables(lines)
+  return t.length === 1 && t[0].first === 0 && t[0].last === lines.length - 1 ? t[0].table : null
+}
+
+/** How wide a cell's text is in a monospace editor (a wide character counts twice). */
+function width(s: string): number {
+  let w = 0
+  for (const ch of s) w += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/.test(ch) ? 2 : 1
+  return w
+}
+const pad = (s: string, w: number, a: Align): string => {
+  const gap = Math.max(0, w - width(s))
+  if (a === 'r') return ' '.repeat(gap) + s
+  if (a === 'c') return ' '.repeat(Math.floor(gap / 2)) + s + ' '.repeat(gap - Math.floor(gap / 2))
+  return s + ' '.repeat(gap)
+}
+
+/** Write a table as markdown, the pipes lined up (no trailing line break). */
+export function tableToMd(t: Table): string {
+  const n = Math.max(1, t.align.length, ...t.rows.map((r) => r.length))
+  const align = Array.from({ length: n }, (_, c) => t.align[c] ?? null)
+  const rows = t.rows.map((r) => Array.from({ length: n }, (_, c) => cellToMd(r[c] ?? '')))
+  const w = align.map((a, c) => Math.max(a === 'c' ? 5 : a ? 4 : 3, ...rows.map((r) => width(r[c]))))
+  const line = (cells: string[]): string => `| ${cells.join(' | ')} |`
+  const out = [
+    line(rows[0].map((s, c) => pad(s, w[c], align[c]))),
+    line(align.map((a, c) => (a === 'c' ? ':' + '-'.repeat(w[c] - 2) + ':' : a === 'r' ? '-'.repeat(w[c] - 1) + ':' : a === 'l' ? ':' + '-'.repeat(w[c] - 1) : '-'.repeat(w[c])))),
+    ...rows.slice(1).map((r) => line(r.map((s, c) => pad(s, w[c], align[c]))))
+  ]
+  const meta = Object.entries(t.meta).filter(([, v]) => v !== '' && v != null)
+  if (meta.length) out.push(`<!-- table: ${meta.map(([k, v]) => (v === 'on' ? k : `${k}=${v}`)).join(' ')} -->`)
+  return out.join('\n')
+}
+
+/** A new empty table: `cols` × `rows` (the header row counted), header row on (D3). */
+export function emptyTable(rows: number, cols: number): Table {
+  return { rows: Array.from({ length: Math.max(1, rows) }, () => Array<string>(Math.max(1, cols)).fill('')), align: Array<Align>(Math.max(1, cols)).fill(null), meta: {} }
+}
+
+const clone = (t: Table): Table => ({ rows: t.rows.map((r) => [...r]), align: [...t.align], meta: { ...t.meta } })
+export const cols = (t: Table): number => t.align.length
+
+// ------------------------------------------------------------------ changes (each returns a new table)
+
+export function insertRow(t: Table, at: number): Table {
+  const o = clone(t)
+  o.rows.splice(Math.max(0, Math.min(at, o.rows.length)), 0, Array<string>(cols(t)).fill(''))
+  return o
+}
+export function deleteRow(t: Table, at: number): Table {
+  const o = clone(t)
+  if (o.rows.length > 1) o.rows.splice(at, 1)
+  return o
+}
+export function insertCol(t: Table, at: number): Table {
+  const o = clone(t)
+  const c = Math.max(0, Math.min(at, cols(t)))
+  for (const r of o.rows) r.splice(c, 0, '')
+  o.align.splice(c, 0, null)
+  return o
+}
+export function deleteCol(t: Table, at: number): Table {
+  const o = clone(t)
+  if (cols(o) <= 1) return o
+  for (const r of o.rows) r.splice(at, 1)
+  o.align.splice(at, 1)
+  return o
+}
+/** Move row `from` to `to` (both indices in the result). The header row moves too: it is just row 0. */
+export function moveRow(t: Table, from: number, to: number): Table {
+  const o = clone(t)
+  if (to < 0 || to >= o.rows.length || from === to) return o
+  const [r] = o.rows.splice(from, 1)
+  o.rows.splice(to, 0, r)
+  return o
+}
+export function moveCol(t: Table, from: number, to: number): Table {
+  const o = clone(t)
+  if (to < 0 || to >= cols(o) || from === to) return o
+  for (const r of o.rows) r.splice(to, 0, r.splice(from, 1)[0])
+  o.align.splice(to, 0, o.align.splice(from, 1)[0])
+  return o
+}
+/** `n` empty rows (columns) at `at`: the menu inserts as many as are selected. */
+export function insertRows(t: Table, at: number, n: number): Table {
+  let o = t
+  for (let i = 0; i < Math.max(1, n); i++) o = insertRow(o, at)
+  return o
+}
+export function insertCols(t: Table, at: number, n: number): Table {
+  let o = t
+  for (let i = 0; i < Math.max(1, n); i++) o = insertCol(o, at)
+  return o
+}
+/** Move rows `r0`…`r1` to the gap before row `gap` (0 … rows.length, counted in `t`). Null when they wouldn't move. */
+export function moveRows(t: Table, r0: number, r1: number, gap: number): { table: Table; at: number } | null {
+  if (gap >= r0 && gap <= r1 + 1) return null
+  const o = clone(t)
+  const block = o.rows.splice(r0, r1 - r0 + 1)
+  const at = gap > r1 ? gap - block.length : gap
+  o.rows.splice(at, 0, ...block)
+  return { table: o, at }
+}
+/** Move columns `c0`…`c1` to the gap before column `gap` (their alignment goes with them). */
+export function moveCols(t: Table, c0: number, c1: number, gap: number): { table: Table; at: number } | null {
+  if (gap >= c0 && gap <= c1 + 1) return null
+  const o = clone(t)
+  const n = c1 - c0 + 1
+  const at = gap > c1 ? gap - n : gap
+  for (const r of o.rows) r.splice(at, 0, ...r.splice(c0, n))
+  o.align.splice(at, 0, ...o.align.splice(c0, n))
+  return { table: o, at }
+}
+export function setCell(t: Table, r: number, c: number, text: string): Table {
+  const o = clone(t)
+  while (o.rows.length <= r) o.rows.push(Array<string>(cols(o)).fill(''))
+  o.rows[r][c] = text
+  return o
+}
+export function setAlign(t: Table, c: number, a: Align): Table {
+  const o = clone(t)
+  o.align[c] = a
+  return o
+}
+/** A setting in the comment: '' (or 'off' for a default-on one) takes it out. */
+export function setMeta(t: Table, key: string, value: string): Table {
+  const o = clone(t)
+  if (value === '') delete o.meta[key]
+  else o.meta[key] = value
+  return o
+}
+export const headerRow = (t: Table): boolean => t.meta.header !== 'off'
+export const headerCol = (t: Table): boolean => t.meta.headcol === 'on'
+
+export interface Rect {
+  r0: number
+  c0: number
+  r1: number
+  c1: number
+}
+export const norm = (s: Rect): Rect => ({ r0: Math.min(s.r0, s.r1), c0: Math.min(s.c0, s.c1), r1: Math.max(s.r0, s.r1), c1: Math.max(s.c0, s.c1) })
+
+/** The cells of a block (rows of texts). */
+export function block(t: Table, s: Rect): string[][] {
+  const b = norm(s)
+  return t.rows.slice(b.r0, b.r1 + 1).map((r) => r.slice(b.c0, b.c1 + 1))
+}
+/** Empty a block of cells (Backspace on a selection: the cells, not the table). */
+export function clearBlock(t: Table, s: Rect): Table {
+  const o = clone(t)
+  const b = norm(s)
+  for (let r = b.r0; r <= b.r1; r++) for (let c = b.c0; c <= b.c1; c++) if (o.rows[r]) o.rows[r][c] = ''
+  return o
+}
+/** Paste a block of cells with its top left at (r, c), adding rows and columns as needed. */
+export function pasteBlock(t: Table, r: number, c: number, cells: string[][]): Table {
+  let o = clone(t)
+  const w = Math.max(...cells.map((x) => x.length))
+  while (cols(o) < c + w) o = insertCol(o, cols(o))
+  while (o.rows.length < r + cells.length) o = insertRow(o, o.rows.length)
+  cells.forEach((row, i) => row.forEach((s, j) => (o.rows[r + i][c + j] = s)))
+  return o
+}
+
+// ------------------------------------------------------------------ numbers (P5.15.4 status line, P5.15.7 looks)
+
+/** A cell that is a number (1 000, −0.4, 1e-3, 12 %, $0.097$): its value, else null. */
+export function numberOf(s: string): number | null {
+  const t = s.trim().replace(/^\$(.*)\$$/, '$1').replace(/[\s  ]/g, '').replace(/[−–]/g, '-').replace(/%$/, '')
+  if (!/^[-+]?(\d+(?:[.,]\d+)?|\.\d+)(?:e[-+]?\d+)?$/i.test(t)) return null
+  const v = Number(t.replace(',', '.'))
+  return Number.isFinite(v) ? v : null
+}
+/** A column of numbers (every non-empty body cell is one, and there is at least one): drawn right-aligned and mono. */
+export function numericCol(t: Table, c: number): boolean {
+  const body = t.rows.slice(headerRow(t) ? 1 : 0).map((r) => r[c] ?? '').filter((s) => s.trim())
+  return body.length > 0 && body.every((s) => numberOf(s) !== null)
+}
+/** Count, sum and mean of the numbers in a block (the line under a selection). */
+export function stats(cells: string[][]): { n: number; sum: number; mean: number } | null {
+  const v = cells.flat().map(numberOf).filter((x): x is number => x !== null)
+  if (!v.length) return null
+  const sum = v.reduce((a, b) => a + b, 0)
+  return { n: v.length, sum, mean: sum / v.length }
+}
+
+// ------------------------------------------------------------------ in and out (P5.15.2, P5.15.4)
+
+/** Tab-separated values: what Excel and Sheets put on the clipboard (quoted cells may hold tabs or line breaks). */
+export function toTSV(cells: string[][]): string {
+  const q = (s: string): string => (/[\t\n"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+  return cells.map((r) => r.map(q).join('\t')).join('\n')
+}
+
+/** Read delimited text (TSV or CSV): quotes may hold the delimiter, line breaks and "" for a quote. */
+export function parseDelimited(text: string, sep: '\t' | ',' | ';'): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cur = ''
+  let q = false
+  const s = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (q) {
+      if (ch === '"' && s[i + 1] === '"') {
+        cur += '"'
+        i++
+      } else if (ch === '"') q = false
+      else cur += ch
+    } else if (ch === '"' && cur.trim() === '') {
+      q = true
+      cur = ''
+    } else if (ch === sep) {
+      row.push(cur.trim())
+      cur = ''
+    } else if (ch === '\n') {
+      row.push(cur.trim())
+      rows.push(row)
+      row = []
+      cur = ''
+    } else cur += ch
+  }
+  row.push(cur.trim())
+  rows.push(row)
+  return rows
+}
+
+/** Rows → a table with a header row: rows padded to the widest. */
+export function tableFromCells(cells: string[][]): Table {
+  const n = Math.max(1, ...cells.map((r) => r.length))
+  return { rows: cells.map((r) => Array.from({ length: n }, (_, c) => r[c] ?? '')), align: Array<Align>(n).fill(null), meta: {} }
+}
+
+/** Cells pasted as text, if the text is a table: TSV (Excel, Sheets), a markdown table, a LaTeX tabular, or CSV
+ *  (strict: every line the same number of fields, at least two, and not sentences). Else null: plain text. */
+export function cellsFromText(text: string): { cells: string[][]; table?: Table; kind: 'tsv' | 'csv' | 'md' | 'latex' } | null {
+  const s = text.replace(/\r\n?/g, '\n').trim()
+  if (!s) return null
+  const md = parseTable(s)
+  if (md) return { cells: md.rows, table: md, kind: 'md' }
+  const tex = cellsFromLatex(s)
+  if (tex) return { cells: tex, kind: 'latex' }
+  const lines = s.split('\n')
+  if (s.includes('\t')) {
+    const rows = parseDelimited(s, '\t')
+    const n = rows[0].length
+    // (one row of cells comes with a web table too, so the HTML makes that one: see tablePaste.ts)
+    if (n >= 2 && rows.length >= 2 && rows.every((r) => r.length === n)) return { cells: rows, kind: 'tsv' }
+  }
+  if (lines.length >= 2) {
+    for (const sep of [',', ';'] as const) {
+      const rows = parseDelimited(s, sep)
+      const n = rows[0].length
+      const sentence = (r: string[]): boolean => r.some((c) => /[.!?]$/.test(c) && c.split(/\s+/).length > 4)
+      // two lines of prose with a comma each would line up too: two lines need a number in them
+      const enough = rows.length >= 3 || rows.flat().some((c) => numberOf(c) !== null)
+      if (n >= 2 && rows.length >= 2 && enough && rows.every((r) => r.length === n) && !rows.some(sentence)) return { cells: rows, kind: 'csv' }
+    }
+  }
+  return null
+}
+
+/** A LaTeX tabular (with or without the table environment; booktabs rules, \hline, \multicolumn, \textbf …) → cells. */
+export function cellsFromLatex(s: string): string[][] | null {
+  const m = /\\begin\{(tabular\*?|tabularx|longtable)\}(?:\{[^}]*\})?\s*(\{(?:[^{}]|\{[^{}]*\})*\})([\s\S]*?)\\end\{\1\}/.exec(s)
+  if (!m) return null
+  let body = m[3]
+  body = body
+    .replace(/(?<!\\)%.*$/gm, '')
+    .replace(/\\(toprule|midrule|bottomrule|hline|endhead|endfirsthead|endfoot|endlastfoot)(\[[^\]]*\])?/g, '')
+    .replace(/\\(cmidrule|cline)(\([^)]*\))?\{[^}]*\}/g, '')
+  const rows = body
+    .split(/\\\\(?:\[[^\]]*\])?/)
+    .map((r) => r.trim())
+    .filter((r) => r)
+  if (!rows.length) return null
+  const unTex = (c: string): string => {
+    let t = c.trim()
+    t = t.replace(/\\multicolumn\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1').replace(/\\multirow\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1')
+    t = t.replace(/\\textbf\{((?:[^{}]|\{[^{}]*\})*)\}/g, '*$1*').replace(/\\(textit|emph)\{((?:[^{}]|\{[^{}]*\})*)\}/g, '_$2_').replace(/\\texttt\{((?:[^{}]|\{[^{}]*\})*)\}/g, '`$1`')
+    t = t.replace(/\\(num|SI)\{([^}]*)\}(\{[^}]*\})?/g, '$2').replace(/\\%/g, '%').replace(/\\&/g, '&').replace(/\\_/g, '_')
+    return t.trim()
+  }
+  const cells = rows.map((r) => r.split(/(?<!\\)&/).map(unTex))
+  if (cells.length === 1 && cells[0].length < 2) return null
+  return cells
+}
+
+/** Markdown for cells pasted where there is no table: a new table, header row on. */
+export const mdFromCells = (cells: string[][]): string => tableToMd(tableFromCells(cells))
+
+/** A block of cells as an HTML table (Word and Excel paste it as cells). Cell text is escaped, not rendered. */
+export function toHTML(cells: string[][], header: boolean): string {
+  const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')
+  const row = (r: string[], tag: 'th' | 'td'): string => `<tr>${r.map((c) => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`
+  return `<table>${cells.map((r, i) => row(r, header && i === 0 ? 'th' : 'td')).join('')}</table>`
+}
+
+/** Spreadsheet-style names: column 0 → A, 26 → AA; a cell (0, 1) → B1. */
+export const colName = (c: number): string => (c < 26 ? String.fromCharCode(65 + c) : colName(Math.floor(c / 26) - 1) + colName(c % 26))

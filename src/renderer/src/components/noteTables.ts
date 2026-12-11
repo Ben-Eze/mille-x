@@ -1,0 +1,1136 @@
+// P5.15 · Tables in the notes editor (D35). A table is always drawn as a table, never as its pipes (like the cards,
+// P5.14): one block widget over its lines (and its <!-- table: … --> comment). The cell being edited is a small
+// CodeMirror of its own (notes' look, lite: chips, maths, links); each change to it rewrites the table in the note as
+// one change (pipes lined up), so the note's Ctrl+Z undoes it. Keys (P5.15.3): Tab / Shift+Tab, Enter (the cell
+// below), Shift+Enter (a line in the cell), arrows cross cell edges, Esc leaves. A block of cells (P5.15.4: drag,
+// Shift+click, Shift+arrows past an edge) is empty, copied, cut or pasted as one; a line under it sums its numbers.
+// Right-click (P5.15.5): the cell menu. Hover a border: + inserts a row or a column there.
+import { EditorSelection, EditorState, Prec, Transaction, type Extension } from '@codemirror/state'
+import { EditorView, WidgetType, keymap, type ViewUpdate } from '@codemirror/view'
+import { defaultKeymap, isolateHistory, redo, undo } from '@codemirror/commands'
+import * as T from '@shared/tables'
+import { keyLabel } from '@/commands/keys'
+import { keysFor } from '@/commands/registry'
+import { iconSvg } from './iconSet'
+import { cellsFromClipboard } from './tablePaste'
+import { api } from '@/state/data'
+
+type Place = 'start' | 'end' | 'all' | { x: number; y: number }
+interface Cell {
+  r: number
+  c: number
+}
+
+/** What notesLive lends: the cell editor's extensions, a cell's drawing, the editor commands act on, and where the
+ *  table drawn at `pos` is in the note (kept here so this file doesn't import notesLive). */
+interface Host {
+  cellExtensions: () => Extension
+  cellHTML: (text: string) => string
+  setActive: (v: EditorView | null) => void
+  tableRange: (view: EditorView, pos: number) => [number, number] | null
+  /** a press on a chip or a link in a drawn cell: true when it was theirs (a chip's card, Ctrl+click on a link) */
+  cellClick: (el: HTMLElement, e: MouseEvent) => boolean
+}
+let host: Host | null = null
+export const setTableHost = (h: Host): void => void (host = h)
+
+/** Every table drawn in an editor (for the keys and commands: the one being edited). */
+const live = new Set<TableCtl>()
+let focused: TableCtl | null = null
+/** The table being edited (a cell, or a block of cells), for the table.* commands. */
+export const activeTable = (): TableCtl | null => (focused && focused.dom.isConnected && focused.editing() ? focused : null)
+
+/** A table drawn after its widget was rebuilt (not updated in place) picks up editing where the old one was. */
+let resume: { view: EditorView; from: number; cell: Cell; anchor: number; head: number; at: number } | null = null
+
+export class TableWidget extends WidgetType {
+  constructor(readonly src: string, readonly table: T.Table, readonly sig: string) {
+    super()
+  }
+  eq(o: TableWidget): boolean {
+    return o.src === this.src && o.sig === this.sig
+  }
+  toDOM(view: EditorView): HTMLElement {
+    return new TableCtl(view, this).dom
+  }
+  updateDOM(dom: HTMLElement, view: EditorView): boolean {
+    const c = ctlOf(dom)
+    if (!c || c.view !== view) return false
+    c.setWidget(this)
+    return true
+  }
+  destroy(dom: HTMLElement): void {
+    ctlOf(dom)?.destroy()
+  }
+  get estimatedHeight(): number {
+    return 14 + this.table.rows.length * 33
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+
+const CTL = Symbol('table')
+const ctlOf = (dom: HTMLElement): TableCtl | undefined => (dom as unknown as Record<symbol, TableCtl>)[CTL]
+
+/** The table drawn at `from` in `view` (just after a change drew it). */
+export function tableAt(view: EditorView, from: number): TableCtl | null {
+  for (const c of live) if (c.view === view && c.dom.isConnected && c.range()?.[0] === from) return c
+  return null
+}
+
+export class TableCtl {
+  readonly dom: HTMLDivElement
+  private scroller: HTMLDivElement
+  private tableEl: HTMLTableElement
+  private status: HTMLDivElement
+  private plus: HTMLButtonElement
+  private grip: HTMLDivElement
+  private drop: HTMLDivElement
+  private sink: HTMLTextAreaElement
+  private tds: HTMLTableCellElement[][] = []
+  private shape = ''
+  w: TableWidget
+  t: T.Table
+  active: Cell | null = null
+  sel: T.Rect | null = null
+  cell: EditorView | null = null
+  private syncing = false
+  private plusAt: { kind: 'row' | 'col'; at: number } | null = null
+  private gripAt: { kind: 'row' | 'col'; at: number } | null = null
+
+  constructor(readonly view: EditorView, w: TableWidget) {
+    this.w = w
+    this.t = w.table
+    const dom = (this.dom = document.createElement('div'))
+    dom.className = 'tb-wrap'
+    dom.dataset.specId = 'P5.15'
+    ;(dom as unknown as Record<symbol, TableCtl>)[CTL] = this
+    this.scroller = document.createElement('div')
+    this.scroller.className = 'tb-scroll'
+    this.tableEl = document.createElement('table')
+    this.tableEl.className = 'tb'
+    this.scroller.append(this.tableEl)
+    this.status = document.createElement('div')
+    this.status.className = 'tb-status'
+    this.plus = document.createElement('button')
+    this.plus.className = 'tb-plus'
+    this.plus.tabIndex = -1
+    this.plus.innerHTML = iconSvg('plus', 12)
+    // a row's grip (left of it) and a column's (above it): click selects the row / column, drag moves it
+    this.grip = document.createElement('div')
+    this.grip.className = 'tb-grip'
+    this.grip.innerHTML = iconSvg('grip', 12)
+    this.drop = document.createElement('div')
+    this.drop.className = 'tb-drop'
+    // a block of cells takes the keys through a hidden text box (so copy and paste work as in any text box)
+    this.sink = document.createElement('textarea')
+    this.sink.className = 'tb-sink'
+    this.sink.setAttribute('aria-label', 'Selected cells')
+    dom.append(this.scroller, this.status, this.plus, this.grip, this.drop, this.sink)
+    this.render()
+    this.wire()
+    live.add(this)
+    if (resume && resume.view === view && Date.now() - resume.at < 1000) {
+      const r = resume
+      queueMicrotask(() => {
+        if (this.dom.isConnected && this.range()?.[0] === r.from && !this.editing()) {
+          resume = null
+          this.openCell(r.cell.r, r.cell.c, 'end')
+          this.cell?.dispatch({ selection: EditorSelection.range(Math.min(r.anchor, this.cell.state.doc.length), Math.min(r.head, this.cell.state.doc.length)) })
+        }
+      })
+    }
+  }
+
+  destroy(): void {
+    if (this.active && this.cell) {
+      const r = this.range()
+      const s = this.cell.state.selection.main
+      if (r) resume = { view: this.view, from: r[0], cell: this.active, anchor: s.anchor, head: s.head, at: Date.now() }
+    }
+    this.cell?.destroy()
+    this.cell = null
+    live.delete(this)
+    if (focused === this) focused = null
+  }
+
+  editing(): boolean {
+    return !!(this.cellFocused() || (this.sel && document.activeElement === this.sink))
+  }
+  /** The cell's editor has the keyboard (not view.hasFocus: that also wants the window focused). */
+  private cellFocused(): boolean {
+    return !!this.cell && document.activeElement === this.cell.contentDOM
+  }
+
+  // ---------------------------------------------------------------- where it is, and writing it back
+
+  /** The table's lines in the note (the comment's included). */
+  range(): [number, number] | null {
+    let pos: number
+    try {
+      pos = this.view.posAtDOM(this.dom)
+    } catch {
+      return null
+    }
+    return host?.tableRange(this.view, pos) ?? null
+  }
+
+  /** Write `next` into the note as one change (the pipes lined up); `then` runs once it is drawn. */
+  commit(next: T.Table, userEvent = 'input.table', then?: (c: TableCtl) => void): void {
+    const r = this.range()
+    if (!r) return
+    const md = T.tableToMd(next)
+    const old = this.view.state.sliceDoc(r[0], r[1])
+    if (md !== old) {
+      let p = 0
+      while (p < md.length && p < old.length && md[p] === old[p]) p++
+      let s = 0
+      while (s < md.length - p && s < old.length - p && md[md.length - 1 - s] === old[old.length - 1 - s]) s++
+      this.t = next
+      this.view.dispatch({ changes: { from: r[0] + p, to: r[1] - s, insert: md.slice(p, md.length - s) }, userEvent })
+    }
+    then?.(tableAt(this.view, r[0]) ?? this)
+  }
+
+  setWidget(w: TableWidget): void {
+    this.w = w
+    this.t = w.table
+    this.render()
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  private render(): void {
+    const t = this.t
+    const n = T.cols(t)
+    const hr = T.headerRow(t)
+    const hc = T.headerCol(t)
+    const shape = `${t.rows.length}x${n}|${hr}|${hc}`
+    const num = Array.from({ length: n }, (_, c) => T.numericCol(t, c))
+    if (shape !== this.shape) {
+      // a new shape: draw it again (the cell being edited moves into its new place)
+      const ed = this.cell && this.active ? this.cell.dom.parentElement : null
+      const had = this.cellFocused()
+      this.tableEl.textContent = ''
+      this.tds = []
+      const head = hr ? this.tableEl.createTHead() : null
+      const body = this.tableEl.createTBody()
+      t.rows.forEach((row, r) => {
+        const tr = (r === 0 && head ? head : body).insertRow()
+        this.tds.push(row.map((_, c) => {
+          const td = document.createElement((r === 0 && hr) || (c === 0 && hc) ? 'th' : 'td')
+          tr.append(td)
+          return td
+        }))
+      })
+      this.shape = shape
+      if (ed && this.active) {
+        this.active = { r: Math.min(this.active.r, t.rows.length - 1), c: Math.min(this.active.c, n - 1) }
+        const td = this.tds[this.active.r][this.active.c]
+        td.classList.add('editing')
+        td.append(ed)
+        if (had) this.cell?.focus() // moving it lost the focus (an undo that changed the table's shape)
+      }
+    }
+    t.rows.forEach((row, r) =>
+      row.forEach((text, c) => {
+        const td = this.tds[r][c]
+        const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
+        td.className = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', td.classList.contains('editing') ? 'editing' : '', this.inSel(r, c) ? 'sel' : ''].filter(Boolean).join(' ')
+        if (this.active && this.active.r === r && this.active.c === c && this.cell) {
+          // the cell being edited: its editor follows the note (an undo, a change made elsewhere); not when it only
+          // differs by what writing the table drops (a space typed at its end, before the next word)
+          const cur = this.cell.state.doc.toString()
+          if (cur !== text && T.cellFromMd(T.cellToMd(cur)) !== text) {
+            this.syncing = true
+            this.cell.dispatch({ changes: { from: 0, to: this.cell.state.doc.length, insert: text }, selection: EditorSelection.cursor(text.length) })
+            this.syncing = false
+          }
+          return
+        }
+        if (td.dataset.src !== text || td.dataset.sig !== this.w.sig) {
+          td.dataset.src = text
+          td.dataset.sig = this.w.sig
+          td.innerHTML = host ? host.cellHTML(text) : text.replace(/[&<]/g, (ch) => (ch === '&' ? '&amp;' : '&lt;'))
+        }
+      })
+    )
+    this.dom.classList.toggle('editing', !!this.active || !!this.sel)
+    this.showStatus()
+    this.fitGutter()
+  }
+
+  /** The gutter (row numbers, the row +) sits left of the text when the note has room there; in a narrow pane the
+   *  text starts at the editor's edge, so the table steps in to keep the gutter visible. */
+  private fitGutter(): void {
+    this.view.requestMeasure({
+      key: this,
+      read: () => {
+        const cs = getComputedStyle(this.view.contentDOM)
+        return this.view.contentDOM.getBoundingClientRect().left + parseFloat(cs.paddingLeft) - this.view.scrollDOM.getBoundingClientRect().left
+      },
+      write: (room) => void this.dom.classList.toggle('tight', room < 24)
+    })
+  }
+
+  private inSel(r: number, c: number): boolean {
+    if (!this.sel) return false
+    const b = T.norm(this.sel)
+    return r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1
+  }
+
+  private showStatus(): void {
+    const b = this.sel && T.norm(this.sel)
+    const st = b ? T.stats(T.block(this.t, b)) : null
+    const fmt = (v: number): string => (Math.abs(v) >= 1e6 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(3) : String(Math.round(v * 1000) / 1000))
+    this.status.textContent = b ? `${b.r1 - b.r0 + 1} × ${b.c1 - b.c0 + 1}${st ? ` · Σ ${fmt(st.sum)} · mean ${fmt(st.mean)}` : ''}` : ''
+    this.status.style.display = b ? '' : 'none'
+  }
+
+  // ---------------------------------------------------------------- the cell being edited
+
+  openCell(r: number, c: number, place: Place = 'end'): void {
+    r = Math.max(0, Math.min(r, this.t.rows.length - 1))
+    c = Math.max(0, Math.min(c, T.cols(this.t) - 1))
+    this.closeCell()
+    this.setSel(null)
+    const td = this.tds[r][c]
+    this.active = { r, c }
+    td.classList.add('editing')
+    td.textContent = ''
+    delete td.dataset.src
+    const box = document.createElement('div')
+    box.className = 'tb-ed'
+    td.append(box)
+    const text = this.t.rows[r][c]
+    this.cell = new EditorView({
+      parent: box,
+      state: EditorState.create({ doc: text, extensions: [this.cellKeys(), host?.cellExtensions() ?? [], keymap.of(defaultKeymap), EditorView.lineWrapping, EditorView.updateListener.of((u) => this.onCell(u))] })
+    })
+    this.cell.contentDOM.addEventListener('paste', (e) => this.onPaste(e), true)
+    const len = text.length
+    const sel =
+      place === 'start' ? EditorSelection.cursor(0)
+      : place === 'all' ? EditorSelection.range(0, len)
+      : place === 'end' ? EditorSelection.cursor(len)
+      : EditorSelection.cursor(this.cell.posAtCoords(place) ?? len)
+    this.cell.dispatch({ selection: sel })
+    this.cell.focus()
+    focused = this
+    host?.setActive(this.cell)
+    this.dom.classList.add('editing')
+    td.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
+  /** Stop editing the cell (its text is already in the note). */
+  closeCell(): void {
+    if (!this.cell || !this.active) return
+    const { r, c } = this.active
+    const ed = this.cell
+    this.cell = null
+    this.active = null
+    ed.destroy()
+    const td = this.tds[r]?.[c]
+    if (td) {
+      td.classList.remove('editing')
+      td.textContent = ''
+      delete td.dataset.src
+    }
+    this.render()
+  }
+
+  private onCell(u: ViewUpdate): void {
+    if (!u.docChanged || this.syncing || !this.active) return
+    const ev = u.transactions.map((tr) => tr.annotation(Transaction.userEvent)).find(Boolean) ?? 'input.type'
+    this.commit(T.setCell(this.t, this.active.r, this.active.c, u.state.doc.toString()), ev)
+  }
+
+  /** Go to another cell (Tab, Enter, arrows); past the last row Tab and Enter add one. */
+  private go(r: number, c: number, place: Place, grow = false): void {
+    const n = T.cols(this.t)
+    if (r >= this.t.rows.length) {
+      if (!grow) return this.leave('down')
+      return this.commit(T.insertRow(this.t, this.t.rows.length), 'input.table', () => this.openCell(this.t.rows.length - 1, Math.min(c, n - 1), place))
+    }
+    if (r < 0) return this.leave('up')
+    this.openCell(r, c, place)
+  }
+
+  /** Leave the table: the cursor goes to the line above or under it (made when there's none). */
+  leave(dir: 'up' | 'down'): void {
+    const r = this.range()
+    this.closeCell()
+    this.setSel(null)
+    this.dom.classList.remove('editing')
+    if (focused === this) focused = null
+    host?.setActive(this.view)
+    if (!r) return
+    const doc = this.view.state.doc
+    if (dir === 'down') {
+      if (r[1] < doc.length) this.view.dispatch({ selection: EditorSelection.cursor(r[1] + 1), scrollIntoView: true, userEvent: 'select' })
+      else this.view.dispatch({ changes: { from: r[1], insert: '\n' }, selection: EditorSelection.cursor(r[1] + 1), scrollIntoView: true, userEvent: 'input' })
+    } else if (r[0] > 0) this.view.dispatch({ selection: EditorSelection.cursor(r[0] - 1), scrollIntoView: true, userEvent: 'select' })
+    else this.view.dispatch({ changes: { from: 0, insert: '\n' }, selection: EditorSelection.cursor(0), scrollIntoView: true, userEvent: 'input' })
+    this.view.focus()
+  }
+
+  /** From the text: ↓ on the line above (or ↑ under it) comes in at the top (bottom) row. */
+  enter(from: 'top' | 'bottom'): void {
+    this.openCell(from === 'top' ? 0 : this.t.rows.length - 1, 0, from === 'top' ? 'start' : 'end')
+  }
+
+  private cellKeys(): Extension {
+    const at = (v: EditorView, dir: 'up' | 'down'): boolean => {
+      // on the cell's first (last) line as drawn: the next move would leave it
+      const s = v.state.selection.main
+      const next = v.moveVertically(s, dir === 'down')
+      if (next.head === s.head) return true
+      const a = v.coordsAtPos(s.head)
+      const b = v.coordsAtPos(next.head)
+      return !a || !b || Math.abs(a.top - b.top) < 2
+    }
+    const cur = (): Cell => this.active ?? { r: 0, c: 0 }
+    const n = (): number => T.cols(this.t)
+    const extend = (dr: number, dc: number): boolean => {
+      const { r, c } = cur()
+      const r1 = Math.max(0, Math.min(this.t.rows.length - 1, r + dr))
+      const c1 = Math.max(0, Math.min(n() - 1, c + dc))
+      this.selectBlock({ r0: r, c0: c, r1, c1 })
+      return true
+    }
+    return Prec.highest(
+      keymap.of([
+        { key: 'Tab', run: () => { const { r, c } = cur(); c + 1 < n() ? this.go(r, c + 1, 'all') : this.go(r + 1, 0, 'all', true); return true } },
+        { key: 'Shift-Tab', run: () => { const { r, c } = cur(); if (c > 0) this.go(r, c - 1, 'all'); else if (r > 0) this.go(r - 1, n() - 1, 'all'); return true } },
+        { key: 'Enter', run: () => { const { r, c } = cur(); this.go(r + 1, c, 'all', true); return true } },
+        { key: 'Shift-Enter', run: (v) => { v.dispatch(v.state.replaceSelection('\n'), { userEvent: 'input' }); return true } },
+        { key: 'Escape', run: () => (this.leave('down'), true) },
+        { key: 'ArrowUp', run: (v) => { if (!v.state.selection.main.empty || !at(v, 'up')) return false; const { r, c } = cur(); this.go(r - 1, c, 'end'); return true } },
+        { key: 'ArrowDown', run: (v) => { if (!v.state.selection.main.empty || !at(v, 'down')) return false; const { r, c } = cur(); this.go(r + 1, c, 'end'); return true } },
+        { key: 'ArrowLeft', run: (v) => { const s = v.state.selection.main; if (!s.empty || s.head > 0) return false; const { r, c } = cur(); if (c > 0) this.go(r, c - 1, 'end'); else this.go(r - 1, n() - 1, 'end'); return true } },
+        { key: 'ArrowRight', run: (v) => { const s = v.state.selection.main; if (!s.empty || s.head < v.state.doc.length) return false; const { r, c } = cur(); if (c + 1 < n()) this.go(r, c + 1, 'start'); else this.go(r + 1, 0, 'start'); return true } },
+        // past the cell's edge, Shift+arrows select cells
+        { key: 'Shift-ArrowUp', run: (v) => at(v, 'up') && v.state.selection.main.head === 0 ? extend(-1, 0) : false },
+        { key: 'Shift-ArrowDown', run: (v) => at(v, 'down') && v.state.selection.main.head === v.state.doc.length ? extend(1, 0) : false },
+        { key: 'Shift-ArrowLeft', run: (v) => (v.state.selection.main.head === 0 ? extend(0, -1) : false) },
+        { key: 'Shift-ArrowRight', run: (v) => (v.state.selection.main.head === v.state.doc.length ? extend(0, 1) : false) },
+        // Ctrl+A: the cell, then the whole table (then, from there, the note)
+        { key: 'Mod-a', run: (v) => { const s = v.state.selection.main; if (s.from === 0 && s.to === v.state.doc.length) { this.selectBlock({ r0: 0, c0: 0, r1: this.t.rows.length - 1, c1: n() - 1 }); return true } return false } },
+        // the note's own undo: every change to the table is a change to the note
+        { key: 'Mod-z', run: () => (undo(this.view), true), preventDefault: true },
+        { key: 'Mod-y', run: () => (redo(this.view), true), preventDefault: true },
+        { key: 'Mod-Shift-z', run: () => (redo(this.view), true), preventDefault: true }
+      ])
+    )
+  }
+
+  // ---------------------------------------------------------------- a block of cells
+
+  selectBlock(s: T.Rect | null): void {
+    if (s) {
+      this.closeCell()
+      this.setSel(s)
+      this.sink.value = T.toTSV(T.block(this.t, s)) || ' '
+      this.sink.focus()
+      this.sink.select()
+      focused = this
+      this.dom.classList.add('editing')
+    } else this.setSel(null)
+  }
+
+  private setSel(s: T.Rect | null): void {
+    this.sel = s
+    this.tds.forEach((row, r) => row.forEach((td, c) => td.classList.toggle('sel', this.inSel(r, c))))
+    this.showStatus()
+  }
+
+  private onSinkKey(e: KeyboardEvent): void {
+    const s = this.sel
+    if (!s) return
+    const k = e.key
+    const mod = e.ctrlKey || e.metaKey
+    const last = { r: this.t.rows.length - 1, c: T.cols(this.t) - 1 }
+    const clampR = (r: number): number => Math.max(0, Math.min(last.r, r))
+    const clampC = (c: number): number => Math.max(0, Math.min(last.c, c))
+    const stop = (): void => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k as 'ArrowUp']
+    if (d && e.shiftKey && !mod) {
+      stop()
+      this.selectBlock({ ...s, r1: clampR(s.r1 + d[0]), c1: clampC(s.c1 + d[1]) })
+    } else if (d && !mod && !e.altKey) {
+      stop()
+      this.openCell(clampR(s.r1 + d[0]), clampC(s.c1 + d[1]), 'end')
+    } else if ((k === 'Backspace' || k === 'Delete') && !mod) {
+      stop()
+      this.commit(T.clearBlock(this.t, s), 'delete', () => this.selectBlock(s))
+    } else if (k === 'Escape') {
+      stop()
+      this.leave('down')
+    } else if (k === 'Enter' || k === 'F2' || k === 'Tab') {
+      stop()
+      const b = T.norm(s)
+      this.openCell(b.r0, b.c0, 'end')
+    } else if (mod && (k === 'a' || k === 'A')) {
+      // a whole table already: the note
+      const b = T.norm(s)
+      if (b.r0 === 0 && b.c0 === 0 && b.r1 === last.r && b.c1 === last.c) {
+        stop()
+        this.leave('down')
+        this.view.dispatch({ selection: EditorSelection.range(0, this.view.state.doc.length) })
+      } else {
+        stop()
+        this.selectBlock({ r0: 0, c0: 0, r1: last.r, c1: last.c })
+      }
+    } else if (mod && (k === 'z' || k === 'Z' || k === 'y')) {
+      stop()
+      if (k === 'y' || e.shiftKey) redo(this.view)
+      else undo(this.view)
+    }
+  }
+
+  // typing a letter with cells selected starts the first one afresh (Excel)
+  private onSinkInput(): void {
+    const s = this.sel
+    const text = this.sink.value
+    if (!s || this.sink.selectionStart !== this.sink.selectionEnd || !text.trim()) return
+    const b = T.norm(s)
+    const typed = text.slice(-1)
+    this.commit(T.setCell(this.t, b.r0, b.c0, typed), 'input.type', () => this.openCell(b.r0, b.c0, 'end'))
+  }
+
+  private onCopy(e: ClipboardEvent, cut: boolean): void {
+    if (!this.sel || !e.clipboardData) return
+    e.preventDefault()
+    const cells = T.block(this.t, this.sel)
+    const b = T.norm(this.sel)
+    e.clipboardData.setData('text/plain', T.toTSV(cells))
+    e.clipboardData.setData('text/html', T.toHTML(cells, b.r0 === 0 && T.headerRow(this.t)))
+    e.clipboardData.setData('text/millex-table', T.mdFromCells(cells))
+    if (cut) this.commit(T.clearBlock(this.t, this.sel), 'delete.cut', () => this.selectBlock(this.sel))
+  }
+
+  /** Paste cells (from Excel, a web page, CSV, markdown, LaTeX) at the cell or the block's top left. Text that isn't
+   *  cells goes into the cell as usual. */
+  private onPaste(e: ClipboardEvent): void {
+    const cells = cellsFromClipboard(e.clipboardData)
+    const at = this.sel ? { r: T.norm(this.sel).r0, c: T.norm(this.sel).c0 } : this.active
+    if (!at) return
+    if (!cells || (cells.length === 1 && cells[0].length === 1 && !this.sel)) {
+      if (this.sel) {
+        e.preventDefault()
+        const text = e.clipboardData?.getData('text/plain') ?? ''
+        this.commit(T.setCell(this.t, at.r, at.c, text.replace(/\r/g, '')), 'input.paste', () => this.openCell(at.r, at.c, 'end'))
+      }
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    const h = cells.length - 1
+    const w = Math.max(...cells.map((r) => r.length)) - 1
+    this.commit(T.pasteBlock(this.t, at.r, at.c, cells), 'input.paste', () => this.selectBlock({ r0: at.r, c0: at.c, r1: at.r + h, c1: at.c + w }))
+  }
+
+  // ---------------------------------------------------------------- the mouse
+
+  private cellOf(el: EventTarget | null): Cell | null {
+    const td = (el as HTMLElement | null)?.closest?.('td, th')
+    if (!td || !this.tableEl.contains(td)) return null
+    for (let r = 0; r < this.tds.length; r++) {
+      const c = this.tds[r].indexOf(td as HTMLTableCellElement)
+      if (c >= 0) return { r, c }
+    }
+    return null
+  }
+
+  private wire(): void {
+    const dom = this.dom
+    dom.addEventListener('mousedown', (e) => {
+      // a right-click keeps the cell or the block selected (its menu acts on it)
+      if (e.button === 2 && !this.cell?.dom.contains(e.target as Node)) e.preventDefault()
+      if (e.button !== 0) return
+      if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip')) return
+      const at = this.cellOf(e.target)
+      if (!at) {
+        e.preventDefault()
+        return
+      }
+      // inside the cell being edited: its editor handles it
+      if (this.active && this.active.r === at.r && this.active.c === at.c && this.cell?.dom.contains(e.target as Node)) return
+      // a ticked box in a drawn cell ticks; a chip opens its card (on release); Ctrl+click on a link opens it
+      const el = e.target as HTMLElement
+      e.preventDefault()
+      if (el.closest('.tb-task')) return this.toggleTask(at)
+      const chip = el.closest<HTMLElement>('.sc-chip, a')
+      if (chip && !e.shiftKey) {
+        if (chip.matches('a') && (e.ctrlKey || e.metaKey)) return void host?.cellClick(chip, e)
+        if (chip.matches('.sc-chip')) {
+          const upChip = (u: MouseEvent): void => {
+            window.removeEventListener('mouseup', upChip, true)
+            if (chip.contains(u.target as Node)) host?.cellClick(chip, u)
+          }
+          window.addEventListener('mouseup', upChip, true)
+          return
+        }
+      }
+      if (e.shiftKey) {
+        const from = this.active ?? (this.sel ? { r: this.sel.r0, c: this.sel.c0 } : at)
+        return this.selectBlock({ r0: from.r, c0: from.c, r1: at.r, c1: at.c })
+      }
+      const start = { x: e.clientX, y: e.clientY }
+      let dragged = false
+      const move = (m: MouseEvent): void => {
+        const over = this.cellOf(document.elementFromPoint(m.clientX, m.clientY))
+        if (!over || (over.r === at.r && over.c === at.c && !dragged)) return
+        dragged = true
+        this.selectBlock({ r0: at.r, c0: at.c, r1: over.r, c1: over.c })
+      }
+      const up = (): void => {
+        window.removeEventListener('mousemove', move)
+        window.removeEventListener('mouseup', up)
+        if (!dragged) this.openCell(at.r, at.c, start)
+      }
+      window.addEventListener('mousemove', move)
+      window.addEventListener('mouseup', up)
+    })
+    dom.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const at = this.cellOf(e.target)
+      if (at && !this.inSel(at.r, at.c) && !(this.active && this.active.r === at.r && this.active.c === at.c)) this.openCell(at.r, at.c, 'end')
+      openTableMenu(this, e.clientX, e.clientY)
+    })
+    // hover a border: + inserts a row (left edge) or a column (top edge) there
+    dom.addEventListener('mousemove', (e) => this.hoverPlus(e))
+    dom.addEventListener('mouseleave', () => {
+      this.hidePlus()
+      this.hideGrip()
+    })
+    this.grip.addEventListener('mousedown', (e) => this.pressGrip(e))
+    this.plus.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const p = this.plusAt
+      if (!p) return
+      this.hidePlus()
+      if (p.kind === 'row') this.commit(T.insertRow(this.t, p.at), 'input.table', () => this.openCell(p.at, 0, 'start'))
+      else this.commit(T.insertCol(this.t, p.at), 'input.table', () => this.openCell(this.active?.r ?? 0, p.at, 'start'))
+    })
+    this.sink.addEventListener('keydown', (e) => this.onSinkKey(e))
+    this.sink.addEventListener('input', () => this.onSinkInput())
+    this.sink.addEventListener('copy', (e) => this.onCopy(e, false))
+    this.sink.addEventListener('cut', (e) => this.onCopy(e, true))
+    this.sink.addEventListener('paste', (e) => this.onPaste(e))
+    this.sink.addEventListener('blur', () => {
+      // clicking elsewhere ends the block selection
+      setTimeout(() => {
+        if (document.querySelector('.tb-menu')) return // its menu is open
+        if (document.activeElement !== this.sink && !this.cell) {
+          this.setSel(null)
+          if (!this.active) this.dom.classList.remove('editing')
+        }
+      })
+    })
+    // leaving the cell for elsewhere (a click in the text, another pane): stop editing it
+    dom.addEventListener('focusout', (e) => {
+      const to = e.relatedTarget as Node | null
+      if (to && dom.contains(to)) return
+      setTimeout(() => {
+        if (dom.contains(document.activeElement)) return
+        if (document.querySelector('.tb-menu')) return // its menu is open
+        if (this.cell && !this.cellFocused()) this.closeCell()
+        if (document.activeElement !== this.sink) this.setSel(null)
+        this.dom.classList.remove('editing')
+        if (focused === this) focused = null
+      })
+    })
+  }
+
+  private toggleTask(at: Cell): void {
+    const text = this.t.rows[at.r][at.c]
+    const next = text.replace(/^\s*\[( |x|X)\]/, (_m, x: string) => (x === ' ' ? '[x]' : '[ ]'))
+    if (next !== text) this.commit(T.setCell(this.t, at.r, at.c, next), 'input')
+  }
+
+  private hoverPlus(e: MouseEvent): void {
+    if ((e.target as HTMLElement).closest('.tb-plus, .tb-grip') || (e.buttons & 1)) return
+    this.hoverGrip(e)
+    const tb = this.tableEl.getBoundingClientRect()
+    const wr = this.dom.getBoundingClientRect()
+    const x = e.clientX
+    const y = e.clientY
+    const near = 6
+    // the gutter left of the table: rows
+    if (x < tb.left + 10 && x > tb.left - 22 && y > tb.top - near && y < tb.bottom + near) {
+      const rows = [...this.tableEl.rows]
+      const edges = [rows[0]?.getBoundingClientRect().top ?? tb.top, ...rows.map((r) => r.getBoundingClientRect().bottom)]
+      const i = edges.findIndex((b) => Math.abs(b - y) <= near)
+      // not above the header row: a row goes under it
+      if (i >= (T.headerRow(this.t) ? 1 : 0)) return this.showPlus({ kind: 'row', at: i }, tb.left - wr.left - 9, edges[i] - wr.top - 8)
+    }
+    // the strip above the table: columns
+    if (y < tb.top + 8 && y > tb.top - 18 && x > tb.left - near && x < tb.right + near) {
+      const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
+      const edges = [cells[0]?.getBoundingClientRect().left ?? tb.left, ...cells.map((c) => c.getBoundingClientRect().right)]
+      const i = edges.findIndex((b) => Math.abs(b - x) <= near)
+      if (i >= 0) return this.showPlus({ kind: 'col', at: i }, edges[i] - wr.left - 8, tb.top - wr.top - 9)
+    }
+    this.hidePlus()
+  }
+  /** Hover the gutter beside a row (the strip above a column), away from its borders: its grip. */
+  private hoverGrip(e: MouseEvent): void {
+    const tb = this.tableEl.getBoundingClientRect()
+    const wr = this.dom.getBoundingClientRect()
+    const x = e.clientX
+    const y = e.clientY
+    if (x < tb.left && x > tb.left - 24 && y > tb.top && y < tb.bottom) {
+      const rows = [...this.tableEl.rows]
+      const i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y > b.top + 6 && y < b.bottom - 6 })
+      if (i >= 0) {
+        const b = rows[i].getBoundingClientRect()
+        return this.showGrip({ kind: 'row', at: i }, tb.left - wr.left - 21, b.top - wr.top + b.height / 2 - 9, 'grip-row')
+      }
+    }
+    if (y < tb.top && y > tb.top - 16 && x > tb.left && x < tb.right) {
+      const cells = [...(this.tableEl.rows[0]?.cells ?? [])]
+      const i = cells.findIndex((c) => { const b = c.getBoundingClientRect(); return x > b.left + 6 && x < b.right - 6 })
+      if (i >= 0) {
+        const b = cells[i].getBoundingClientRect()
+        return this.showGrip({ kind: 'col', at: i }, b.left - wr.left + b.width / 2 - 9, tb.top - wr.top - 15, 'grip-col')
+      }
+    }
+    this.hideGrip()
+  }
+  private showGrip(at: { kind: 'row' | 'col'; at: number }, left: number, top: number, cls: string): void {
+    this.gripAt = at
+    this.grip.className = `tb-grip ${cls}`
+    Object.assign(this.grip.style, { display: 'grid', left: `${left}px`, top: `${top}px` })
+    this.grip.title = at.kind === 'row' ? 'Click: select the row · drag: move it' : 'Click: select the column · drag: move it'
+  }
+  private hideGrip(): void {
+    this.gripAt = null
+    this.grip.style.display = 'none'
+  }
+
+  /** The rows (columns) a grip acts on: the selected ones when it is one of them, else its own. */
+  private gripSpan(kind: 'row' | 'col', i: number): [number, number] {
+    const b = this.sel && T.norm(this.sel)
+    const full = b && (kind === 'row' ? b.c0 === 0 && b.c1 === T.cols(this.t) - 1 : b.r0 === 0 && b.r1 === this.t.rows.length - 1)
+    if (b && full && (kind === 'row' ? i >= b.r0 && i <= b.r1 : i >= b.c0 && i <= b.c1)) return kind === 'row' ? [b.r0, b.r1] : [b.c0, b.c1]
+    return [i, i]
+  }
+  private selectLines(kind: 'row' | 'col', a: number, b: number): void {
+    const lastR = this.t.rows.length - 1
+    const lastC = T.cols(this.t) - 1
+    this.selectBlock(kind === 'row' ? { r0: a, c0: 0, r1: b, c1: lastC } : { r0: 0, c0: a, r1: lastR, c1: b })
+  }
+
+  private pressGrip(e: MouseEvent): void {
+    e.preventDefault()
+    e.stopPropagation()
+    const g = this.gripAt
+    if (!g || e.button !== 0) return
+    const kind = g.kind
+    if (e.shiftKey && this.sel) {
+      const b = T.norm(this.sel)
+      return this.selectLines(kind, Math.min(kind === 'row' ? b.r0 : b.c0, g.at), Math.max(kind === 'row' ? b.r1 : b.c1, g.at))
+    }
+    const [a, b] = this.gripSpan(kind, g.at)
+    const sx = e.clientX
+    const sy = e.clientY
+    let dragging = false
+    let gap: number | null = null
+    const edges = (): number[] => {
+      if (kind === 'row') {
+        const rows = [...this.tableEl.rows].map((r) => r.getBoundingClientRect())
+        return [rows[0].top, ...rows.map((r) => r.bottom)]
+      }
+      const cells = [...this.tableEl.rows[0].cells].map((c) => c.getBoundingClientRect())
+      return [cells[0].left, ...cells.map((c) => c.right)]
+    }
+    const move = (m: MouseEvent): void => {
+      if (!dragging) {
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return
+        dragging = true
+        this.hideGrip()
+        this.selectLines(kind, a, b)
+        document.body.classList.add('tb-dragging')
+      }
+      // the gap nearest the mouse (not inside or next to what's moving)
+      const es = edges()
+      const p = kind === 'row' ? m.clientY : m.clientX
+      let best = 0
+      es.forEach((v, i) => void (Math.abs(v - p) < Math.abs(es[best] - p) && (best = i)))
+      gap = best >= a && best <= b + 1 ? null : best
+      const tb = this.tableEl.getBoundingClientRect()
+      const wr = this.dom.getBoundingClientRect()
+      if (gap === null) return void (this.drop.style.display = 'none')
+      Object.assign(this.drop.style, kind === 'row'
+        ? { display: 'block', left: `${tb.left - wr.left}px`, top: `${es[gap] - wr.top - 2}px`, width: `${tb.width}px`, height: '3px' }
+        : { display: 'block', left: `${es[gap] - wr.left - 2}px`, top: `${tb.top - wr.top}px`, width: '3px', height: `${tb.height}px` })
+    }
+    const end = (ok: boolean): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      window.removeEventListener('keydown', key, true)
+      document.body.classList.remove('tb-dragging')
+      this.drop.style.display = 'none'
+      if (!dragging) return ok ? this.selectLines(kind, a, b) : undefined
+      if (!ok || gap === null) return
+      const r = kind === 'row' ? T.moveRows(this.t, a, b, gap) : T.moveCols(this.t, a, b, gap)
+      if (!r) return
+      const n = b - a
+      this.commit(r.table, 'move.table', (c) => c.selectLines(kind, r.at, r.at + n))
+    }
+    const up = (): void => end(true)
+    const key = (k: KeyboardEvent): void => {
+      if (k.key !== 'Escape') return
+      k.preventDefault()
+      k.stopPropagation()
+      end(false)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    window.addEventListener('keydown', key, true)
+  }
+
+  private showPlus(at: { kind: 'row' | 'col'; at: number }, left: number, top: number): void {
+    this.plusAt = at
+    Object.assign(this.plus.style, { display: 'grid', left: `${left}px`, top: `${top}px` })
+    this.plus.title = at.kind === 'row' ? 'Insert a row here' : 'Insert a column here'
+  }
+  private hidePlus(): void {
+    this.plusAt = null
+    this.plus.style.display = 'none'
+  }
+
+  // ---------------------------------------------------------------- commands (the cell menu, the table.* keys)
+
+  /** The cell the commands act on: the one being edited, else the block's top left. */
+  here(): Cell {
+    if (this.active) return this.active
+    if (this.sel) return { r: T.norm(this.sel).r0, c: T.norm(this.sel).c0 }
+    return { r: 0, c: 0 }
+  }
+  private rows(): [number, number] {
+    if (this.sel) return [T.norm(this.sel).r0, T.norm(this.sel).r1]
+    const { r } = this.here()
+    return [r, r]
+  }
+  private colsSel(): [number, number] {
+    if (this.sel) return [T.norm(this.sel).c0, T.norm(this.sel).c1]
+    const { c } = this.here()
+    return [c, c]
+  }
+
+  /** Insert as many rows (columns) as are selected; a block selected stays a block: the new rows are selected. */
+  insertRow(below: boolean): void {
+    const [r0, r1] = this.rows()
+    const n = r1 - r0 + 1
+    const at = below ? r1 + 1 : Math.max(r0, T.headerRow(this.t) ? 1 : 0)
+    const c = this.here().c
+    const block = !!this.sel
+    this.commit(T.insertRows(this.t, at, n), 'input.table', (t) => (block ? t.selectLines('row', at, at + n - 1) : t.openCell(at, c, 'start')))
+  }
+  insertCol(right: boolean): void {
+    const [c0, c1] = this.colsSel()
+    const n = c1 - c0 + 1
+    const at = right ? c1 + 1 : c0
+    const r = this.here().r
+    const block = !!this.sel
+    this.commit(T.insertCols(this.t, at, n), 'input.table', (t) => (block ? t.selectLines('col', at, at + n - 1) : t.openCell(r, at, 'start')))
+  }
+  /** Empty the selected cells (Backspace on a block). */
+  clear(): void {
+    const s = this.sel
+    if (s) this.commit(T.clearBlock(this.t, s), 'delete', (t) => t.selectBlock(s))
+  }
+  /** How many rows, columns and cells the commands act on. */
+  span(): { rows: number; cols: number; cells: number } {
+    const [r0, r1] = this.rows()
+    const [c0, c1] = this.colsSel()
+    return { rows: r1 - r0 + 1, cols: c1 - c0 + 1, cells: this.sel ? (r1 - r0 + 1) * (c1 - c0 + 1) : 1 }
+  }
+  selectedTSV(): string {
+    return this.sel ? T.toTSV(T.block(this.t, this.sel)) : ''
+  }
+  /** Back to what was being edited (after its menu closes with Esc). */
+  refocus(s: T.Rect | null, a: Cell | null): void {
+    if (s) this.selectBlock(s)
+    else if (a) this.openCell(a.r, a.c, 'end')
+  }
+  deleteRows(): void {
+    const [r0, r1] = this.rows()
+    if (r1 - r0 + 1 >= this.t.rows.length) return this.deleteTable()
+    let t = this.t
+    for (let r = r1; r >= r0; r--) t = T.deleteRow(t, r)
+    const c = this.here().c
+    this.commit(t, 'delete', () => this.openCell(Math.min(r0, t.rows.length - 1), c, 'end'))
+  }
+  deleteCols(): void {
+    const [c0, c1] = this.colsSel()
+    if (c1 - c0 + 1 >= T.cols(this.t)) return this.deleteTable()
+    let t = this.t
+    for (let c = c1; c >= c0; c--) t = T.deleteCol(t, c)
+    const r = this.here().r
+    this.commit(t, 'delete', () => this.openCell(r, Math.min(c0, T.cols(t) - 1), 'end'))
+  }
+  deleteTable(): void {
+    const r = this.range()
+    if (!r) return
+    this.closeCell()
+    this.setSel(null)
+    focused = null
+    host?.setActive(this.view)
+    const doc = this.view.state.doc
+    // the table's lines and one blank line around it
+    const to = r[1] < doc.length ? r[1] + 1 : r[1]
+    const from = r[1] >= doc.length && r[0] > 0 ? r[0] - 1 : r[0]
+    this.view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(Math.min(from, doc.length - (to - from))), userEvent: 'delete', scrollIntoView: true })
+    this.view.focus()
+  }
+  /** Ctrl+Alt+↑↓ move the row, Ctrl+Alt+←→ the column (with the cell being edited). */
+  move(dr: number, dc: number): void {
+    if (this.sel) {
+      const b = T.norm(this.sel)
+      const res = dr ? T.moveRows(this.t, b.r0, b.r1, dr < 0 ? b.r0 - 1 : b.r1 + 2) : T.moveCols(this.t, b.c0, b.c1, dc < 0 ? b.c0 - 1 : b.c1 + 2)
+      if (!res || (dr ? b.r0 + dr < 0 || b.r1 + dr >= this.t.rows.length : b.c0 + dc < 0 || b.c1 + dc >= T.cols(this.t))) return
+      const s = { r0: b.r0 + dr, c0: b.c0 + dc, r1: b.r1 + dr, c1: b.c1 + dc }
+      return this.commit(res.table, 'input.table', (t) => t.selectBlock(s))
+    }
+    const { r, c } = this.here()
+    if (dr) {
+      const to = r + dr
+      if (to < 0 || to >= this.t.rows.length) return
+      this.commit(T.moveRow(this.t, r, to), 'input.table', () => this.openCell(to, c, 'end'))
+    } else {
+      const to = c + dc
+      if (to < 0 || to >= T.cols(this.t)) return
+      this.commit(T.moveCol(this.t, c, to), 'input.table', () => this.openCell(r, to, 'end'))
+    }
+  }
+  align(a: T.Align): void {
+    const [c0, c1] = this.colsSel()
+    let t = this.t
+    for (let c = c0; c <= c1; c++) t = T.setAlign(t, c, t.align[c] === a ? null : a)
+    this.keep(t)
+  }
+  toggleHeaderRow(): void {
+    this.keep(T.setMeta(this.t, 'header', T.headerRow(this.t) ? 'off' : ''))
+  }
+  toggleHeaderCol(): void {
+    this.keep(T.setMeta(this.t, 'headcol', T.headerCol(this.t) ? '' : 'on'))
+  }
+  /** A change that keeps the cell (or block) being edited. */
+  private keep(t: T.Table): void {
+    const a = this.active
+    const s = this.sel
+    this.commit(t, 'input.table', () => (a ? this.openCell(a.r, a.c, 'end') : s ? this.selectBlock(s) : undefined))
+  }
+  markdown(): string {
+    return T.tableToMd(this.t)
+  }
+  tsv(): string {
+    return T.toTSV(this.t.rows)
+  }
+}
+
+// ------------------------------------------------------------------ the cell menu (P5.15.5)
+
+function openTableMenu(c: TableCtl, x: number, y: number): void {
+  document.querySelector('.tb-menu')?.remove()
+  const m = document.createElement('div')
+  m.className = 'popover fadein note-ctx tb-menu'
+  m.dataset.specId = 'P5.15.5'
+  Object.assign(m.style, { position: 'fixed', zIndex: '95', left: `${x}px`, top: `${y}px` })
+  const close = (): void => {
+    m.remove()
+    window.removeEventListener('mousedown', off, true)
+    window.removeEventListener('keydown', esc, true)
+    window.removeEventListener('blur', close)
+  }
+  const off = (e: MouseEvent): void => void (!m.contains(e.target as Node) && close())
+  const was = { sel: c.sel, active: c.active }
+  const esc = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    e.preventDefault()
+    close()
+    c.refocus(was.sel, was.active)
+  }
+  const item = (icon: Parameters<typeof iconSvg>[0] | null, label: string, cmd: string | null, run: () => void, cls = ''): void => {
+    const el = document.createElement('div')
+    el.className = `menu-item ${cls}`
+    const k = cmd ? keysFor(cmd)[0] : undefined
+    el.innerHTML = `${icon ? iconSvg(icon, 14) : '<span style="width:14px;display:inline-block"></span>'}<span></span>${k ? `<span class="keys muted">${keyLabel(k)}</span>` : ''}`
+    el.children[1].textContent = label
+    el.addEventListener('mousedown', (e) => e.preventDefault())
+    el.addEventListener('click', () => {
+      close()
+      run()
+    })
+    m.append(el)
+  }
+  const sep = (): void => void m.append(Object.assign(document.createElement('div'), { className: 'note-ctx-sep' }))
+  const row = document.createElement('div')
+  row.className = 'note-ctx-row'
+  for (const [icon, a, title] of [['alignl', 'l', 'Align left'], ['alignc', 'c', 'Centre'], ['alignr', 'r', 'Align right']] as const) {
+    const b = document.createElement('button')
+    b.className = `btn ghost sm${c.t.align[c.here().c] === a ? ' on' : ''}`
+    b.title = title
+    b.innerHTML = iconSvg(icon, 15)
+    b.addEventListener('mousedown', (e) => e.preventDefault())
+    b.addEventListener('click', () => {
+      close()
+      c.align(a)
+    })
+    row.append(b)
+  }
+  m.append(row)
+  sep()
+  const n = c.span()
+  const rows = n.rows > 1 ? `${n.rows} rows` : 'row'
+  const cols = n.cols > 1 ? `${n.cols} columns` : 'column'
+  // whole rows selected: no column commands (they would take every column); whole columns: no row commands
+  const b = c.sel && T.norm(c.sel)
+  const allCols = !!b && b.c0 === 0 && b.c1 === T.cols(c.t) - 1
+  const allRows = !!b && b.r0 === 0 && b.r1 === c.t.rows.length - 1
+  const rowCmds = !allRows || allCols
+  const colCmds = !allCols || allRows
+  if (rowCmds) item('up', `Insert ${rows} above`, 'table.rowAbove', () => c.insertRow(false))
+  if (rowCmds) item('down', `Insert ${rows} below`, 'table.rowBelow', () => c.insertRow(true))
+  if (colCmds) item('back', `Insert ${cols} left`, 'table.colLeft', () => c.insertCol(false))
+  if (colCmds) item('forward', `Insert ${cols} right`, 'table.colRight', () => c.insertCol(true))
+  sep()
+  if (c.sel) {
+    item('copy', `Copy ${n.cells} cells`, null, () => void api('clipboard:write', c.selectedTSV()))
+    item('eraser', `Clear ${n.cells} cells`, null, () => c.clear())
+    sep()
+  }
+  item(T.headerRow(c.t) ? 'tasks' : null, 'Header row', 'table.headerRow', () => c.toggleHeaderRow())
+  item(T.headerCol(c.t) ? 'tasks' : null, 'Header column', 'table.headerCol', () => c.toggleHeaderCol())
+  sep()
+  item('copy', 'Copy table as Markdown', null, () => void api('clipboard:write', c.markdown()))
+  item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
+  sep()
+  if (rowCmds && !allRows) item('bin', `Delete ${rows}`, 'table.deleteRow', () => c.deleteRows(), 'bad')
+  if (colCmds && !allCols) item('bin', `Delete ${cols}`, 'table.deleteCol', () => c.deleteCols(), 'bad')
+  item('bin', 'Delete table', 'table.delete', () => c.deleteTable(), 'bad')
+  document.body.append(m)
+  const r = m.getBoundingClientRect()
+  m.style.left = `${Math.max(6, Math.min(x, window.innerWidth - r.width - 6))}px`
+  m.style.top = `${y + r.height > window.innerHeight - 6 ? Math.max(6, y - r.height) : y}px`
+  window.addEventListener('mousedown', off, true)
+  window.addEventListener('keydown', esc, true)
+  window.addEventListener('blur', close)
+}
+
+// ------------------------------------------------------------------ \table: the size grid (P5.15.2)
+
+/** A grid under the cursor: pick the size with the mouse or the arrows, Enter (or a click) puts the table in. */
+export function pickTableSize(view: EditorView, put: (rows: number, cols: number) => void): void {
+  document.querySelector('.tb-picker')?.remove()
+  const R = 8
+  const C = 8
+  let rows = 3
+  let cols = 3
+  const head = view.coordsAtPos(view.state.selection.main.head)
+  const p = document.createElement('div')
+  p.className = 'popover fadein tb-picker'
+  p.dataset.specId = 'P5.15.2'
+  const grid = document.createElement('div')
+  grid.className = 'tb-picker-grid'
+  const label = document.createElement('div')
+  label.className = 'tb-picker-label'
+  const boxes: HTMLElement[] = []
+  for (let r = 0; r < R; r++)
+    for (let c = 0; c < C; c++) {
+      const b = document.createElement('span')
+      b.addEventListener('mouseenter', () => set(r + 1, c + 1))
+      b.addEventListener('mousedown', (e) => {
+        e.preventDefault()
+        set(r + 1, c + 1)
+        done(true)
+      })
+      boxes.push(b)
+      grid.append(b)
+    }
+  p.append(grid, label)
+  const set = (r: number, c: number): void => {
+    rows = Math.max(1, Math.min(R, r))
+    cols = Math.max(1, Math.min(C, c))
+    boxes.forEach((b, i) => {
+      const br = Math.floor(i / C)
+      const bc = i % C
+      b.className = br < rows && bc < cols ? (br === 0 ? 'on head' : 'on') : ''
+    })
+    label.textContent = `${cols} × ${rows}`
+  }
+  const done = (ok: boolean): void => {
+    p.remove()
+    window.removeEventListener('keydown', key, true)
+    window.removeEventListener('mousedown', off, true)
+    view.focus()
+    if (ok) put(rows, cols)
+  }
+  const key = (e: KeyboardEvent): void => {
+    const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key as 'ArrowUp']
+    if (d) set(rows + d[0], cols + d[1])
+    else if (e.key === 'Enter') done(true)
+    else if (e.key === 'Escape') done(false)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const off = (e: MouseEvent): void => void (!p.contains(e.target as Node) && done(false))
+  set(rows, cols)
+  Object.assign(p.style, { position: 'fixed', zIndex: '95', left: `${Math.max(6, Math.min((head?.left ?? 200) - 6, window.innerWidth - 200))}px`, top: `${(head?.bottom ?? 200) + 6}px` })
+  document.body.append(p)
+  window.addEventListener('keydown', key, true)
+  window.addEventListener('mousedown', off, true)
+}
+
+/** Put a table's markdown into the note at `from`…`to`, on lines of its own with a blank line around it (so other
+ *  markdown readers see it as a table). Returns where the table starts. */
+export function insertTableMd(view: EditorView, md: string, from: number, to: number, userEvent = 'input.table', ownStep = false): number {
+  const doc = view.state.doc
+  const a = doc.lineAt(from)
+  const b = doc.lineAt(to)
+  const before = doc.sliceString(a.from, from)
+  const after = doc.sliceString(to, b.to)
+  if (!before.trim()) from = a.from
+  if (!after.trim()) to = b.to
+  const prevBlank = a.number === 1 || !doc.line(a.number - 1).text.trim()
+  const nextLine = b.number < doc.lines ? doc.line(b.number + 1).text : null
+  const lead = before.trim() ? '\n\n' : prevBlank ? '' : '\n'
+  const tail = after.trim() ? '\n\n' : nextLine === null ? '\n' : nextLine.trim() ? '\n' : ''
+  view.dispatch({
+    changes: { from, to, insert: lead + md + tail },
+    selection: EditorSelection.cursor(from + lead.length + md.length + (tail ? 1 : 0)),
+    scrollIntoView: true,
+    userEvent,
+    // a step of its own (the text pasted just before it stays one Ctrl+Z away)
+    annotations: ownStep ? isolateHistory.of('before') : undefined
+  })
+  return from + lead.length
+}
+
+/** \table, the toolbar's table button, Ctrl+Alt+Shift+T: the size grid, then the table with its first cell open. */
+export function insertTable(view: EditorView): boolean {
+  if (tableOfCell(view)) return false // not inside a table's cell
+  pickTableSize(view, (rows, cols) => {
+    const r = view.state.selection.main
+    const at = insertTableMd(view, T.tableToMd(T.emptyTable(rows, cols)), r.from, r.to)
+    tableAt(view, at)?.openCell(0, 0, 'start')
+  })
+  return true
+}
+
+/** The table whose cell `v` is editing, if it is one. */
+export function tableOfCell(v: EditorView): TableCtl | null {
+  for (const c of live) if (c.cell === v) return c
+  return null
+}

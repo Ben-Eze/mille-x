@@ -365,6 +365,7 @@ const FORMATS: { id: string; label: string; icon: IconName }[] = [
   { id: 'notes.inlineMath', label: 'Inline', icon: 'sumin' },
   { id: 'notes.mathBlock', label: 'Block', icon: 'sumblk' },
   { id: 'notes.link', label: 'Link', icon: 'link' },
+  { id: 'notes.table', label: 'Table', icon: 'table' },
   { id: 'notes.imgLatex', label: 'Image', icon: 'imgsum' }
 ]
 

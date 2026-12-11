@@ -15,7 +15,7 @@ import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { LanguageDescription, syntaxTree } from '@codemirror/language'
-import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { acceptCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import type { SyntaxNode } from '@lezer/common'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
@@ -38,6 +38,10 @@ import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useN
 import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink } from './noteLinks'
+import { findTables, mdFromCells, tableToMd } from '@shared/tables'
+import { TableWidget, activeTable, insertTable, insertTableMd, setTableHost, tableAt, tableOfCell } from './noteTables'
+import { tableFromClipboard } from './tablePaste'
+export { activeTable, insertTable, tableOfCell }
 
 // ------------------------------------------------------------------ language
 
@@ -777,6 +781,16 @@ function deleteCardNext(view: EditorView, back: boolean): boolean {
   const line = doc.lineAt(r.from)
   if (back ? r.from !== line.from || line.number === 1 : r.from !== line.to || line.number === doc.lines) return false
   const other = doc.line(line.number + (back ? -1 : 1))
+  // P5.15: next to a table, the empty line goes; else the cursor goes into the table (its last or first cell)
+  const tb = view.state.field(livePreview).tables.find(([f, t]) => other.from >= f && other.from <= t)
+  if (tb) {
+    if (line.text.trim()) {
+      tableAt(view, tb[0])?.enter(back ? 'bottom' : 'top')
+      return true
+    }
+    view.dispatch({ changes: back ? { from: other.to, to: line.to } : { from: line.from, to: other.from }, selection: EditorSelection.cursor(back ? other.to : line.from), userEvent: 'delete' })
+    return true
+  }
   if (!isCardLine(other.text)) return false
   if (!line.text.trim()) {
     // an empty line beside the card: take that line, the card stays
@@ -904,6 +918,17 @@ const imageInput = EditorView.domEventHandlers({
       const after = view.state.sliceDoc(r.to, line.to).trim() ? '\n' : ''
       const insert = `${before}${quote}\n${after}`
       view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: EditorSelection.cursor(r.from + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
+      return true
+    }
+    // P5.15.2: cells from Excel / Sheets / a web page, a CSV, a markdown table or a LaTeX tabular: a table. First the
+    // text as copied, then (an undo step of its own) the table, so Ctrl+Z gives the text back
+    const tb = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? tableFromClipboard(e.clipboardData) : null
+    if (tb && (tb.cells.length > 1 || (tb.cells[0]?.length ?? 0) > 1)) {
+      e.preventDefault()
+      const md = tb.table ? tableToMd(tb.table) : mdFromCells(tb.cells)
+      const plain = pasted.replace(/\r/g, '')
+      if (plain) view.dispatch({ changes: { from: r.from, to: r.to, insert: plain }, selection: EditorSelection.cursor(r.from + plain.length), scrollIntoView: true, userEvent: 'input.paste' })
+      insertTableMd(view, md, r.from, plain ? r.from + plain.length : r.to, 'input.paste', !!plain)
       return true
     }
     const files = imageFiles(e.clipboardData)
@@ -1184,6 +1209,19 @@ function build(state: EditorState): Built {
     atoms.push(d)
   }
 
+  // P5.15: a table is always drawn as a table (never its pipes): one block, an atom like the cards
+  const tables: [number, number][] = []
+  if (!lite && text.includes('|')) {
+    for (const t of findTables(text.split('\n'))) {
+      const from = doc.line(t.first + 1).from
+      const to = doc.line(t.last + 1).to
+      if (inSkip(from, to)) continue
+      blocks.push([from, to])
+      tables.push([from, to])
+      asCard(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), t.table, `${chipsSeq}|${macrosVersion()}`), block: true }).range(from, to))
+    }
+  }
+
   for (const m of lite ? [] : text.matchAll(BLOCK_MATH)) {
     const from = m.index!
     const to = from + m[0].length
@@ -1290,11 +1328,13 @@ function build(state: EditorState): Built {
     }
   }
 
-  return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true) }
+  return { deco: Decoration.set(out, true), atoms: Decoration.set(atoms, true), tables }
 }
 
 /** Papers or tickets changed (a title, a status): redraw the chips (P5.12). */
 const chipsChanged = StateEffect.define<null>()
+/** Bumped when papers, tickets, events or notes change: tables redraw their cells' chips (P5.15). */
+let chipsSeq = 0
 const chipsWatch = ViewPlugin.define((view) => {
   let items = useData.getState().data?.allItems
   let tickets = useData.getState().data?.tickets
@@ -1303,16 +1343,18 @@ const chipsWatch = ViewPlugin.define((view) => {
     if (s.data?.allItems === items && s.data?.tickets === tickets) return
     items = s.data?.allItems
     tickets = s.data?.tickets
+    chipsSeq++
     view.dispatch({ effects: chipsChanged.of(null) })
   })
   // D32: and calendar events (their chips: a title or a time changed)
   const offCal = useCal.subscribe((s) => {
     if (s.data?.events === events) return
     events = s.data?.events
+    chipsSeq++
     view.dispatch({ effects: chipsChanged.of(null) })
   })
   // P5.14: and notes (their cards: a title, the first lines)
-  const offNotes = useNoteIndex.subscribe(() => view.dispatch({ effects: chipsChanged.of(null) }))
+  const offNotes = useNoteIndex.subscribe(() => (chipsSeq++, view.dispatch({ effects: chipsChanged.of(null) })))
   return {
     destroy: () => {
       off()
@@ -1333,6 +1375,8 @@ interface Built {
   deco: DecorationSet
   /** pictures: the cursor moves and deletes over them as one piece */
   atoms: DecorationSet
+  /** P5.15: the tables' lines (from the header row's start to the last line's end, the comment's included) */
+  tables: [number, number][]
 }
 
 const livePreview = StateField.define<Built>({
@@ -1434,10 +1478,131 @@ const liveTheme = EditorView.theme({
   '.cm-md-math-block.preview': { opacity: '0.75', borderLeft: '2px solid var(--line-strong)', paddingLeft: '10px', margin: '2px 0 6px' }
 })
 
+/** P5.15.3 · the cursor reaching a table from the text goes into its top or bottom row: ↓ on the line above it, ↑ on
+ *  the line under it (from the line's first / last line as drawn), → at the end of the line above, ← at the start of
+ *  the line under it (CodeMirror's own moves would jump over the table: it is one atom), or a click that lands on it. */
+function intoTable(view: EditorView, dir: 'up' | 'down' | 'left' | 'right'): boolean {
+  const s = view.state.selection.main
+  if (!s.empty || view.state.selection.ranges.length > 1) return false
+  const line = view.state.doc.lineAt(s.head)
+  const tables = view.state.field(livePreview).tables
+  const back = dir === 'up' || dir === 'left'
+  const t = back ? tables.find(([, to]) => to === line.from - 1) : tables.find(([f]) => f === line.to + 1)
+  if (!t) return false
+  if (dir === 'left' && s.head !== line.from) return false
+  if (dir === 'right' && s.head !== line.to) return false
+  if (dir === 'up' || dir === 'down') {
+    // a long line wraps: only from its first (last) line as drawn
+    const next = view.moveVertically(s, dir === 'down')
+    if (next.head !== s.head && next.head >= line.from && next.head <= line.to) return false
+  }
+  const c = tableAt(view, t[0])
+  if (!c) return false
+  c.enter(back ? 'bottom' : 'top')
+  return true
+}
+const tableNav = Prec.high(
+  keymap.of([
+    { key: 'ArrowUp', run: (v) => intoTable(v, 'up') },
+    { key: 'ArrowDown', run: (v) => intoTable(v, 'down') },
+    { key: 'ArrowLeft', run: (v) => intoTable(v, 'left') },
+    { key: 'ArrowRight', run: (v) => intoTable(v, 'right') }
+  ])
+)
+const tableEnter = [
+  tableNav,
+  EditorView.updateListener.of((u) => {
+    if (!u.selectionSet || document.activeElement !== u.view.contentDOM) return
+    const s = u.state.selection.main
+    if (!s.empty || u.state.selection.ranges.length > 1) return
+    const t = u.state.field(livePreview).tables.find(([f, to]) => s.head >= f && s.head <= to)
+    if (!t) return
+    const prev = u.startState.selection.main.head
+    const from = prev > t[1] || (prev >= t[0] && s.head === t[1] && s.head !== t[0]) ? 'bottom' : 'top'
+    queueMicrotask(() => tableAt(u.view, t[0])?.enter(from))
+  })
+]
+
+/** P5.15.1 · a cell as drawn (not being edited): maths, chips, links, code, bold and italic, a ticked box, lines. */
+const escHTML = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const CELL_INLINE = /((?<![\\$])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![$\d])|(?<![\\$])\$[^\s$\\]\$(?![$\d])|`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|(?<![\w])_[^_\s][^_\n]*?_(?!\w)|\[\[[^\]\n]+\]\]|\[@[a-z][\w:.-]*\w(?:,[^\]\n]*)?\](?!\()|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s)<]+|(?<![\w@[])@[a-z][\w-]*\d{2,4}[\w-]*)/gi
+function cellLineHTML(line: string): string {
+  let out = ''
+  let rest = line
+  const task = /^\s*\[( |x|X)\]\s?/.exec(line)
+  if (task) {
+    const done = task[1] !== ' '
+    out += `<span class="tb-task cm-md-task${done ? ' on' : ''}" title="${done ? 'Done · click to untick' : 'Click to tick'}">${done ? '✓' : ''}</span>`
+    rest = line.slice(task[0].length)
+    if (done) return `${out}<span class="cm-md-done">${cellLineHTML(rest)}</span>`
+  }
+  let last = 0
+  for (const m of rest.matchAll(CELL_INLINE)) {
+    const t = m[0]
+    out += escHTML(rest.slice(last, m.index))
+    last = m.index! + t.length
+    if (t.startsWith('$')) out += `<span class="cm-md-math">${renderTex(t.slice(1, -1), false)}</span>`
+    else if (t.startsWith('`')) out += `<code class="cm-md-icode">${escHTML(t.slice(1, -1))}</code>`
+    else if (t.startsWith('**')) out += `<b>${escHTML(t.slice(2, -2))}</b>`
+    else if (t.startsWith('*')) out += `<b>${escHTML(t.slice(1, -1))}</b>`
+    else if (t.startsWith('_')) out += `<i>${escHTML(t.slice(1, -1))}</i>`
+    else if (t.startsWith('[[')) out += `<span class="tb-wiki">${escHTML(t.slice(2, -2))}</span>`
+    else if (t.startsWith('[@')) {
+      const c = /^\[@([^,\]\s]+)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?/i.exec(t)!
+      out += chipHTML('cite', c[1], c[2] ? Number(c[2]) : undefined)
+    } else if (t.startsWith('@')) out += itemByKey(t.slice(1)) ? chipHTML('cite', t.slice(1)) : escHTML(t)
+    else if (t.startsWith('[')) {
+      const l = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(t)!
+      const tk = TICKET_URL.exec(l[2])
+      const ev = EVENT_LINK.exec(l[2])
+      if (tk && ticketByKey(tk[1])) out += chipHTML('ticket', tk[1])
+      else if (ev) out += eventChipHTML(ev[1], ev[2], l[1])
+      else out += `<a class="tb-link${parseRefUrl(l[2]) ? ' ref' : ''}" href="${escHTML(l[2])}" title="Ctrl+click to open">${escHTML(l[1])}</a>`
+    } else out += `<a class="tb-link" href="${escHTML(t)}" title="Ctrl+click to open">${escHTML(t)}</a>`
+  }
+  return out + escHTML(rest.slice(last))
+}
+const cellHTML = (text: string): string => text.split('\n').map(cellLineHTML).join('<br>') || '&#8203;'
+
+setTableHost({
+  // the cell being edited: notes' look with fewer features (as a ticket's description), its own markdown
+  cellExtensions: () => [
+    liteNotes.of(true),
+    notesMarkdown,
+    livePreview,
+    macrosWatch,
+    chipsWatch,
+    Prec.high(liveTheme),
+    Prec.highest(EditorView.theme({ '.cm-content': { padding: '0', maxWidth: 'none', fontSize: 'inherit' }, '.cm-line': { padding: '0' }, '&.cm-focused': { outline: 'none' }, '.cm-scroller': { lineHeight: 'inherit', fontFamily: 'inherit', overflow: 'visible' } })),
+    notesKeys,
+    linkClicks,
+    ctrlHeld,
+    EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })
+  ],
+  cellHTML,
+  setActive: (v) => void (activeNotes = v),
+  tableRange: (view, pos) => view.state.field(livePreview, false)?.tables.find(([f, t]) => pos >= f && pos <= t) ?? null,
+  cellClick: (el, e) => {
+    if (el.matches('.sc-chip')) {
+      chipClick(el, e)
+      return true
+    }
+    const href = el.getAttribute('href')
+    if (!href || !(e.ctrlKey || e.metaKey)) return false
+    const ref = parseRefUrl(href)
+    if (ref) openSmart('cite', ref.key, ref.page, el.textContent ?? undefined)
+    else openUrl(href)
+    return true
+  }
+})
+
+/** Tab accepts a completion (\ commands, @ and [[), as Enter does. */
+const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }]))
+
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
@@ -1624,6 +1789,7 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'bold', detail: '*bold*', run: toggleBold },
   { name: 'italic', detail: '_italic_', run: toggleItalic },
   { name: 'divider', detail: '--- line', run: insertText('\n---\n') },
+  { name: 'table', detail: '▦ table… (pick its size)', run: (v) => insertTable(v) },
   { name: 'imglatex', detail: 'image → LaTeX…', run: () => (void import('@/commands/registry').then((m) => m.run('notes.imgLatex', 'key')), true) },
   { name: 'today', detail: 'today’s date', run: (v) => insertText(new Date().toISOString().slice(0, 10))(v) },
   { name: 'now', detail: 'date and time', run: (v) => insertText(new Date().toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))(v) },
