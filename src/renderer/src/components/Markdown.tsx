@@ -13,7 +13,7 @@ import { mathError, readMathBlock } from '@shared/mathBlock'
 import { texMacros } from './texMacros'
 import { isWebUrl, webLink } from './mdLink'
 import { parseRefCard, parseRefUrl } from '@shared/quote'
-import { cols, findTables, headerCol, headerRow, numericCol, type Table } from '@shared/tables'
+import { findTables, headerCol, headerRow, looks, type Table } from '@shared/tables'
 
 const PARSERS: Record<string, Parser> = {
   python: pythonLanguage.parser, py: pythonLanguage.parser, python3: pythonLanguage.parser,
@@ -174,12 +174,17 @@ function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
 function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNode {
   const hr = headerRow(t)
   const hc = headerCol(t)
-  const num = Array.from({ length: cols(t) }, (_, c) => numericCol(t, c))
-  const cell = (text: string, r: number, c: number): ReactNode => {
+  const L = looks(t)
+  const num = L.num
+  const fig = (n: number): ReactNode => (n > 0 ? <span className="tb-pad">{'\u2007'.repeat(n)}</span> : null)
+  const cell = (raw: string, r: number, c: number): ReactNode => {
     const head = (r === 0 && hr) || (c === 0 && hc)
+    const text = L.shown[r][c] ?? raw
     const a = t.align[c] ?? (num[c] && !(r === 0 && hr) ? 'r' : null)
-    const cls = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : ''].filter(Boolean).join(' ') || undefined
-    const body = text.split('\n').map((line, j) => {
+    const cls = [a ? `al-${a}` : '', num[c] && !(r === 0 && hr) ? 'num' : '', L.colour[r][c] ? `c-${L.colour[r][c]}` : '', L.bold[r][c] ? 'best' : ''].filter(Boolean).join(' ') || undefined
+    const style = r === 0 && L.widths[c] ? { width: L.widths[c]! } : undefined
+    const lines = text.split('\n')
+    const body = lines.map((line, j) => {
       const task = /^\s*\[( |x|X)\]\s?/.exec(line)
       const rest = inline(task ? line.slice(task[0].length) : line, h, `${k}-${r}-${c}-${j}`)
       return (
@@ -187,15 +192,16 @@ function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNo
           {j > 0 && <br />}
           {task && <span className={`md-box${task[1] !== ' ' ? ' on' : ''}`}>{task[1] !== ' ' ? '✓' : ''}</span>}
           {task && task[1] !== ' ' ? <span className="md-done">{rest}</span> : rest}
+          {j === lines.length - 1 && fig(L.pad[r][c])}
         </span>
       )
     })
-    return head ? <th key={c} className={cls}>{body}</th> : <td key={c} className={cls}>{body}</td>
+    return head ? <th key={c} className={cls} style={style}>{body}</th> : <td key={c} className={cls} style={style}>{body}</td>
   }
   return (
     <div className="tb-wrap md-table" data-spec-id="P5.15">
       <div className="tb-scroll">
-        <table className="tb">
+        <table className={`tb style-${L.style}`}>
           {hr && (
             <thead>
               <tr>{t.rows[0].map((x, c) => cell(x, 0, c))}</tr>
@@ -206,6 +212,18 @@ function TableView({ t, h, k }: { t: Table; h: MdHandlers; k: string }): ReactNo
               <tr key={i}>{row.map((x, c) => cell(x, i + (hr ? 1 : 0), c))}</tr>
             ))}
           </tbody>
+          {L.foot && (
+            <tfoot>
+              <tr>
+                {L.foot.cells.map((x, c) => (
+                  <td key={c} className={num[c] ? `num al-${t.align[c] ?? 'r'}` : undefined}>
+                    {x}
+                    {fig(L.foot!.pad[c])}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>

@@ -692,14 +692,22 @@ P5
 │   P5.15.5 Cell menu right-click a cell or a selection (it stays selected): insert as many rows above / below,
 │                  columns left / right as are selected (they come selected) · copy / clear the cells · delete the
 │                  rows / columns / table · align the columns left / centre / right · header row ✓ · header column ·
-│                  copy the table as Markdown / TSV. Whole rows selected: no column commands, and the other way
+│                  copy the table as LaTeX / Markdown / TSV. Whole rows selected: no column commands, and the other way
 │                  round. Hover a border: a + inserts a row or a column there
-│   P5.15.6 Bar     above the table while the cursor is in it (D35): header row, align, style, copy as LaTeX, ⋯
-│   P5.15.7 Looks   styles Grid (new tables), Paper (booktabs: three rules) and Plain · header row (on for new
-│                  tables) and header column · numbers right-aligned on the decimal point, mono · cell colours from a
-│                  small palette · drag a column border to resize (double-click fits) · sticky header in a long
-│                  table · bold the best value per column; round to N significant figures · a total / mean / min /
-│                  max row, off until switched on per table
+│   P5.15.6 Bar     above the table while the cursor (or a block) is in it (D35), icons only, each a command
+│                  with its key in the tooltip: header row · header column | align left / centre / right | style ▾ ·
+│                  cell colour ▾ · bold the best ▾ · significant figures ▾ · total row ▾ | copy as LaTeX · ⋯ (the
+│                  cell menu). It shows the state where the cursor is (the column's alignment, the cell's colour)
+│   P5.15.7 Looks   styles Grid (new tables), Paper (booktabs: three rules) and Plain (Ctrl+Alt+Shift+S cycles) ·
+│                  header row (on for new tables) and header column · numbers right-aligned, mono, lined up on the
+│                  point (figure spaces) · cell colours from a small palette (green, amber, red, blue, grey), on the
+│                  cell or the block selected · drag a column border to resize (double-click fits; ⋯ fits them all) ·
+│                  the header row stays in sight while a long table (10+ rows) scrolls past · bold the lowest or the
+│                  highest number per column (Ctrl+Alt+Shift+B) · show numbers to N significant figures (the note
+│                  keeps every digit; the cell being edited shows them all) · a total / mean / min / max row under
+│                  the table, computed, off until switched on · copy as LaTeX: booktabs, numbers in siunitx S
+│                  columns, the best \bfseries (Ctrl+Alt+Shift+L). Colours, widths and the best follow their row /
+│                  column when it moves; Ctrl+Z undoes each change
 │   P5.15.8 Paper   caption and label (the caption box shows only while the table is edited; no caption, none
 │                  shown); tables numbered down the note; "Table 2" in the text is a link that follows renumbering,
 │                  also from another note ([Table](Other note#tab:rmse)) · Copy as LaTeX (booktabs, siunitx,
@@ -707,7 +715,7 @@ P5
 │   P5.15.9 Live    a ticket table from a query (status editable in place) and a table from a CSV in Outputs
 │                  (refreshes; Freeze makes it an ordinary table) · click a header to sort · grips to drag rows and
 │                  columns · merge and split cells · tables in ticket descriptions · on the phone, read-only
-│   built so far: P5.15.1–5 (feat/p5-tables-core); P5.15.6–9 come next, in that order
+│   built so far: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks); P5.15.8–9 come next
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

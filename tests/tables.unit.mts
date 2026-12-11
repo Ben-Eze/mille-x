@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import {
   cellsFromLatex, cellsFromText, clearBlock, deleteCol, emptyTable, findTables, insertCol, insertCols, insertRow, insertRows, moveCol, moveCols, moveRow, moveRows,
-  numberOf, numericCol, parseDelimited, parseTable, pasteBlock, setAlign, setCell, setMeta, splitRow, stats, tableToMd, toTSV, colName
+  numberOf, numericCol, parseDelimited, parseTable, pasteBlock, setAlign, setCell, setMeta, splitRow, stats, tableToMd, toTSV, colName,
+  colIndex, setColour, colourOf, setWidth, widthsOf, setBest, setSig, setTotal, setStyle, styleOf, roundSig, looks, texCell, toLatex, deleteRow
 } from '../src/shared/tables.ts'
 
 let n = 0
@@ -73,6 +74,41 @@ eq(numericCol(setCell(g, 1, 0, 'n/a'), 0), false, 'not all numbers')
 eq(stats([['1', 'x'], ['2', '3']]), { n: 3, sum: 6, mean: 2 }, 'sum and mean of a selection')
 eq(stats([['x']]), null, 'no numbers')
 eq([colName(0), colName(25), colName(26)], ['A', 'Z', 'AA'], 'column names')
+
+// ---- looks (P5.15.7)
+eq([colIndex('A'), colIndex('Z'), colIndex('AA')], [0, 25, 26], 'column names back')
+const k = parseTable('| Model | RMSE | Time |\n|---|---|---|\n| Dense | 0.412 | 81 |\n| Sparse | 0.0974 | 12.5 |\n| Half | 0.2 | 40 |')!
+const kc = setColour(k, { r0: 2, c0: 1, r1: 2, c1: 1 }, 'green')
+eq(kc.meta.colour, 'B3:green', 'a coloured cell, by its spreadsheet name')
+eq(tableToMd(kc).split('\n').pop(), '<!-- table: colour=B3:green -->', 'in the comment')
+eq(insertRow(kc, 1).meta.colour, 'B4:green', 'a row inserted above: the colour moves down with its cell')
+eq(deleteRow(kc, 2).meta.colour, undefined, 'its row deleted: the colour goes too')
+eq(moveCols(kc, 1, 1, 3)?.table.meta.colour, 'C3:green', 'its column moved: the colour follows')
+eq(moveRows(kc, 2, 2, 1)?.table.meta.colour, 'B2:green', 'its row moved up')
+eq(colourOf(setColour(kc, { r0: 2, c0: 1, r1: 3, c1: 1 }, null)).size, 0, 'colour taken off')
+const kw = setWidth(setWidth(k, 0, 200), 2, 90)
+eq(kw.meta.widths, '200,,90', 'widths: empty fits')
+eq(widthsOf(insertCol(kw, 1)), [200, null, null, 90], 'a column inserted: widths follow')
+eq(deleteCol(kw, 0).meta.widths, ',90', 'a column deleted')
+eq(setWidth(setWidth(kw, 0, null), 2, null).meta.widths, undefined, 'all fitting: no setting')
+eq(moveCol(setBest(k, 1, 'min'), 1, 0).meta.best, 'A:min', 'best follows its column')
+eq(styleOf(setStyle(k, 'paper')), 'paper', 'style')
+eq(setStyle(setStyle(k, 'paper'), 'grid').meta.style, undefined, 'grid is the default: not written')
+eq([roundSig(0.1, 3), roundSig(0.09743, 2), roundSig(81.26, 3), roundSig(12345, 2), roundSig(0, 3)], ['0.100', '0.097', '81.3', '12345', '0'], 'significant figures')
+const L = looks(setTotal(setSig(setBest(k, 1, 'min'), 2), 'mean'))
+eq(L.num, [false, true, true], 'columns of numbers')
+eq(L.shown.map((r) => r[1]), ['RMSE', '0.41', '0.097', '0.20'], 'rounded for showing')
+eq(L.bold.map((r) => r[1]), [false, false, true, false], 'the lowest RMSE bold')
+eq(L.foot?.cells, ['Mean', '0.24', '45'], 'a mean row')
+eq(L.pad.map((r) => r[1]), [0, 1, 0, 1], 'figure spaces line the points up')
+const L2 = looks(setTotal(k, 'sum'))
+eq(L2.foot?.cells, ['Total', '0.7094', '133.5'], 'a total row, as many decimals as the column has')
+eq(L2.pad.map((r) => r[2]), [0, 2, 0, 2], 'whole numbers padded past the point')
+eq(texCell('**bold** & $x_1$ 50% [[Note|n]] `a_b`'), String.raw`\textbf{bold} \& $x_1$ 50\% n \texttt{a\_b}`, 'a cell in LaTeX')
+const tex2 = toLatex(setBest(k, 1, 'min'), { caption: 'Errors.', label: 'tab:e' })
+eq(tex2.split('\n').slice(2, 9), [String.raw`  \caption{Errors.}`, String.raw`  \label{tab:e}`, String.raw`  \begin{tabular}{l S S}`, String.raw`    \toprule`, String.raw`    Model & {RMSE} & {Time} \\`, String.raw`    \midrule`, String.raw`    Dense & 0.412 & 81 \\`], 'LaTeX: booktabs, S columns, braced heads')
+eq(tex2.includes(String.raw`Sparse & \bfseries 0.0974 & 12.5`), true, 'the best bold')
+eq(cellsFromLatex(tex2)?.[2], ['Sparse', '0.0974', '12.5'], 'and back')
 
 // ---- in and out
 eq(toTSV([['a', 'b\tc'], ['d', 'e\nf']]), 'a\t"b\tc"\nd\t"e\nf"', 'TSV quotes tabs and line breaks')

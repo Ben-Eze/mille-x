@@ -277,10 +277,14 @@ Easy wins may be pulled earlier (quick capture, download catch).
   | Model           |  RMSE | Notes                 |      ← pipes lined up whenever mille-X writes the table
   | :-------------- | ----: | :-------------------- |      ← alignment
   | Sparse, $k = 8$ | 0.097 | two lines<br>in a cell |
-  <!-- table: header=off headcol=on style=paper widths=200,120,210 colour=B2:green merge=A1:A2 total=on -->
+  <!-- table: header=off headcol=on style=paper widths=200,,210 colour=B2:green,C4:red best=B:min sig=3 total=mean -->
   ```
   The comment holds only what markdown can't (losing it loses the look, never the data); merged-away cells stay in
-  the file, empty. `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
+  the file, empty. Cells are named as in a spreadsheet (row 1 is the header row); `widths` in px, empty = fit;
+  `best` bolds a column's `min` or `max`; `sig` rounds what is shown, never the file; `total` = sum / mean / min /
+  max, a row computed when drawn (never written). Moving or deleting rows and columns rewrites the names.
+  `looks()` in `shared/tables.ts` turns a table into what to draw (rounded text, padding to line up the points,
+  colours, bold, the total row), so the editor and the preview draw the same; `toLatex()` writes it for the paper. `|` in a cell is written `\|`. Live tables (P5.15.9) are fenced blocks holding the query or the
   file, never the rows (```` ```tickets ```` / ```` ```csv outputs/…/results.csv ````).
 - **Accept:** notes round-trip as plain .md readable in VS Code.
 
