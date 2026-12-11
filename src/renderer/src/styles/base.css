@@ -490,6 +490,11 @@ table.grid tr.new td { background: var(--row-new); }
 .millex-img-ghost { position: fixed; width: 120px; max-height: 90px; object-fit: contain; opacity: .7; pointer-events: none; z-index: 10000; border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / calc(.5 * var(--sh))); background: #fff; }
 .millex-img-drop { position: fixed; display: none; background: var(--accent); border-radius: 2px; pointer-events: none; z-index: 9999; box-shadow: 0 0 8px rgba(242,165,65,.6); }
 .md-img-row { display: flex; column-gap: 1%; align-items: flex-start; }
+/* P5.8 · a picture in a note (Edit and Preview): hover it for the copy button at its top right */
+.md-img-box { position: relative; display: block; max-width: 100%; min-width: 0; }
+.millex-img-copy { position: absolute; top: 6px; right: 6px; z-index: 3; display: flex; align-items: center; justify-content: center; width: 26px; height: 22px; padding: 0; border-radius: 5px; background: rgba(14,17,20,.8); color: #C9CED6; border: 1px solid #3A424D; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.cm-md-img-box:hover .millex-img-copy, .md-img-box:hover .millex-img-copy { opacity: 1; pointer-events: auto; }
+.millex-img-copy:hover { color: #F2A541; border-color: rgba(242,165,65,.6); }
 
 /* Icons (components/icons.tsx): line drawings in the current colour; brand marks keep theirs */
 .ic-svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; display: block; }
