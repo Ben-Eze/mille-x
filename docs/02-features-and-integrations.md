@@ -348,6 +348,15 @@ Easy wins may be pulled earlier (quick capture, download catch).
 - From thread: one section per thread step with its clips and notes; references from P9.
 - PDF: Electron `printToPDF` of the deck/note.
 - **Accept:** the 4-slide deck from the long demo video can be produced from its thread.
+- P10.7 presentations are shared between projects: `stage\<name>.deck\` in the research root (`data.ts`: `stageDir`,
+  `listDecks`, `deckProjects` / `setDeckProjects` on `deck.json` `{ "projects": [slugs] }`, `freeDeckName`). A deck
+  folder is self-contained (assets relative, live images under `/@live/code|research/`), so it moves as it is.
+  `migrateDecks()` runs at every start and when the research folder changes: decks (and deleted decks) still in
+  `projects\*\outputs\` move into `stage\` / `stage\.trash\`, linked to that project, logged in `stage\.moved.json`
+  (idempotent, so a deck an older build made on another computer comes over at the next start). The local server
+  serves `/d/<name>.deck/…` (the older `/d/<project>/<name>.deck/…` still works). `listOutputs` = the project's files +
+  every deck; the create calls (`deck:new`, `deck:fromThread`, `deck:importPptx`, `stage:new`, `stage:libraryLoad`)
+  take the projects to link; `deck:setProjects` changes them. The watcher refreshes on a `deck.json` change.
 
 ### P11 · Board
 - `src/shared/tickets.ts` (format, keys, commit-message matching; unit tests in `tests/tickets.unit.mts`),

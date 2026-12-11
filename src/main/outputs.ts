@@ -1,7 +1,7 @@
 // P10 · Outputs: web pages from notes, slide decks from threads, PDFs (printToPDF). Files go in projects\<slug>\outputs\.
 // Maths is rendered as MathML (KaTeX), which Chromium displays natively, so outputs work offline with no CSS bundle.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { quiet } from './quiet'
 import katex from 'katex'
@@ -261,7 +261,9 @@ export function registerOutputs(): void {
     broadcast()
     return pdf
   })
-  ipcMain.handle('outputs:path', (_e, name: string) => join(D.outputsDir(D.currentProject().slug), name))
+  // a presentation (P10.7) is in stage\, whichever project; other outputs in the project's outputs\
+  const outPath = (name: string): string => (name.endsWith('.deck') ? join(D.stageDir(), basename(name)) : join(D.outputsDir(D.currentProject().slug), name))
+  ipcMain.handle('outputs:path', (_e, name: string) => outPath(name))
   ipcMain.handle('outputs:newPage', (_e, title: string) => {
     const name = outName(title, 'md')
     const p = join(D.outputsDir(D.currentProject().slug), name)
@@ -269,7 +271,7 @@ export function registerOutputs(): void {
     broadcast()
     return name
   })
-  ipcMain.handle('outputs:open', (_e, name: string) => shell.openPath(join(D.outputsDir(D.currentProject().slug), name)))
+  ipcMain.handle('outputs:open', (_e, name: string) => shell.openPath(outPath(name)))
   ipcMain.handle('outputs:folder', () => shell.openPath(D.outputsDir(D.currentProject().slug)))
   // Recently deleted (30 days), like notes.
   ipcMain.handle('outputs:delete', (_e, name: string) => (D.deleteOutput(D.currentProject().slug, name), broadcast()))

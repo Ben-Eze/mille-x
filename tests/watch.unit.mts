@@ -10,6 +10,9 @@ assert.equal(relevant('projects/rom/notes/idea.md'), 'project')
 assert.equal(relevant('projects/rom/tickets/ROM-3.md'), 'project')
 assert.equal(relevant(String.raw`calendar\ev-abc.json`), 'project')
 assert.equal(relevant('calendar/_trash/ev-abc-1.json'), null)
+assert.equal(relevant(String.raw`stage\weekly.deck\deck.json`), 'project') // P10.7 a presentation's projects
+assert.equal(relevant('stage/weekly.deck/index.html'), null) // its own saves: no refresh
+assert.equal(relevant('stage/.trash/1__weekly.deck/deck.json'), null)
 assert.equal(relevant('items/abc.json.tmp'), null)
 assert.equal(relevant('items/.merged/abc.json'), null)
 assert.equal(relevant('papers/x.pdf'), null)

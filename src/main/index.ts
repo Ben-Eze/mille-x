@@ -6,7 +6,7 @@ import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { isAllowedFile, resetCache } from './data'
+import { isAllowedFile, migrateDecks, resetCache } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, rootsHealth, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
@@ -143,6 +143,7 @@ function registerIpc(): void {
     const saved = writeConfig({ ...readConfig(), roots: { researchRoot: research, codeRoot: code, configuredAt: new Date().toISOString() }, skippedRoots: false, autoRoots: false })
     // T.6: changing one folder from Settings › Research › Directories shows the new research folder at once
     resetCache()
+    moveDecks()
     watchResearchRoot(broadcast)
     broadcast()
     return saved
@@ -158,6 +159,7 @@ function registerIpc(): void {
     log('info', 'PR', `research folder switched to the synced one: ${tilde(h.better)} (was ${h.root ? tilde(h.root) : 'none'})`)
     writeConfig({ ...readConfig(), roots: { researchRoot: h.better, codeRoot: code, configuredAt: new Date().toISOString() }, autoRoots: false })
     resetCache()
+    moveDecks()
     watchResearchRoot(broadcast)
     broadcast()
     return rootsHealth()
@@ -245,6 +247,15 @@ app.on('second-instance', () => {
   if (win?.isMinimized()) win.restore()
   win?.focus()
 })
+
+/** P10.7: presentations from the research folder just chosen move into its stage\ (see data.ts migrateDecks). */
+function moveDecks(): void {
+  try {
+    migrateDecks()
+  } catch (e) {
+    log('warn', 'P10.7', `moving presentations into stage failed: ${(e as Error).message}`)
+  }
+}
 
 app.whenReady().then(() => {
   initConfig(app.getPath('userData'))

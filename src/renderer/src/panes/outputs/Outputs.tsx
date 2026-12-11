@@ -1,16 +1,18 @@
-// P10 · Outputs: files in the project's outputs\ folder (P10.1); New from thread / note / blank (P10.2); preview and
-// Present full screen (P10.3); Build PDF, open folder (P10.4).
+// P10 · Outputs: every presentation (stage\, shared between projects: P10.7) and the files in the project's outputs\
+// folder (P10.1); New from thread / note / blank (P10.2), linked to the projects picked; preview and Present full screen
+// (P10.3); Build PDF, open folder (P10.4).
 import { themed } from '@/components/colours'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PaneHeader, usePaneCtx, usePaneState } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, currentTrail, itemById, shortLabel, useData } from '@/state/data'
 import { fileUrl } from '../reader/pdf'
-import { Menu } from '@/components/ui'
+import { Check, Menu } from '@/components/ui'
 import { DeckEditor } from './DeckEditor'
 import { StageEditor } from './stage/StageEditor'
 import { IconText } from '@/components/icons'
-import type { TrashedOutput } from '@shared/types'
+import type { OutputMeta, Project, TrashedOutput } from '@shared/types'
+import { projectColour } from '@shared/projectColours'
 
 const KIND_COLOUR: Record<string, string> = themed({ Deck: '#F2A541', Web: '#5FD39A', PDF: '#E58B6B', LaTeX: '#7FB8FF', Markdown: '#B59CFF', Code: '#E58B6B', Other: '#9AA3AE' })
 
@@ -20,7 +22,18 @@ export function Outputs(): ReactNode {
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
   const outputs = data?.outputs ?? []
-  const sel = outputs.find((o) => o.name === st.sel) ?? outputs[0]
+  const projects = useData((s) => s.projects)
+  const cur = data?.project.slug ?? ''
+  // P10.7: new presentations are linked to the projects picked in + New (at least one; the current one to start with)
+  const forNew = (st.for ?? []).filter((x) => projects.some((p) => p.slug === x))
+  const linkNew = forNew.length ? forNew : cur ? [cur] : []
+  const forTitle = linkNew.map((x) => projects.find((p) => p.slug === x)?.name ?? x).join(' + ') || 'Talk'
+  // every presentation (or one project's), then this project's files
+  const only = st.only && projects.some((p) => p.slug === st.only) ? st.only : null
+  const decks = outputs.filter((o) => o.kind === 'Deck' && (!only || (o.projects ?? []).includes(only))).sort(st.sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.updated.localeCompare(a.updated))
+  const files = only && only !== cur ? [] : outputs.filter((o) => o.kind !== 'Deck')
+  const shown = [...decks, ...files]
+  const sel = shown.find((o) => o.name === st.sel) ?? shown[0]
   const [path, setPath] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stamp] = useState(0)
@@ -34,7 +47,7 @@ export function Outputs(): ReactNode {
     if (!ids.length) return toast('That thread is empty · open a few papers first', 'info')
     setBusy(true)
     try {
-      const n = await api<string>('deck:fromThread', name, ids)
+      const n = await api<string>('deck:fromThread', name, ids, linkNew)
       set({ sel: n, deck: n })
       toast(`Deck · ${ids.length + 1} slides from ${name}`, 'ok')
     } finally {
@@ -43,7 +56,7 @@ export function Outputs(): ReactNode {
   }
   // P10.6: a new talk (Stage), or one of the example talks.
   const newTalk = async (): Promise<void> => {
-    const n = await api<string>('stage:new', `${data?.project.name ?? 'Talk'} ${new Date().toISOString().slice(0, 10)}`)
+    const n = await api<string>('stage:new', `${forTitle} ${new Date().toISOString().slice(0, 10)}`, linkNew)
     set({ sel: n, deck: n })
   }
   // Examples and tutorials come from the Stage library (a branch of the mille-X repo), loaded on demand.
@@ -51,10 +64,10 @@ export function Outputs(): ReactNode {
     setBusy(true)
     toast(`Loading ${label} from the Stage library…`, 'info')
     try {
-      const names = await api<string[]>('stage:libraryLoad', ids)
+      const names = await api<string[]>('stage:libraryLoad', ids, linkNew)
       if (names.length === 1) set({ sel: names[0], deck: names[0] })
       else if (names[0]) set({ sel: names[0] })
-      toast(names.length === 1 ? 'Loaded into this project’s outputs · it’s yours to change' : `Loaded ${names.length} talks into this project’s outputs`, 'ok')
+      toast(names.length === 1 ? 'Loaded · it’s yours to change' : `Loaded ${names.length} talks`, 'ok')
     } catch (e) {
       toast(`Couldn't load from the Stage library: ${(e as Error).message}`, 'warn')
     } finally {
@@ -63,13 +76,13 @@ export function Outputs(): ReactNode {
   }
   // P10.5: a new deck, or one imported from PowerPoint, opens in the editor.
   const newDeck = async (): Promise<void> => {
-    const n = await api<string>('deck:new', `${data?.project.name ?? 'Slides'} ${new Date().toISOString().slice(0, 10)}`)
+    const n = await api<string>('deck:new', `${forTitle} ${new Date().toISOString().slice(0, 10)}`, linkNew)
     set({ sel: n, deck: n })
   }
   const importPptx = async (): Promise<void> => {
     setBusy(true)
     try {
-      const n = await api<string | null>('deck:importPptx')
+      const n = await api<string | null>('deck:importPptx', null, linkNew)
       if (n) {
         set({ sel: n, deck: n })
         toast('Imported · text boxes, pictures and positions; ask Claude to polish the rest', 'ok')
@@ -119,13 +132,15 @@ export function Outputs(): ReactNode {
     <>
       <PaneHeader
         title="Outputs"
-        chip={`${outputs.length} files`}
+        chip={`${decks.length} presentations${files.length ? ` · ${files.length} files` : ''}`}
         research={false}
         spec="P10"
         actions={
           <Menu align="right" width={340} trigger={(o) => <button className="btn pri" data-spec-id="P10.2" disabled={busy} onClick={o}>{busy ? 'Building…' : '+ New ▾'}</button>}>
             {(close) => (
               <>
+                <div className="grp">For</div>
+                <ProjectPicks value={linkNew} projects={projects} onChange={(v) => set({ for: v })} />
                 <div className="menu-item" onClick={() => { close(); void newTalk() }}><strong>New talk (Stage)</strong><span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>world · beats · script</span></div>
                 <LibraryMenu onLoad={(ids, label) => { close(); void loadFromLibrary(ids, label) }} />
                 <div className="grp">Slides</div>
@@ -179,16 +194,23 @@ export function Outputs(): ReactNode {
             </div>
           ) : (
           <>
-          {outputs.length === 0 && <div className="muted" style={{ padding: 16, fontSize: 12, lineHeight: 1.6 }}>Nothing yet. + New makes a slide deck (blank, from a thread, or imported from PowerPoint) or a web page from a note.</div>}
-          {outputs.map((o) => (
+          <ListBar only={only} sort={st.sort ?? 'recent'} projects={projects} onOnly={(v) => set({ only: v })} onSort={(v) => set({ sort: v })} />
+          {shown.length === 0 && <div className="muted" style={{ padding: 16, fontSize: 12, lineHeight: 1.6 }}>Nothing yet. + New makes a slide deck (blank, from a thread, or imported from PowerPoint) or a web page from a note.</div>}
+          {shown.map((o, i) => (
+            <div key={o.name} style={{ display: 'contents' }}>
+            {(i === 0 || i === decks.length) && shown.length > 0 && <div className="grp" style={{ padding: '8px 12px 4px' }}>{i < decks.length ? 'Presentations' : 'Files'}</div>}
             <div key={o.name} className="list-row" style={{ borderRadius: 0, borderBottom: '1px solid var(--line-soft)', padding: '10px 12px', ...(o.name === sel?.name ? { background: '#1E2630' } : {}) }} onClick={() => set(o.kind === 'Deck' ? { sel: o.name, deck: o.name } : { sel: o.name })} onDoubleClick={() => o.kind !== 'Deck' && api('outputs:open', o.name)}>
               <span className="tag" style={{ color: KIND_COLOUR[o.kind] }}>{o.kind === 'Markdown' ? 'MD' : o.kind.toUpperCase().slice(0, 4)}</span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.name}</span>
-                <span className="muted" style={{ fontSize: 11 }}>{new Date(o.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {Math.max(1, Math.round(o.size / 1024))} KB</span>
+                <span className="muted row-flex" style={{ fontSize: 11, gap: 6 }}>
+                  {o.kind === 'Deck' && <LinkMenu deck={o} projects={projects} small />}
+                  {new Date(o.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {Math.max(1, Math.round(o.size / 1024))} KB
+                </span>
               </div>
               <span className="grow" />
               <button className="btn sm ghost row-del" title="Delete (to Recently deleted, 30 days)" onClick={(e) => { e.stopPropagation(); void remove(o.name) }}>×</button>
+            </div>
             </div>
           ))}
           <div className="list-row" style={{ padding: '9px 12px', gap: 7, fontSize: 12, color: 'var(--text-2)', borderRadius: 0 }} title="Deleted outputs, kept for 30 days: restore or delete for good" onClick={() => set({ trash: true })}>
@@ -203,6 +225,7 @@ export function Outputs(): ReactNode {
           {sel && (
             <div className="row-flex" style={{ flexWrap: 'wrap' }}>
               <span className="chip">{sel.name}</span>
+              {sel.kind === 'Deck' && <LinkMenu deck={sel} projects={projects} />}
               <span className="grow" />
               {sel.kind === 'Deck' && <button className="btn pri" onClick={() => set({ deck: sel.name })}>Edit</button>}
               {sel.kind === 'Deck' && <button className="btn" onClick={async () => (await api<string>('stage:kind', sel.name)) === 'stage' ? api('stage:present', sel.name, { presenter: true }) : api('deck:present', sel.name)}>Present ▸</button>}
@@ -226,6 +249,97 @@ export function Outputs(): ReactNode {
       </div>
       )}
     </>
+  )
+}
+
+/** P10.7 · the projects a presentation is linked to, as their colour dots (names on hover). */
+function ProjectDots({ slugs, projects }: { slugs: string[]; projects: Project[] }): ReactNode {
+  return (
+    <span className="row-flex" style={{ gap: 3 }} title={slugs.map((x) => projects.find((p) => p.slug === x)?.name ?? x).join(' · ')}>
+      {slugs.map((x) => (
+        <span key={x} style={{ width: 8, height: 8, borderRadius: 4, background: projectColour(projects.find((p) => p.slug === x) ?? { slug: x }).accent }} />
+      ))}
+    </span>
+  )
+}
+
+/** Projects to tick (at least one stays ticked): the open ones, and any already ticked. */
+function ProjectPicks({ value, projects, onChange }: { value: string[]; projects: Project[]; onChange: (v: string[]) => void }): ReactNode {
+  const toast = useStore.getState().toast
+  const list = projects.filter((p) => !p.archived || value.includes(p.slug))
+  return (
+    <div className="col-flex" style={{ gap: 6, padding: '4px 10px 8px' }} data-spec-id="P10.7">
+      {list.map((p) => {
+        const on = value.includes(p.slug)
+        return (
+          <Check key={p.slug} on={on} onChange={() => (on && value.length === 1 ? toast('At least one project', 'info') : onChange(on ? value.filter((x) => x !== p.slug) : [...value, p.slug]))}>
+            <span style={{ width: 8, height: 8, borderRadius: 4, background: projectColour(p).accent, flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+          </Check>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A presentation's projects, to change (P10.7). */
+function LinkMenu({ deck, projects, small }: { deck: OutputMeta; projects: Project[]; small?: boolean }): ReactNode {
+  const linked = deck.projects ?? []
+  return (
+    <Menu
+      width={240}
+      trigger={(o) => (
+        <button
+          className="btn sm ghost"
+          style={small ? { height: 16, minWidth: 0, padding: '0 3px' } : undefined}
+          title={`${linked.map((x) => projects.find((p) => p.slug === x)?.name ?? x).join(' · ')} · change`}
+          onClick={(e) => (e.stopPropagation(), o())}
+        >
+          <ProjectDots slugs={linked} projects={projects} />
+          {!small && ' ▾'}
+        </button>
+      )}
+    >
+      {() => (
+        // (the menu sits inside the list row: its clicks stay here, so they don't open the presentation)
+        <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <ProjectPicks value={linked} projects={projects} onChange={(v) => void api('deck:setProjects', deck.name, v)} />
+        </div>
+      )}
+    </Menu>
+  )
+}
+
+/** Above the list: which project's presentations (all of them, or one project's) and in what order. */
+function ListBar({ only, sort, projects, onOnly, onSort }: { only: string | null; sort: 'recent' | 'name'; projects: Project[]; onOnly: (v: string | null) => void; onSort: (v: 'recent' | 'name') => void }): ReactNode {
+  const p = projects.find((x) => x.slug === only)
+  return (
+    <div className="row-flex" style={{ gap: 4, padding: '6px 8px', borderBottom: '1px solid var(--line-soft)' }} data-spec-id="P10.7">
+      <Menu
+        width={220}
+        trigger={(o) => (
+          <button className="btn sm ghost" style={{ gap: 6 }} onClick={o} title="Show the presentations of…">
+            {p ? <span style={{ width: 8, height: 8, borderRadius: 4, background: projectColour(p).accent }} /> : null}
+            {p?.name ?? 'All projects'} ▾
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            <div className={`menu-item${!only ? ' on' : ''}`} onClick={() => { close(); onOnly(null) }}>All projects</div>
+            {projects.filter((x) => !x.archived || x.slug === only).map((x) => (
+              <div key={x.slug} className={`menu-item${x.slug === only ? ' on' : ''}`} onClick={() => { close(); onOnly(x.slug) }}>
+                <span style={{ width: 8, height: 8, borderRadius: 4, background: projectColour(x).accent, marginRight: 8 }} />
+                {x.name}
+              </div>
+            ))}
+          </>
+        )}
+      </Menu>
+      <span className="grow" />
+      <button className={`btn sm ghost${sort === 'recent' ? ' on' : ''}`} title="Newest first" onClick={() => onSort('recent')}><IconText icon="clock" label="" size={13} words={false} /></button>
+      <button className={`btn sm ghost${sort === 'name' ? ' on' : ''}`} title="By name" onClick={() => onSort('name')}>A–Z</button>
+    </div>
   )
 }
 

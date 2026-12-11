@@ -832,7 +832,7 @@ body.tb-col-resize { user-select: none; }
 .tb-swatch.c-blue { background: color-mix(in srgb, var(--blue) 55%, transparent); }
 .tb-swatch.c-grey { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .tb-swatch.none { background: linear-gradient(135deg, transparent 45%, var(--red) 45% 55%, transparent 55%); }
-.tb-menu .menu-item.on { color: var(--accent); }
+.tb-menu .menu-item.on, .popover .menu-item.on { color: var(--accent); }
 .tb-menu .menu-item { display: flex; align-items: center; gap: 8px; }
 .tb-menu .menu-item.bad { color: var(--bad); }
 .tb-menu .btn.on { background: var(--bg-sel); color: var(--accent); }

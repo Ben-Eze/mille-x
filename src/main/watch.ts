@@ -17,6 +17,7 @@ export function relevant(rel: string): 'items' | 'ink' | 'project' | null {
   if (/^items\/[^/]+\.json$/.test(p)) return 'items'
   if (/^annotations\/[^/]+\.json$/.test(p)) return 'ink'
   if (/^calendar\/[^/]+\.json$/.test(p)) return 'project' // P12 events
+  if (/^stage\/[^/]+\.deck\/deck\.json$/.test(p)) return 'project' // P10.7 a presentation's projects (or a new one synced)
   if (/^projects\/[^/]+\/(project|trails|shelf|map)\.json$/.test(p) || /^projects\/[^/]+\/(notes|tickets)\/[^/]+\.md$/.test(p)) return 'project'
   return null
 }
