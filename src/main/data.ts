@@ -416,6 +416,11 @@ export function listTickets(slug: string): Ticket[] {
 export const outputsDir = (slug: string): string => join(projDir(slug), 'outputs')
 
 export function listOutputs(slug: string): OutputMeta[] {
+  return [...listProjectFiles(slug), ...listDecks()].sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+/** The project's own outputs: web pages, PDFs, references.bib, CSVs… (presentations live in stage\, listDecks). */
+function listProjectFiles(slug: string): OutputMeta[] {
   const dir = outputsDir(slug)
   if (!existsSync(dir)) return []
   const kind = (f: string): OutputMeta['kind'] => {
@@ -423,28 +428,131 @@ export function listOutputs(slug: string): OutputMeta[] {
     return e === '.html' ? 'Web' : e === '.pdf' ? 'PDF' : e === '.tex' || e === '.bib' ? 'LaTeX' : e === '.md' ? 'Markdown' : ['.py', '.js', '.ts', '.ipynb'].includes(e) ? 'Code' : 'Other'
   }
   return readdirSync(dir)
-    .filter((f) => !f.startsWith('.') && (statSync(join(dir, f)).isFile() || f.endsWith('.deck')))
+    .filter((f) => !f.startsWith('.') && !f.endsWith('.deck') && statSync(join(dir, f)).isFile())
     .map((f) => {
-      // P10: a deck is a folder (name.deck\index.html + assets); it lists as one entry.
-      const deck = f.endsWith('.deck') && existsSync(join(dir, f, 'index.html'))
-      const st = statSync(deck ? join(dir, f, 'index.html') : join(dir, f))
-      return { name: f, kind: deck ? ('Deck' as const) : kind(f), updated: st.mtime.toISOString(), size: st.size }
+      const st = statSync(join(dir, f))
+      return { name: f, kind: kind(f), updated: st.mtime.toISOString(), size: st.size }
     })
-    .filter((o) => o.kind !== 'Other' || !o.name.endsWith('.deck'))
-    .sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+// ------------------------------------------------------------------------------------------------ presentations (P10.7)
+
+// Presentations (slide decks and Stage talks) are shared between projects: every one is a folder
+// stage\<name>.deck\ in the research root (index.html, assets\, …: self-contained, so it moves as it is), with
+// deck.json naming the projects it's linked to (at least one). Older versions kept them in projects\<slug>\outputs\:
+// migrateDecks moves them here, linked to that project, at every start (so one made by an older build on another
+// computer comes over too). Exports (PDF, web page, video) still land in the project's outputs\.
+export const stageDir = (): string => join(researchRoot(), 'stage')
+const deckJson = (name: string): string => join(stageDir(), basename(name), 'deck.json')
+
+/** The projects a presentation is linked to. */
+export const deckProjects = (name: string): string[] => {
+  const p = readJson<{ projects?: unknown }>(deckJson(name), {}).projects
+  return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []
+}
+
+export function setDeckProjects(name: string, projects: string[]): string[] {
+  const list = [...new Set(projects.filter(Boolean))]
+  if (!list.length) throw new Error('A presentation is linked to at least one project')
+  const was = readJson<Record<string, unknown>>(deckJson(name), {})
+  writeJsonAtomic(deckJson(name), { ...was, projects: list })
+  return list
+}
+
+/** A free name in stage\ for `name` (weekly.deck → weekly-2.deck …). */
+export function freeDeckName(name: string): string {
+  const stem = basename(name).replace(/\.deck$/, '')
+  let n = `${stem}.deck`
+  for (let i = 2; existsSync(join(stageDir(), n)); i++) n = `${stem}-${i}.deck`
+  return n
+}
+
+/** Every presentation, with the projects it's linked to. */
+export function listDecks(): OutputMeta[] {
+  const dir = stageDir()
+  if (!existsSync(dir)) return []
+  const out: OutputMeta[] = []
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.deck') || f.startsWith('.')) continue
+    try {
+      const st = statSync(join(dir, f, 'index.html'))
+      out.push({ name: f, kind: 'Deck', updated: st.mtime.toISOString(), size: st.size, projects: deckProjects(f) })
+    } catch {
+      /* not a deck (yet: still syncing) */
+    }
+  }
+  return out
+}
+
+/** Moves the presentations still in projects\*\outputs\ (older versions) into stage\, each linked to its project;
+ *  a name already taken in stage\ gets -2, -3…. What moved where is kept in stage\.moved.json. */
+export function migrateDecks(): number {
+  const projects = join(researchRoot(), 'projects')
+  if (!existsSync(projects)) return 0
+  const moved: { from: string; to: string; project: string; at: string }[] = []
+  for (const slug of readdirSync(projects)) {
+    const out = join(projects, slug, 'outputs')
+    if (slug.startsWith('_') || !existsSync(out)) continue
+    for (const f of readdirSync(out)) {
+      if (!f.endsWith('.deck') || f.startsWith('.') || !existsSync(join(out, f, 'index.html'))) continue
+      const to = freeDeckName(f)
+      try {
+        mkdirSync(stageDir(), { recursive: true })
+        renameSync(join(out, f), join(stageDir(), to))
+      } catch (e) {
+        log('warn', 'P10.7', `couldn't move ${slug}/outputs/${f} to stage (next start tries again): ${(e as Error).message}`)
+        continue
+      }
+      setDeckProjects(to, [...deckProjects(to), slug])
+      moved.push({ from: `projects/${slug}/outputs/${f}`, to: `stage/${to}`, project: slug, at: now() })
+    }
+    // and the ones in its Recently deleted, into stage\.trash (still linked to it, should they come back)
+    const trash = join(out, '.trash')
+    if (existsSync(trash))
+      for (const f of readdirSync(trash)) {
+        if (!f.endsWith('.deck') || !TRASHED_OUT.test(f)) continue
+        let to = f
+        for (let i = 1; existsSync(join(stageTrash(), to)); i++) to = f.replace(/^(\d+)__/, (_m, ms: string) => `${Number(ms) + i}__`)
+        try {
+          mkdirSync(stageTrash(), { recursive: true })
+          renameSync(join(trash, f), join(stageTrash(), to))
+          writeJsonAtomic(join(stageTrash(), to, 'deck.json'), { projects: [slug] })
+          moved.push({ from: `projects/${slug}/outputs/.trash/${f}`, to: `stage/.trash/${to}`, project: slug, at: now() })
+        } catch (e) {
+          log('warn', 'P10.7', `couldn't move ${slug}/outputs/.trash/${f} (next start tries again): ${(e as Error).message}`)
+        }
+      }
+  }
+  if (moved.length) {
+    const logFile = join(stageDir(), '.moved.json')
+    writeJsonAtomic(logFile, [...readJson<unknown[]>(logFile, []), ...moved])
+    log('info', 'P10.7', `moved ${moved.length} presentation(s) into stage: ${moved.map((m) => `${m.from} → ${m.to}`).join(', ')}`)
+  }
+  return moved.length
 }
 
 // P10 · Recently deleted for outputs: like notes (outputs\.trash\<ms>__<name>, 30 days); a deck moves as a folder.
 const outTrash = (slug: string): string => join(outputsDir(slug), '.trash')
 const TRASHED_OUT = /^(\d{10,})__(.+)$/
 
+const stageTrash = (): string => join(stageDir(), '.trash')
+const STAGE_ID = 'stage/'
+
 export function deleteOutput(slug: string, name: string): void {
+  if (basename(name).endsWith('.deck')) {
+    mkdirSync(stageTrash(), { recursive: true })
+    renameSync(join(stageDir(), basename(name)), join(stageTrash(), `${Date.now()}__${basename(name)}`))
+    return
+  }
   mkdirSync(outTrash(slug), { recursive: true })
   renameSync(join(outputsDir(slug), basename(name)), join(outTrash(slug), `${Date.now()}__${basename(name)}`))
 }
 
 export function listOutputTrash(slug: string): TrashedOutput[] {
-  const dir = outTrash(slug)
+  return [...trashIn(outTrash(slug), ''), ...trashIn(stageTrash(), STAGE_ID)].sort((a, b) => b.deleted.localeCompare(a.deleted))
+}
+
+function trashIn(dir: string, prefix: string): TrashedOutput[] {
   if (!existsSync(dir)) return []
   const out: TrashedOutput[] = []
   for (const f of readdirSync(dir)) {
@@ -456,15 +564,24 @@ export function listOutputTrash(slug: string): TrashedOutput[] {
       continue
     }
     const kind = m[2].endsWith('.deck') ? 'Deck' : ({ '.html': 'Web', '.pdf': 'PDF', '.tex': 'LaTeX', '.bib': 'LaTeX', '.md': 'Markdown' } as Record<string, TrashedOutput['kind']>)[extname(m[2]).toLowerCase()] ?? 'Other'
-    out.push({ id: f, name: m[2], kind, deleted: new Date(deleted).toISOString(), expires: new Date(deleted + TRASH_MS).toISOString() })
+    out.push({ id: prefix + f, name: m[2], kind, deleted: new Date(deleted).toISOString(), expires: new Date(deleted + TRASH_MS).toISOString() })
   }
-  return out.sort((a, b) => b.deleted.localeCompare(a.deleted))
+  return out
 }
 
 /** Put a deleted output back; returns its name (with -restored if the name is taken again). */
 export function restoreOutput(slug: string, id: string): string {
   const m = TRASHED_OUT.exec(basename(id))
   if (!m) throw new Error('Not a deleted output')
+  if (m[2].endsWith('.deck')) {
+    // a presentation goes back to stage\ (one deleted by an older version, from the project's trash, linked to it)
+    const fromStage = id.startsWith(STAGE_ID)
+    const name = freeDeckName(m[2])
+    mkdirSync(stageDir(), { recursive: true })
+    renameSync(join(fromStage ? stageTrash() : outTrash(slug), basename(id)), join(stageDir(), name))
+    if (!fromStage || !deckProjects(name).length) setDeckProjects(name, [...deckProjects(name), slug])
+    return name
+  }
   const ext = m[2].endsWith('.deck') ? '.deck' : extname(m[2])
   const stem = m[2].slice(0, m[2].length - ext.length)
   let name = m[2]
@@ -475,7 +592,7 @@ export function restoreOutput(slug: string, id: string): string {
 
 export function purgeOutput(slug: string, id: string): void {
   if (!TRASHED_OUT.test(basename(id))) throw new Error('Not a deleted output')
-  rmSync(join(outTrash(slug), basename(id)), { recursive: true, force: true })
+  rmSync(join(id.startsWith(STAGE_ID) ? stageTrash() : outTrash(slug), basename(id)), { recursive: true, force: true })
 }
 
 // ------------------------------------------------------------------------------------------------ annotations

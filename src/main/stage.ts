@@ -8,7 +8,7 @@ import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } 
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
-import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, onRecordingDone, outDir, selfContained, slugify, writeAtomic } from './decks'
+import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, linkTo, onRecordingDone, outDir, selfContained, slugify, writeAtomic } from './decks'
 import { STAGE_JS, STAGE_MD } from './stageAssets'
 
 export const isStageHtml = (html: string): boolean => /<meta\s+name="mx-format"\s+content="stage\//i.test(html)
@@ -98,12 +98,11 @@ body{font-family:var(--text);color:var(--ink)}
 `
 }
 
-function newStage(title: string): string {
-  mkdirSync(outDir(), { recursive: true })
-  let name = `${slugify(title)}.deck`
-  for (let i = 2; existsSync(deckDir(name)); i++) name = `${slugify(title)}-${i}.deck`
+function newStage(title: string, projects?: string[] | null): string {
+  const name = D.freeDeckName(`${slugify(title)}.deck`)
   const dir = deckDir(name)
   mkdirSync(dir, { recursive: true })
+  D.setDeckProjects(name, linkTo(projects))
   upgrade(dir)
   writeAtomic(indexOf(name), starter(title, D.currentProject().name))
   return name
@@ -166,10 +165,10 @@ ${beats.join(',\n')}
 </body>
 </html>
 `
-  let nn = `${slugify(title)}-talk.deck`
-  for (let i = 2; existsSync(deckDir(nn)); i++) nn = `${slugify(title)}-talk-${i}.deck`
+  const nn = D.freeDeckName(`${slugify(title)}-talk.deck`)
   const dir = deckDir(nn)
   mkdirSync(dir, { recursive: true })
+  D.setDeckProjects(nn, linkTo(D.deckProjects(name))) // linked where the slides are
   const assets = join(deckDir(name), 'assets')
   if (existsSync(assets)) cpSync(assets, join(dir, 'assets'), { recursive: true })
   upgrade(dir)
@@ -248,21 +247,21 @@ async function libraryIndex(fresh = false): Promise<LibraryItem[]> {
     dropClone(dir)
   }
 }
-/** Copies the given talks (all of them when ids is empty) into this project's outputs; returns their names there. */
-async function libraryLoad(ids: string[]): Promise<string[]> {
+/** Copies the given talks (all of them when ids is empty) into stage\, linked to the projects given (else this one);
+ *  returns their names there. */
+async function libraryLoad(ids: string[], projects?: string[] | null): Promise<string[]> {
   const items = await libraryIndex()
   const want = (ids.length ? ids : items.map((i) => i.id)).filter((id) => items.some((i) => i.id === id))
   if (!want.length) throw new Error('Nothing to load')
   const dir = await libClone(want)
   try {
-    mkdirSync(outDir(), { recursive: true })
     const names: string[] = []
     for (const id of want) {
       const from = join(dir, id)
       if (!existsSync(join(from, 'index.html'))) continue
-      let name = id
-      for (let i = 2; existsSync(deckDir(name)); i++) name = id.replace(/\.deck$/, `-${i}.deck`)
+      const name = D.freeDeckName(id)
       cpSync(from, deckDir(name), { recursive: true })
+      D.setDeckProjects(name, linkTo(projects))
       upgrade(deckDir(name))
       names.push(name)
     }
@@ -425,8 +424,8 @@ async function recordVideo(name: string, cut: string): Promise<string> {
 // ------------------------------------------------------------------------------------------------ IPC
 
 export function registerStage(): void {
-  ipcMain.handle('stage:new', (_e, title: string) => {
-    const n = newStage(title || 'Untitled talk')
+  ipcMain.handle('stage:new', (_e, title: string, projects?: string[]) => {
+    const n = newStage(title || 'Untitled talk', projects)
     broadcast()
     return n
   })
@@ -489,8 +488,8 @@ export function registerStage(): void {
     return out
   })
   ipcMain.handle('stage:library', (_e, fresh?: boolean) => libraryIndex(!!fresh))
-  ipcMain.handle('stage:libraryLoad', async (_e, ids: string[]) => {
-    const names = await libraryLoad(ids ?? [])
+  ipcMain.handle('stage:libraryLoad', async (_e, ids: string[], projects?: string[]) => {
+    const names = await libraryLoad(ids ?? [], projects)
     broadcast()
     return names
   })

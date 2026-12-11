@@ -82,6 +82,7 @@ Notation: `[Button]`, `{segmented | control}`, `Ctrl+K` shortcut, `→` "opens /
 | **Clip** | A copy made in mille-X (text, image, code, URL, video moment, Claude reply), with where it came from | project `shelf.json` + small files | SH, P5.11 |
 | **Note** | Markdown with maths, or an ink page from the iPad. Attached to an item, a thread or nothing | project `notes\`, `ink\` | P5, P4.6 |
 | **Output** | Something you make: markdown, PDF, LaTeX, web page, code. Knows what it cites | project `outputs\` | P10, P9 |
+| **Presentation** | A talk (Stage) or slide deck, shared between projects: linked to one or more (e.g. the weekly meeting deck to both PhD projects) | `stage\<name>.deck\` (`deck.json`: its projects) | P10.7 |
 
 **Rule:** opening anything from inside another item (a reference in a PDF, a link on a page, a search while a paper
 is in focus) creates an *opened from* link automatically. That one rule makes the map build itself.
@@ -96,6 +97,8 @@ RESEARCH ROOT   OneDrive, e.g. …\OneDrive\mille-x\
 ├─ papers\        shared pool: one copy of every PDF, named by citation key (lam2023graphcast.pdf)
 ├─ web\           page snapshots, video transcripts
 ├─ inbox\         captures from phone/iPad not yet filed
+├─ stage\         presentations (talks, slide decks), shared between projects: <name>.deck\ with deck.json naming
+│                 the projects it's linked to (P10.7)
 └─ projects\
    ├─ phd-thesis\
    │  ├─ project.json    name, size {Big | Small}, member items, linked code folders
@@ -904,20 +907,29 @@ P9
 ### P10 · Outputs
 ```
 P10
-├─ P10.1 List     {Deck | Markdown | PDF | LaTeX | Web | Code} with what each cites
+├─ P10.1 List     Presentations (every one, whichever project: P10.7), then Files (this project's: Markdown, PDF,
+│                 LaTeX, Web, Code) · [All projects ▾] shows one project's presentations · 🕑 newest first / A–Z ·
+│                 a presentation's projects as colour dots
 ├─ P10.2 [+ New ▾] New talk (Stage) · Tutorials / Example talks / Load all (from the Stage library: the stage-library
 │        branch of the repo, fetched on demand with git, not shipped with the app) · New slide deck (classic) · Import
-│        PowerPoint (.pptx) · deck from a thread · web page from a note · .bib
+│        PowerPoint (.pptx) · deck from a thread · web page from a note · .bib. At the top, For: the projects a new
+│        presentation is linked to (ticked: the current one to start with; at least one stays ticked; remembered)
 ├─ P10.3 Preview  web pages; [Present] full screen, arrow keys
 ├─ P10.4 [Build PDF] [Open folder] [Delete] · × on a row (hover) · Recently deleted (bottom of the list): like Notes,
 │        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
-│        A deck in the list previews as it presents: [Edit] [Present ▸]
+│        A deck in the list previews as it presents: [Edit] [Present ▸] [● ● ▾ its projects: tick / untick, at
+│        least one]. A presentation goes to stage\.trash\ (Recently deleted lists it in every project)
 └─ P10.5 Deck editor (a Deck opens in it)
          [← Outputs] [+ Text] [+ Image] [A− A+] [↑ ↓ order] [↻ Live / ❄ Frozen] [Delete]
          [Ask Claude about this slide / element…] [Present ▸] [Export ▾ single HTML · folder copy · PDF · URL]
          slide thumbnails (click, drag to reorder) [+ Slide] [Dup] [Del] │ the slide: click selects, drag moves (snaps
          to the centre lines), 8 handles resize (images keep their shape; Shift frees it), double-click edits text
          (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
+├─ P10.7 Shared   presentations live in stage\, not in a project: linked to the projects ticked (deck.json), listed
+│                 in Outputs from every project. Exports (PDF, web page, video, handout) go to the current project's
+│                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into
+│                 stage\, linked to that project (a name taken gets -2; deleted ones go to stage\.trash\); what moved
+│                 where is in stage\.moved.json
 └─ P10.6 Stage: a talk = one world + a path of beats + a script (design and rationale: docs/04-stage.md)
    ├─ P10.6.1 Bar      [←] name {Canvas | Script} [↶ ↷] [+ Insert ▾] [● Rec] [✦ Director ▾] [Ask Claude…]
    │                   [⟲ Versions] [Export ▾ single HTML · handout PDF · video (.webm, paced by the last rehearsal
@@ -963,7 +975,7 @@ P10
    └─ P10.6.11 Director recipes (draft the script, 5-minute cut, notes → talk, tighten the visuals, make it live, prepare
                        for questions, find the story) prefill Ask Claude, which goes to the talk's own Claude Code session
 ```
-**Decks (P10.5)** are plain HTML so both you and Claude Code can work on them: `outputs\<name>.deck\` holds
+**Decks (P10.5)** are plain HTML so both you and Claude Code can work on them: `stage\<name>.deck\` holds
 `index.html` (one `<section class="slide">` per 1920 × 1080 slide, the presenter script inline), `assets\` (frozen
 images) and `DECK.md` (the few conventions, for Claude). The editor changes only what you touch; a change made outside
 (Claude, VS Code) reloads it. **Images**: drop files (Explorer, VS Code), photos from the clipboard history, note images or paste a

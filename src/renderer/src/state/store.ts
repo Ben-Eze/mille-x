@@ -70,7 +70,9 @@ export interface PaneStates {
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
   bib: { style: 'BibTeX' | 'APA' | 'IEEE' | 'Harvard'; fixed: boolean }
   /** deck: the deck open in the editor (P10.5) */
-  outputs: { sel: string; newMenu: boolean; deck?: string | null; trash?: boolean }
+  /** P10.7: for = the projects a new presentation is linked to (else the current one); only = show the presentations of
+   *  one project (none: all); sort = newest first or by name */
+  outputs: { sel: string; newMenu: boolean; deck?: string | null; trash?: boolean; for?: string[]; only?: string | null; sort?: 'recent' | 'name' }
   /** P11: selected card, open detail, filter text, show every Done card */
   board: { sel: string | null; detail: string | null; filter: string; allDone: boolean }
   /** P12: view, how far from now it's scrolled (days for the week, months, weeks for the agenda), the history, the

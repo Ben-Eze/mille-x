@@ -1,5 +1,6 @@
 // P10 · Decks: presentations as plain HTML that both the deck editor and Claude Code edit.
-// A deck is a folder outputs\<name>.deck\ with index.html (one <section class="slide"> per 1920×1080 slide, a
+// A deck is a folder stage\<name>.deck\ in the research root (P10.7: shared between projects; deck.json names the
+// projects it's linked to) with index.html (one <section class="slide"> per 1920×1080 slide, a
 // presenter script inline), assets\ (frozen images) and DECK.md (conventions, for Claude). Images are either frozen
 // (copied into assets\) or live (data-live="code:…" / "research:…", served from the file as it is now, so a re-run
 // figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
@@ -11,6 +12,7 @@ import * as D from './data'
 import { broadcast } from './ipc-data'
 import { readZip } from './zip'
 import { log } from './logger'
+import { readConfig } from './config'
 import { DECK_RUNTIME } from '@shared/deckRuntime'
 import { stageAsset } from './stageAssets'
 import type { Item } from '@shared/types'
@@ -82,17 +84,20 @@ export const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]
 
 // ------------------------------------------------------------------------------------------------ files
 
+/** Where exports (PDF, web page, video, handout) go: the current project's outputs\. */
 export const outDir = (): string => D.outputsDir(D.currentProject().slug)
-export const deckDir = (name: string): string => join(outDir(), basename(name))
+/** P10.7 · a presentation's folder: stage\<name>.deck, whichever project it's linked to. */
+export const deckDir = (name: string): string => join(D.stageDir(), basename(name))
+/** The projects a new presentation is linked to: the ones picked, else the current project. */
+export const linkTo = (projects?: string[] | null): string[] => (projects?.length ? projects : [D.currentProject().slug])
 export const indexOf = (name: string): string => join(deckDir(name), 'index.html')
 /** What mille-X last wrote, so the watcher can ignore its own saves (and notice Claude's). */
 export const lastWritten = new Map<string, string>()
 
-function newDeckFolder(title: string, slides: string[], theme?: string): string {
-  mkdirSync(outDir(), { recursive: true })
-  let name = `${slugify(title)}.deck`
-  for (let i = 2; existsSync(deckDir(name)); i++) name = `${slugify(title)}-${i}.deck`
+function newDeckFolder(title: string, slides: string[], projects?: string[] | null, theme?: string): string {
+  const name = D.freeDeckName(`${slugify(title)}.deck`)
   mkdirSync(join(deckDir(name), 'assets'), { recursive: true })
+  D.setDeckProjects(name, linkTo(projects))
   writeFileSync(join(deckDir(name), 'DECK.md'), DECK_MD)
   writeAtomic(indexOf(name), deckHtml(title, slides, theme))
   return name
@@ -107,7 +112,7 @@ const titleSlide = (title: string, sub: string): string =>
   slide([textBox(esc(title), 140, 380, 1640, 220, 'text title'), textBox(`<p class="muted">${esc(sub)}</p>`, 140, 620, 1640, 120, 'text')])
 
 /** A first deck from a thread: a title slide and one slide per paper (title, authors, abstract). */
-function deckFromThread(title: string, ids: string[]): string {
+function deckFromThread(title: string, ids: string[], projects?: string[] | null): string {
   const items = ids.map((id) => D.allItems().find((i) => i.id === id)).filter(Boolean) as Item[]
   const slides = [titleSlide(title, `${D.currentProject().name} · ${new Date().toLocaleDateString()}`)]
   for (const it of items) {
@@ -120,7 +125,7 @@ function deckFromThread(title: string, ids: string[]): string {
       ])
     )
   }
-  return newDeckFolder(title, slides)
+  return newDeckFolder(title, slides, projects)
 }
 
 // ------------------------------------------------------------------------------------------------ live and frozen images
@@ -177,21 +182,31 @@ export let recordingDone: ((file: string) => void) | null = null
 export const onRecordingDone = (f: ((file: string) => void) | null): void => {
   recordingDone = f
 }
+/** /d/<name>.deck/<rest…> (P10.7), or /d/<project>/<name>.deck/<rest…> (before): the deck's folder and the rest. */
+function deckPath(parts: string[]): { dir: string; rest: string[] } | null {
+  if (parts[0] !== 'd') return null
+  const at = parts[1]?.endsWith('.deck') ? 1 : parts[2]?.endsWith('.deck') ? 2 : 0
+  const dir = at ? safeJoin(D.stageDir(), parts[at]) : null
+  return dir ? { dir, rest: parts.slice(at + 1) } : null
+}
+
 function serve(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://x')
   const parts = url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x))
   let file: string | null = null
   const r = D.roots()
-  // P10.6.8 rehearsal timings from the presenter view: POST /d/<project>/<name>.deck/rehearsal.json (last 12 runs kept)
-  // P10.6 video export: the recording window posts its .webm here; it lands in outputs\ next to the talk
-  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'recording.webm') {
-    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
-    if (!dir || !dir.endsWith('.deck') || !existsSync(dir)) {
+  const dp = deckPath(parts)
+  // P10.6.8 rehearsal timings from the presenter view: POST /d/<name>.deck/rehearsal.json (last 12 runs kept)
+  // P10.6 video export: the recording window posts its .webm here; it lands in the current project's outputs\
+  if (req.method === 'POST' && dp && dp.rest.join('/') === 'recording.webm') {
+    const dir = dp.dir
+    if (!existsSync(dir)) {
       res.writeHead(400)
       return void res.end()
     }
     const cut = (url.searchParams.get('cut') ?? '').replace(/[<>:"/\\|?*]/g, '').slice(0, 40)
-    const out = join(dirname(dir), `${basename(dir, '.deck')}${cut && cut !== 'Full' ? ` (${cut})` : ''}.webm`)
+    mkdirSync(outDir(), { recursive: true })
+    const out = join(outDir(), `${basename(dir, '.deck')}${cut && cut !== 'Full' ? ` (${cut})` : ''}.webm`)
     const ws = createWriteStream(out + '.part')
     req.pipe(ws)
     ws.on('finish', () => {
@@ -206,13 +221,13 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
     })
     return
   }
-  if (req.method === 'POST' && parts[0] === 'd' && parts.length === 4 && parts[3] === 'rehearsal.json') {
-    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
+  if (req.method === 'POST' && dp && dp.rest.join('/') === 'rehearsal.json') {
+    const dir = dp.dir
     let body = ''
     req.on('data', (c) => (body += c))
     req.on('end', () => {
       try {
-        if (!dir || !dir.endsWith('.deck') || !existsSync(dir) || body.length > 200_000) throw new Error('bad')
+        if (!existsSync(dir) || body.length > 200_000) throw new Error('bad')
         const run = JSON.parse(body) as { at?: string; cut?: string; beats?: Record<string, number> }
         const f = join(dir, 'rehearsal.json')
         const all = existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { runs: unknown[] }) : { runs: [] }
@@ -239,11 +254,7 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
   }
   if (parts[0] === '@live' && parts[1] === 'code' && r.code) file = safeJoin(r.code, parts.slice(2).join('/'))
   else if (parts[0] === '@live' && parts[1] === 'research') file = safeJoin(r.research, parts.slice(2).join('/'))
-  else if (parts[0] === 'd' && parts.length >= 3) {
-    // /d/<project>/<name>.deck/<file>
-    const dir = safeJoin(D.outputsDir(parts[1]), parts[2])
-    if (dir && dir.endsWith('.deck')) file = safeJoin(dir, parts.slice(3).join('/') || 'index.html')
-  }
+  else if (dp) file = safeJoin(dp.dir, dp.rest.join('/') || 'index.html')
   if (!file || !existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404, { 'content-type': 'text/plain' })
     return void res.end('Not found')
@@ -280,7 +291,7 @@ export async function ensureServer(): Promise<string> {
   log('info', 'P10', `decks served at ${origin}`)
   return origin
 }
-export const deckUrl = (name: string): string => `${origin}/d/${encodeURIComponent(D.currentProject().slug)}/${encodeURIComponent(basename(name))}/`
+export const deckUrl = (name: string): string => `${origin}/d/${encodeURIComponent(basename(name))}/`
 
 // ------------------------------------------------------------------------------------------------ export
 
@@ -397,7 +408,7 @@ function shapeText(sp: string, ptToPx: number): { html: string; size?: number; a
   return { html: bullets ? body.replace(/(<li>[\s\S]*<\/li>)/, '<ul>$1</ul>') : body, size, align, color }
 }
 
-function importPptx(file: string): string {
+function importPptx(file: string, projects?: string[] | null): string {
   const zip = readZip(readFileSync(file))
   const read = (p: string): string => zip.get(p)?.read().toString('utf8') ?? ''
   const pres = read('ppt/presentation.xml')
@@ -407,7 +418,7 @@ function importPptx(file: string): string {
   const presRels = rels(zip, 'ppt/presentation.xml')
   const order = [...pres.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((m) => partPath('ppt/presentation.xml', presRels.get(m[1]) ?? '')).filter((p) => zip.has(p))
   const title = basename(file, extname(file))
-  const name = newDeckFolder(title, [])
+  const name = newDeckFolder(title, [], projects)
   const slides: string[] = []
   const px = (v: string | undefined): number => Math.round(Number(v ?? 0) * k)
 
@@ -468,13 +479,25 @@ function importPptx(file: string): string {
 let watcher: { name: string; w: FSWatcher } | null = null
 
 export function registerDecks(): void {
-  ipcMain.handle('deck:new', (_e, title: string) => {
-    const n = newDeckFolder(title, [titleSlide(title, D.currentProject().name), slide([textBox('<p>Click to edit</p>', 120, 100, 1680, 160, 'text', 'font-size:60px;font-weight:700')])])
+  // P10.7: a presentation is shared between projects: move the old ones in, then list and link them
+  try {
+    if (readConfig().roots) D.migrateDecks()
+  } catch (e) {
+    log('warn', 'P10.7', `moving presentations into stage failed: ${(e as Error).message}`)
+  }
+  ipcMain.handle('deck:projects', (_e, name: string) => D.deckProjects(name))
+  ipcMain.handle('deck:setProjects', (_e, name: string, projects: string[]) => {
+    const r = D.setDeckProjects(name, projects)
+    broadcast()
+    return r
+  })
+  ipcMain.handle('deck:new', (_e, title: string, projects?: string[]) => {
+    const n = newDeckFolder(title, [titleSlide(title, D.currentProject().name), slide([textBox('<p>Click to edit</p>', 120, 100, 1680, 160, 'text', 'font-size:60px;font-weight:700')])], projects)
     broadcast()
     return n
   })
-  ipcMain.handle('deck:fromThread', (_e, title: string, ids: string[]) => {
-    const n = deckFromThread(title, ids)
+  ipcMain.handle('deck:fromThread', (_e, title: string, ids: string[], projects?: string[]) => {
+    const n = deckFromThread(title, ids, projects)
     broadcast()
     return n
   })
@@ -532,14 +555,14 @@ export function registerDecks(): void {
     return out
   })
   // Import a .pptx: the given file (e.g. dropped), or one picked in a dialog.
-  ipcMain.handle('deck:importPptx', async (_e, path?: string) => {
+  ipcMain.handle('deck:importPptx', async (_e, path?: string, projects?: string[]) => {
     let file = path
     if (!file) {
       const r = await dialog.showOpenDialog({ title: 'Import a PowerPoint deck', filters: [{ name: 'PowerPoint', extensions: ['pptx'] }], properties: ['openFile'] })
       if (r.canceled || !r.filePaths[0]) return null
       file = r.filePaths[0]
     }
-    const n = importPptx(file)
+    const n = importPptx(file, projects)
     broadcast()
     log('info', 'P10', `imported ${basename(file)} → ${n}`)
     return n

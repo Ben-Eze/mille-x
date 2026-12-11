@@ -259,6 +259,8 @@ export interface OutputMeta {
   kind: 'Deck' | 'Web' | 'PDF' | 'LaTeX' | 'Markdown' | 'Code' | 'Other'
   updated: string
   size: number
+  /** P10.7 · a presentation (stage\<name>.deck): the projects it's linked to */
+  projects?: string[]
 }
 
 export interface ProjectData {
