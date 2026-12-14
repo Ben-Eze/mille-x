@@ -123,6 +123,15 @@ export function ticketFor(pasted: string): string | null {
   return lastTicket && sameText(pasted, lastTicket.text) ? lastTicket.key : null
 }
 
+/** P5.18 · a reference copied in the Library (or the Web): pasting it in a note gives its card, `[@key]` on a line of
+ *  its own; anywhere else, its plain text. */
+let lastCard: { text: string; md: string } | null = null
+export const rememberCardCopy = (text: string, md: string): void => void (lastCard = { text, md })
+export function cardFor(pasted: string): string | null {
+  if (plain) return null
+  return lastCard && sameText(pasted, lastCard.text) ? lastCard.md : null
+}
+
 /** D32 · something else copied in mille-X that pastes into a note as markdown of its own (a calendar event: its
  *  chip), and as plain text anywhere else. */
 let lastSmart: { text: string; md: string } | null = null

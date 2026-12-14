@@ -12,7 +12,7 @@ import { installKeyboard } from './commands/keyboard'
 import { installCopyCatch } from './state/clips'
 import { installRefIndex } from './state/cites'
 import { setCardRenderer, setChipRenderer } from './components/Markdown'
-import { openSmart, renderChip, renderTicketCard } from './components/SmartChips'
+import { openSmart, renderChip, renderPaperCard, renderTicketCard } from './components/SmartChips'
 import { renderNoteCard } from './components/noteCards'
 import { installWindows } from './state/windows'
 import { installErrorHooks, log } from './state/logs'
@@ -39,7 +39,7 @@ installTextDrag() // selected text drags in notes and text boxes (no macOS hold 
 installKeepInView() // bars, menus and popovers nudged back into view when they'd draw outside it
 installRefIndex()
 setChipRenderer(renderChip, openSmart)
-setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes
+setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : key.startsWith('[@') ? renderPaperCard(key.slice(2, -1), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes · P5.18 references
 installWindows() // ST.6
 // D32: a calendar entry dragged into a note: an event as its chip, a ticket's date as the ticket's card
 setEntryNoteDrag((e) => {

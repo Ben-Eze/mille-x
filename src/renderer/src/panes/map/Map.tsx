@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Item, Status } from '@shared/types'
 import { missingAll } from '@shared/around'
-import { buildWeb, kindOf, noteLinks, urlKey, type NodeKind } from '@shared/web'
+import { buildWeb, kindOf, linkNames, noteLinks, urlKey, type NodeKind } from '@shared/web'
 import { pageOf } from '@shared/noteFiles'
 import { usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
@@ -54,9 +54,10 @@ export function WebView(): ReactNode {
   // read again when a note is added, moved or edited (its links may have changed)
   const notesSig = data?.notes.map((n) => `${n.name}@${n.updated}`).join('|')
   useEffect(() => {
-    if (!window.millex || !data || lens !== 'everything' || !kinds.note) return
+    // (read with notes hidden too: the pages they link to that you don't have are suggestions, P5.18)
+    if (!window.millex || !data || lens !== 'everything') return
     api<{ name: string; title: string; kind: string; text: string }[]>('notes:all').then((a) => setNoteText(a.filter((n) => n.kind === 'note'))) // P5.16: notes, not the files beside them
-  }, [notesSig, lens, kinds.note])
+  }, [notesSig, lens])
 
   const web = useMemo(() => {
     if (!data || lens !== 'everything') return { nodes: [], edges: [] }
@@ -80,12 +81,27 @@ export function WebView(): ReactNode {
           }
         })
       : []
+    // P5.18: web pages your notes link to that aren't in the library: suggestions, hanging off the notes
+    const linked = new Map<string, { url: string; label: string; notes: string[] }>()
+    if (!hideSugg) {
+      for (const n of noteText) {
+        const names = linkNames(n.text)
+        for (const u of noteLinks(n.text).urls) {
+          const k = urlKey(u)
+          if (byUrl.has(k) || dismissed.has(`url:${k}`)) continue
+          const cur = linked.get(k) ?? { url: u, label: (names.get(u) ?? k).slice(0, 48), notes: [] }
+          if (!cur.notes.includes(`note:${n.name}`)) cur.notes.push(`note:${n.name}`)
+          linked.set(k, cur)
+        }
+      }
+    }
     return buildWeb({
       items,
       idx,
       trails: data.trails,
       links: data.map.links,
       notes,
+      linked: [...linked.values()].slice(0, 25),
       missing: !hideSugg ? missingAll(idx, min).filter((m) => !dismissed.has(refKey(m.ref))).slice(0, 25) : [],
       label: shortLabel,
       missingLabel: (r) => refQuery(r).slice(0, 48)

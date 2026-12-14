@@ -18,6 +18,8 @@ import { Icon, type IconName } from '@/components/iconSet'
 import { entryIcon, useColours } from '@/components/calendar/CalParts'
 import { quickAdd } from './calendar/Calendar'
 import { AroundMini } from './map/Around'
+import { copyItemRef, dragItemRef } from '@/components/SmartChips'
+import { onCtx } from '@/components/ContextMenu'
 
 /** Last snapshot of each web view, taken when it stops being visible (shown in side cards); `reader:<item id>`: the
  *  page you were on in that paper. */
@@ -85,9 +87,17 @@ function Rows({ children }: { children: ReactNode }): ReactNode {
   return <div className="mini-list">{children}</div>
 }
 
-function Row({ onClick, title, children }: { onClick: () => void; title?: string; children: ReactNode }): ReactNode {
+/** A row; one that is a reference (`item`) drags into a note as its card and has right-click › Copy (P5.18). */
+function Row({ onClick, title, item, children }: { onClick: () => void; title?: string; item?: Item; children: ReactNode }): ReactNode {
   return (
-    <div className="mini-row" title={title} onClick={own(onClick)}>
+    <div
+      className="mini-row"
+      title={item ? `${title ?? ''}\ndrag into a note (or right-click › Copy): its card` : title}
+      onClick={own(onClick)}
+      draggable={!!item}
+      onDragStart={item ? (e) => dragItemRef(e, item) : undefined}
+      onContextMenu={item ? onCtx(() => [{ icon: 'copy', label: 'Copy', run: () => void copyItemRef(item) }], 'P5.18') : undefined}
+    >
       {children}
     </div>
   )
@@ -144,7 +154,7 @@ function ReaderMini({ id, doc }: { id: PaneId; doc: string }): ReactNode {
       ))}
       {recent.length > 0 && <Sec>Recent</Sec>}
       {recent.map((r) => (
-        <Row key={r.id} title={`${r.title}\nclick: open it`} onClick={() => openItem(r)}>
+        <Row key={r.id} item={r} title={`${r.title}\nclick: open it`} onClick={() => openItem(r)}>
           <span className="dot" style={{ width: 6, height: 6, background: STATUS_COLOURS[r.status], flexShrink: 0 }} />
           <span className="ell grow">{r.title}</span>
         </Row>
@@ -366,7 +376,7 @@ export function MiniBody({ id }: { id: PaneId }): ReactNode {
       return (
         <Rows>
           {recent.map((r) => (
-            <Row key={r.id} title={`${r.title}\nclick: open it`} onClick={() => openItem(r)}>
+            <Row key={r.id} item={r} title={`${r.title}\nclick: open it`} onClick={() => openItem(r)}>
               <span className="dot" style={{ width: 6, height: 6, background: STATUS_COLOURS[r.status], flexShrink: 0 }} />
               <span className="ell grow">{r.title}</span>
             </Row>

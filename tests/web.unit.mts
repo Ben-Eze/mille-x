@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildWeb, centreOn, fitView, labelLevel, noteLinks, pushApart, urlKey, zoomAt } from '../src/shared/web.ts'
+import { buildWeb, centreOn, fitView, labelLevel, linkNames, noteLinks, pushApart, urlKey, zoomAt } from '../src/shared/web.ts'
 import type { Item, TrailEvent } from '../src/shared/types.ts'
 
 const item = (id: string, type: Item['type'] = 'paper'): Item => ({ id, type, title: id, authors: [], status: 'unread', added: '2026-12-01T00:00:00Z', tags: [] })
@@ -94,3 +94,20 @@ console.log('web notes: ok')
   console.log('web push apart: ok')
 }
 
+// P5.18 · reference cards ([@key] on a line) link too; pages notes link to that aren't in the library are suggestions
+{
+  assert.deepEqual(noteLinks('[@anonndlined]\nand [@lam2023, p. 4]').keys.sort(), ['anonndlined', 'lam2023'])
+  const names = linkNames('see [GraphCast blog](https://deepmind.google/gc) and https://x.org/raw')
+  assert.equal(names.get('https://deepmind.google/gc'), 'GraphCast blog')
+  assert.equal(names.has('https://x.org/raw'), false)
+  const w = buildWeb({
+    items, idx, trails: [], links: [], missing: [], label: (i) => i.title, missingLabel: (r) => r.k,
+    notes: [{ id: 'note:a.md', title: 'A', cites: [] }],
+    linked: [{ url: 'https://deepmind.google/gc', label: 'GraphCast blog', notes: ['note:a.md', 'note:gone.md'] }]
+  })
+  const n = w.nodes.find((x) => x.url)!
+  assert.equal(n.kind, 'missing')
+  assert.equal(n.id, `link:${urlKey('https://deepmind.google/gc')}`)
+  assert.deepEqual(w.edges.filter((e) => e.b === n.id).map((e) => [e.a, e.kind]), [['note:a.md', 'missing']], 'from the notes shown only')
+}
+console.log('web linked pages: ok')

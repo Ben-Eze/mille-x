@@ -10,7 +10,7 @@ import { kindOf } from '@shared/web'
 import { itemById, paneFor, shortLabel, useData, api, authorsShort } from '@/state/data'
 import { openItem } from '@/state/open'
 import { useStore } from '@/state/store'
-import { rememberTicketCopy } from '@/state/clips'
+import { rememberCardCopy, rememberTicketCopy } from '@/state/clips'
 import { copyEvent, eventAt, eventWhen, revealEvent, useCal } from '@/state/calendar'
 import { EVENT_TYPE, type CalEvent } from '@shared/calendar'
 import { MONTHS, clock } from '@shared/when'
@@ -22,6 +22,9 @@ import { Icon, iconSvg, type IconName } from './iconSet'
 export const CITE_RE = /\[@([a-z][\w:.-]*\w)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?[^\]\n]*\](?!\()|(?<![\w@[])@([a-z][\w-]*\d{2,4}[\w-]*)/gi
 /** A ticket key (MX-12): a chip only when that ticket exists, and not inside a path or file name (tickets/MX-12.md). */
 export const TICKET_RE = /(?<![\w/\\.-])([A-Z][A-Z0-9]{1,9}-\d{1,5})(?![\w-]|\.\w)/g
+
+/** P5.18 · a reference on a line of its own, `[@key]`: its card. */
+export const PAPER_LINE = /^[ \t]*\[@([a-z][\w:.-]*\w)\][ \t]*$/i
 
 const KIND_ICON: Record<string, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code' }
 const KIND_COLOUR: Record<string, string> = themed({ paper: '#E58B6B', video: '#FF5C5C', web: '#5FD39A', code: '#7FD3C8' })
@@ -73,6 +76,51 @@ export function ticketCardHTML(key: string, movable = false): string {
   return `<div class="tc-card${t.status === 'done' ? ' done' : ''}" data-sc="ticket" data-key="${esc(t.key)}" title="${esc(`${t.key}: ${t.title}`)}\nclick: more · Ctrl+click: open on the board · ${movable ? 'drag: move it in the note · ' : ''}right-click: copy, delete"><div class="tc-top"><span class="sc-ic" style="color:${TYPE_COLOUR[t.type]}">${iconSvg(TICKET_ICON[t.type], 14)}</span><span class="tc-key">${esc(t.key)}</span><span class="sc-loz s-${t.status}">${esc(STATUS_LABEL[t.status])}</span>${t.star ? '<span class="tc-star">★</span>' : ''}${t.high ? '<span class="sc-loz tc-high">HIGH</span>' : ''}</div><div class="tc-title">${esc(t.title)}</div>${foot ? `<div class="tc-foot">${foot}</div>` : ''}</div>`
 }
 
+/** P5.18 · a reference on a line of its own in a note: its card (what it is, its status, title, authors, year, where
+ *  from). Under the hood the line is `[@key]`. Click: more · Ctrl+click: open it · right-click: Copy, Delete. */
+export function paperCardHTML(key: string, movable = false): string {
+  const it = itemByKey(key)
+  if (!it) return esc(`[@${key}]`)
+  const k = kindOf(it.type)
+  const col = STATUS_COLOURS[it.status]
+  const where = it.venue || (it.url ? hostOf(it.url) : '')
+  const sub = [it.authors.length ? authorsShort(it) : '', it.year, where].filter(Boolean).join(' · ')
+  return `<div class="tc-card pc-card" data-sc="cite" data-key="${esc(key)}" style="border-left-color:${KIND_COLOUR[k]}" title="${esc(it.title)}\nclick: more · Ctrl+click: open · ${movable ? 'drag: move it in the note · ' : ''}right-click: copy, delete"><div class="tc-top"><span class="sc-ic" style="color:${KIND_COLOUR[k]}">${iconSvg(KIND_ICON[k], 14)}</span><span class="pc-kind">${esc(TYPE_LABEL[it.type])}</span><span class="sc-loz" style="background:${col}26;color:${col}">${LOZ_STATUS[it.status]}</span></div><div class="tc-title">${esc(it.title)}</div>${sub ? `<div class="tc-foot">${esc(sub)}</div>` : ''}</div>`
+}
+const hostOf = (u: string): string => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** P5.18 · copy a reference so that pasting it into a note gives its card (its name and link anywhere else). Gives
+ *  it a citation key first if it has none. */
+export async function copyItemRef(it: Item): Promise<void> {
+  const key = it.key || (await api<string | null>('item:ensureKey', it.id))
+  if (!key) return
+  const text = [shortLabel(it), it.url].filter(Boolean).join(' · ')
+  await api('clipboard:write', text)
+  rememberCardCopy(text, `[@${key}]`)
+  useStore.getState().toast(`Copied ${shortLabel(it).split(' · ')[0]} · paste it in a note for its card`, 'ok')
+}
+
+/** P5.18 · a reference row starts a drag: dropped in a note, its card; anywhere else, its name and link. */
+export function dragItemRef(e: React.DragEvent, it: Item): void {
+  e.dataTransfer.setData('text/millex-item', it.id)
+  e.dataTransfer.setData('text/plain', [shortLabel(it), it.url].filter(Boolean).join(' · '))
+  e.dataTransfer.effectAllowed = 'copy'
+  e.stopPropagation() // a row in a side card: not the card itself being dragged (to swap panes)
+}
+
+/** P5.18 · the markdown a reference dragged into a note becomes: its card (a key given first if it has none). */
+export async function itemRefMd(id: string): Promise<string | null> {
+  const it = itemById(id)
+  const key = it?.key || (await api<string | null>('item:ensureKey', id).catch(() => null))
+  return key ? `[@${key}]` : null
+}
+
 /** Copy a ticket so that pasting it into a note gives its card again (and its key anywhere else). */
 export function copyTicketKey(key: string): void {
   void api('clipboard:write', key)
@@ -82,7 +130,7 @@ export function copyTicketKey(key: string): void {
 
 /** The right-click menu of a ticket card in a note. `del` takes the card out of the note (not off the board); without
  *  it (a card where the text can't be edited) there's only Copy. */
-export const useTicketMenu = create<{ at: { key: string; x: number; y: number; del?: () => void } | null }>(() => ({ at: null }))
+export const useTicketMenu = create<{ at: { key: string; x: number; y: number; del?: () => void; copy?: () => void } | null }>(() => ({ at: null }))
 
 /** A ticket's card in React (the notes preview): the same markup as in the editor. */
 function TicketCard({ k, onDelete }: { k: string; onDelete?: () => void }): ReactNode {
@@ -96,6 +144,26 @@ function TicketCard({ k, onDelete }: { k: string; onDelete?: () => void }): Reac
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useTicketMenu.setState({ at: { key: k, x: e.clientX, y: e.clientY, del: onDelete } }) }}
     />
   )
+}
+
+/** P5.18 · a reference's card in React (the notes preview): the same markup as in the editor. */
+function PaperCard({ k, onDelete }: { k: string; onDelete?: () => void }): ReactNode {
+  useData((s) => s.data?.allItems) // re-render when items change
+  return (
+    <div
+      className="tc-wrap"
+      data-spec-id="P5.18"
+      dangerouslySetInnerHTML={{ __html: paperCardHTML(k) }}
+      onClick={(e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.tc-card'); if (el) chipClick(el, e) }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); paperMenu(k, e.clientX, e.clientY, onDelete) }}
+    />
+  )
+}
+export const renderPaperCard = (key: string, k: string, onDelete?: () => void): ReactNode | null => (itemByKey(key) ? <PaperCard key={k} k={key} onDelete={onDelete} /> : null)
+/** A reference card's right-click menu: Copy (its card again) · Delete (out of the note). */
+export function paperMenu(key: string, x: number, y: number, del?: () => void): void {
+  const it = itemByKey(key)
+  useTicketMenu.setState({ at: { key, x, y, del, copy: it ? () => void copyItemRef(it) : undefined } })
 }
 
 /** Markdown's ticket cards on the desktop (see setCardRenderer): only when the ticket exists. */
@@ -124,7 +192,7 @@ function TicketCardMenu(): ReactNode {
   const close = (): void => useTicketMenu.setState({ at: null })
   return (
     <div ref={box} className="popover fadein note-ctx" data-spec-id="P5.12" style={{ position: 'fixed', zIndex: 95, left: Math.min(at.x, window.innerWidth - 170), top: Math.min(at.y, window.innerHeight - 90), minWidth: 150 }} onContextMenu={(e) => e.preventDefault()}>
-      <div className="menu-item row-flex" style={{ gap: 8 }} onClick={() => { copyTicketKey(at.key); close() }}><Icon name="copy" size={14} />Copy</div>
+      <div className="menu-item row-flex" style={{ gap: 8 }} onClick={() => { if (at.copy) at.copy(); else copyTicketKey(at.key); close() }}><Icon name="copy" size={14} />Copy</div>
       {at.del && <div className="menu-item row-flex" style={{ gap: 8, color: 'var(--bad)' }} onClick={() => { at.del?.(); close() }}><Icon name="bin" size={14} />Delete</div>}
     </div>
   )

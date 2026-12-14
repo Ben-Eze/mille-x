@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
-import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile, createBlankPdf } from './ingest'
+import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile, createBlankPdf, citeKey } from './ingest'
 import type { PaperStyle } from '@shared/blankPdf'
 import { mergeItems } from './dedupe'
 import { watchResearchRoot } from './watch'
@@ -104,6 +104,16 @@ export const dataHandlers: Record<string, Handler> = {
     const it = D.updateItem(id, patch)
     broadcast()
     return it
+  },
+  /** P5.18: the item's citation key, giving it one first if it has none (a new paper to write on), so a note can point at it. */
+  'item:ensureKey': (id: string) => {
+    const it = D.getItem(id)
+    if (!it) return null
+    if (it.key) return it.key
+    const key = citeKey(it.authors, it.year, it.title)
+    D.updateItem(id, { key })
+    broadcast()
+    return key
   },
   'item:removeFromProject': (id: string) => (D.removeMember(D.currentProject().slug, id), broadcast()),
   'item:addToProject': (id: string) => (D.addMember(D.currentProject().slug, id), broadcast()),

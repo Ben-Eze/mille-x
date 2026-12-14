@@ -26,15 +26,17 @@ import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, captionOf, findImages, imageRow, moveImage, withCaption, withWidth, type Drop, type Img } from './noteImages'
 import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
-import { api, paneFor, useData } from '@/state/data'
+import { api, paneFor, saveCapture, shortLabel, useData } from '@/state/data'
+import { urlKey } from '@shared/web'
+import type { Item } from '@shared/types'
 import { useStore } from '@/state/store'
-import { quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
+import { cardFor, quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
 import { eventLink, eventWhen, useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
 import { TICKET_LINK_LINE, TICKET_URL, ticketLink, type Ticket, type TicketRef } from '@shared/tickets'
 import { findTodos, todoKey } from '@shared/todos'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
-import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
+import { CITE_RE, PAPER_LINE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, itemRefMd, openSmart, paperCardHTML, paperMenu, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
 import { findLinks, linkAt, linkDecorations, linkMarkdown, linkTheme, looksLikeUrl, normaliseUrl, urlAtEvent, writeLink, type TableRefLook } from './noteLinks'
 import { cellsFromText, findTables, labelFor, mdFromCells, parseTableRef, refText, tableRefUrl, tableToMd } from '@shared/tables'
@@ -227,6 +229,34 @@ class TicketCardWidget extends WidgetType {
   }
 }
 
+/** P5.18 · a reference on a line of its own, [@key], shows as its card (what it is, status, title, authors). Click:
+ *  more · Ctrl+click: open it · drag: move it in the note · right-click: Copy, Delete (out of the note). */
+class PaperCardWidget extends WidgetType {
+  constructor(readonly key: string, readonly sig: string) {
+    super()
+  }
+  eq(o: PaperCardWidget): boolean {
+    return o.key === this.key && o.sig === this.sig
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'tc-wrap'
+    wrap.dataset.specId = 'P5.18'
+    wrap.innerHTML = paperCardHTML(this.key, true) + CARET
+    wrap.addEventListener('mousedown', onPress(view, wrap, '.tc-card', { kind: 'lines', at: (v) => cardLines(v, wrap) }, chipClick))
+    wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      paperMenu(this.key, e.clientX, e.clientY, () => removeLineAt(view, view.posAtDOM(wrap)))
+    })
+    return wrap
+  }
+  ignoreEvent(): boolean {
+    return true
+  }
+}
+const paperSig = (it: Item): string => `${it.title}|${it.status}|${it.type}|${it.year ?? ''}|${it.authors.length}|${it.venue ?? ''}`
+
 /** P5.14 · a link to another note on a line of its own shows as the note's card (title, first lines, when edited);
  *  the line is just [[Title]], never shown as it. Click: open · Shift+click: beside · drag: move it in the note · right-click:
  *  Copy, Delete (out of this note). */
@@ -401,6 +431,8 @@ const TICKET_LINE = TICKET_LINK_LINE
 function insertTicketLine(view: EditorView, md: string, at: number, to = at): void {
   const line = view.state.doc.lineAt(at)
   to += /^[ \t]*/.exec(view.state.doc.sliceString(to, view.state.doc.lineAt(to).to))![0].length // no stray space starting the next line
+  const lead = view.state.doc.sliceString(line.from, at)
+  if (lead.trim()) at -= /[ \t]*$/.exec(lead)![0].length // nor ending the line above
   const insert = `${view.state.doc.sliceString(line.from, at).trim() ? '\n' : ''}${md}\n`
   view.dispatch({ changes: { from: at, to, insert }, selection: EditorSelection.cursor(at + insert.length), scrollIntoView: true, userEvent: 'input.paste' })
 }
@@ -833,7 +865,8 @@ async function insertImages(view: EditorView, files: File[], at: number | null):
 /** A line that shows as a card (a ticket's or a note's). */
 function isCardLine(text: string): boolean {
   const t = TICKET_LINE.exec(text)
-  return !!(t && ticketByKey(t[1])) || NOTE_LINE.test(text)
+  const p = PAPER_LINE.exec(text)
+  return !!(t && ticketByKey(t[1])) || NOTE_LINE.test(text) || !!(p && itemByKey(p[1]))
 }
 
 /** P5.14 · Backspace at the start of the line under a card, or Delete at the end of the line over one, takes the card
@@ -979,6 +1012,13 @@ const imageInput = EditorView.domEventHandlers({
       insertTicketLine(view, ticketLink(tk), r.from, r.to)
       return true
     }
+    // P5.18: a reference copied in the Library or the Web goes in as its card, on a line of its own
+    const cd = view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) ? cardFor(pasted) : null
+    if (cd) {
+      e.preventDefault()
+      insertTicketLine(view, cd, r.from, r.to)
+      return true
+    }
     // P5.14: a note copied (right-click › Copy in the list, ⋯ › Copy as a card) goes in as its card, on a line of its own
     const nl = pasted.trim()
     if (view.state.selection.ranges.length === 1 && !inCodeOrMaths(view.state, r.from) && NOTE_LINE.test(nl) && useNoteIndex.getState().byTitle.has(NOTE_LINE.exec(nl)![1])) {
@@ -1021,6 +1061,14 @@ const imageInput = EditorView.domEventHandlers({
     // P5.14: and a note dragged from the notes list, as its card
     // D32: a calendar event dragged from the calendar goes in as its chip, where it's dropped
     // P5.11: a passage dragged from a paper in the Reader, as its reference card (text/millex-card: lines of their own)
+    // P5.18: a reference dragged from the Library (its list or Journeys), as its card
+    const ref = e.dataTransfer?.getData('text/millex-item')
+    if (ref) {
+      e.preventDefault()
+      const at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length
+      void itemRefMd(ref).then((md) => md && view.dom.isConnected && dropLines(view, Math.min(at, view.state.doc.length), md))
+      return true
+    }
     const tkey = e.dataTransfer?.getData('text/millex-ticket')
     const note = e.dataTransfer?.getData('text/millex-note')
     const block = e.dataTransfer?.getData('text/millex-card')
@@ -1097,7 +1145,7 @@ function pasteUrlNamed(view: EditorView, pasted: string): boolean {
   view.dispatch({
     changes: { from: at, insert: raw },
     selection: EditorSelection.cursor(at + raw.length),
-    effects: pendingAdd.of({ from: at, to: at + raw.length, url: raw }),
+    effects: [pendingAdd.of({ from: at, to: at + raw.length, url: raw }), sugAdd.of({ from: at, to: at + raw.length, url: raw })],
     scrollIntoView: true,
     userEvent: 'input.paste'
   })
@@ -1114,7 +1162,7 @@ function pasteUrlNamed(view: EditorView, pasted: string): boolean {
       changes: { from: p.from, to: p.to, insert: md },
       // the cursor stays where it was (after the link if it was at its end)
       selection: EditorSelection.cursor(head >= p.to ? head + md.length - raw.length : head <= p.from ? head : p.from + md.length),
-      effects: pendingDone.of(raw),
+      effects: [pendingDone.of(raw), sugAdd.of({ from: p.from, to: p.from + md.length, url: raw })],
       userEvent: 'input.link',
       annotations: isolateHistory.of('before')
     })
@@ -1403,6 +1451,17 @@ function build(state: EditorState): Built {
     if (!t || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f)) continue
     blocks.push([line.from, line.to])
     asCard(Decoration.replace({ widget: new TicketCardWidget(t.key, `${t.title}|${t.status}|${t.type}|${t.star}|${t.high}|${t.labels.join(',')}|${t.deadline ?? ''}|${t.body.length}`), block: true }).range(line.from, line.to))
+  }
+
+  // P5.18: a reference on a line of its own, [@key], is its card
+  for (let l = 1; l <= (lite ? 0 : doc.lines); l++) {
+    const line = doc.line(l)
+    if (line.length > 120 || !line.text.includes('[@')) continue
+    const m = PAPER_LINE.exec(line.text)
+    const it = m ? itemByKey(m[1]) : undefined
+    if (!it || inSkip(line.from, line.to) || blocks.some(([f, to]) => line.from < to && line.to > f)) continue
+    blocks.push([line.from, line.to])
+    asCard(Decoration.replace({ widget: new PaperCardWidget(m![1], paperSig(it)), block: true }).range(line.from, line.to))
   }
 
   // P5.14: a link to a note on a line of its own is the note's card
@@ -1919,13 +1978,98 @@ const todoTips = hoverTooltip(
   { hideOnChange: true, hoverTime: 250 }
 )
 
+// ------------------------------------------------------------------ P5.18 · a web address pasted in
+
+/** A web address just pasted (as its link): if it's something in the library, its card is offered; if not, adding it.
+ *  It shines as a to-do does (P5.17) until it's answered or dismissed; only in this editor, for this paste. */
+type UrlSug = { from: number; to: number; url: string }
+const sugAdd = StateEffect.define<UrlSug>()
+const sugDrop = StateEffect.define<string>()
+const sugMark = Decoration.mark({ class: 'cm-todo cm-urlsug', attributes: { 'data-spec-id': 'P5.18' } })
+const urlSugs = StateField.define<UrlSug[]>({
+  create: () => [],
+  update(v, tr) {
+    let out = v
+    if (tr.docChanged) {
+      out = v
+        .map((s) => ({ ...s, from: tr.changes.mapPos(s.from, 1), to: tr.changes.mapPos(s.to, -1) }))
+        .filter((s) => s.to > s.from && tr.state.sliceDoc(s.from, s.to).includes(s.url))
+    }
+    for (const e of tr.effects) {
+      if (e.is(sugAdd)) out = [...out.filter((s) => s.url !== e.value.url), e.value]
+      if (e.is(sugDrop)) out = out.filter((s) => s.url !== e.value)
+    }
+    return out
+  },
+  provide: (f) => EditorView.decorations.from(f, (list) => Decoration.set(list.map((s) => sugMark.range(s.from, s.to)), true))
+})
+
+/** The library's item at this address, if any (the same page: scheme, www., #part, trailing slash ignored). */
+const itemAtUrl = (url: string): Item | undefined => {
+  const k = urlKey(url)
+  return useData.getState().data?.allItems.find((i) => i.url && urlKey(i.url) === k)
+}
+
+/** Hovering a pasted address: "Reference card" (it's in the library) or "Add to library" (it isn't), or dismiss. */
+const urlSugTips = hoverTooltip(
+  (view, pos) => {
+    const s = view.state.field(urlSugs, false)?.find((x) => pos >= x.from && pos <= x.to)
+    if (!s) return null
+    return {
+      pos: s.from,
+      end: s.to,
+      above: true,
+      create: () => {
+        const it = itemAtUrl(s.url)
+        const dom = document.createElement('div')
+        dom.className = 'cm-todo-tip'
+        dom.dataset.specId = 'P5.18'
+        dom.innerHTML = it
+          ? `<button data-do="card" title="${escAttr(shortLabel(it))} is in your library: show it as its card">${iconSvg('page', 13)}<span>Reference card</span></button>`
+          : `<button data-do="add" title="Add this page to your library (and the Web)">${iconSvg('plus', 13)}<span>Add to library</span></button>`
+        dom.innerHTML += `<button data-do="dismiss" title="Dismiss: keep it as a link" aria-label="Dismiss">${iconSvg('close', 12)}</button>`
+        dom.addEventListener('mousedown', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button')
+          if (!b) return
+          e.preventDefault()
+          e.stopPropagation()
+          const now = (): UrlSug | undefined => view.state.field(urlSugs, false)?.find((x) => x.url === s.url)
+          if (b.dataset.do === 'dismiss') return view.dispatch({ effects: [sugDrop.of(s.url), closeHoverTooltips] })
+          b.disabled = true
+          if (b.dataset.do === 'card' && it) {
+            void itemRefMd(it.id).then((md) => {
+              const n = now()
+              if (!md || !n || !view.dom.isConnected) return
+              view.dispatch({ effects: [sugDrop.of(s.url), closeHoverTooltips] })
+              insertTicketLine(view, md, n.from, n.to)
+            })
+          } else if (b.dataset.do === 'add') {
+            void saveCapture(s.url)
+              .then((added) => {
+                useStore.getState().toast(`Added to your library · ${shortLabel(added)} · hover the link for its card`, 'ok')
+                if (view.dom.isConnected) view.dispatch({ effects: closeHoverTooltips })
+              })
+              .catch((err) => {
+                b.disabled = false
+                useStore.getState().toast(`Couldn't add it · ${err instanceof Error ? err.message : String(err)}`, 'warn')
+              })
+          }
+        })
+        return { dom }
+      }
+    }
+  },
+  { hideOnChange: true, hoverTime: 250 }
+)
+const escAttr = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
 /** Tab accepts a completion (\ commands, @ and [[), as Enter does. */
 const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }]))
 
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, urlSugs, urlSugTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
