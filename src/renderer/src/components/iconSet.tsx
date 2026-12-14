@@ -69,6 +69,9 @@ const SMALL = {
   feet: '<g class="f"><ellipse cx="7.6" cy="8.6" rx="2.4" ry="3.7" transform="rotate(-12 7.6 8.6)"/><ellipse cx="7" cy="15.6" rx="1.8" ry="2" /><ellipse cx="16.6" cy="5.6" rx="2.4" ry="3.7" transform="rotate(12 16.6 5.6)"/><ellipse cx="17.2" cy="12.6" rx="1.8" ry="2"/><ellipse cx="9" cy="21" rx="0" ry="0"/></g>',
   fold: '<path d="M7 3.5l5 5 5-5M7 20.5l5-5 5 5M4 12h16"/>',
   forward: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  // P5.1 · the notes list: a new folder, and Sort by (arrows up and down beside lines of falling length)
+  newfolder: '<path d="M3.5 18.5V6A1.5 1.5 0 0 1 5 4.5h4l2 2.5h7.5A1.5 1.5 0 0 1 20 8.5v10a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M12 10.5v6M9 13.5h6"/>',
+  sort: '<path d="M7 4.5v15M4 16.5l3 3 3-3M13 6.5h7.5M13 11h5.5M13 15.5h3.5"/>',
   folder: '<path d="M3.5 18.5V6A1.5 1.5 0 0 1 5 4.5h4l2 2.5h7.5A1.5 1.5 0 0 1 20 8.5V10"/><path d="M3.5 18.5L6.5 11h15l-3 7.5z"/>',
   follow: '<path d="M10 6h10M10 12h10M10 18h10"/><path class="f" d="M3.5 8.5l4.5 3.5-4.5 3.5z"/>',
   funnel: '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',

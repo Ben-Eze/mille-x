@@ -207,9 +207,12 @@ export interface MapState {
 }
 
 export interface NoteMeta {
+  /** path inside the project's notes\ folder, '/'-separated: "sparse.md", "methods/sparse.md" (P5.1 folders) */
   name: string
   title: string
   updated: string
+  /** when the file was made (P5.1 Sort by › Date created) */
+  created: string
   size: number
 }
 
@@ -272,6 +275,10 @@ export interface ProjectData {
   shelf: Clip[]
   map: MapState
   notes: NoteMeta[]
+  /** P5.1 · folders in notes\ (empty ones too), '/'-separated */
+  noteFolders: string[]
+  /** P5.1 · Sort by › Custom: per folder ('' = the top), note file names and folder names + '/' in the order dragged */
+  noteOrder: Record<string, string[]>
   outputs: OutputMeta[]
   /** P11 board tickets, one .md each in projects\<slug>\tickets\ */
   tickets: Ticket[]
