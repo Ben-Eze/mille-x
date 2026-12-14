@@ -11,6 +11,8 @@ import { openItem } from '@/state/open'
 import { useStore } from '@/state/store'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
 import { Icon, type IconName } from '@/components/icons'
+import { onCtx } from '@/components/ContextMenu'
+import { copyItemRef, dragItemRef } from '@/components/SmartChips'
 
 const hm = (iso: string): string => new Date(iso).toTimeString().slice(0, 5)
 /** "Today", "Yesterday", "Friday 4 Dec" */
@@ -82,7 +84,7 @@ function Row({ step, depth }: { step: Step; depth: number }): ReactNode {
   const why = depth > 0 || step.continued ? whyLabel(step.e.how, step.e.why) : null
   return (
     <>
-      <div className="jr-row" style={{ paddingLeft: 12 + depth * 22 }} onClick={() => openItem(it)} title={`${it.title}\n${TYPE_LABEL[it.type]}${it.year ? ` · ${it.year}` : ''} · click to open`}>
+      <div className="jr-row" style={{ paddingLeft: 12 + depth * 22 }} onClick={() => openItem(it)} draggable onDragStart={(e) => dragItemRef(e, it)} onContextMenu={onCtx(() => [{ icon: 'copy', label: 'Copy', run: () => void copyItemRef(it) }], 'P1.8')} title={`${it.title}\n${TYPE_LABEL[it.type]}${it.year ? ` · ${it.year}` : ''} · click to open · drag into a note (or right-click › Copy): its card`}>
         {depth > 0 && <span className="jr-elbow">└</span>}
         <span className="dot" style={{ background: STATUS_COLOURS[it.status] }} />
         <span className="jr-ic"><Icon name={iconFor(it)} size={13} /></span>

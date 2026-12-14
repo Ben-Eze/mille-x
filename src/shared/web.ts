@@ -16,6 +16,8 @@ export interface WebNode {
   citedBy: number
   /** Missing: the reference, how many cite it, one paper that does */
   miss?: Missing<unknown>
+  /** P5.18 · a web address your notes link to that isn't in the library (a suggestion): the address */
+  url?: string
 }
 
 export type EdgeKind = 'cites' | 'followed' | 'yours' | 'page' | 'note' | 'missing'
@@ -37,6 +39,8 @@ export interface WebInput<R> {
   /** cites: the items it links to (ids); links: the notes it links to (ids); parent: the page it's a sub-note of (P5.1) */
   notes: { id: string; title: string; cites: string[]; links?: string[]; parent?: string }[]
   missing: Missing<R>[]
+  /** P5.18 · web addresses notes link to that aren't in the library: suggestions, hanging off those notes */
+  linked?: { url: string; label: string; notes: string[] }[]
   label: (it: Item) => string
   missingLabel: (r: R) => string
 }
@@ -80,6 +84,11 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
     // to every paper of yours that cites it
     for (const [pid, refs] of Object.entries(w.idx.refsOf)) if (ids.has(pid) && refs.some((r) => w.idx.key(r) === w.idx.key(m.ref))) add(pid, id, 'missing')
   })
+  for (const l of w.linked ?? []) {
+    const id = `link:${urlKey(l.url)}`
+    nodes.push({ id, kind: 'missing', label: l.label, citedBy: l.notes.length, url: l.url })
+    for (const n of l.notes) add(n, id, 'missing')
+  }
   // Only edges with both ends shown: a link of yours to a note that's been renamed or deleted, or to notes while
   // they're filtered out, would otherwise reach the layout, which stops on an edge to a node it doesn't have.
   const shown = new Set(nodes.map((n) => n.id))
@@ -90,10 +99,17 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
  *  pages by address (a link or a bare URL), other notes by title ([[Sparse obs]]; not [[l96.py]], a file's card). */
 export function noteLinks(text: string): { keys: string[]; urls: string[]; titles: string[] } {
   const uniq = (a: string[]): string[] => [...new Set(a)]
-  const keys = [...text.matchAll(/(?<![\w@])@([a-z][\w-]*\d{2,4}[\w-]*)/gi), ...text.matchAll(/\]\(cite:([a-z][\w:.-]*\w)(?:#[^)]*)?\)/gi)].map((m) => m[1])
+  const keys = [...text.matchAll(/(?<![\w@])@([a-z][\w-]*\d{2,4}[\w-]*)/gi), ...text.matchAll(/\[@([a-z][\w:.-]*\w)[,\]]/gi), ...text.matchAll(/\]\(cite:([a-z][\w:.-]*\w)(?:#[^)]*)?\)/gi)].map((m) => m[1])
   const urls = [...text.matchAll(/https?:\/\/[^\s<>()[\]"'`]+(?:\([^\s<>()]*\)[^\s<>()[\]"'`]*)*/gi)].map((m) => m[0].replace(/[.,;:!?]+$/, ''))
   const titles = [...text.matchAll(/\[\[([^\]\n]{1,200})\]\]/g)].map((m) => m[1].split('|')[0].trim()).filter((t) => t && !/\.[a-z][a-z0-9]{0,5}$/i.test(t))
   return { keys: uniq(keys), urls: uniq(urls), titles: uniq(titles) }
+}
+
+/** P5.18 · the names notes give the addresses they link to ([name](url)), by address. */
+export function linkNames(text: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const m of text.matchAll(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g)) if (!out.has(m[2])) out.set(m[2], m[1].trim())
+  return out
 }
 
 /** A web address as the same page: no scheme, www., #part or trailing slash; case ignored. */

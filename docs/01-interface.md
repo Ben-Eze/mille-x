@@ -260,7 +260,7 @@ Board ticket card      Copy (Ctrl+C: the key, which pastes into a note as the ti
   ticket view          one Copy button (was a menu of five formats)
 Calendar event         Copy · Delete (every repeat, for a repeating one)
   a ticket's date      Copy MX-12 · Remove the deadline / reminder
-Library row, Web node  Rename (F2, P2.7) · Delete (the Web's own menu keeps Open, Around, status)
+Library row, Web node  Copy (pastes in a note as its card, P5.18) · Rename (F2, P2.7) · Delete (the Web's own menu keeps Open, Around, status)
 Notes list row         Copy ([[link]] to it) · Duplicate ("… (copy)") · Open beside (as Shift+click) · Delete
 ```
 - **Copied things paste into a note as chips that look different at a glance:** a paper (blue, "Vlachas 2020 · p. 7"),
@@ -459,7 +459,8 @@ P1
 ├─ P1.5 Missing     dashed nodes: references cited by ≥ 2 of your papers (Settings › Windows › Library), not in the
 │                   library, joined to every paper that cites them · [Fetch and add] by arXiv id / DOI (linked as
 │                   cited); when it has neither, or the fetch fails, Google Scholar opens in the Browser with the
-│                   reference already searched · [Not interested] hides it
+│                   reference already searched · [Not interested] hides it. Also (P5.18) web pages your notes
+│                   link to that you haven't saved, joined to those notes: [Add to library] [Open] [Not interested]
 ├─ P1.6 Zoom controls
 ├─ P1.7 Around      one paper (the one you're reading, or one picked from the toolbar) and what's next to it:
 │   left   what it cites that you have, then what's Missing
@@ -804,6 +805,13 @@ P5
 │   shine of a picture read as maths (P5.7). Hover › [Convert to ticket] makes a ticket in To do (its words the title,
 │   this note in its references) and puts its link in place of the to-do (its chip; its card on a line of its own) ·
 │   [×] dismisses it (remembered by its words in notes\.todos.json; it stops shining)
+├─ P5.18 Reference cards  a reference on a line of its own ([@key]) → its card: kind icon · type · status · title ·
+│   authors · year · venue or site (click: more · Ctrl+click: open · drag: move · right-click: Copy, Delete). Put one in:
+│   right-click › Copy on a Library row (list, Journeys, the side card's list) or a Web node, then paste; or drag the
+│   row into the note. One without a citation key gets one first. A web address pasted in (it becomes its link)
+│   shines like a to-do: hover › [Reference card] when it's in the library (the card takes the link's place), else
+│   [Add to library] (then it offers the card) · [×] keeps it a plain link. A page a note links to that isn't in the
+│   library is also a suggestion in the Web (P1.5)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

@@ -8,10 +8,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force'
 import { renameItem } from '@/components/RenameItem'
-import { centreOn, fitView, labelLevel, pushApart, zoomAt, type EdgeKind, type NodeKind, type View, type WebEdge, type WebNode } from '@shared/web'
+import { copyItemRef } from '@/components/SmartChips'
+import { centreOn, fitView, labelLevel, pushApart, urlKey, zoomAt, type EdgeKind, type NodeKind, type View, type WebEdge, type WebNode } from '@shared/web'
 import type { MapState } from '@shared/types'
-import { api, authorsShort, itemById, paneFor, shortLabel, useData } from '@/state/data'
-import { openItem } from '@/state/open'
+import { api, authorsShort, itemById, paneFor, saveCapture, shortLabel, useData } from '@/state/data'
+import { openItem, openUrl } from '@/state/open'
 import { useStore } from '@/state/store'
 import { STATUS_COLOURS, TYPE_LABEL } from '@/components/colours'
 import { Icon, type IconName } from '@/components/icons'
@@ -249,6 +250,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
 
   const open = (n: WebNode): void => {
     if (n.item) openItem(n.item)
+    else if (n.url) openUrl(n.url)
     else if (n.kind === 'note') {
       useStore.getState().setPane('notes', { note: n.id.slice(5), preview: true })
       useStore.getState().openPane('notes', 'beside')
@@ -404,7 +406,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
               data-node={n.id}
               className={`web-node k-${n.kind}${sel === n.id ? ' sel' : ''}${n.status === 'key' ? ' key' : ''}${show === 'icon' ? ' icon' : ''}${web.pins[n.id] ? ' pinned' : ''}`}
               style={{ left: p.x, top: p.y, transform: `translate(-50%, -50%) scale(${scale * grow(n)})`, opacity: dim(n.id) ? 0.22 : 1, zIndex: sel === n.id || hover === n.id ? 4 : 2 }}
-              title={it ? `${it.title}\n${KIND_LABEL[n.kind]}${it.year ? ` · ${it.year}` : ''} · ${it.status}${n.citedBy ? ` · cited by ${n.citedBy} of yours` : ''}\nclick: details · Ctrl+click / double-click: open · drag: move` : n.kind === 'missing' ? `${n.label}\nCited by ${n.citedBy} of your papers, not in your library · click for more` : n.label}
+              title={it ? `${it.title}\n${KIND_LABEL[n.kind]}${it.year ? ` · ${it.year}` : ''} · ${it.status}${n.citedBy ? ` · cited by ${n.citedBy} of yours` : ''}\nclick: details · Ctrl+click / double-click: open · drag: move` : n.url ? `${n.label}\n${n.url}\nLinked in ${n.citedBy} of your notes, not in your library · click for more` : n.kind === 'missing' ? `${n.label}\nCited by ${n.citedBy} of your papers, not in your library · click for more` : n.label}
               onPointerDown={(e) => nodeDown(e, n)}
               onDoubleClick={(e) => { e.stopPropagation(); open(n) }}
               onPointerEnter={() => setHover(n.id)}
@@ -440,6 +442,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
         <div className="popover fadein web-pop" style={{ left: menu.x, top: menu.y, width: 220 }} onMouseLeave={() => setMenu(null)}>
           {menu.n.item && <div className="menu-item" onClick={() => { open(menu.n); setMenu(null) }}>Open <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>Ctrl+click</span></div>}
           {menu.n.item && <div className="menu-item" onClick={() => { useStore.getState().setPane('library', { lens: 'around', focus: menu.n.id, detail: null }); setMenu(null) }}>Around this paper</div>}
+          {menu.n.item && <div className="menu-item" onClick={() => { void copyItemRef(menu.n.item!); setMenu(null) }}>Copy <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>paste in a note: its card</span></div>}
           {menu.n.item && <div className="menu-item" onClick={() => { renameItem(menu.n.id, document.querySelector(`[data-node="${CSS.escape(menu.n.id)}"]`)); setMenu(null) }}>Rename <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>F2</span></div>}
           {web.pins[menu.n.id] && <div className="menu-item" onClick={() => { const pins = { ...web.pins }; delete pins[menu.n.id]; saveWeb({ pins }); setMenu(null) }}>Let the layout place it</div>}
           {menu.n.item && (
@@ -484,6 +487,36 @@ function WebPanel({ n, edges, byId, pinned, onOpen, onUnpin, onSelect }: { n: We
     </div>
   )
   const close = (): void => useStore.getState().setPane('library', { detail: null })
+  // P5.18 · a page your notes link to that isn't in the library
+  if (n.kind === 'missing' && n.url) {
+    const url = n.url
+    const dismiss = (): void => {
+      const m = useData.getState().data?.map
+      if (m) void api('map:save', { ...m, dismissed: [...m.dismissed, `url:${urlKey(url)}`] })
+      close()
+    }
+    const add = (): void =>
+      void saveCapture(url)
+        .then((it) => {
+          useStore.getState().toast(`Added to your library · ${shortLabel(it)}`, 'ok')
+          close()
+        })
+        .catch((e) => useStore.getState().toast(`Couldn't add it · ${e instanceof Error ? e.message : String(e)}`, 'warn'))
+    return (
+      <div className="web-panel" data-spec-id="P5.18" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="row-flex"><span className="web-kind">LINKED IN YOUR NOTES</span><span className="grow" /><button className="btn icon ghost sm" onClick={close}><Icon name="close" size={13} /></button></div>
+        <strong className="web-title">{n.label}</strong>
+        <span className="muted" style={{ fontSize: 12, lineHeight: 1.45, wordBreak: 'break-all' }}>{url}</span>
+        {nb(['missing']).length > 0 && <span className="label" style={{ marginTop: 6 }}>Linked from</span>}
+        {nb(['missing']).map(row)}
+        <div className="row-flex" style={{ flexWrap: 'wrap', marginTop: 8 }}>
+          <button className="btn pri" onClick={add}>Add to library</button>
+          <button className="btn" onClick={() => openUrl(url)}>Open</button>
+          <button className="btn ghost" onClick={dismiss}>Not interested</button>
+        </div>
+      </div>
+    )
+  }
   if (n.kind === 'missing' && n.miss) {
     const r = n.miss.ref as Ref
     const dismiss = (): void => {

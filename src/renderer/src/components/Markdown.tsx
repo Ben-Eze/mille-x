@@ -60,8 +60,9 @@ let cardRenderer: CardRenderer | null = null
 export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
 // P5.14: and a link to a note ([[Title]]) on a line of its own, its note's card
 // a ticket's link ([MX-12](ticket:MX-12)) or a note's ([[Title]]) on a line of its own: the card's key
-const TICKET_LINE = /^\s*(?:\[[^\]\n]{0,200}\]\(ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})\)|(\[\[[^\]\n]{1,200}\]\]))\s*$/
-const cardKey = (l: string): string => { const m = TICKET_LINE.exec(l)!; return m[1] ?? m[2] }
+// a ticket's link, a note's [[link]] or a reference, [@key] (P5.18), on a line of its own: its card
+const TICKET_LINE = /^\s*(?:\[[^\]\n]{0,200}\]\(ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})\)|(\[\[[^\]\n]{1,200}\]\])|(\[@[a-z][\w:.-]*\w\]))\s*$/i
+const cardKey = (l: string): string => { const m = TICKET_LINE.exec(l)!; return m[1] ?? m[2] ?? m[3] }
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {

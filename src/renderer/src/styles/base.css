@@ -849,3 +849,6 @@ body.tb-col-resize { user-select: none; }
 .tb-picker-grid span.on { background: color-mix(in srgb, var(--accent) 28%, transparent); border-color: var(--accent); }
 .tb-picker-grid span.on.head { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .tb-picker-label { margin-top: 7px; font: 600 12px var(--font); color: var(--text-2); }
+/* P5.18 · a reference on a line of its own in a note: its card (the line is just [@key]); its edge in the kind's colour */
+.pc-card .pc-kind { font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.pc-card .sc-loz { margin-left: auto; }
