@@ -7,6 +7,8 @@ import { pastWhen, whenLabel } from '@shared/when'
 import { authorsShort, paneFor, shortLabel, useData } from '@/state/data'
 import { tooltip } from '@/commands/registry'
 import { Icon } from '@/components/icons'
+import { onCtx } from '@/components/ContextMenu'
+import { renameItem } from '@/components/RenameItem'
 
 export const SWITCH_EVENT = 'millex:reader-switch'
 
@@ -29,11 +31,16 @@ export function PaperSwitcher({ it, mine, onPick }: { it: Item; mine: () => bool
         ref={btn}
         className="paper-switch"
         data-spec-id="P4.8"
-        title={`${it.title}\nSwitch paper · ${tooltip('reader.switch')}`}
+        title={`${it.title}\nSwitch paper · ${tooltip('reader.switch')} · double-click or right-click: rename`}
         aria-label="Switch paper"
         aria-haspopup="listbox"
         aria-expanded={!!rect}
         onClick={() => (rect ? setRect(null) : open())}
+        onDoubleClick={() => {
+          setRect(null)
+          renameItem(it.id, btn.current)
+        }}
+        onContextMenu={onCtx(() => [{ icon: 'pencil', label: 'Rename', hint: 'F2 · double-click', run: () => renameItem(it.id, btn.current) }], 'P2.7')}
       >
         <strong>{shortLabel(it)}</strong>
         <Icon name="down" size={12} />

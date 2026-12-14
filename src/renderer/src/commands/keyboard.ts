@@ -48,6 +48,7 @@ export function installKeyboard(): () => void {
     const isF = /^F\d+$/.test(key)
     if (typing && !hasMod && !isF) return
     if (typing && TEXT_NAV.test(key)) return
+    if (typing && key === 'F2') return // F2 while typing is the editor's (a table cell: edit it); outside, it renames (P2.7)
 
     const active = s.layout.focus.active
     // Contextual commands (with `when`) first, so they can take a key that is global elsewhere.

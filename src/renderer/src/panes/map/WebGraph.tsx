@@ -7,6 +7,7 @@
 // that cite them: + adds one, or searches Google Scholar when it can't be fetched.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force'
+import { renameItem } from '@/components/RenameItem'
 import { centreOn, fitView, labelLevel, pushApart, zoomAt, type EdgeKind, type NodeKind, type View, type WebEdge, type WebNode } from '@shared/web'
 import type { MapState } from '@shared/types'
 import { api, authorsShort, itemById, paneFor, shortLabel, useData } from '@/state/data'
@@ -439,6 +440,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
         <div className="popover fadein web-pop" style={{ left: menu.x, top: menu.y, width: 220 }} onMouseLeave={() => setMenu(null)}>
           {menu.n.item && <div className="menu-item" onClick={() => { open(menu.n); setMenu(null) }}>Open <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>Ctrl+click</span></div>}
           {menu.n.item && <div className="menu-item" onClick={() => { useStore.getState().setPane('library', { lens: 'around', focus: menu.n.id, detail: null }); setMenu(null) }}>Around this paper</div>}
+          {menu.n.item && <div className="menu-item" onClick={() => { renameItem(menu.n.id, document.querySelector(`[data-node="${CSS.escape(menu.n.id)}"]`)); setMenu(null) }}>Rename <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>F2</span></div>}
           {web.pins[menu.n.id] && <div className="menu-item" onClick={() => { const pins = { ...web.pins }; delete pins[menu.n.id]; saveWeb({ pins }); setMenu(null) }}>Let the layout place it</div>}
           {menu.n.item && (
             <>
