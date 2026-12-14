@@ -11,7 +11,8 @@ import type { AnnObject, DeviceInfo, Highlight, InkStroke } from '@shared/types'
 import type { Place, Snapshot } from '@shared/companion'
 import * as D from './data'
 import { readConfig, writeConfig, writeJsonAtomic } from './config'
-import { save } from './ingest'
+import { createBlankPdf, save } from './ingest'
+import { PAPER_STYLES, type PaperStyle } from '@shared/blankPdf'
 import { broadcast } from './ipc-data'
 import { createTicket, updateTicket } from './board'
 import { STATUSES } from '@shared/tickets'
@@ -214,7 +215,7 @@ function state(): unknown {
     project: d.project.name,
     current,
     goto: gotoPlace && Date.now() - Date.parse(gotoPlace.at) < 10 * 60000 ? gotoPlace : undefined,
-    reading: reading.map((i) => ({ id: i.id, title: i.title, short: `${i.authors[0]?.split(/\s+/).pop() ?? ''} ${i.year ?? ''}`.trim(), page: i.page, pages: i.pages, sent: i.tags.includes('ipad') })),
+    reading: reading.map((i) => ({ id: i.id, title: i.title, short: i.paper ? `${PAPER_STYLES.find((p) => p.id === i.paper!.style)?.label ?? ''} paper` : `${i.authors[0]?.split(/\s+/).pop() ?? ''} ${i.year ?? ''}`.trim(), page: i.page, pages: i.pages, sent: i.tags.includes('ipad') })),
     shelf: d.shelf.slice(0, 40),
     trail: (d.trails.slice(-1)[0]?.item && D.getItem(d.trails.slice(-1)[0].item)?.title) ?? null,
     items: d.items.slice(0, 50).map((i) => ({ id: i.id, title: i.title }))
@@ -547,6 +548,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       log('info', 'D2', `${b.kind} from ${who?.name ?? 'phone'} → inbox\${b.id}.${ext}`)
       broadcast()
       return json(res, 200, { ok: true })
+    }
+    // P2.6 · the iPad's "Add iPad note": blank paper to write on (its id: the iPad opens it)
+    if (url.pathname === '/api/blank' && req.method === 'POST') {
+      const b = await body<{ style?: PaperStyle; title?: string }>(req)
+      const style = PAPER_STYLES.some((p) => p.id === b?.style) ? b!.style! : 'lined'
+      const it = createBlankPdf(style, { title: b?.title, device: devices.get(device)?.kind === 'ipad' ? 'ipad' : 'phone' })
+      broadcast()
+      return json(res, 200, { ok: true, id: it.id, title: it.title })
     }
     if (url.pathname.startsWith('/api/pdf/')) {
       const f = C.pdfFor(url.pathname.slice(9))

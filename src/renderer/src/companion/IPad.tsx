@@ -2,10 +2,10 @@
 // (board, calendar, notes, library, Claude). docs/05-companion.md says why. Sidebar: Read · Board · Calendar · Notes ·
 // Library · Claude.
 import { useEffect, useState, type ReactNode } from 'react'
-import { useCmp } from './state'
+import { headers, sync, useCmp } from './state'
 import { useTrack } from './track'
 import { Unpaired } from './Phone'
-import { Reader } from './reader'
+import { RI, Reader } from './reader'
 import { Board } from './board'
 import { Notes } from './notes'
 import { Library } from './library'
@@ -36,6 +36,21 @@ export function IPad(): ReactNode {
   const [side, setSide] = useState(() => !(localStorage.getItem('millex.doc') && (localStorage.getItem('millex.section') ?? 'read') === 'read'))
   const [menu, setMenu] = useState(false)
   const [adding, setAdding] = useState(false)
+  // P2.6 · Add iPad note: new paper (blank, lined, squared) made on the laptop, in the Library, opened here to write on
+  const [paper, setPaper] = useState(false)
+  const newPaper = async (style: 'blank' | 'lined' | 'grid'): Promise<void> => {
+    setPaper(false)
+    try {
+      const r = await fetch('/api/blank', { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ style }) })
+      const b = (await r.json()) as { id?: string; error?: string }
+      if (!b.id) throw new Error(b.error ?? String(r.status))
+      void sync()
+      read(b.id)
+      set({ follow: false })
+    } catch {
+      useCmp.getState().say('Can’t reach the laptop: a new note needs it on')
+    }
+  }
   const go = (s: Section): void => {
     setSection(s)
     localStorage.setItem('millex.section', s)
@@ -105,6 +120,19 @@ export function IPad(): ReactNode {
             </div>
           )}
           <span className="grow" />
+          <button className={`ip-nav-row${paper ? ' on' : ''}`} data-spec-id="P2.6" onClick={() => setPaper(!paper)}>
+            <I n="pen" s={22} />
+            <span className="grow">Add iPad note</span>
+          </button>
+          {paper && (
+            <div className="row-flex" style={{ gap: 6, padding: '0 6px 8px' }}>
+              {(['blank', 'lined', 'grid'] as const).map((s) => (
+                <button key={s} className="btn grow" style={{ flexDirection: 'column', gap: 2, padding: '8px 0' }} onClick={() => void newPaper(s)} aria-label={s === 'grid' ? 'Squared' : s === 'lined' ? 'Lined' : 'Blank'}>
+                  <RI n={s === 'grid' ? 'paperGrid' : s === 'lined' ? 'paperLined' : 'paperBlank'} s={30} />
+                </button>
+              ))}
+            </div>
+          )}
           <label className="ip-nav-row" data-spec-id="D1.5">
             <I n="follow" />
             <span className="grow">Follow laptop</span>

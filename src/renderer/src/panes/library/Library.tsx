@@ -12,6 +12,7 @@ import { PaneHeader, usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, authorsShort, itemById, shortLabel, useData } from '@/state/data'
 import { openItem, openUrl } from '@/state/open'
+import { PAPER_STYLES } from '@shared/blankPdf'
 import { pretty } from '@/state/env'
 import { run } from '@/commands/registry'
 import { Menu, Seg } from '@/components/ui'
@@ -196,6 +197,14 @@ export function Library(): ReactNode {
                 <div className="menu-item" onClick={() => { run('capture.quick'); close() }}>Paste URL / DOI / arXiv id…</div>
                 <div className="menu-item" onClick={async () => { close(); const r = await api<Item[]>('ingest:pickFiles'); if (r.length) toast(`Added ${r.length} file(s)`, 'ok') }}>Add local files…</div>
                 <div className="menu-item" onClick={async () => { close(); const n = await api<number>('ingest:importBib'); if (n) toast(`Imported ${n} entries`, 'ok') }}>Import .bib (Zotero, Research Rabbit)…</div>
+                {/* P2.6 · paper to write on (the iPad's Pencil, ink here): a PDF in papers\, opened in the Reader */}
+                <div style={{ height: 1, background: 'var(--line)', margin: '4px 2px' }} />
+                <div className="muted" style={{ fontSize: 11, padding: '4px 10px 2px' }}>New paper to write on</div>
+                <div className="row-flex" data-spec-id="P2.6" style={{ gap: 6, padding: '4px 10px 8px' }}>
+                  {PAPER_STYLES.map((p) => (
+                    <button key={p.id} className="btn grow" onClick={async () => { close(); const it = await api<Item>('ingest:blank', p.id); openItem(it) }}>{p.label}</button>
+                  ))}
+                </div>
               </>
             )}
           </Menu>

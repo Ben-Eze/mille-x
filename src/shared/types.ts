@@ -1,4 +1,5 @@
 import type { Macros } from './macros'
+import type { PaperStyle } from './blankPdf'
 // Data model shared by main and renderer (docs/02 §0 "Data on disk"). Everything here is stored as plain JSON / MD
 // files in the research root; nothing lives only in an app cache.
 import type { Ticket } from './tickets'
@@ -43,6 +44,8 @@ export interface Item {
   /** P2.3 / P4.8 · when it was last opened (any pane, any project, any computer): the Library's Last opened column
    *  and the Reader's paper switcher sort by it */
   opened?: string
+  /** P2.6 · blank paper made here (to write on): its ruling and how many pages it was made with */
+  paper?: { style: PaperStyle; pages: number }
 }
 
 export interface Theme {
