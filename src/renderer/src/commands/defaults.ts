@@ -345,6 +345,9 @@ export function registerDefaults(): void {
       }
     },
     { id: 'tab.new', title: 'New browser tab', group: 'Research', keys: ['Ctrl+T'], spec: 'TG', run: () => { ensureOpen('browser'); browserCmd('newTab') } },
+    { id: 'browser.zoomIn', title: 'Browser: zoom in', group: 'Pane keys', keys: ['Ctrl+=', 'Ctrl+Shift+='], scope: 'browser', spec: 'P3.2', run: () => browserCmd('zoomIn') },
+    { id: 'browser.zoomOut', title: 'Browser: zoom out', group: 'Pane keys', keys: ['Ctrl+-'], scope: 'browser', spec: 'P3.2', run: () => browserCmd('zoomOut') },
+    { id: 'browser.zoomReset', title: 'Browser: actual size (100%)', group: 'Pane keys', keys: ['Ctrl+0'], scope: 'browser', spec: 'P3.2', run: () => browserCmd('zoomReset') },
     { id: 'group.next', title: 'Next tab group', group: 'Research', keys: ['Ctrl+Shift+G'], leader: 'g n', spec: 'TG', run: () => browserCmd('nextGroup') },
     { id: 'group.tree', title: 'Tab tree', group: 'Research', leader: 'g t', spec: 'TG.4', run: () => S().setPane('browser', { tree: !S().panes.browser.tree }) },
     { id: 'library.inbox', title: 'Inbox · from phone', group: 'Research', spec: 'PR.6', run: () => S().open({ id: 'inbox' }) }

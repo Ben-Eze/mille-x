@@ -151,6 +151,8 @@ export function Browser(): ReactNode {
         setEditing(true)
         setAddr('')
       }
+      // P3.2: zoom (Ctrl+= / Ctrl+- / Ctrl+0 while mille-X itself has the keys; the page handles them when it has focus)
+      if (c === 'zoomIn' || c === 'zoomOut' || c === 'zoomReset') if (tab) viewSend('view:zoom', tab.id, c === 'zoomIn' ? 'in' : c === 'zoomOut' ? 'out' : 'reset')
       if (c === 'nextGroup' && groups.length > 1) {
         const i = groups.findIndex((g) => g.key === group?.key)
         activate(groups[(i + 1) % groups.length].tabs[0].id)
@@ -171,7 +173,7 @@ export function Browser(): ReactNode {
     const urlChanged = !!s.url && s.url !== t.url
     // a search page sets the tab's search; the result you click next keeps it
     const q = urlChanged ? searchQuery(s.url) : undefined
-    update(s.id, { url: s.url || t.url, title: s.title || t.title, loading: s.loading, canBack: s.canBack, canForward: s.canForward, ...(s.detected ? { detected: s.detected } : {}), ...(urlChanged ? { itemId: undefined } : {}), ...(q ? { search: q } : {}) })
+    update(s.id, { url: s.url || t.url, title: s.title || t.title, loading: s.loading, canBack: s.canBack, canForward: s.canForward, zoom: s.zoom, ...(s.detected ? { detected: s.detected } : {}), ...(urlChanged ? { itemId: undefined } : {}), ...(q ? { search: q } : {}) })
   }
 
   const maxTabs = ctx.width < 700 ? 3 : 7
@@ -238,6 +240,11 @@ export function Browser(): ReactNode {
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur()
           }}
         />
+        {tab && tab.zoom && Math.abs(tab.zoom - 1) > 0.001 && (
+          <button className="btn sm" data-spec-id="P3.2" title="Zoom · Ctrl+= in · Ctrl+- out · Ctrl+wheel · click: back to 100% (Ctrl+0)" onClick={() => viewSend('view:zoom', tab.id, 'reset')}>
+            {Math.round(tab.zoom * 100)}%
+          </button>
+        )}
         {tab && (
           <div className="row-flex" data-spec-id="P3.3" style={{ gap: 6, paddingLeft: 8, borderLeft: '1px solid var(--line)' }}>
             {!ctx.tiny && status && <span className="chip" style={{ color: status.ok ? 'var(--green)' : 'var(--accent)', borderColor: status.ok ? 'var(--ok-line)' : 'var(--warn-line)', maxWidth: 170 }}>● {status.text}</span>}

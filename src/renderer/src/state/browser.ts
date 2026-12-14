@@ -21,6 +21,8 @@ export interface Tab {
   loading?: boolean
   canBack?: boolean
   canForward?: boolean
+  /** P3.2 · the page's zoom (1 = 100%) */
+  zoom?: number
 }
 
 interface BrowserState {
