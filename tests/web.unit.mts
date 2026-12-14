@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildWeb, centreOn, fitView, labelLevel, noteLinks, urlKey, zoomAt } from '../src/shared/web.ts'
+import { buildWeb, centreOn, fitView, labelLevel, noteLinks, pushApart, urlKey, zoomAt } from '../src/shared/web.ts'
 import type { Item, TrailEvent } from '../src/shared/types.ts'
 
 const item = (id: string, type: Item['type'] = 'paper'): Item => ({ id, type, title: id, authors: [], status: 'unread', added: '2026-12-01T00:00:00Z', tags: [] })
@@ -76,4 +76,21 @@ console.log('web: all passed')
   assert.equal(k('note:plan/step.md', 'w'), 'note')
 }
 console.log('web notes: ok')
+// P1.2 · dragging: only nodes too close are pushed, the dragged one (fx) stays, the far one doesn't move
+{
+  const held = { x: 0, y: 0, w: 100, fx: 0 }
+  const near = { x: 20, y: 10, w: 100 } // overlapping: less overlap up/down (30+12-10 = 32) than sideways (112-20 = 92)
+  const below = { x: 0, y: 45, w: 100 } // 3 px closer than the gap, straight below
+  const far = { x: 400, y: 0, w: 100 }
+  const ns = [held, near, below, far]
+  pushApart(ns, 30, 12)
+  assert.equal((held as { vx?: number }).vx ?? 0, 0, 'the one you hold stays')
+  assert.ok((near as { vy?: number }).vy! > 0 && !(near as { vx?: number }).vx, 'pushed the short way (down)')
+  assert.ok((below as { vy?: number }).vy! > 0, 'too close below: pushed down')
+  assert.equal((far as { vx?: number; vy?: number }).vx, undefined, 'far away: untouched')
+  const loose = [{ x: 0, y: 0, w: 100 }, { x: 0, y: 60, w: 100 }]
+  pushApart(loose, 30, 12)
+  assert.ok(loose.every((n) => (n as { vy?: number }).vy === undefined), 'not too close: left alone')
+  console.log('web push apart: ok')
+}
 

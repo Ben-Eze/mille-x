@@ -438,6 +438,9 @@ P1
 │   layout      a force layout that starts where it last settled (map.json `web.at`), so things stay where you
 │               remember them; a node you drag stays where you drop it (a pin, `web.pins`; right-click › let the
 │               layout place it); [Re-arrange] forgets both
+│   dragging    moves only what it comes too close to: nodes nearer than 14 px (as boxes) are pushed aside, the
+│               rest stay where they are (no pull along links, to the centre or from afar while dragging or after
+│               the drop; the full layout only runs again when something is added or a pin taken away)
 │   zoom        wheel (or pinch) zooms around the cursor, 0.15–3×; drag the background to pan; double-click the
 │               background zooms in; [+] [−] [◎ show everything]; labels stay readable: full, then short
 │               (author year), then just the icon as you zoom out; hover or select brings a label back

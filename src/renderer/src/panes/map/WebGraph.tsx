@@ -7,7 +7,7 @@
 // that cite them: + adds one, or searches Google Scholar when it can't be fetched.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force'
-import { centreOn, fitView, labelLevel, zoomAt, type EdgeKind, type NodeKind, type View, type WebEdge, type WebNode } from '@shared/web'
+import { centreOn, fitView, labelLevel, pushApart, zoomAt, type EdgeKind, type NodeKind, type View, type WebEdge, type WebNode } from '@shared/web'
 import type { MapState } from '@shared/types'
 import { api, authorsShort, itemById, paneFor, shortLabel, useData } from '@/state/data'
 import { openItem } from '@/state/open'
@@ -71,6 +71,27 @@ function layout(nodes: WebNode[], edges: WebEdge[], start: Record<string, XY>, p
   return { sim, sn }
 }
 
+/** P1.2 · dragging a node moves only what it comes too close to: the layout's pulls and its long-range push (links,
+ *  the centre, the charge) are off meanwhile, so nothing beyond touching distance moves; a node it reaches is pushed
+ *  aside (and pushes the next only if that one in turn is too close). They come back when it has settled. */
+const PULLS = ['link', 'charge', 'x', 'y', 'collide'] as const
+/** how close two nodes may come before one pushes the other (px of space between them) */
+const GAP = 14
+const pulls = new WeakMap<Simulation<SimNode, undefined>, Partial<Record<(typeof PULLS)[number], unknown>>>()
+function localOnly(sim: Simulation<SimNode, undefined>, on: boolean): void {
+  const saved = pulls.get(sim)
+  if (on && !saved) {
+    pulls.set(sim, Object.fromEntries(PULLS.map((k) => [k, sim.force(k)])))
+    for (const k of PULLS) sim.force(k, null)
+    const sn = sim.nodes()
+    sim.force('near', () => pushApart(sn, NODE_H, GAP))
+  } else if (!on && saved) {
+    sim.force('near', null)
+    for (const k of PULLS) if (saved[k]) sim.force(k, saved[k] as Parameters<typeof sim.force>[1])
+    pulls.delete(sim)
+  }
+}
+
 /** Where a line from a to b leaves a node of half-width hw centred on b (so arrows show at the node's edge). */
 function rim(a: XY, b: XY, hw: number, hh: number): XY {
   const dx = a.x - b.x
@@ -117,8 +138,21 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
 
   // Lay out when what's on the web changes (not when you only move the view).
   const sig = nodes.map((n) => n.id).join(',') + '|' + edges.map((e) => `${e.a}-${e.b}-${e.kind}`).join(',')
+  const laid = useRef<{ sig: string; pins: Record<string, XY> }>({ sig: '', pins: {} })
   useEffect(() => {
     if (!nodes.length) return
+    // A node dropped (its pin placed or moved): it stays there and nothing else moves (P1.2). A pin taken away, or
+    // something new on the web: the layout tidies up.
+    const unpinned = Object.keys(laid.current.pins).some((id) => !web.pins[id])
+    const same = laid.current.sig === sig
+    laid.current = { sig, pins: web.pins }
+    if (simRef.current && same && !unpinned) {
+      for (const d of simRef.current.sn) {
+        const p = web.pins[d.id]
+        if (p) (d.fx = p.x), (d.fy = p.y)
+      }
+      return
+    }
     simRef.current?.sim.stop()
     const start: Record<string, XY> = { ...web.at, ...Object.fromEntries(pos.current) }
     const r = layout(nodes, edges, start, web.pins)
@@ -237,6 +271,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
     const move = (ev: PointerEvent): void => {
       if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) {
         moved = true
+        if (s) localOnly(s.sim, true)
         s?.sim.on('tick', tick).alphaTarget(0.2).restart()
       }
       if (moved && d) {
@@ -254,6 +289,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
         return
       }
       s?.sim.alphaTarget(0).on('end', () => {
+        localOnly(s.sim, false)
         tick()
         saveSoon()
       })

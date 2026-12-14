@@ -99,6 +99,47 @@ export function noteLinks(text: string): { keys: string[]; urls: string[]; title
 /** A web address as the same page: no scheme, www., #part or trailing slash; case ignored. */
 export const urlKey = (u: string): string =>
   u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/#.*$/, '').replace(/\/+(\?|$)/, '$1')
+// ------------------------------------------------------------------ the layout while dragging
+
+interface Box {
+  x?: number
+  y?: number
+  vx?: number
+  vy?: number
+  /** width; the height is shared */
+  w: number
+  fx?: number | null
+}
+
+/** Pushes apart two nodes (boxes w × h, centred) closer than `gap` to each other, along the way they overlap least
+ *  (wide labels one above the other: up and down); one held in place (fx set: the one you drag, or a pin) doesn't
+ *  move, the other takes the whole push. Nodes that aren't too close are left alone. A d3-force force body. */
+export function pushApart(nodes: Box[], h: number, gap: number, strength = 0.5): void {
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i]
+      const b = nodes[j]
+      const fa = a.fx != null
+      const fb = b.fx != null
+      if (fa && fb) continue
+      const dx = (b.x ?? 0) - (a.x ?? 0)
+      const dy = (b.y ?? 0) - (a.y ?? 0)
+      const ox = (a.w + b.w) / 2 + gap - Math.abs(dx)
+      const oy = h + gap - Math.abs(dy)
+      if (ox <= 0 || oy <= 0) continue
+      const [sa, sb] = fa ? [0, 1] : fb ? [1, 0] : [0.5, 0.5]
+      if (ox < oy) {
+        const p = (dx < 0 ? -1 : 1) * ox * strength
+        a.vx = (a.vx ?? 0) - p * sa
+        b.vx = (b.vx ?? 0) + p * sb
+      } else {
+        const p = (dy < 0 || (dy === 0 && dx < 0) ? -1 : 1) * oy * strength
+        a.vy = (a.vy ?? 0) - p * sa
+        b.vy = (b.vy ?? 0) + p * sb
+      }
+    }
+  }
+}
 
 // ------------------------------------------------------------------ the view (pan and zoom)
 
