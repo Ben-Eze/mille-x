@@ -221,11 +221,39 @@ function PaneSlot({ type: id, style, inCutout, reserve, multi }: { type: PaneId;
     return () => ro.disconnect()
   }, [])
   const strip = reserve?.corner === 'strip'
+  // FM · in focus mode the pane's header (and the rows a pane marks .fm-top, the Browser's tabs) fold away; the thin
+  // strip at its top brings them back while the mouse is up there
+  const focusMode = useStore((s) => s.focusMode)
+  const fold = focusMode && !inCutout
+  const [topOpen, setTopOpen] = useState(false)
+  const shut = useRef<number>(0)
+  useEffect(() => void (!fold && setTopOpen(false)), [fold])
+  const open = (): void => {
+    clearTimeout(shut.current)
+    setTopOpen(true)
+  }
+  const closeSoon = (): void => {
+    clearTimeout(shut.current)
+    shut.current = window.setTimeout(() => {
+      // not while one of its menus is open, or while typing in it
+      if (document.querySelector('.popover, .menu-pop') || ref.current?.querySelector('.ph:focus-within, .fm-top:focus-within')) return closeSoon()
+      setTopOpen(false)
+    }, 350)
+  }
+  const onMove = (e: React.MouseEvent): void => {
+    if (!fold || !topOpen || !ref.current) return
+    const tops = [...ref.current.querySelectorAll<HTMLElement>('.ph, .fm-top')]
+    const bottom = Math.max(ref.current.getBoundingClientRect().top + 8, ...tops.map((t) => t.getBoundingClientRect().bottom))
+    if (e.clientY > bottom + 24) closeSoon()
+    else clearTimeout(shut.current)
+  }
   return (
     <PaneContext.Provider value={{ id, type, width: w, narrow: w < 720, tiny: w < 480, tbNarrow: w - (reserve && reserve.corner !== 'strip' && reserve.corner.startsWith('t') ? reserve.w : 0) < 760, inCutout: !!inCutout, reserve: reserve ?? null }}>
       <div
         ref={ref}
-        className={`pane in-focus${active ? ' active' : ''}${multi ? ' multi' : ''}${inCutout ? ' cutout-box' : ''}${pulse ? ' pulse' : ''}${clipOver ? ' drop-target' : ''}`}
+        className={`pane in-focus${active ? ' active' : ''}${multi ? ' multi' : ''}${inCutout ? ' cutout-box' : ''}${pulse ? ' pulse' : ''}${clipOver ? ' drop-target' : ''}${fold ? ` fm-fold${topOpen ? ' top-open' : ''}` : ''}`}
+        onMouseMove={onMove}
+        onMouseLeave={() => fold && topOpen && closeSoon()}
         style={{ ...style, ...(reserve && !strip ? ({ '--rw': `${reserve.w}px` } as CSSProperties) : {}) }}
         data-spec-id={META[type].spec}
         data-pane-id={id}
@@ -248,6 +276,7 @@ function PaneSlot({ type: id, style, inCutout, reserve, multi }: { type: PaneId;
           }
         }}
       >
+        {fold && <div className="fm-hot" data-spec-id="FM.5" title="The pane's header" onMouseEnter={open} />}
         <div className="pane-col" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, marginRight: strip ? reserve!.w : 0 }}>
           <Comp />
         </div>

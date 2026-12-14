@@ -187,7 +187,7 @@ export function Browser(): ReactNode {
     <>
       <PaneHeader title="Browser" chip={tab ? host(tab.url) : undefined} research={false} spec="P3" />
       {groups.length > 0 && (
-        <div className="toolbar" data-spec-id="TG.1" style={{ background: 'var(--bg-canvas)', borderBottom: '1px solid var(--line-soft)' }}>
+        <div className="toolbar fm-top" data-spec-id="TG.1" style={{ background: 'var(--bg-canvas)', borderBottom: '1px solid var(--line-soft)' }}>
           {groups.slice(0, ctx.narrow ? 3 : 6).map((g) => (
             <button key={g.key} className={`btn${g.key === group?.key ? ' on' : ''}`} style={g.key === group?.key ? undefined : { color: 'var(--text-2)' }} onClick={() => activate(g.tabs[g.tabs.length - 1].id)} title={`${g.name} · ${tooltip('group.next')}`}>
               <span className="dot" style={{ background: g.colour }} />
@@ -203,7 +203,7 @@ export function Browser(): ReactNode {
           <button className={`btn${st.tree ? ' on' : ''}`} data-spec-id="TG.4" title="Tab tree" onClick={() => run('group.tree')}><IconText icon="tree" label="Tree" /></button>
         </div>
       )}
-      <div data-spec-id="TG.2" style={{ display: 'flex', gap: 3, padding: '5px 8px 0', background: 'var(--bg-canvas)', flexShrink: 0, overflow: 'hidden' }}>
+      <div className="fm-top" data-spec-id="TG.2" style={{ display: 'flex', gap: 3, padding: '5px 8px 0', background: 'var(--bg-canvas)', flexShrink: 0, overflow: 'hidden' }}>
         {shownTabs.map((t, i) => (
           <div key={t.id} onClick={() => activate(t.id)} onAuxClick={(e) => e.button === 1 && close(t.id)} title={`${t.title}\n${t.url}`}
             style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, padding: '5px 6px 5px 10px', borderRadius: '8px 8px 0 0', flex: '0 1 220px', minWidth: 90, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', ...(t.id === tab?.id ? { background: 'var(--bg-pane)', color: 'var(--text)' } : { color: 'var(--muted)' }) }}>

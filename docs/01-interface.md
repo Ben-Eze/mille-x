@@ -356,6 +356,9 @@ TG
 ```
 FM  F11 (leader f)
 ├─ hides     rail, side columns; top bar collapses to a 6px edge (returns on hover at top)
+├─ FM.5      each pane's header (and the Browser's group and tab rows; its address bar stays) folds away; a thin
+│            strip at the pane's top brings it back while the mouse is up there (it folds again once the mouse
+│            moves down the pane or leaves it; not while one of its menus is open)
 ├─ FM.1      pill for 3s: layout name · "F11 to exit"
 ├─ FM.2      split dividers stay; Ctrl+⇧+← → moves between zones
 ├─ FM.3      24px bottom strip: hidden panes; Ctrl+Tab and Ctrl+⇧+V (clipboard history) still work
