@@ -596,8 +596,9 @@ Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations i
 ```
 P5
 ├─ P5.1 List     {Item | Thread | Free | Ink | Daily}
-│   toolbar     [☰ hide list] [new note] [daily] [new folder] … [Sort by ▾]  above the filter (☰ shows the list again
-│               from the pane header when it's hidden)
+│   toolbar     [☰ hide list] [new note] [daily] [add file ▾ (P5.16)] [new folder] … [Sort by ▾]  above the filter
+│               (☰ shows the list again from the pane header when it's hidden)
+│   filter      [Filter …] [notes only] [types ▾: Notes · Code · CSV · Images] (P5.16; kept)
 │   folders     real folders in notes\ (nested; fold/unfold, persisted); right-click › New note here · New folder here ·
 │               Rename · Delete (its notes → Recently deleted, restored back into the folder). New note / folder go
 │               into the folder last clicked (or the open note's); click the empty list → the top level
@@ -742,9 +743,10 @@ P5
 │                  filter (the box at the bar's start: words, #label, status:todo,doing, status:open, -status:done,
 │                  type:bug, *star, !high), Key · Title · Status · Labels by default (⋯: Type, Deadline, Updated,
 │                  Created), in board order; its Status pills move the ticket (as on the board); a key opens its
-│                  card. \tab_csv: a CSV or TSV from Outputs (or a path typed), then Paste (the CSV on the clipboard
-│                  as an ordinary table, with a reminder that Ctrl+V in the note does the same) and Other file… (any
-│                  file on the computer; one in the project folder is kept as a path from there). Read again when
+│                  card. \tab_csv: a CSV or TSV in Notes (P5.16: copied or linked; or a path typed), then Paste
+│                  (the CSV on the clipboard as an ordinary table, with a reminder that Ctrl+V in the note does the
+│                  same) and Other file… (any file on the computer: linked into Notes first, then shown from there,
+│                  ```csv notes/<file>.link; older tables of a CSV in Outputs keep working). Read again when
 │                  the file changes (a long one:
 │                  the first 300 rows, the line under it says how many); a missing file says so. A live table keeps
 │                  its looks (style, alignment, widths, sig figs, best, total, caption, label) but its cells aren't
@@ -762,6 +764,18 @@ P5
 │                  tables in ticket descriptions (P11.3) as in notes; the phone shows tables read-only (later)
 │   built: P5.15.1–5 (feat/p5-tables-core), P5.15.6–7 (feat/p5-tables-looks), P5.15.8 (feat/p5-tables-paper),
 │                  P5.15.9 (feat/p5-tables-live). Not built: the linked copy in the paper (T33), the phone
+├─ P5.16 Files beside notes  code (JSON · YAML · HTML · Python · C++ · JavaScript · Overleaf/LaTeX), CSV, images (PNG ·
+│   SVG · JPG) in notes\ with the notes (and its folders), to show and reference them in notes. Notes stay the default.
+│   add file ▾  Code ▾ (the languages: a new empty file, its name to type) · CSV · Paste from clipboard (a picture →
+│               .png; text: its type recognised, else "Paste as" the languages) · Load from computer… (a copy:
+│               frozen) · Link a file on computer… (follows the file as it changes) · ☐ edits change the file
+│   linked      <file>.link in notes\ = { path, write } (relative to the research or code root when inside one, so it
+│               works on the other computer). Read-only unless "edits change the file" (header 🔗 menu, or the row's
+│               right-click); "Make it a copy here" unlinks. A missing file says so. Changes on disk show at once.
+│   open        code: its highlighting, editable (line numbers); CSV: a live table (Edit: its text); image: shown.
+│               Row: type icon, 🔗 when linked; right-click › Rename (keeps the type) · Copy · Open beside · Delete
+│   in a note   drag a file from the list into a note: a picture → ![…](file), a CSV → a live table of it, code →
+│               its card ([[file.py]]; opens it)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

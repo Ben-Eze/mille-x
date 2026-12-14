@@ -45,7 +45,8 @@ IPC: typed channels (e.g. `zod` schemas) between main and renderer. All file I/O
 - `projects\<slug>\activity.json` (`[start, end]` spans when mille-X was in use: a focused window and someone at the
   computer; ticked each minute by main, kept 120 days; Journeys' session breaks)
 - `projects\<slug>\shelf.json` + `clips\` (the clipboard history: copies with their source, pinned ones; payloads, images)
-- `projects\<slug>\notes\**\*.md` (folders allowed, P5.1; custom order in `notes\.order.json`), `ink\*.inklog` (change log), `outputs\…`
+- `projects\<slug>\notes\**\*.md` (folders allowed, P5.1; custom order in `notes\.order.json`; P5.16 files beside
+  notes: code, `.csv`, pictures, and `<file>.link` JSON pointers to files on disk, `shared/noteFiles.ts`), `ink\*.inklog` (change log), `outputs\…`
 - Per computer, outside the research root: `<appData>/mille-x-models/pix2text-mfr/` (P5.7 maths model, downloaded
   on first use, shared by the stable and Dev builds)
 - `macros.json` (research root, global) and `projects\<slug>\macros.json` (project): LaTeX macros for notes (P5.6), `{ "\\vec": "\\mathbf{#1}" }`

@@ -10,6 +10,8 @@ import { watchResearchRoot } from './watch'
 import { writeBib, toBibtex } from './bib'
 import { log } from './logger'
 import { indexDocs } from './search'
+import { quiet } from './quiet'
+import { extFor, guessType, NOTE_EXTS } from '@shared/noteFiles'
 
 let indexTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -207,6 +209,60 @@ export const dataHandlers: Record<string, Handler> = {
     return n
   },
   'notes:setOrder': (folder: string, entries: string[]) => (D.setNoteOrder(D.currentProject().slug, folder, entries), broadcast()),
+  // P5.16 · files beside notes: new (code, CSV), pasted, from the computer (copied or linked), renamed, link settings
+  'notes:newFile': (folder: string, file: string, content?: string) => {
+    const n = D.createNoteFile(D.currentProject().slug, folder, file, content ?? '')
+    broadcast()
+    return n
+  },
+  'notes:paste': async (folder: string, lang?: string) => {
+    const slug = D.currentProject().slug
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')
+    // a picture first (a screenshot, an image copied from a page), unless a language was picked for the text
+    let png: Uint8Array | null = null
+    if (!lang) {
+      for (const it of await clipboard.read().catch(() => [])) {
+        const t = it.types.find((x) => x === 'image/png')
+        if (t) png = new Uint8Array(await ((await it.getType(t)) as Blob).arrayBuffer())
+      }
+    }
+    let name: string
+    if (png) name = D.createNoteFile(slug, folder, `pasted-${stamp}.png`, png)
+    else {
+      const text = await clipboard.readText()
+      if (!text.trim()) return { error: 'The clipboard is empty' }
+      const type = lang ?? guessType(text)
+      if (!type) return { ask: true } // which language? the menu asks
+      name = D.createNoteFile(slug, folder, `pasted-${stamp}.${extFor(type)}`, text)
+    }
+    broadcast()
+    return { name }
+  },
+  'notes:pickFiles': async (folder: string, how: 'copy' | 'link', write?: boolean) => {
+    let files: string[]
+    if (quiet) files = (process.env.MILLEX_PICK_FILES ?? '').split('|').filter(Boolean) // --hidden: no dialog
+    else {
+      const win = BrowserWindow.getFocusedWindow()
+      const opts = { title: how === 'link' ? 'Link files into Notes' : 'Add files to Notes', filters: [{ name: 'Notes, code, CSV, pictures', extensions: NOTE_EXTS }], properties: ['openFile' as const, 'multiSelections' as const] }
+      const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+      files = r.canceled ? [] : r.filePaths
+    }
+    const slug = D.currentProject().slug
+    const names = files.map((f) => D.addNoteFile(slug, folder, f, how, write))
+    if (names.length) broadcast()
+    return names
+  },
+  'notes:renameFile': (name: string, typed: string) => {
+    const n = D.renameNoteFile(D.currentProject().slug, name, typed)
+    broadcast()
+    return n
+  },
+  'notes:linkWrite': (name: string, write: boolean) => (D.setNoteLinkWrite(D.currentProject().slug, name, write), broadcast()),
+  'notes:unlink': (name: string) => {
+    const n = D.unlinkNoteFile(D.currentProject().slug, name)
+    broadcast()
+    return n
+  },
   'notes:trash': () => D.listTrash(D.currentProject().slug),
   'notes:trashRead': (id: string) => D.readTrashed(D.currentProject().slug, id),
   'notes:restore': (id: string) => {
@@ -216,9 +272,17 @@ export const dataHandlers: Record<string, Handler> = {
   },
   'notes:purge': (id: string) => (D.purgeNote(D.currentProject().slug, id), broadcast()),
   'notes:saveImage': (bytes: Uint8Array, ext: string) => D.saveNoteImage(D.currentProject().slug, bytes, ext),
+  // every note and text file (P5.16: code, CSV; not pictures) with its text; a linked file that can't be read: none
   'notes:all': () => {
     const slug = D.currentProject().slug
-    return D.listNotes(slug).map((n) => ({ ...n, text: D.readNote(slug, n.name) }))
+    const text = (n: string): string => {
+      try {
+        return D.readNote(slug, n)
+      } catch {
+        return ''
+      }
+    }
+    return D.listNotes(slug).filter((n) => n.kind !== 'image').map((n) => ({ ...n, text: text(n.name) }))
   },
 
   'ann:get': (id: string) => D.annotations(id),

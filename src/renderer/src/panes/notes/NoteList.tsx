@@ -1,14 +1,19 @@
-// P5.1 · the notes list: a toolbar (hide the list, new note, daily note, new folder, Sort by), the filter, the folders
-// and notes as a tree, and Recently deleted. Folders are real folders in notes\; Sort by › Custom keeps the order you
-// drag notes and folders into (notes\.order.json). Dragging onto a folder moves into it, in any order.
+// P5.1 · the notes list: a toolbar (hide the list, new note, daily note, add a file, new folder, Sort by), the filter
+// (text, notes only, file types), the folders and notes as a tree, and Recently deleted. Folders are real folders in
+// notes\; Sort by › Custom keeps the order you drag notes and folders into (notes\.order.json). Dragging onto a folder
+// moves into it, in any order. P5.16: files beside notes (code, CSV, pictures), copied in or linked, show here too.
 import { useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import type { NoteMeta } from '@shared/types'
 import type { NoteSort, PaneStates } from '@/state/store'
 import { tooltip } from '@/commands/registry'
 import { api } from '@/state/data'
+import { useStore } from '@/state/store'
 import { Menu } from '@/components/ui'
-import { Icon } from '@/components/icons'
-import { onCtx } from '@/components/ContextMenu'
+import { Icon, type IconName } from '@/components/icons'
+import { onCtx, type CtxItem } from '@/components/ContextMenu'
+import { copyNoteCard } from '@/components/noteCards'
+import { CODE_LANGS, fileTitle, kindOf, type NoteKind } from '@shared/noteFiles'
+import { dropFor } from './NoteFile'
 
 type St = PaneStates['notes']
 type Entry = { kind: 'folder'; path: string } | { kind: 'note'; note: NoteMeta }
@@ -19,6 +24,15 @@ const baseOf = (rel: string): string => rel.slice(rel.lastIndexOf('/') + 1)
 const pathOf = (e: Entry): string => (e.kind === 'folder' ? e.path : e.note.name)
 /** an entry as notes\.order.json lists it: a note's file name, a folder's name + '/' */
 const keyOf = (e: Entry): string => (e.kind === 'folder' ? `${baseOf(e.path)}/` : baseOf(e.note.name))
+
+/** P5.16 · the file types (the filter's, and each row's icon) */
+const KINDS: { id: NoteKind; label: string; icon: IconName }[] = [
+  { id: 'note', label: 'Notes', icon: 'notepad' },
+  { id: 'code', label: 'Code', icon: 'code' },
+  { id: 'csv', label: 'CSV', icon: 'table' },
+  { id: 'image', label: 'Images', icon: 'image' }
+]
+const errText = (e: unknown): string => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 const SORTS: { id: NoteSort; label: string }[] = [
   { id: 'name', label: 'Name' },
@@ -63,8 +77,14 @@ export interface NoteListProps {
 }
 
 export function NoteList(p: NoteListProps): ReactNode {
-  const { st, set, notes, folders, order, name } = p
+  const { st, set, folders, order, name } = p
+  // P5.16: the file types shown (none chosen: all)
+  const kinds = st.kinds?.length ? new Set(st.kinds) : null
+  const notes = kinds ? p.notes.filter((n) => kinds.has(n.kind)) : p.notes
   const [q, setQ] = useState('')
+  /** Add file menu: the code languages showing (new or pasted), whether edits go to a file linked next */
+  const [langs, setLangs] = useState<'new' | 'paste' | null>(null)
+  const [linkWrite, setLinkWrite] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [over, setOver] = useState<{ path: string; where: Where } | null>(null)
   const drag = useRef<Entry | null>(null)
@@ -76,13 +96,57 @@ export function NoteList(p: NoteListProps): ReactNode {
 
   const children = (folder: string): Entry[] =>
     sorted(
-      [...folders.filter((f) => parentOf(f) === folder).map((path): Entry => ({ kind: 'folder', path })), ...notes.filter((n) => parentOf(n.name) === folder).map((note): Entry => ({ kind: 'note', note }))],
+      [...folders.filter((f) => parentOf(f) === folder && (!kinds || count(f) > 0 || !p.notes.some((n) => n.name.startsWith(`${f}/`)))).map((path): Entry => ({ kind: 'folder', path })), ...notes.filter((n) => parentOf(n.name) === folder).map((note): Entry => ({ kind: 'note', note }))],
       sort,
       rev,
       order[folder] ?? []
     )
-  const count = (folder: string): number => notes.filter((n) => n.name.startsWith(`${folder}/`)).length
+  const count = (folder: string): number => notes.filter((n) => n.name.startsWith(`${folder}/`)).length // shown ones
   const toggle = (path: string): void => set({ closed: closed.has(path) ? [...closed].filter((c) => c !== path) : [...closed, path] })
+
+  // P5.16 · files: new (code, CSV), pasted, from the computer (a copy, or linked); renamed
+  const opened = (n: string, rename = false): void => {
+    set({ note: n, folder: parentOf(n), closed: [...closed].filter((c) => c !== parentOf(n)), ...(kinds && !kinds.has(kindOf(n)?.kind ?? 'note') ? { kinds: [] } : {}) })
+    if (rename) setRenaming(n)
+  }
+  const newFile = async (ext: string): Promise<void> => opened(await api<string>('notes:newFile', target, `untitled.${ext}`), true)
+  /** false: it's text of a type not recognised: the menu stays open, asking which */
+  const paste = async (lang?: string): Promise<boolean> => {
+    type Pasted = { name?: string; ask?: boolean; error?: string }
+    const r = await api<Pasted>('notes:paste', target, lang).catch((e): Pasted => ({ error: errText(e) }))
+    if (r.ask) {
+      setLangs('paste') // text, but which language? pick it in the menu
+      return false
+    }
+    setLangs(null)
+    if (r.name) opened(r.name, true)
+    else if (r.error) useStore.getState().toast(r.error, 'warn')
+    return true
+  }
+  const fromComputer = async (how: 'copy' | 'link'): Promise<void> => {
+    const names = await api<string[]>('notes:pickFiles', target, how, linkWrite).catch((e) => (useStore.getState().toast(errText(e), 'warn'), []))
+    if (names.length) opened(names[0])
+  }
+  const renameFile = async (from: string, typed: string): Promise<void> => {
+    setRenaming(null)
+    if (!typed.trim() || typed.trim() === fileTitle(from)) return
+    if (from === name) await p.flush()
+    const to = await api<string>('notes:renameFile', from, typed).catch((e) => (alert(errText(e)), from))
+    if (from === name) set({ note: to })
+  }
+  const fileMenu = (n: NoteMeta) =>
+    onCtx((): CtxItem[] => [
+      { icon: 'pencil', label: 'Rename', run: () => setRenaming(n.name) },
+      { icon: 'copy', label: 'Copy (paste into a note: its card)', run: () => copyNoteCard(n.title) },
+      { icon: 'sidepanel', label: 'Open beside', hint: 'Shift+click', run: () => p.beside(n) },
+      ...(n.link
+        ? [
+            { icon: 'pencil' as const, label: n.link.write ? 'Stop edits changing the file' : 'Let edits change the file', run: () => void api('notes:linkWrite', n.name, !n.link!.write) },
+            { icon: 'unlink' as const, label: 'Make it a copy here (unlink)', run: () => void api<string>('notes:unlink', n.name).then((c) => n.name === name && set({ note: c })) }
+          ]
+        : []),
+      { icon: 'bin', label: 'Delete', danger: true, run: () => p.remove(n) }
+    ], 'P5.16')
 
   const newFolder = async (parent: string): Promise<void> => {
     const f = await api<string>('notes:mkdir', parent, 'New folder')
@@ -169,9 +233,11 @@ export function NoteList(p: NoteListProps): ReactNode {
       drag.current = t
       e.dataTransfer.setData('text/millex-note-entry', pathOf(t))
       if (t.kind === 'note') {
-        // also a card when dropped into a note (P5.14)
-        e.dataTransfer.setData('text/millex-note', t.note.title)
-        e.dataTransfer.setData('text/plain', `[[${t.note.title}]]`)
+        // also a card when dropped into a note (P5.14); P5.16: a picture, a live table of a CSV, a code file's card
+        const d = dropFor(t.note)
+        if (d.card) e.dataTransfer.setData('text/millex-card', d.card)
+        else e.dataTransfer.setData('text/millex-note', t.note.title)
+        e.dataTransfer.setData('text/plain', d.card ?? `[[${t.note.title}]]`)
       }
       e.dataTransfer.effectAllowed = 'copyMove'
     },
@@ -203,16 +269,41 @@ export function NoteList(p: NoteListProps): ReactNode {
       {...dragProps({ kind: 'note', note: n })}
       onClick={(e) => (e.shiftKey ? p.beside(n) : set({ note: n.name, folder: parentOf(n.name) }))}
       onAuxClick={(e) => e.button === 1 && p.beside(n)}
-      onContextMenu={p.noteMenu(n)}
+      onContextMenu={n.kind === 'note' ? p.noteMenu(n) : fileMenu(n)}
     >
+      {n.kind !== 'note' && (
+        <span style={{ display: 'inline-flex', alignSelf: 'flex-start', marginTop: 2, color: 'var(--text-2)' }} title={KINDS.find((k) => k.id === n.kind)!.label}>
+          <Icon name={KINDS.find((k) => k.id === n.kind)!.icon} size={14} />
+        </span>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-        <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
+        {renaming === n.name ? (
+          <input
+            className="fld"
+            autoFocus
+            defaultValue={n.title}
+            style={{ padding: '1px 5px', fontSize: 13, minWidth: 0 }}
+            onFocus={(e) => e.currentTarget.setSelectionRange(0, n.title.lastIndexOf('.') > 0 ? n.title.lastIndexOf('.') : n.title.length)}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void renameFile(n.name, e.currentTarget.value)
+              if (e.key === 'Escape') setRenaming(null)
+              e.stopPropagation()
+            }}
+            onBlur={(e) => void renameFile(n.name, e.currentTarget.value)}
+          />
+        ) : (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, maxWidth: '100%' }}>
+            <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{n.title}</span>
+            {n.link && <span title={`Linked to ${n.link.path}${n.link.write ? ' · edits change it' : ' · read-only'}`} style={{ display: 'inline-flex', flexShrink: 0, color: n.link.missing ? 'var(--bad)' : 'var(--muted)' }}><Icon name={n.link.missing ? 'unlink' : 'link'} size={12} /></span>}
+          </span>
+        )}
         <span className="muted" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {day(sort === 'created' ? n.created : n.updated)}
           {showFolder && parentOf(n.name) ? ` · ${parentOf(n.name)}` : ''}
         </span>
       </div>
-      <button className="btn sm ghost row-del" title="Delete this note" onClick={(e) => { e.stopPropagation(); p.remove(n) }}>×</button>
+      <button className="btn sm ghost row-del" title={n.kind === 'note' ? 'Delete this note' : 'Delete this file'} onClick={(e) => { e.stopPropagation(); p.remove(n) }}>×</button>
     </div>
   )
   const folderRow = (path: string, depth: number): ReactNode => {
@@ -270,6 +361,38 @@ export function NoteList(p: NoteListProps): ReactNode {
         <button className="btn sm ghost on" title={tooltip('notes.list')} onClick={() => set({ list: false })}>☰</button>
         <button className="btn sm ghost" title={`New note${where}`} onClick={() => p.newNote(target)}><Icon name="newnote" size={15} /></button>
         <button className="btn sm ghost" title="Today's daily note" onClick={p.daily}><Icon name="calendar" size={15} /></button>
+        <Menu
+          width={230}
+          trigger={(o) => (
+            <button className="btn sm ghost" data-spec-id="P5.16" title={`Add a file${where}: code, CSV, picture`} onClick={() => { setLangs(null); o() }}>
+              <Icon name="addfile" size={15} />
+            </button>
+          )}
+        >
+          {(close) => (
+            <div data-spec-id="P5.16">
+              <div className={`menu-item${langs === 'new' ? ' on' : ''}`} onClick={() => setLangs(langs === 'new' ? null : 'new')}>
+                <Icon name="code" size={14} /> <span className="grow" style={{ marginLeft: 8 }}>Code</span> <span className="muted">{langs === 'new' ? '▴' : '▾'}</span>
+              </div>
+              {langs && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '4px 10px 8px' }}>
+                  {langs === 'paste' && <span className="muted" style={{ fontSize: 11.5, width: '100%' }}>Paste as</span>}
+                  {[...CODE_LANGS, ...(langs === 'paste' ? [{ id: 'csv', label: 'CSV', ext: 'csv' }] : [])].map((l) => (
+                    <button key={l.id} className="btn sm" title={`.${l.ext}`} onClick={() => { close(); void (langs === 'new' ? newFile(l.ext) : paste(l.id)) }}>{l.label}</button>
+                  ))}
+                </div>
+              )}
+              <div className="menu-item" onClick={() => { close(); void newFile('csv') }}><Icon name="table" size={14} /> <span style={{ marginLeft: 8 }}>CSV</span></div>
+              <div style={{ height: 1, background: 'var(--line)', margin: '4px 2px' }} />
+              <div className="menu-item" title="A picture, or text (its type is recognised, or you pick it)" onClick={() => void paste().then((done) => done && close())}><Icon name="clipboard" size={14} /> <span style={{ marginLeft: 8 }}>Paste from clipboard</span></div>
+              <div className="menu-item" title="A copy in Notes, frozen as it is now" onClick={() => { close(); void fromComputer('copy') }}><Icon name="addfile" size={14} /> <span style={{ marginLeft: 8 }}>Load from computer…</span></div>
+              <div className="menu-item" title="Follows the file as it changes" onClick={() => { close(); void fromComputer('link') }}><Icon name="link" size={14} /> <span style={{ marginLeft: 8 }}>Link a file on computer…</span></div>
+              <div className={`menu-item${linkWrite ? ' on' : ''}`} style={{ fontSize: 12, paddingLeft: 32 }} title="Linked files: edits made here change the file on disk (you can change this later)" onClick={() => setLinkWrite(!linkWrite)}>
+                <span style={{ width: 14, display: 'inline-block' }}>{linkWrite ? '✓' : ''}</span>edits change the file
+              </div>
+            </div>
+          )}
+        </Menu>
         <button className="btn sm ghost" title={`New folder${where}`} onClick={() => void newFolder(target)}><Icon name="newfolder" size={15} /></button>
         <span className="grow" />
         <Menu
@@ -297,7 +420,40 @@ export function NoteList(p: NoteListProps): ReactNode {
           )}
         </Menu>
       </div>
-      <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
+      <div className="row-flex" style={{ gap: 1, marginBottom: 6 }}>
+        <input className="fld grow" placeholder="Filter" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', minWidth: 0 }} />
+        <button className={`btn sm ghost${kinds?.size === 1 && kinds.has('note') ? ' on' : ''}`} data-spec-id="P5.16" title="Notes only (hide code, CSV and pictures)" onClick={() => set({ kinds: kinds?.size === 1 && kinds.has('note') ? [] : ['note'] })}>
+          <Icon name="notepad" size={15} />
+        </button>
+        <Menu
+          align="right"
+          width={180}
+          trigger={(o) => (
+            <button className={`btn sm ghost${kinds ? ' on' : ''}`} data-spec-id="P5.16" title={`Show: ${kinds ? KINDS.filter((k) => kinds.has(k.id)).map((k) => k.label).join(', ') : 'everything'}`} onClick={o}>
+              <Icon name="funnel" size={14} />
+            </button>
+          )}
+        >
+          {() => (
+            <>
+              {KINDS.map((k) => {
+                const on = !kinds || kinds.has(k.id)
+                const next = (): NoteKind[] => {
+                  const cur = kinds ? [...kinds] : KINDS.map((x) => x.id)
+                  const v = on ? cur.filter((x) => x !== k.id) : [...cur, k.id]
+                  return v.length === KINDS.length || !v.length ? [] : v
+                }
+                return (
+                  <div key={k.id} className={`menu-item${on && kinds ? ' on' : ''}`} onClick={() => set({ kinds: next() })}>
+                    <span style={{ width: 14, display: 'inline-block' }}>{on ? '✓' : ''}</span>
+                    <Icon name={k.icon} size={14} /> <span style={{ marginLeft: 6 }}>{k.label}</span>
+                  </div>
+                )
+              })}
+            </>
+          )}
+        </Menu>
+      </div>
       <div
         className="col-flex"
         style={{ gap: 2, flex: '1 0 auto', minHeight: 40 }}

@@ -165,37 +165,19 @@ function buildDeck(threadName: string, itemIds: string[]): string {
   return name
 }
 
-// P5.15.9 · a live table from a CSV: its path is the project folder's (outputs/run/results.csv) or a full one
+// P5.15.9 · a live table from a CSV: its path is the project folder's (notes/results.csv; older tables: outputs/…) or a
+// full one. P5.16: a CSV linked into Notes (notes/results.csv.link) reads the file it points at.
 const projectDir = (): string => dirname(D.outputsDir(D.currentProject().slug))
-const csvPath = (p: string): string => (isAbsolute(p) ? p : join(projectDir(), p))
+function csvPath(p: string): string {
+  const link = /^notes\/(.+\.link)$/i.exec(p.replace(/\\/g, '/'))
+  if (link) return D.noteLinkTarget(D.currentProject().slug, link[1]) ?? ''
+  return isAbsolute(p) ? p : join(projectDir(), p)
+}
 const CSV_FILE = /\.(csv|tsv)$/i
 
-/** The CSV and TSV files in the project's outputs (newest first), as paths from the project folder. */
-function csvFiles(): string[] {
-  const root = projectDir()
-  const out: { path: string; at: number }[] = []
-  const walk = (dir: string, depth: number): void => {
-    let names: string[]
-    try {
-      names = readdirSync(dir)
-    } catch {
-      return
-    }
-    for (const n of names) {
-      if (n.startsWith('.') || out.length >= 300) continue
-      const f = join(dir, n)
-      try {
-        const st = statSync(f)
-        if (st.isDirectory()) depth < 5 && walk(f, depth + 1)
-        else if (CSV_FILE.test(n)) out.push({ path: relative(root, f).split('\\').join('/'), at: st.mtimeMs })
-      } catch {
-        /* gone meanwhile */
-      }
-    }
-  }
-  walk(join(root, 'outputs'), 0)
-  return out.sort((a, b) => b.at - a.at).map((x) => x.path)
-}
+/** P5.16 · The CSV files in the project's Notes (newest first), as paths from the project folder: a table can only show
+ *  a CSV that is in Notes (copied there, or linked). */
+const csvFiles = (): string[] => D.listNotes(D.currentProject().slug).filter((n) => n.kind === 'csv').map((n) => `notes/${n.name}`)
 
 export function registerOutputs(): void {
   // P5.15.9: the file's text, or null when it hasn't changed since `known` (its time, as last read)
@@ -224,8 +206,10 @@ export function registerOutputs(): void {
       f = r.canceled ? undefined : r.filePaths[0]
     }
     if (!f) return null
-    const rel = relative(projectDir(), f)
-    return (rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : f).split('\\').join('/')
+    // P5.16: it goes into Notes first (linked, so the table follows the file), and the table shows it from there
+    const name = D.addNoteFile(D.currentProject().slug, '', f, 'link')
+    broadcast()
+    return `notes/${name}`
   })
   ipcMain.handle('outputs:fromNote', (_e, note: string) => {
     const d = D.projectData()

@@ -19,6 +19,8 @@ export function relevant(rel: string): 'items' | 'ink' | 'project' | null {
   if (/^calendar\/[^/]+\.json$/.test(p)) return 'project' // P12 events
   if (/^stage\/[^/]+\.deck\/deck\.json$/.test(p)) return 'project' // P10.7 a presentation's projects (or a new one synced)
   if (/^projects\/[^/]+\/(project|trails|shelf|map)\.json$/.test(p) || /^projects\/[^/]+\/(notes|tickets)\/[^/]+\.md$/.test(p)) return 'project'
+  // P5.1 / P5.16: notes in folders, and the files beside them (code, CSV, pictures, links), not Recently deleted
+  if (/^projects\/[^/]+\/notes\/(?!\.trash\/|images\/).+\.(md|json|ya?ml|html?|py|cpp|cc|cxx|hpp|h|m?js|cjs|tex|bib|csv|tsv|png|svg|jpe?g|link)$/i.test(p)) return 'project'
   return null
 }
 

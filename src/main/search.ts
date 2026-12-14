@@ -72,7 +72,16 @@ export function indexDocs(): void {
       if (text) ins.run('annotation', it.id, '*', null, it.title, text)
     }
     for (const p of D.listProjects()) {
-      for (const n of D.listNotes(p.slug)) ins.run('note', `${p.slug}/${n.name}`, p.slug, null, n.title, D.readNote(p.slug, n.name))
+      for (const n of D.listNotes(p.slug)) {
+        if (n.kind === 'image' || n.link?.missing) continue // P5.16: pictures have no text; a missing linked file none here
+        let text = ''
+        try {
+          text = D.readNote(p.slug, n.name)
+        } catch {
+          continue
+        }
+        ins.run('note', `${p.slug}/${n.name}`, p.slug, null, n.title, text)
+      }
       for (const c of D.shelf(p.slug)) ins.run('clip', c.id, p.slug, null, c.src, c.text)
     }
     d.exec('COMMIT')

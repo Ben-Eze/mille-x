@@ -1,10 +1,11 @@
 // Research-root store (docs/02 §0): one JSON per item, plain project files, markdown notes, sidecar annotations.
 // The files are the source of truth; this module keeps an in-memory copy and writes atomically.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_RESEARCH, type ActivitySpan, type Annotations, type Clip, type Item, type MapState, type NoteMeta, type OutputMeta, type Project, type ProjectData, type ResearchSettings, type Theme, type TrailEvent, type TrashedNote, type TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
+import { fileTitle, isLink, kindOf, LINK, renamed, splitName } from '@shared/noteFiles'
 import { isAbs, storedToAbs, toPortable } from '@shared/paths'
 import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
 import { isFollow } from '@shared/journeys'
@@ -127,6 +128,7 @@ export function isAllowedFile(abs: string): boolean {
     return false
   }
   if ([r.research, r.code].some((root) => a.startsWith(norm(root) + sep))) return true
+  if (isLinkedFile(abs)) return true // P5.16: a picture linked into Notes
   return allItems().some((i) => {
     const f = itemFile(i)
     return f !== null && norm(f) === a
@@ -296,8 +298,58 @@ const notePath = (slug: string, rel: string): string => join(notesDir(slug), ...
 const parentOf = (rel: string): string => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '')
 /** Folders in notes\ that aren't notes: pasted images and Recently deleted (and anything hidden). */
 const skipDir = (rel: string): boolean => rel === 'images' || rel.split('/').some((s) => s.startsWith('.'))
+/** A note's title is its first line (without #); any other file's is its file name. */
 const noteTitle = (text: string, file: string): string =>
-  text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || basename(file).replace(/\.md$/, '')
+  kindOf(file)?.kind !== 'note'
+    ? fileTitle(file)
+    : text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || fileTitle(file).replace(/\.md$/, '')
+
+// P5.16 · linked files: <file>.link in notes\ = { path, write, root?, rel? }. Inside the research or code root the path
+// is kept relative to it too, so the link works on the other computer.
+interface NoteLink {
+  path: string
+  write: boolean
+  root?: 'research' | 'code'
+  rel?: string
+}
+const readLink = (slug: string, name: string): NoteLink => readJson<NoteLink>(notePath(slug, name), { path: '', write: false })
+function linkTarget(l: NoteLink): string {
+  if (l.root && l.rel) {
+    try {
+      return join(l.root === 'code' ? codeRoot() : researchRoot(), ...l.rel.split('/'))
+    } catch {
+      /* roots not set: the full path */
+    }
+  }
+  return l.path
+}
+/** A linked file's path on disk (null: not a link). */
+export const noteLinkTarget = (slug: string, name: string): string | null => (isLink(name) ? linkTarget(readLink(slug, name)) : null)
+function makeLink(abs: string, write: boolean): NoteLink {
+  const l: NoteLink = { path: abs, write }
+  for (const root of ['research', 'code'] as const) {
+    try {
+      const r = relative(root === 'code' ? codeRoot() : researchRoot(), abs)
+      if (r && !r.startsWith('..') && !isAbsolute(r)) return { ...l, root, rel: r.split(sep).join('/') }
+    } catch {
+      /* roots not set */
+    }
+  }
+  return l
+}
+
+/** Linked files' targets: readable through millex-file:// (pictures), and watched for changes. */
+const linkedTargets = new Set<string>()
+let onLinked: (() => void) | null = null
+/** Called when a linked file changes on disk (the UI refreshes). */
+export const onLinkedChange = (f: () => void): void => void (onLinked = f)
+function watchLinked(targets: string[]): void {
+  const next = new Set(targets.map((t) => normalize(t).toLowerCase()))
+  for (const t of linkedTargets) if (!next.has(t)) unwatchFile(t)
+  for (const t of next) if (!linkedTargets.has(t)) watchFile(t, { interval: 1500 }, (a, b) => a.mtimeMs !== b.mtimeMs && onLinked?.()).unref()
+  linkedTargets.clear()
+  for (const t of next) linkedTargets.add(t)
+}
 
 function walkNotes(slug: string, rel: string, notes: NoteMeta[], folders: string[]): void {
   for (const e of readdirSync(rel ? notePath(slug, rel) : notesDir(slug), { withFileTypes: true })) {
@@ -306,12 +358,32 @@ function walkNotes(slug: string, rel: string, notes: NoteMeta[], folders: string
       if (skipDir(r)) continue
       folders.push(r)
       walkNotes(slug, r, notes, folders)
-    } else if (e.name.endsWith('.md')) {
-      const p = notePath(slug, r)
-      const st = statSync(p)
-      const born = st.birthtimeMs > 0 ? st.birthtime : st.mtime
-      notes.push({ name: r, title: noteTitle(readFileSync(p, 'utf8'), r), updated: st.mtime.toISOString(), created: born.toISOString(), size: st.size })
+      continue
     }
+    const k = kindOf(e.name)
+    if (!k || e.name.startsWith('.')) continue
+    const p = notePath(slug, r)
+    const link = isLink(e.name) ? readLink(slug, r) : null
+    const target = link ? linkTarget(link) : p
+    let st
+    try {
+      st = statSync(target)
+    } catch {
+      st = null // a linked file that isn't there (moved, or not synced yet)
+    }
+    const s = st ?? statSync(p)
+    const born = s.birthtimeMs > 0 ? s.birthtime : s.mtime
+    const text = k.kind === 'note' && st ? readFileSync(target, 'utf8') : ''
+    notes.push({
+      name: r,
+      title: noteTitle(text, r),
+      updated: s.mtime.toISOString(),
+      created: born.toISOString(),
+      size: st?.size ?? 0,
+      kind: k.kind,
+      ...(k.lang ? { lang: k.lang } : {}),
+      ...(link ? { link: { path: target, write: !!link.write, ...(st ? {} : { missing: true }) } } : {})
+    })
   }
 }
 
@@ -319,8 +391,12 @@ export function listNotes(slug: string): NoteMeta[] {
   if (!existsSync(notesDir(slug))) return []
   const notes: NoteMeta[] = []
   walkNotes(slug, '', notes, [])
+  watchLinked(notes.flatMap((n) => (n.link ? [n.link.path] : [])))
   return notes.sort((a, b) => b.updated.localeCompare(a.updated))
 }
+
+/** May the window read this file (millex-file://)? Linked files of the open project's notes, yes. */
+export const isLinkedFile = (abs: string): boolean => linkedTargets.has(normalize(abs).toLowerCase())
 
 /** P5.1 · every folder in notes\ (empty ones too), e.g. ["methods", "methods/sparse"]. */
 export function listNoteFolders(slug: string): string[] {
@@ -330,10 +406,20 @@ export function listNoteFolders(slug: string): string[] {
   return folders.sort()
 }
 
-export const readNote = (slug: string, name: string): string => readFileSync(notePath(slug, name), 'utf8')
+/** A note's (or text file's) text; a linked file's is the file on disk's. Pictures have none here. */
+export function readNote(slug: string, name: string): string {
+  if (kindOf(name)?.kind === 'image') return ''
+  const t = noteLinkTarget(slug, name)
+  return readFileSync(t ?? notePath(slug, name), 'utf8').replace(/^﻿/, '')
+}
 
 export function writeNote(slug: string, name: string, text: string): void {
-  const p = notePath(slug, name)
+  let p = notePath(slug, name)
+  if (isLink(name)) {
+    const l = readLink(slug, name)
+    if (!l.write) throw new Error('This file is linked read-only: allow edits to change it')
+    p = linkTarget(l)
+  }
   mkdirSync(dirname(p), { recursive: true })
   const tmp = p + '.tmp'
   writeFileSync(tmp, text)
@@ -342,11 +428,59 @@ export function writeNote(slug: string, name: string, text: string): void {
 
 /** A free name for `file` (a basename) in `folder`: file, then stem-2, stem-3… */
 function freeNoteName(slug: string, folder: string, file: string): string {
-  const stem = file.replace(/\.md$/, '')
+  const [stem, ext] = splitName(file)
   const at = (f: string): string => (folder ? `${folder}/${f}` : f)
   let name = at(file)
-  for (let i = 2; existsSync(notePath(slug, name)); i++) name = at(`${stem}-${i}.md`)
+  for (let i = 2; existsSync(notePath(slug, name)); i++) name = at(`${stem}-${i}${ext}`)
   return name
+}
+
+// P5.16 · files beside notes: new, pasted, copied in or linked; renamed; a link made a copy.
+
+/** Writes a new file (`file` a basename, renamed -2… if taken) in `folder`; returns its name. */
+export function createNoteFile(slug: string, folder: string, file: string, content: string | Uint8Array = ''): string {
+  const name = freeNoteName(slug, safeRel(folder), safeName(file) || 'untitled.txt')
+  if (!kindOf(name)) throw new Error(`Notes can't show ${basename(name)}`)
+  const p = notePath(slug, name)
+  mkdirSync(dirname(p), { recursive: true })
+  writeFileSync(p + '.tmp', content)
+  renameSync(p + '.tmp', p)
+  return name
+}
+
+/** A file on the computer into notes\: a copy (frozen), or linked (follows the file; edits go to it if `write`). */
+export function addNoteFile(slug: string, folder: string, abs: string, how: 'copy' | 'link', write = false): string {
+  if (!kindOf(basename(abs))) throw new Error(`Notes can't show ${basename(abs)}`)
+  if (how === 'copy') return createNoteFile(slug, folder, basename(abs), readFileSync(abs))
+  return createNoteFile(slug, folder, `${basename(abs)}${LINK}`, JSON.stringify(makeLink(abs, write), null, 2))
+}
+
+export function setNoteLinkWrite(slug: string, name: string, write: boolean): void {
+  if (!isLink(name)) return
+  writeJsonAtomic(notePath(slug, name), { ...readLink(slug, name), write })
+}
+
+/** A linked file becomes a copy in notes\ (as it is now); returns the copy's name. */
+export function unlinkNoteFile(slug: string, name: string): string {
+  const target = noteLinkTarget(slug, name)
+  if (!target) return name
+  const copy = freeNoteName(slug, parentOf(safeRel(name)), fileTitle(name))
+  writeFileSync(notePath(slug, copy), readFileSync(target))
+  unlinkSync(notePath(slug, name))
+  return copy
+}
+
+/** Renames a file (not a note: its title is its first line), keeping its type; returns the new name. */
+export function renameNoteFile(slug: string, name: string, typed: string): string {
+  name = safeRel(name)
+  const base = renamed(basename(name), typed)
+  if (!base || base === basename(name)) return name
+  const to = freeNoteName(slug, parentOf(name), base)
+  renameSync(notePath(slug, name), notePath(slug, to))
+  const o = noteOrder(slug)
+  const f = parentOf(name)
+  if (o[f]) saveNoteOrder(slug, { ...o, [f]: o[f].map((e) => (e === basename(name) ? basename(to) : e)) })
+  return to
 }
 
 /** Creates a note (in `folder` of notes\, or at the top); returns its name. */
@@ -432,7 +566,7 @@ export function saveNoteImage(slug: string, bytes: Uint8Array, ext: string): str
 // deleted for good there, and is removed automatically after 30 days. A plain folder, so it syncs like the notes.
 const trashDir = (slug: string): string => join(notesDir(slug), '.trash')
 const TRASH_MS = 30 * 24 * 3600 * 1000
-const TRASHED = /^(\d{10,})__(.+\.md)$/
+const TRASHED = /^(\d{10,})__(.+\.[a-z0-9]+)$/i // a note or a file beside notes (P5.16)
 
 // A note from a folder keeps its folder in the trash name ("methods%2Fsparse.md"), so Restore puts it back there.
 const trashedName = (enc: string): string => safeRel(enc.replace(/%2F/gi, '/'))
@@ -455,10 +589,11 @@ export function listTrash(slug: string): TrashedNote[] {
       unlinkSync(p) // older than 30 days: gone for good
       continue
     }
+    if (!kindOf(m[2])) continue
     out.push({
       id: f,
       name: trashedName(m[2]),
-      title: noteTitle(readFileSync(p, 'utf8'), trashedName(m[2])),
+      title: noteTitle(kindOf(m[2])!.kind === 'note' ? readFileSync(p, 'utf8') : '', trashedName(m[2])),
       deleted: new Date(deleted).toISOString(),
       expires: new Date(deleted + TRASH_MS).toISOString(),
       size: statSync(p).size
@@ -474,9 +609,9 @@ export function restoreNote(slug: string, id: string): string {
   const m = TRASHED.exec(basename(id))
   if (!m) throw new Error('Not a deleted note')
   const orig = trashedName(m[2])
-  const stem = orig.replace(/\.md$/, '')
+  const [stem, ext] = splitName(orig)
   let name = orig
-  for (let i = 1; existsSync(notePath(slug, name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}.md`
+  for (let i = 1; existsSync(notePath(slug, name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}${ext}`
   mkdirSync(dirname(notePath(slug, name)), { recursive: true }) // its folder, made again if it was deleted
   renameSync(join(trashDir(slug), basename(id)), notePath(slug, name))
   return name

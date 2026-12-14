@@ -2,6 +2,7 @@ import type { Macros } from './macros'
 // Data model shared by main and renderer (docs/02 §0 "Data on disk"). Everything here is stored as plain JSON / MD
 // files in the research root; nothing lives only in an app cache.
 import type { Ticket } from './tickets'
+import type { NoteKind } from './noteFiles'
 
 export type ItemType = 'paper' | 'web' | 'video' | 'repo' | 'pdf' | 'snippet'
 export type Status = 'unread' | 'reading' | 'read' | 'key'
@@ -214,6 +215,12 @@ export interface NoteMeta {
   /** when the file was made (P5.1 Sort by › Date created) */
   created: string
   size: number
+  /** P5.16 · a note (.md), or a file beside notes: code (lang: json, yaml, html, python, cpp, javascript, latex), a CSV or
+   *  an image. The title of a file is its file name. */
+  kind: NoteKind
+  lang?: string
+  /** P5.16 · linked (name ends .link): the file on disk (on this computer), whether edits go to it, and if it's gone */
+  link?: { path: string; write: boolean; missing?: boolean }
 }
 
 /** P10 · a deleted output (file or .deck folder), kept in outputs\.trash\ for 30 days */

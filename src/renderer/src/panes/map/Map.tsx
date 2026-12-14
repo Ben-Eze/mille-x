@@ -52,7 +52,7 @@ export function WebView(): ReactNode {
 
   useEffect(() => {
     if (!window.millex || !data || lens !== 'everything' || !kinds.note) return
-    api<{ name: string; title: string; text: string }[]>('notes:all').then(setNoteText)
+    api<{ name: string; title: string; kind: string; text: string }[]>('notes:all').then((a) => setNoteText(a.filter((n) => n.kind === 'note'))) // P5.16: notes, not the files beside them
   }, [data?.notes.length, lens, kinds.note])
 
   const web = useMemo(() => {
