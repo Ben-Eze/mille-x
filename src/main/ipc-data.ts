@@ -183,12 +183,30 @@ export const dataHandlers: Record<string, Handler> = {
 
   'notes:read': (name: string) => D.readNote(D.currentProject().slug, name),
   'notes:write': (name: string, text: string) => (D.writeNote(D.currentProject().slug, name, text), broadcast()),
-  'notes:create': (title: string, body?: string) => {
-    const n = D.createNote(D.currentProject().slug, title, body)
+  'notes:create': (title: string, body?: string, folder?: string) => {
+    const n = D.createNote(D.currentProject().slug, title, body, folder)
     broadcast()
     return n
   },
   'notes:delete': (name: string) => (D.deleteNote(D.currentProject().slug, name), broadcast()),
+  // P5.1 · folders, moving notes between them, and the custom order (Sort by › Custom)
+  'notes:mkdir': (parent: string, name: string) => {
+    const f = D.createNoteFolder(D.currentProject().slug, parent, name)
+    broadcast()
+    return f
+  },
+  'notes:moveFolder': (from: string, to: string) => {
+    const f = D.moveNoteFolder(D.currentProject().slug, from, to)
+    broadcast()
+    return f
+  },
+  'notes:deleteFolder': (folder: string) => (D.deleteNoteFolder(D.currentProject().slug, folder), broadcast()),
+  'notes:move': (name: string, folder: string) => {
+    const n = D.moveNote(D.currentProject().slug, name, folder)
+    broadcast()
+    return n
+  },
+  'notes:setOrder': (folder: string, entries: string[]) => (D.setNoteOrder(D.currentProject().slug, folder, entries), broadcast()),
   'notes:trash': () => D.listTrash(D.currentProject().slug),
   'notes:trashRead': (id: string) => D.readTrashed(D.currentProject().slug, id),
   'notes:restore': (id: string) => {

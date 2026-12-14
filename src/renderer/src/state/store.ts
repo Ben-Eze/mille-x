@@ -43,6 +43,9 @@ export interface SavedLayout {
   focusMode: boolean
 }
 
+/** P5.1 · Sort by: name, date created, last edited, or Custom (dragged) */
+export type NoteSort = 'name' | 'created' | 'edited' | 'custom'
+
 export interface PaneStates {
   /** P2 Library, with the map's views (P1): list (the table), tree (by "opened from") and web (the map canvas) */
   library: {
@@ -64,7 +67,9 @@ export interface PaneStates {
   /** side: the References / Notes panel (P4.5/P4.6) is shown; remembered across restarts */
   reader: { doc: string; gotoPage?: number; /** D1.7 · how far down gotoPage (0…1), to land on a place rather than a page top */ gotoAt?: number; /** P5.13 · a quoted passage to find on gotoPage (or anywhere), scroll to and flash */ gotoText?: string; tab: 'refs' | 'notes'; side: boolean; status: 'Unread' | 'Reading' | 'Read' | 'Key'; hover: boolean; strip: 'pages' | 'outline' | 'highlights' | null; hlOutline: boolean }
   /** list: the notes list (P5.1) is shown; remembered across restarts */
-  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null }
+  /** P5.1: sort = the list's order (default last edited), rev = reversed, closed = folded folders, folder = where New
+   *  note / New folder go ('' = the top) */
+  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null; sort?: NoteSort; rev?: boolean; closed?: string[]; folder?: string }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }
   write: { citeMenu: boolean; synced: string; cited: string[] }
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
@@ -236,7 +241,7 @@ export const useStore = create<State>((set, get) => ({
   panes: {
     ...DEFAULT_PANES,
     reader: { ...DEFAULT_PANES.reader, side: loadJson('millex.readerSide', true) },
-    notes: { ...DEFAULT_PANES.notes, list: loadJson('millex.notesList', true) },
+    notes: { ...DEFAULT_PANES.notes, ...loadJson<Partial<PaneStates['notes']>>('millex.notesView', {}), list: loadJson('millex.notesList', true) },
     // P12: the view, the history ribbon and hidden projects are kept; where you'd scrolled to isn't
     calendar: ((c) => ({ ...c, history: false, view: c.view === 'month' || c.view === 'agenda' ? c.view : 'week' }))({ ...DEFAULT_PANES.calendar, ...loadJson<Partial<PaneStates['calendar']>>('millex.calendar', {}), offset: 0, sel: null }),
     ...(isWorkspace ? {} : loadCopies())
@@ -427,6 +432,10 @@ export const useStore = create<State>((set, get) => ({
     const t = typeOf(id)
     if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
     if (t === 'notes' && 'list' in patch) saveJson('millex.notesList', (patch as Partial<PaneStates['notes']>).list)
+    if (t === 'notes' && ('sort' in patch || 'rev' in patch || 'closed' in patch)) {
+      const n = { ...(get().panes[id] as PaneStates['notes'] | undefined), ...(patch as Partial<PaneStates['notes']>) }
+      saveJson('millex.notesView', { sort: n.sort, rev: n.rev, closed: n.closed })
+    }
     set((s) => ({ panes: { ...s.panes, [id]: { ...((s.panes[id] as object | undefined) ?? structuredClone(DEFAULT_PANES[t])), ...patch } } }))
     if (id.includes('#')) saveCopies(get().panes, get().layout)
   },

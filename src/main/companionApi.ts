@@ -3,7 +3,7 @@
 // the laptop lands when it next syncs. docs/05-companion.md says what each app is for.
 import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { BrowserWindow, app } from 'electron'
 import type { Item } from '@shared/types'
 import { checklist, STATUSES, type Ticket } from '@shared/tickets'
@@ -54,7 +54,7 @@ export function ticket(key: string): Ticket | undefined {
 
 export function note(name: string): { name: string; title: string; text: string; updated: string } | null {
   const slug = D.currentProject().slug
-  const m = D.listNotes(slug).find((n) => n.name === basename(name))
+  const m = D.listNotes(slug).find((n) => n.name === D.safeRel(name))
   if (!m) return null
   return { name: m.name, title: m.title, text: D.readNote(slug, m.name), updated: m.updated }
 }

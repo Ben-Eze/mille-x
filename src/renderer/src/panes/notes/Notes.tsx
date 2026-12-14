@@ -17,6 +17,7 @@ import { Markdown } from '@/components/Markdown'
 import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
 import { NoteMenus } from './NoteMenus'
+import { NoteList, parentOf } from './NoteList'
 import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
@@ -48,7 +49,6 @@ export function Notes(): ReactNode {
   const [text, setText] = useState('')
   const [loadedFor, setLoadedFor] = useState('')
   const [all, setAll] = useState<NoteFull[]>([])
-  const [q, setQ] = useState('')
   // P5.1 Recently deleted: the list column swaps to deleted notes; picking one previews it read-only.
   const trashView = !!st.trash
   const setTrashView = (v: boolean): void => set({ trash: v })
@@ -94,11 +94,19 @@ export function Notes(): ReactNode {
     if (sel) void api<string>('notes:trashRead', sel.id).then(setTrashText)
   }, [sel?.id])
 
+  const pending = useRef<{ name: string; text: string } | null>(null)
   const write = (t: string): void => {
     setText(t)
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    const target = name
-    saveTimer.current = setTimeout(() => void api('notes:write', target, t), 600)
+    pending.current = { name, text: t }
+    saveTimer.current = setTimeout(() => void flush(), 600)
+  }
+  /** Saves what's typed now (before the note moves to another folder, so the late save can't write it back). */
+  const flush = async (): Promise<void> => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    const p = pending.current
+    pending.current = null
+    if (p) await api('notes:write', p.name, p.text)
   }
 
   // Shelf card dropped on Notes → embedded as a clip block with its source (SH.2).
@@ -124,7 +132,6 @@ export function Notes(): ReactNode {
   const title = text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1') ?? name
   const backlinks = all.filter((n) => n.name !== name && n.text.includes(`[[${title}]]`))
   const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
-  const shown = notes.filter((n) => !q || n.title.toLowerCase().includes(q.toLowerCase()))
   const roomForList = ctx.width > 620 && !ctx.inCutout
   const showList = roomForList && (st.list || trashView)
   const showSide = ctx.width > 980 && !ctx.reserve
@@ -134,9 +141,15 @@ export function Notes(): ReactNode {
   const imgUrl = noteImageUrl
   setNoteImages(data ? { resolve: imgUrl, save: (bytes, ext) => api<string>('notes:saveImage', bytes, ext) } : null)
 
-  const create = async (t: string, body = ''): Promise<void> => {
-    const n = await api<string>('notes:create', t, body)
+  const create = async (t: string, body = '', folder = ''): Promise<void> => {
+    const n = await api<string>('notes:create', t, body, folder)
     set({ note: n, preview: false })
+  }
+  const daily = (): void => {
+    const d = new Date().toISOString().slice(0, 10)
+    const ex = notes.find((n) => n.title === `Daily · ${d}`)
+    if (ex) set({ note: ex.name })
+    else void create(`Daily · ${d}`)
   }
   const remove = async (n: { name: string; title: string }): Promise<void> => {
     await api('notes:delete', n.name)
@@ -150,7 +163,7 @@ export function Notes(): ReactNode {
   }
   const duplicate = async (n: { name: string; title: string }): Promise<void> => {
     const text = await api<string>('notes:read', n.name)
-    await create(`${n.title} (copy)`, text.replace(/^\s*#[^\n]*\n+/, ''))
+    await create(`${n.title} (copy)`, text.replace(/^\s*#[^\n]*\n+/, ''), parentOf(n.name))
     toast(`Duplicated “${n.title}”`, 'ok')
   }
   const beside = (n: { name: string }): void => void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview })
@@ -200,7 +213,7 @@ export function Notes(): ReactNode {
         ]}
         actions={
           <>
-            {roomForList && <button className={`btn${st.list ? ' on' : ''}`} data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: !st.list })}>☰</button>}
+            {roomForList && !showList && <button className="btn" data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: true })}>☰</button>}
             {name && !trashView && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
             {name && !trashView && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title={st.preview ? 'Edit' : 'Preview'}><IconText icon={st.preview ? 'pencil' : 'eye'} label={st.preview ? 'Edit' : 'Preview'} /></button>}
             {!ctx.tiny && name && !trashView && (
@@ -236,25 +249,22 @@ export function Notes(): ReactNode {
               </>
             ) : (
               <>
-            <input className="fld" placeholder="Filter notes" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', marginBottom: 6 }} />
-            {shown.map((n) => (
-              <div key={n.name} className={`list-row${n.name === name ? ' sel' : ''}`} style={{ gap: 4, padding: '6px 4px 6px 9px' }} title="Click: open · Shift+click or middle-click: open in a new Notes beside · drag into a note: its card" draggable onDragStart={(e) => { e.dataTransfer.setData('text/millex-note', n.title); e.dataTransfer.setData('text/plain', `[[${n.title}]]`); e.dataTransfer.effectAllowed = 'copy' }} onClick={(e) => (e.shiftKey ? beside(n) : set({ note: n.name }))} onAuxClick={(e) => e.button === 1 && beside(n)} onContextMenu={noteMenu(n)}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-                  <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>{n.title}</span>
-                  <span className="muted" style={{ fontSize: 10 }}>{new Date(n.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <button className="btn sm ghost row-del" title="Delete this note" onClick={(e) => { e.stopPropagation(); void remove(n) }}>×</button>
-              </div>
-            ))}
-            <div className="row-flex" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-              <button className="btn sm" title="New note" onClick={() => create('Untitled note')}><IconText icon="newnote" label="Note" size={13} /></button>
-              <button className="btn sm" onClick={() => { const d = new Date().toISOString().slice(0, 10); const ex = notes.find((n) => n.title === `Daily · ${d}`); if (ex) set({ note: ex.name }); else void create(`Daily · ${d}`) }}>Daily</button>
-            </div>
-            <div className="list-row" data-spec-id="P5.1" style={{ marginTop: 'auto', padding: '7px 9px', gap: 7, fontSize: 12, color: 'var(--text-2)' }} title="Deleted notes, kept for 30 days: restore or delete for good" onClick={() => setTrashView(true)}>
-              <span aria-hidden>🗑</span>
-              <span className="grow">Recently deleted</span>
-              {trash.length > 0 && <span className="muted" style={{ fontSize: 11 }}>{trash.length}</span>}
-            </div>
+            <NoteList
+              st={st}
+              set={set}
+              notes={notes}
+              folders={data?.noteFolders ?? []}
+              order={data?.noteOrder ?? {}}
+              name={name}
+              trashCount={trash.length}
+              newNote={(folder) => void create('Untitled note', '', folder)}
+              daily={daily}
+              beside={beside}
+              remove={(n) => void remove(n)}
+              noteMenu={noteMenu}
+              openTrash={() => setTrashView(true)}
+              flush={flush}
+            />
               </>
             )}
           </div>

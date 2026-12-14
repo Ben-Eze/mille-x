@@ -596,6 +596,14 @@ Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations i
 ```
 P5
 ├─ P5.1 List     {Item | Thread | Free | Ink | Daily}
+│   toolbar     [☰ hide list] [new note] [daily] [new folder] … [Sort by ▾]  above the filter (☰ shows the list again
+│               from the pane header when it's hidden)
+│   folders     real folders in notes\ (nested; fold/unfold, persisted); right-click › New note here · New folder here ·
+│               Rename · Delete (its notes → Recently deleted, restored back into the folder). New note / folder go
+│               into the folder last clicked (or the open note's); click the empty list → the top level
+│   Sort by ▾   Name · Date created · Last edited (default) · Custom; Reverse order (not for Custom). Folders first,
+│               except in Custom. Custom: drag notes and folders to reorder (notes\.order.json, per folder); in any
+│               order, drag onto a folder to move into it, onto the empty list to move to the top
 ├─ P5.2 Editor   markdown + LaTeX maths, preview toggle, code blocks, images
 │                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
 ├─ P5.3 Backlinks what links here; map location

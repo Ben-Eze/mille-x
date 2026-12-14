@@ -70,7 +70,7 @@ export function Palette(): ReactNode {
             openItem(it, { beside: b })
             if (h.page) s.setPane('reader', { doc: it.id, gotoPage: h.page })
           } else if (h.kind === 'note') {
-            s.setPane('notes', { note: h.ref.split('/').pop() ?? '' })
+            s.setPane('notes', { note: h.ref.slice(h.ref.indexOf('/') + 1) }) // <project>/<folder/…/note.md>
             s.openPane('notes', b ? 'beside' : 'focus')
           } else s.open({ id: 'clips', props: { q: h.snippet.replace(/\[\[|\]\]/g, '').slice(0, 20) } })
         }

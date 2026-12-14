@@ -1,7 +1,7 @@
 // Research-root store (docs/02 §0): one JSON per item, plain project files, markdown notes, sidecar annotations.
 // The files are the source of truth; this module keeps an in-memory copy and writes atomically.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_RESEARCH, type ActivitySpan, type Annotations, type Clip, type Item, type MapState, type NoteMeta, type OutputMeta, type Project, type ProjectData, type ResearchSettings, type Theme, type TrailEvent, type TrashedNote, type TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
@@ -289,38 +289,130 @@ export const saveMap = (slug: string, m: MapState): void => writeJsonAtomic(join
 
 const notesDir = (slug: string): string => join(projDir(slug), 'notes')
 const safeName = (n: string): string => basename(n).replace(/[<>:"/\\|?*]/g, '')
+/** P5.1 · a note's or folder's path inside notes\ ("methods/sparse.md"): '/'-separated, never leaving the folder. */
+export const safeRel = (n: string): string =>
+  n.split(/[\\/]+/).map((s) => s.replace(/[<>:"|?*]/g, '').trim()).filter((s) => s && s !== '.' && s !== '..').join('/')
+const notePath = (slug: string, rel: string): string => join(notesDir(slug), ...safeRel(rel).split('/'))
+const parentOf = (rel: string): string => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '')
+/** Folders in notes\ that aren't notes: pasted images and Recently deleted (and anything hidden). */
+const skipDir = (rel: string): boolean => rel === 'images' || rel.split('/').some((s) => s.startsWith('.'))
+const noteTitle = (text: string, file: string): string =>
+  text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || basename(file).replace(/\.md$/, '')
 
-export function listNotes(slug: string): NoteMeta[] {
-  const dir = notesDir(slug)
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.md'))
-    .map((f) => {
-      const p = join(dir, f)
+function walkNotes(slug: string, rel: string, notes: NoteMeta[], folders: string[]): void {
+  for (const e of readdirSync(rel ? notePath(slug, rel) : notesDir(slug), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name
+    if (e.isDirectory()) {
+      if (skipDir(r)) continue
+      folders.push(r)
+      walkNotes(slug, r, notes, folders)
+    } else if (e.name.endsWith('.md')) {
+      const p = notePath(slug, r)
       const st = statSync(p)
-      const first = readFileSync(p, 'utf8').split('\n').find((l) => l.trim())
-      return { name: f, title: first?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || f.replace(/\.md$/, ''), updated: st.mtime.toISOString(), size: st.size }
-    })
-    .sort((a, b) => b.updated.localeCompare(a.updated))
+      const born = st.birthtimeMs > 0 ? st.birthtime : st.mtime
+      notes.push({ name: r, title: noteTitle(readFileSync(p, 'utf8'), r), updated: st.mtime.toISOString(), created: born.toISOString(), size: st.size })
+    }
+  }
 }
 
-export const readNote = (slug: string, name: string): string => readFileSync(join(notesDir(slug), safeName(name)), 'utf8')
+export function listNotes(slug: string): NoteMeta[] {
+  if (!existsSync(notesDir(slug))) return []
+  const notes: NoteMeta[] = []
+  walkNotes(slug, '', notes, [])
+  return notes.sort((a, b) => b.updated.localeCompare(a.updated))
+}
+
+/** P5.1 · every folder in notes\ (empty ones too), e.g. ["methods", "methods/sparse"]. */
+export function listNoteFolders(slug: string): string[] {
+  if (!existsSync(notesDir(slug))) return []
+  const folders: string[] = []
+  walkNotes(slug, '', [], folders)
+  return folders.sort()
+}
+
+export const readNote = (slug: string, name: string): string => readFileSync(notePath(slug, name), 'utf8')
 
 export function writeNote(slug: string, name: string, text: string): void {
-  mkdirSync(notesDir(slug), { recursive: true })
-  const p = join(notesDir(slug), safeName(name))
+  const p = notePath(slug, name)
+  mkdirSync(dirname(p), { recursive: true })
   const tmp = p + '.tmp'
   writeFileSync(tmp, text)
   renameSync(tmp, p)
 }
 
-export function createNote(slug: string, title: string, body = ''): string {
-  let name = `${slugify(title) || 'note'}.md`
-  let i = 2
-  while (existsSync(join(notesDir(slug), name))) name = `${slugify(title)}-${i++}.md`
+/** A free name for `file` (a basename) in `folder`: file, then stem-2, stem-3… */
+function freeNoteName(slug: string, folder: string, file: string): string {
+  const stem = file.replace(/\.md$/, '')
+  const at = (f: string): string => (folder ? `${folder}/${f}` : f)
+  let name = at(file)
+  for (let i = 2; existsSync(notePath(slug, name)); i++) name = at(`${stem}-${i}.md`)
+  return name
+}
+
+/** Creates a note (in `folder` of notes\, or at the top); returns its name. */
+export function createNote(slug: string, title: string, body = '', folder = ''): string {
+  const name = freeNoteName(slug, safeRel(folder), `${slugify(title) || 'note'}.md`)
   writeNote(slug, name, `# ${title}\n\n${body}`)
   return name
 }
+
+// P5.1 · folders: real folders in notes\ (so VS Code and Obsidian see the same tree). Wiki-links go by title, so moving a
+// note never breaks them; pictures are written as images/… and resolved from notes\, so they keep working too.
+
+export function createNoteFolder(slug: string, parent: string, name: string): string {
+  const base = safeName(name) || 'New folder'
+  const at = (n: string): string => safeRel(parent ? `${parent}/${n}` : n)
+  let rel = at(base)
+  for (let i = 2; existsSync(notePath(slug, rel)) || skipDir(rel); i++) rel = at(`${base} ${i}`)
+  mkdirSync(notePath(slug, rel), { recursive: true })
+  return rel
+}
+
+/** Moves (or renames) a folder to `to`; returns where it ended up. Its custom order goes with it. */
+export function moveNoteFolder(slug: string, from: string, to: string): string {
+  from = safeRel(from)
+  to = safeRel(to)
+  if (!from || !to || to === from || to.startsWith(`${from}/`) || skipDir(to)) return from
+  if (existsSync(notePath(slug, to))) throw new Error(`A folder called “${basename(to)}” is already there`)
+  mkdirSync(dirname(notePath(slug, to)), { recursive: true })
+  renameSync(notePath(slug, from), notePath(slug, to))
+  const o = noteOrder(slug)
+  const next: Record<string, string[]> = {}
+  for (const [k, v] of Object.entries(o)) next[k === from ? to : k.startsWith(`${from}/`) ? to + k.slice(from.length) : k] = v
+  next[parentOf(from)] = (next[parentOf(from)] ?? []).filter((e) => e !== `${basename(from)}/`)
+  saveNoteOrder(slug, next)
+  return to
+}
+
+/** Deletes a folder: its notes go to Recently deleted (and come back into it when restored). */
+export function deleteNoteFolder(slug: string, folder: string): void {
+  folder = safeRel(folder)
+  if (!folder || skipDir(folder)) return
+  for (const n of listNotes(slug)) if (n.name.startsWith(`${folder}/`)) deleteNote(slug, n.name)
+  rmSync(notePath(slug, folder), { recursive: true, force: true })
+}
+
+/** Moves a note into `folder` ('' = the top); returns its new name. */
+export function moveNote(slug: string, name: string, folder: string): string {
+  name = safeRel(name)
+  folder = safeRel(folder)
+  if (parentOf(name) === folder) return name
+  const to = freeNoteName(slug, folder, basename(name))
+  mkdirSync(dirname(notePath(slug, to)), { recursive: true })
+  renameSync(notePath(slug, name), notePath(slug, to))
+  return to
+}
+
+// P5.1 · custom order (Sort by › Custom): notes\.order.json, per folder ('' = the top), the entries in the order they
+// were dragged into: a note's file name, or a folder's name with a trailing '/'. Entries not in it come first, newest
+// first, so a new note shows at the top.
+const orderPath = (slug: string): string => join(notesDir(slug), '.order.json')
+export const noteOrder = (slug: string): Record<string, string[]> => readJson<Record<string, string[]>>(orderPath(slug), {})
+export function saveNoteOrder(slug: string, o: Record<string, string[]>): void {
+  mkdirSync(notesDir(slug), { recursive: true })
+  writeJsonAtomic(orderPath(slug), Object.fromEntries(Object.entries(o).filter(([, v]) => v.length)))
+}
+export const setNoteOrder = (slug: string, folder: string, entries: string[]): void => saveNoteOrder(slug, { ...noteOrder(slug), [safeRel(folder)]: entries })
 
 /** P5.2 · a pasted or dropped image, saved in notes\images\; returns the path to write in the note (relative to it). */
 export function saveNoteImage(slug: string, bytes: Uint8Array, ext: string): string {
@@ -342,9 +434,12 @@ const trashDir = (slug: string): string => join(notesDir(slug), '.trash')
 const TRASH_MS = 30 * 24 * 3600 * 1000
 const TRASHED = /^(\d{10,})__(.+\.md)$/
 
+// A note from a folder keeps its folder in the trash name ("methods%2Fsparse.md"), so Restore puts it back there.
+const trashedName = (enc: string): string => safeRel(enc.replace(/%2F/gi, '/'))
+
 export function deleteNote(slug: string, name: string): void {
   mkdirSync(trashDir(slug), { recursive: true })
-  renameSync(join(notesDir(slug), safeName(name)), join(trashDir(slug), `${Date.now()}__${safeName(name)}`))
+  renameSync(notePath(slug, name), join(trashDir(slug), `${Date.now()}__${safeRel(name).replace(/\//g, '%2F')}`))
 }
 
 export function listTrash(slug: string): TrashedNote[] {
@@ -360,11 +455,10 @@ export function listTrash(slug: string): TrashedNote[] {
       unlinkSync(p) // older than 30 days: gone for good
       continue
     }
-    const first = readFileSync(p, 'utf8').split('\n').find((l) => l.trim())
     out.push({
       id: f,
-      name: m[2],
-      title: first?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').trim() || m[2].replace(/\.md$/, ''),
+      name: trashedName(m[2]),
+      title: noteTitle(readFileSync(p, 'utf8'), trashedName(m[2])),
       deleted: new Date(deleted).toISOString(),
       expires: new Date(deleted + TRASH_MS).toISOString(),
       size: statSync(p).size
@@ -379,10 +473,12 @@ export const readTrashed = (slug: string, id: string): string => readFileSync(jo
 export function restoreNote(slug: string, id: string): string {
   const m = TRASHED.exec(basename(id))
   if (!m) throw new Error('Not a deleted note')
-  const stem = m[2].replace(/\.md$/, '')
-  let name = m[2]
-  for (let i = 1; existsSync(join(notesDir(slug), name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}.md`
-  renameSync(join(trashDir(slug), basename(id)), join(notesDir(slug), name))
+  const orig = trashedName(m[2])
+  const stem = orig.replace(/\.md$/, '')
+  let name = orig
+  for (let i = 1; existsSync(notePath(slug, name)); i++) name = `${stem}-restored${i > 1 ? `-${i}` : ''}.md`
+  mkdirSync(dirname(notePath(slug, name)), { recursive: true }) // its folder, made again if it was deleted
+  renameSync(join(trashDir(slug), basename(id)), notePath(slug, name))
   return name
 }
 
@@ -615,6 +711,8 @@ export function projectData(): ProjectData {
     shelf: shelf(project.slug),
     map: mapState(project.slug),
     notes: listNotes(project.slug),
+    noteFolders: listNoteFolders(project.slug),
+    noteOrder: noteOrder(project.slug),
     outputs: listOutputs(project.slug),
     tickets: listTickets(project.slug),
     allItems: all,
