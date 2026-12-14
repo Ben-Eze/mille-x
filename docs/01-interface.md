@@ -529,10 +529,12 @@ P3
 │                    P4.9 row: "← X · link" (a page followed from item X) or "← search “…”" (a result of a search):
 │                    what Save will link it to · × saves it unlinked. An address you type, or a new tab, starts unlinked
 ├─ P3.4 Download catch (as P2)
-└─ P3.5 Video mode (YouTube)
-    player + transcript (follows playback) · [Clip moment] → pinned clipboard-history row with timestamped link (&t=…s) + lines
-    [Note at time] N → note anchored to the time; clicking seeks · clips/chapters as marks on the progress bar
-    J/K/L, speed · cite as web/video entry (channel, year, title, URL)
+├─ P3.5 Video mode (YouTube)
+│   player + transcript (follows playback) · [Clip moment] → pinned clipboard-history row with timestamped link (&t=…s) + lines
+│   [Note at time] N → note anchored to the time; clicking seeks · clips/chapters as marks on the progress bar
+│   J/K/L, speed · cite as web/video entry (channel, year, title, URL)
+└─ P3.6 Keep the centre: when a page changes size for any reason (zoom, window, layout, split, focus mode) the
+                  point in the middle of what you were reading stays in the middle
 ```
 Persistent browser profile keeps sign-ins (university SSO, Overleaf, LinkedIn) so paywalled PDFs download normally.
 

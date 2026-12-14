@@ -143,6 +143,78 @@ export function zoomView(id: string, dir: 'in' | 'out' | 'reset'): void {
   sendFor(id, 'view:state', state(id, v))
 }
 
+// P3.6 · when a page's size changes for any reason (zoom, the window, the layout, a split) the point at the middle of
+// what you were reading stays in the middle. The page's own scroll anchoring keeps the top; this keeps the centre.
+// Runs in an isolated world, so the page can't see or break it.
+const CENTRE_JS = `(() => {
+  if (window.__mxCentre) return; window.__mxCentre = 1;
+  let anchor = null, locked = 0, queued = false, unlock = 0;
+  const pinned = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return true } return false };
+  const scrolls = (e) => { const o = getComputedStyle(e).overflowY; return (o === 'auto' || o === 'scroll' || o === 'overlay') && e.scrollHeight > e.clientHeight + 1 };
+  const scrollerOf = (el) => { for (let e = el; e && e.nodeType === 1 && e !== document.body && e !== document.documentElement; e = e.parentElement) if (scrolls(e)) return e; return null };
+  // the middle of a scroller's visible box (the window's when it is the page that scrolls)
+  const middle = (sc) => { if (!sc) return [innerWidth / 2, innerHeight / 2]; const r = sc.getBoundingClientRect(); return [Math.max(0, r.left) / 2 + Math.min(innerWidth, r.right) / 2, Math.max(0, r.top) / 2 + Math.min(innerHeight, r.bottom) / 2] };
+  const boxOf = (a) => {
+    if (a.node) {
+      if (!a.node.isConnected) return null;
+      const r = document.createRange(), n = a.node.length;
+      r.setStart(a.node, Math.min(a.off, Math.max(0, n - 1))); r.setEnd(a.node, Math.min(n, Math.max(1, a.off + 1)));
+      const b = r.getBoundingClientRect();
+      return b.height ? b : null;
+    }
+    if (!a.el.isConnected) return null;
+    const b = a.el.getBoundingClientRect();
+    return b.height ? b : null;
+  };
+  const pick = () => {
+    queued = false;
+    if (locked || document.hidden || !innerHeight) return;
+    let [x, y] = [innerWidth / 2, innerHeight / 2];
+    const top = document.elementFromPoint(x, y);
+    const sc = top && scrollerOf(top);
+    if (sc) [x, y] = middle(sc);
+    let a = null;
+    const c = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+    if (c && c.startContainer.nodeType === 3 && !pinned(c.startContainer.parentElement)) {
+      a = { node: c.startContainer, off: c.startOffset };
+      const b = boxOf(a);
+      if (!b || Math.abs(b.top + b.height / 2 - y) > b.height * 2 + 24) a = null;
+    }
+    if (!a) {
+      const el = document.elementsFromPoint(x, y).find((e) => e !== document.documentElement && e !== document.body && !pinned(e));
+      if (el) a = { el };
+    }
+    if (!a) { anchor = null; return }
+    const b = boxOf(a);
+    if (!b) { anchor = null; return }
+    a.fy = (y - b.top) / b.height; a.fx = b.width ? (x - b.left) / b.width : 0.5; a.sc = sc;
+    anchor = a;
+  };
+  const later = () => { if (!queued) { queued = true; setTimeout(pick, 60) } };
+  const fix = () => {
+    const a = anchor;
+    if (!a) return;
+    const b = boxOf(a);
+    if (!b) return;
+    const sc = a.sc && a.sc.isConnected ? a.sc : null;
+    const [x, y] = middle(sc);
+    const dx = b.left + a.fx * b.width - x, dy = b.top + a.fy * b.height - y;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    (sc || window).scrollBy({ left: Math.round(dx), top: Math.round(dy), behavior: 'instant' });
+  };
+  addEventListener('resize', () => {
+    // keep the same point through a whole drag or zoom; look for a new one once it settles
+    locked = 1;
+    fix(); setTimeout(fix, 16); setTimeout(fix, 120);
+    clearTimeout(unlock);
+    unlock = setTimeout(() => { fix(); locked = 0; later() }, 400);
+  });
+  addEventListener('scroll', later, { capture: true, passive: true });
+  addEventListener('load', later);
+  document.addEventListener('visibilitychange', later);
+  later();
+})()`
+
 export interface ViewOpts {
   /** 'editor': the page keeps almost every key (VS Code); only pane switching, F11 and capture go to mille-X */
   keys?: 'app' | 'editor'
@@ -174,6 +246,7 @@ function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWin
   })
   wc.on('zoom-changed', (_e, dir) => zoomView(id, dir))
   wc.on('did-navigate-in-page', push)
+  if (opts.keys !== 'editor') wc.on('dom-ready', () => wc.executeJavaScriptInIsolatedWorld(1012, [{ code: CENTRE_JS }]).catch(() => {}))
   wc.on('did-fail-load', (_e, code, desc, failedUrl) => code !== -3 && log('warn', 'P3', `${failedUrl}: ${desc}`))
   // Links that open a new window become a new tab "opened from" this one (the trail rule).
   wc.setWindowOpenHandler(({ url: target }) => {
