@@ -19,7 +19,7 @@ import { storedToAbs } from '@shared/paths'
 import { NoteMenus } from './NoteMenus'
 import { NoteList, parentOf } from './NoteList'
 import { FileView, LinkMenu } from './NoteFile'
-import type { NoteKind } from '@shared/noteFiles'
+import { subNotesOf, type NoteKind } from '@shared/noteFiles'
 import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
@@ -189,6 +189,8 @@ export function Notes(): ReactNode {
     onCtx(() => [
       { icon: 'copy', label: 'Copy', run: () => copyNote(n) },
       { icon: 'newnote', label: 'Duplicate', run: () => void duplicate(n) },
+      // P5.1: a page's sub-notes are in the folder of its name ("plan.md" → "plan/"); create() opens the new one
+      ...(subNotesOf(n.name) ? [{ icon: 'newnote' as const, label: 'New sub-note', run: () => void create('Untitled note', '', subNotesOf(n.name)!) }] : []),
       { icon: 'sidepanel', label: 'Open beside', hint: 'Shift+click', run: () => beside(n) },
       { icon: 'bin', label: 'Delete', danger: true, run: () => void remove(n) }
     ], 'P5.1')

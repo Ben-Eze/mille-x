@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildWeb, centreOn, fitView, labelLevel, zoomAt } from '../src/shared/web.ts'
+import { buildWeb, centreOn, fitView, labelLevel, noteLinks, urlKey, zoomAt } from '../src/shared/web.ts'
 import type { Item, TrailEvent } from '../src/shared/types.ts'
 
 const item = (id: string, type: Item['type'] = 'paper'): Item => ({ id, type, title: id, authors: [], status: 'unread', added: '2026-12-01T00:00:00Z', tags: [] })
@@ -56,3 +56,24 @@ assert.deepEqual(centreOn({ x: 10, y: 10 }, 200, 100, 2), { k: 2, x: 80, y: 30 }
 assert.deepEqual([labelLevel(1), labelLevel(0.5), labelLevel(0.2)], ['full', 'short', 'icon'])
 
 console.log('web: all passed')
+
+// P5.1 · notes in the web: what they link to (papers, web pages, other notes) and their sub-notes
+{
+  const l = noteLinks('See @lam2023 and [it](cite:keisler2022#page=4), not me@mail2023.com.\nhttps://www.youtube.com/watch?v=PD1v5PCJs_o, and (https://x.org/a_(b)).\n[[Sparse obs]] [[l96.py]] [[Plan|the plan]] [[Sparse obs]]')
+  assert.deepEqual(l.keys, ['lam2023', 'keisler2022'])
+  assert.deepEqual(l.urls, ['https://www.youtube.com/watch?v=PD1v5PCJs_o', 'https://x.org/a_(b)'])
+  assert.deepEqual(l.titles, ['Sparse obs', 'Plan'])
+  assert.equal(urlKey('https://www.Example.org/page/#top'), urlKey('http://example.org/page'))
+  assert.notEqual(urlKey('https://youtube.com/watch?v=1'), urlKey('https://youtube.com/watch?v=2'))
+  const w = buildWeb({
+    items, idx, trails: [], links: [], missing: [], label: (i) => i.title, missingLabel: (r) => r.k,
+    notes: [{ id: 'note:plan.md', title: 'Plan', cites: [], links: ['note:other.md'] }, { id: 'note:plan/step.md', title: 'Step', cites: ['w'], parent: 'note:plan.md', links: ['note:plan.md'] }, { id: 'note:other.md', title: 'Other', cites: [] }]
+  })
+  const k = (a: string, b: string): string | undefined => w.edges.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))?.kind
+  assert.equal(k('note:plan.md', 'note:plan/step.md'), 'page', 'a page and its sub-note (beats the link between them)')
+  assert.equal(w.edges.find((x) => x.kind === 'page')!.a, 'note:plan.md', 'from the page')
+  assert.equal(k('note:plan.md', 'note:other.md'), 'note', 'a note linking another')
+  assert.equal(k('note:plan/step.md', 'w'), 'note')
+}
+console.log('web notes: ok')
+

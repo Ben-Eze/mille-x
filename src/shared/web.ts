@@ -18,7 +18,7 @@ export interface WebNode {
   miss?: Missing<unknown>
 }
 
-export type EdgeKind = 'cites' | 'followed' | 'yours' | 'note' | 'missing'
+export type EdgeKind = 'cites' | 'followed' | 'yours' | 'page' | 'note' | 'missing'
 
 export interface WebEdge {
   a: string
@@ -34,7 +34,8 @@ export interface WebInput<R> {
   trails: TrailEvent[]
   /** map.json links you drew: [a, b, kind] */
   links: [string, string, string?][]
-  notes: { id: string; title: string; cites: string[] }[]
+  /** cites: the items it links to (ids); links: the notes it links to (ids); parent: the page it's a sub-note of (P5.1) */
+  notes: { id: string; title: string; cites: string[]; links?: string[]; parent?: string }[]
   missing: Missing<R>[]
   label: (it: Item) => string
   missingLabel: (r: R) => string
@@ -45,7 +46,7 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
   const ids = new Set(w.items.map((i) => i.id))
   const citedBy = new Map<string, number>()
   const edges = new Map<string, WebEdge>()
-  const rank: Record<EdgeKind, number> = { yours: 4, followed: 3, cites: 2, note: 1, missing: 0 }
+  const rank: Record<EdgeKind, number> = { yours: 5, followed: 4, cites: 3, page: 2, note: 1, missing: 0 }
   const add = (a: string, b: string, kind: EdgeKind): void => {
     if (a === b) return
     const k = a < b ? `${a}|${b}` : `${b}|${a}`
@@ -70,6 +71,8 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
     const cites = n.cites.filter((c) => ids.has(c))
     nodes.push({ id: n.id, kind: 'note', label: n.title, citedBy: 0 })
     for (const c of cites) add(n.id, c, 'note')
+    for (const l of n.links ?? []) add(n.id, l, 'note')
+    if (n.parent) add(n.parent, n.id, 'page')
   }
   w.missing.forEach((m, i) => {
     const id = `missing:${i}`
@@ -82,6 +85,20 @@ export function buildWeb<R>(w: WebInput<R>): { nodes: WebNode[]; edges: WebEdge[
   const shown = new Set(nodes.map((n) => n.id))
   return { nodes, edges: [...edges.values()].filter((e) => shown.has(e.a) && shown.has(e.b)) }
 }
+
+/** What a note links to, as written in it: papers by citation key (@lam2023, [quote](cite:lam2023#page=4)), web
+ *  pages by address (a link or a bare URL), other notes by title ([[Sparse obs]]; not [[l96.py]], a file's card). */
+export function noteLinks(text: string): { keys: string[]; urls: string[]; titles: string[] } {
+  const uniq = (a: string[]): string[] => [...new Set(a)]
+  const keys = [...text.matchAll(/(?<![\w@])@([a-z][\w-]*\d{2,4}[\w-]*)/gi), ...text.matchAll(/\]\(cite:([a-z][\w:.-]*\w)(?:#[^)]*)?\)/gi)].map((m) => m[1])
+  const urls = [...text.matchAll(/https?:\/\/[^\s<>()[\]"'`]+(?:\([^\s<>()]*\)[^\s<>()[\]"'`]*)*/gi)].map((m) => m[0].replace(/[.,;:!?]+$/, ''))
+  const titles = [...text.matchAll(/\[\[([^\]\n]{1,200})\]\]/g)].map((m) => m[1].split('|')[0].trim()).filter((t) => t && !/\.[a-z][a-z0-9]{0,5}$/i.test(t))
+  return { keys: uniq(keys), urls: uniq(urls), titles: uniq(titles) }
+}
+
+/** A web address as the same page: no scheme, www., #part or trailing slash; case ignored. */
+export const urlKey = (u: string): string =>
+  u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/#.*$/, '').replace(/\/+(\?|$)/, '$1')
 
 // ------------------------------------------------------------------ the view (pan and zoom)
 

@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep 
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_RESEARCH, type ActivitySpan, type Annotations, type Clip, type Item, type MapState, type NoteMeta, type OutputMeta, type Project, type ProjectData, type ResearchSettings, type Theme, type TrailEvent, type TrashedNote, type TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
-import { fileTitle, isLink, kindOf, LINK, renamed, splitName } from '@shared/noteFiles'
+import { fileTitle, isLink, kindOf, LINK, renamed, splitName, subNotesOf } from '@shared/noteFiles'
 import { isAbs, storedToAbs, toPortable } from '@shared/paths'
 import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
 import { isFollow } from '@shared/journeys'
@@ -526,14 +526,23 @@ export function deleteNoteFolder(slug: string, folder: string): void {
   rmSync(notePath(slug, folder), { recursive: true, force: true })
 }
 
-/** Moves a note into `folder` ('' = the top); returns its new name. */
+/** Moves a note into `folder` ('' = the top); returns its new name. A page (a note with sub-notes: its folder of the
+ *  same name beside it, P5.1) takes them with it; it can't go into its own sub-notes. */
 export function moveNote(slug: string, name: string, folder: string): string {
   name = safeRel(name)
   folder = safeRel(folder)
-  if (parentOf(name) === folder) return name
-  const to = freeNoteName(slug, folder, basename(name))
+  const sub = subNotesOf(name)
+  const hasSub = !!sub && existsSync(notePath(slug, sub))
+  if (parentOf(name) === folder || (sub && (folder === sub || folder.startsWith(`${sub}/`)))) return name
+  // a name free for the note and, for a page, for its folder too
+  let to = freeNoteName(slug, folder, basename(name))
+  if (hasSub) {
+    const [stem, ext] = splitName(basename(name))
+    for (let i = 2; existsSync(notePath(slug, subNotesOf(to)!)) || existsSync(notePath(slug, to)); i++) to = folder ? `${folder}/${stem}-${i}${ext}` : `${stem}-${i}${ext}`
+  }
   mkdirSync(dirname(notePath(slug, to)), { recursive: true })
   renameSync(notePath(slug, name), notePath(slug, to))
+  if (hasSub) moveNoteFolder(slug, sub!, subNotesOf(to)!)
   return to
 }
 
