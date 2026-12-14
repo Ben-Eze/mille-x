@@ -1,5 +1,7 @@
 // Host for a native WebContentsView: keeps the view glued to this element's rectangle, and hides it while any
 // overlay, menu or drag layer is open (native views always draw above the page, so they would cover them).
+// FM.4: the Alt notch is always on top too: a page it overlaps steps aside (moved off-screen at the same size, so it
+// neither reflows nor loses keyboard focus) and a snapshot taken as Alt went down stands in for it meanwhile.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import type { ViewState } from '@shared/types'
@@ -47,6 +49,22 @@ export function WebView({ id, url, onState, style, opts }: { id: string; url: st
   const ref = useRef<HTMLDivElement>(null)
   const covered = useCovered((s) => s.covered)
   const [ready, setReady] = useState(false)
+  // FM.4: the page as it looked when Alt went down, drawn under the view (seen only while the view steps aside)
+  const [shot, setShot] = useState<string | null>(null)
+  const notched = useRef(false)
+  useEffect(() => {
+    let clear = 0
+    const onHold = (e: Event): void => {
+      clearTimeout(clear)
+      if ((e as CustomEvent<boolean>).detail) void window.millex?.invoke<string | null>('view:capture', id, true).then((img) => img && setShot(img))
+      else clear = window.setTimeout(() => !notched.current && setShot(null), 1000) // let go: free it once the page is back
+    }
+    window.addEventListener('millex:alt-hold', onHold)
+    return () => {
+      clearTimeout(clear)
+      window.removeEventListener('millex:alt-hold', onHold)
+    }
+  }, [id])
 
   useEffect(() => {
     installCoverWatch()
@@ -75,10 +93,14 @@ export function WebView({ id, url, onState, style, opts }: { id: string; url: st
       if (el) {
         const r = el.getBoundingClientRect()
         const vis = !covered && r.width > 2 && r.height > 2 && el.offsetParent !== null
-        const key = vis ? `${r.x},${r.y},${r.width},${r.height}` : 'hidden'
+        // FM.4: under the Alt notch? Then off-screen, same size (no reflow; keyboard focus stays in the page)
+        const n = vis ? document.querySelector('.alt-notch')?.getBoundingClientRect() : undefined
+        notched.current = !!n && n.right > r.left && n.left < r.right && n.bottom > r.top && n.top < r.bottom
+        const x = notched.current ? -20000 - r.width : r.x
+        const key = vis ? `${x},${r.y},${r.width},${r.height}` : 'hidden'
         if (key !== last) {
           last = key
-          sendBounds(id, vis ? { x: r.x, y: r.y, width: r.width, height: r.height } : null)
+          sendBounds(id, vis ? { x, y: r.y, width: r.width, height: r.height } : null)
         }
       }
       raf = requestAnimationFrame(tick)
@@ -98,6 +120,7 @@ export function WebView({ id, url, onState, style, opts }: { id: string; url: st
   return (
     <div ref={ref} style={{ flex: 1, minHeight: 0, background: opts?.background ?? '#fff', position: 'relative', ...style }}>
       {!window.millex && <div className="muted" style={{ padding: 20 }}>Web pages open in the desktop app.</div>}
+      {shot && <img src={shot} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />}
       {covered && <div style={{ position: 'absolute', inset: 0, background: '#e9eaec', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', fontSize: 12 }}>page hidden while a menu is open</div>}
     </div>
   )
