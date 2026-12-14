@@ -719,6 +719,9 @@ body.tc-dragging, body.tc-dragging * { cursor: grabbing !important; }
 .tb .editing { box-shadow: inset 0 0 0 2px var(--accent); background: var(--bg); }
 .tb-ed .cm-editor { background: transparent; }
 .tb-ed .cm-line { text-align: inherit; }
+/* P5.15 · the cell's caret: the note's editor draws its own cursor and hides the browser's (caret-color: transparent
+   !important on its .cm-content and .cm-line), which also reaches the cell's editor inside it; show it again there */
+.cm-editor .tb-ed .cm-content, .cm-editor .tb-ed .cm-line { caret-color: var(--accent) !important; }
 .tb .sc-chip { vertical-align: 0; }
 .tb-link { color: var(--blue); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); cursor: text; }
 .tb-link.ref { color: var(--purple); }
