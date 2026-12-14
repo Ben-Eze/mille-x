@@ -4,6 +4,8 @@ import { create } from 'zustand'
 import type { Item, TrailHow, TrailWhy } from '@shared/types'
 import { useStore } from './store'
 import { api, itemById, paneFor, useData } from './data'
+import { useTabs } from './browser'
+import { urlKey } from '@shared/web'
 
 export interface OpenOptions {
   beside?: boolean
@@ -64,8 +66,22 @@ export function recordOpen(it: Item, o: Pick<OpenOptions, 'from' | 'how' | 'why'
   if (window.millex) void api('trail:add', o.from ? { item: it.id, from: o.from, how: o.how ?? 'link', why: o.why } : { item: it.id, how: o.how === 'start' ? 'start' : 'open' })
 }
 
-/** Open a URL in a browser tab (the Browser pane listens for this). */
+/** Open a URL in a browser tab: the item's tab (or one already on that page) if there is one, else a new tab, made
+ *  the one the Browser you're using shows. Done here, not by the Browser pane, so it's the right tab even when the
+ *  Browser wasn't on screen (it used to come up on the tab it showed last). */
 export function openUrl(url: string, o: { from?: string; itemId?: string; newTab?: boolean } = {}): void {
-  window.dispatchEvent(new CustomEvent('millex:browser-open', { detail: { url, ...o } }))
-  useStore.getState().openPane('browser')
+  const tabs = useTabs.getState()
+  const same = o.newTab ? undefined : (o.itemId ? tabs.tabs.find((t) => t.itemId === o.itemId) : undefined) ?? tabs.tabs.find((t) => urlKey(t.url) === urlKey(url))
+  const id =
+    same?.id ??
+    tabs.open(url, {
+      from: o.from,
+      fromUrl: o.from ? itemById(o.from)?.url : undefined,
+      itemId: o.itemId,
+      opener: o.from ? tabs.tabs.find((t) => t.itemId === o.from)?.id : undefined
+    })
+  tabs.activate(id)
+  const s = useStore.getState()
+  s.setPane('browser', { tabId: id })
+  s.openPane('browser')
 }

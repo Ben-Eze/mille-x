@@ -84,7 +84,8 @@ export function Browser(): ReactNode {
   }, [tabs, st.groupBy])
   const group = groups.find((g) => g.tabs.some((t) => t.id === tab?.id)) ?? groups[0]
 
-  // Events from main: new-window links become tabs opened from this tab; downloads; requests from other panes.
+  // Events from main: new-window links become tabs opened from this tab; downloads. (Other panes open pages with
+  // openUrl, state/open.ts.)
   useEffect(() => {
     const offOpen = window.millex?.on<{ from: string; url: string }>('view:open', ({ from, url }) => {
       // Links that open a new window: the copy showing the source tab handles it.
@@ -95,19 +96,9 @@ export function Browser(): ReactNode {
       open(url, { opener: from, from: srcItem?.id ?? src?.from, fromUrl: src?.url, search: src?.search })
     })
     const offDl = window.millex?.on<DownloadEvent>('download:done', (e) => resolveCopy('browser') === me && setDl(e))
-    const onOpen = (e: Event): void => {
-      if (resolveCopy('browser') !== me) return // only the Browser copy you're using opens it
-      const d = (e as CustomEvent<{ url: string; from?: string; itemId?: string }>).detail
-      const cur = useTabs.getState()
-      const existing = cur.tabs.find((t) => t.url === d.url)
-      if (existing) activate(existing.id)
-      else open(d.url, { from: d.from, fromUrl: d.from ? itemById(d.from)?.url : undefined, itemId: d.itemId, opener: d.from ? cur.tabs.find((t) => t.itemId === d.from)?.id : undefined })
-    }
-    window.addEventListener('millex:browser-open', onOpen)
     return () => {
       offOpen?.()
       offDl?.()
-      window.removeEventListener('millex:browser-open', onOpen)
     }
   }, [])
 
