@@ -614,6 +614,10 @@ P5
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 ├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
+│   └─ caption: a picture on a line of only pictures shows its alt text under it as "Figure n. …" (pandoc's figure
+│      caption, numbered down the note like tables; maths and links work in it). Hover › caption button adds one; click
+│      a caption to change it (Enter / leave keeps, Esc doesn't, empty removes). Alt text that's only a stand-in
+│      ("image", the file's own name) isn't a caption. Preview shows them the same way.
 ├─ P5.9 Links: [name](url) shown as the name; link box (toolbar 🔗, Ctrl+Alt+K, right-click › Link); paste URL on text
 ├─ P5.11 Quotes    Ctrl+V of a passage copied (Ctrl+C, every time; Ctrl+⇧+C also pins it) from a paper's pages → a reference
 │                  card, `> passage [@key, p. 7]` on its own line (PDF line breaks and hyphens joined); the citation
