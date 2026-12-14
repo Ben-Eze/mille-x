@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Item, Status } from '@shared/types'
 import { missingAll } from '@shared/around'
-import { buildWeb, kindOf, type NodeKind } from '@shared/web'
+import { buildWeb, kindOf, noteLinks, urlKey, type NodeKind } from '@shared/web'
+import { pageOf } from '@shared/noteFiles'
 import { usePaneCtx } from '../PaneFrame'
 import { useStore } from '@/state/store'
 import { api, shortLabel, useData } from '@/state/data'
@@ -50,21 +51,34 @@ export function WebView(): ReactNode {
     }
   }, [kinds])
 
+  // read again when a note is added, moved or edited (its links may have changed)
+  const notesSig = data?.notes.map((n) => `${n.name}@${n.updated}`).join('|')
   useEffect(() => {
     if (!window.millex || !data || lens !== 'everything' || !kinds.note) return
     api<{ name: string; title: string; kind: string; text: string }[]>('notes:all').then((a) => setNoteText(a.filter((n) => n.kind === 'note'))) // P5.16: notes, not the files beside them
-  }, [data?.notes.length, lens, kinds.note])
+  }, [notesSig, lens, kinds.note])
 
   const web = useMemo(() => {
     if (!data || lens !== 'everything') return { nodes: [], edges: [] }
     const items = data.items.filter((i) => status[i.status] && kinds[kindOf(i.type)])
     const dismissed = new Set(data.map.dismissed)
+    // P5.1: a note links to what it cites, the web pages it links, the notes it [[links]]; a sub-note to its page
+    const byKey = new Map(data.allItems.filter((i) => i.key).map((i) => [i.key!.toLowerCase(), i.id]))
+    const byUrl = new Map(data.allItems.filter((i) => i.url).map((i) => [urlKey(i.url!), i.id]))
+    const byTitle = new Map(noteText.map((n) => [n.title.trim().toLowerCase(), `note:${n.name}`]))
+    const names = new Set(noteText.map((n) => n.name))
     const notes = kinds.note
-      ? noteText.map((n) => ({
-          id: `note:${n.name}`,
-          title: n.title.slice(0, 40),
-          cites: [...n.text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => data.allItems.find((i) => i.key === m[1])?.id).filter((x): x is string => !!x)
-        }))
+      ? noteText.map((n) => {
+          const l = noteLinks(n.text)
+          const page = pageOf(n.name, (x) => names.has(x))
+          return {
+            id: `note:${n.name}`,
+            title: n.title.slice(0, 40),
+            cites: [...l.keys.map((k) => byKey.get(k.toLowerCase())), ...l.urls.map((u) => byUrl.get(urlKey(u)))].filter((x): x is string => !!x),
+            links: l.titles.map((t) => byTitle.get(t.toLowerCase())).filter((x): x is string => !!x && x !== `note:${n.name}`),
+            parent: page ? `note:${page}` : undefined
+          }
+        })
       : []
     return buildWeb({
       items,

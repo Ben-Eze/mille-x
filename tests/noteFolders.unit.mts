@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRootFolders, initConfig, writeConfig } from '../src/main/config.ts'
+import { pageOf, subNotesOf } from '../src/shared/noteFiles.ts'
 import { createNote, createNoteFolder, deleteNote, deleteNoteFolder, listNoteFolders, listNotes, listTrash, moveNote, moveNoteFolder, noteOrder, readNote, restoreNote, safeRel, setNoteOrder, writeNote } from '../src/main/data.ts'
 
 const base = mkdtempSync(join(tmpdir(), 'mx-notefolders-'))
@@ -64,6 +65,23 @@ try {
   assert.equal(restoreNote(slug, id), n)
   assert.match(readFileSync(join(notes, 'methods 2', 'methods', 'sparse-obs.md'), 'utf8'), /body/)
   assert.ok(existsSync(join(notes, '.order.json')))
+
+  // P5.1 · sub-notes: plan.md's are in plan/; moving the page takes them, never into themselves
+  const plan = createNote(slug, 'Plan')
+  const step = createNote(slug, 'Step one', '', subNotesOf(plan)!)
+  assert.equal(step, 'plan/step-one.md')
+  assert.equal(pageOf(step, (x) => listNotes(slug).some((m) => m.name === x)), 'plan.md')
+  assert.equal(pageOf('methods 2/x.md', () => false), null, 'a plain folder is no page')
+  assert.equal(moveNote(slug, plan, 'plan'), plan, 'not into its own sub-notes')
+  createNoteFolder(slug, '', 'archive')
+  assert.equal(moveNote(slug, plan, 'archive'), 'archive/plan.md')
+  assert.ok(existsSync(join(notes, 'archive', 'plan', 'step-one.md')), 'its sub-notes went with it')
+  assert.ok(!existsSync(join(notes, 'plan')))
+  // a folder of that name already there: the page and its folder both get -2
+  createNoteFolder(slug, '', 'plan')
+  assert.equal(moveNote(slug, 'archive/plan.md', ''), 'plan-2.md')
+  assert.ok(existsSync(join(notes, 'plan-2', 'step-one.md')))
+  assert.equal(subNotesOf('x.py'), null)
   console.log('noteFolders: ok')
 } finally {
   rmSync(base, { recursive: true, force: true })

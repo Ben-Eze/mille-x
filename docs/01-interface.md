@@ -432,7 +432,9 @@ P1
 │   Everything  one graph of the whole project (like BibWeb), no sections: every item is a node, its kind shown by
 │               its icon (paper · video · web page · code · note · Missing), its status by the dot (hollow = unread,
 │               saved for later), bigger when more of your papers cite it; lines: cites (grey arrow, from a
-│               reference list) · you followed (amber) · your links (purple) · notes that cite (blue, if shown)
+│               reference list) · you followed (amber) · your links (purple) · notes (blue, if shown): to what a
+│               note links (@key and quotes' papers, web pages by address, [[notes]]) and, thicker, a page to its
+│               sub-notes (P5.1)
 │   layout      a force layout that starts where it last settled (map.json `web.at`), so things stay where you
 │               remember them; a node you drag stays where you drop it (a pin, `web.pins`; right-click › let the
 │               layout place it); [Re-arrange] forgets both
@@ -442,7 +444,8 @@ P1
 │   hover       lights up the node and its neighbours, dims the rest
 │   click       the details panel (P1.2): kind, title, authors, status (set it here), abstract, [Read] [Around],
 │               and what it cites / is cited by / you followed / your links (click one to go to it)
-│               a note: its text as the Notes preview shows it (maths, pictures, quotes) and what it mentions;
+│               a note: its text as the Notes preview shows it (maths, pictures, quotes), what it's part of, its
+│               sub-notes and its links;
 │               [Open] puts it in Notes beside the Web (the panel closes so it isn't covered)
 │   Ctrl+click or double-click  open it · right-click  open, Around, status, let the layout place it
 │   link        drag the knob on a node's right edge to another node: your own link (click it to remove)
@@ -603,6 +606,11 @@ P5
 │   folders     real folders in notes\ (nested; fold/unfold, persisted); right-click › New note here · New folder here ·
 │               Rename · Delete (its notes → Recently deleted, restored back into the folder). New note / folder go
 │               into the folder last clicked (or the open note's); click the empty list → the top level
+│   sub-notes   a note can hold notes, as a wiki page does: its sub-notes are in the folder of its name beside it
+│               (plan.md + plan\), shown under it (fold ▾, "n sub-notes"), that folder not listed on its own (a
+│               folder with no note of its name stays a plain folder). Right-click a note › New sub-note; drag a note
+│               onto the middle of another: it becomes its sub-note (the edges: beside it). Moving a page takes its
+│               sub-notes; deleting one leaves them (their folder, now plain). In the Web: page → sub-note lines
 │   Sort by ▾   Name · Date created · Last edited (default) · Custom; Reverse order (not for Custom). Folders first,
 │               except in Custom. Custom: drag notes and folders to reorder (notes\.order.json, per folder); in any
 │               order, drag onto a folder to move into it, onto the empty list to move to the top

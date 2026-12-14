@@ -12,7 +12,7 @@ import { Menu } from '@/components/ui'
 import { Icon, type IconName } from '@/components/icons'
 import { onCtx, type CtxItem } from '@/components/ContextMenu'
 import { copyNoteCard } from '@/components/noteCards'
-import { CODE_LANGS, fileTitle, kindOf, type NoteKind } from '@shared/noteFiles'
+import { CODE_LANGS, fileTitle, kindOf, subNotesOf, type NoteKind } from '@shared/noteFiles'
 import { dropFor } from './NoteFile'
 
 type St = PaneStates['notes']
@@ -94,9 +94,21 @@ export function NoteList(p: NoteListProps): ReactNode {
   const target = ((f) => (folders.includes(f) ? f : ''))(st.folder ?? parentOf(name)) // where New note / New folder go
   const custom = sort === 'custom'
 
+  // P5.1 · pages: a note whose folder of the same name is beside it ("plan.md" + "plan/") shows its sub-notes under it,
+  // and that folder isn't listed on its own (a folder with no note of its name stays a plain folder)
+  const subOf = new Map<string, string>()
+  {
+    const byLower = new Map(folders.map((f) => [f.toLowerCase(), f]))
+    for (const n of notes) {
+      const sub = n.kind === 'note' ? subNotesOf(n.name) : null
+      const f = sub && byLower.get(sub.toLowerCase())
+      if (f && parentOf(f) === parentOf(n.name)) subOf.set(n.name, f)
+    }
+  }
+  const pageFolders = new Set(subOf.values())
   const children = (folder: string): Entry[] =>
     sorted(
-      [...folders.filter((f) => parentOf(f) === folder && (!kinds || count(f) > 0 || !p.notes.some((n) => n.name.startsWith(`${f}/`)))).map((path): Entry => ({ kind: 'folder', path })), ...notes.filter((n) => parentOf(n.name) === folder).map((note): Entry => ({ kind: 'note', note }))],
+      [...folders.filter((f) => parentOf(f) === folder && !pageFolders.has(f) && (!kinds || count(f) > 0 || !p.notes.some((n) => n.name.startsWith(`${f}/`)))).map((path): Entry => ({ kind: 'folder', path })), ...notes.filter((n) => parentOf(n.name) === folder).map((note): Entry => ({ kind: 'note', note }))],
       sort,
       rev,
       order[folder] ?? []
@@ -189,14 +201,22 @@ export function NoteList(p: NoteListProps): ReactNode {
   // ---------------------------------------------------------------- drag and drop: move into a folder, or reorder
   const mine = (e: DragEvent): boolean => e.dataTransfer.types.includes('text/millex-note-entry') && !!drag.current
   /** can't drop a folder into itself or a folder inside it */
-  const allowed = (dest: string): boolean => drag.current?.kind !== 'folder' || (dest !== drag.current.path && !dest.startsWith(`${drag.current.path}/`))
-  const destOf = (t: Entry | null, where: Where): string => (!t ? '' : where === 'in' && t.kind === 'folder' ? t.path : parentOf(pathOf(t)))
+  const allowed = (dest: string): boolean => {
+    const d = drag.current
+    const own = d?.kind === 'folder' ? d.path : d && subNotesOf(d.note.name) // a page never goes into its own sub-notes
+    return !own || (dest !== own && !dest.toLowerCase().startsWith(`${own.toLowerCase()}/`) && dest.toLowerCase() !== own.toLowerCase())
+  }
+  /** where a drop puts it: into a folder, under a note (its sub-notes), or beside the row */
+  const destOf = (t: Entry | null, where: Where): string =>
+    !t ? '' : where === 'in' && t.kind === 'folder' ? t.path : where === 'in' && t.kind === 'note' && t.note.kind === 'note' ? (subOf.get(t.note.name) ?? subNotesOf(t.note.name)!) : parentOf(pathOf(t))
   const onOver = (t: Entry) => (e: DragEvent): void => {
     if (!mine(e)) return
     e.stopPropagation() // not the list's own drop (to the top level) when this row refuses it
     const r = e.currentTarget.getBoundingClientRect()
     const y = (e.clientY - r.top) / r.height
-    const where: Where = t.kind === 'folder' ? (custom && y < 0.25 ? 'before' : custom && y > 0.75 && closed.has(t.path) ? 'after' : 'in') : custom ? (y < 0.5 ? 'before' : 'after') : 'in'
+    // on a note: its middle nests it under that note (a sub-note), its edges put it beside (Custom: before or after)
+    const nest = t.kind === 'note' && t.note.kind === 'note' && drag.current?.kind === 'note' && y > 0.3 && y < 0.7
+    const where: Where = t.kind === 'folder' ? (custom && y < 0.25 ? 'before' : custom && y > 0.75 && closed.has(t.path) ? 'after' : 'in') : nest ? 'in' : y < 0.5 ? 'before' : 'after'
     if (!allowed(destOf(t, where)) || pathOf(t) === pathOf(drag.current!)) return setOver(null)
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
@@ -253,24 +273,48 @@ export function NoteList(p: NoteListProps): ReactNode {
       if (!mine(e)) return
       e.preventDefault()
       e.stopPropagation()
-      void drop(t, over?.path === pathOf(t) ? over.where : 'in')
+      void drop(t, over?.path === pathOf(t) ? over.where : t.kind === 'folder' ? 'in' : 'after')
     }
   })
   const line = (path: string): CSSProperties =>
-    over?.path !== path ? {} : over.where === 'in' ? { background: 'var(--bg-sel)', boxShadow: 'inset 0 0 0 1px var(--accent)' } : { boxShadow: `inset 0 ${over.where === 'before' ? 2 : -2}px 0 var(--accent)` }
+    over?.path !== path ? {} : over.where === 'in' ? { background: 'var(--bg-sel)', boxShadow: 'inset 0 0 0 1px var(--accent)' } : custom ? { boxShadow: `inset 0 ${over.where === 'before' ? 2 : -2}px 0 var(--accent)` } : { background: 'var(--bg-hover)' }
 
   const day = (iso: string): string => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  const noteRow = (n: NoteMeta, depth: number, showFolder = false): ReactNode => (
+  const noteRow = (n: NoteMeta, depth: number, showFolder = false): ReactNode => {
+    const sub = showFolder ? undefined : subOf.get(n.name)
+    if (!sub) return noteLine(n, depth, showFolder)
+    const open = !closed.has(sub)
+    return (
+      <div key={n.name}>
+        {noteLine(n, depth, false, sub, open)}
+        {open && tree(sub, depth + 1)}
+      </div>
+    )
+  }
+  const noteLine = (n: NoteMeta, depth: number, showFolder: boolean, sub?: string, open?: boolean): ReactNode => (
     <div
       key={n.name}
       className={`list-row${n.name === name ? ' sel' : ''}`}
-      style={{ gap: 4, padding: `6px 4px 6px ${9 + depth * 14}px`, ...line(n.name) }}
-      title="Click: open · Shift+click or middle-click: open in a new Notes beside · drag: move or reorder; into a note: its card"
+      style={{ gap: 4, padding: `6px 4px 6px ${12 + depth * 14}px`, ...line(n.name) }}
+      title="Click: open · Shift+click or middle-click: open in a new Notes beside · drag: move or reorder; onto the middle of a note: a sub-note of it; into a note's text: its card"
       {...dragProps({ kind: 'note', note: n })}
       onClick={(e) => (e.shiftKey ? p.beside(n) : set({ note: n.name, folder: parentOf(n.name) }))}
       onAuxClick={(e) => e.button === 1 && p.beside(n)}
       onContextMenu={n.kind === 'note' ? p.noteMenu(n) : fileMenu(n)}
     >
+      {sub && (
+        <span
+          role="button"
+          title={open ? 'Fold its sub-notes' : 'Show its sub-notes'}
+          style={{ display: 'inline-flex', alignSelf: 'flex-start', marginTop: 3, marginLeft: -12, transform: open ? undefined : 'rotate(-90deg)', transition: 'transform .12s', color: 'var(--muted)', cursor: 'pointer' }}
+          onClick={(e) => {
+            e.stopPropagation()
+            toggle(sub)
+          }}
+        >
+          <Icon name="down" size={11} />
+        </span>
+      )}
       {n.kind !== 'note' && (
         <span style={{ display: 'inline-flex', alignSelf: 'flex-start', marginTop: 2, color: 'var(--text-2)' }} title={KINDS.find((k) => k.id === n.kind)!.label}>
           <Icon name={KINDS.find((k) => k.id === n.kind)!.icon} size={14} />
@@ -301,6 +345,7 @@ export function NoteList(p: NoteListProps): ReactNode {
         <span className="muted" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {day(sort === 'created' ? n.created : n.updated)}
           {showFolder && parentOf(n.name) ? ` · ${parentOf(n.name)}` : ''}
+          {sub && count(sub) ? ` · ${count(sub)} sub-note${count(sub) > 1 ? 's' : ''}` : ''}
         </span>
       </div>
       <button className="btn sm ghost row-del" title={n.kind === 'note' ? 'Delete this note' : 'Delete this file'} onClick={(e) => { e.stopPropagation(); p.remove(n) }}>×</button>

@@ -25,8 +25,8 @@ import { deleteItem } from '@/state/trash'
 export const KIND_ICON: Record<NodeKind, IconName> = { paper: 'page', video: 'play', web: 'computer', code: 'code', note: 'notepad', missing: 'plus' }
 export const KIND_COLOUR: Record<NodeKind, string> = { paper: 'var(--coral)', video: 'var(--red)', web: 'var(--green)', code: 'var(--teal)', note: 'var(--purple)', missing: 'var(--muted)' }
 export const KIND_LABEL: Record<NodeKind, string> = { paper: 'Paper', video: 'Video', web: 'Web page', code: 'Code', note: 'Note', missing: 'Missing' }
-const EDGE_COLOUR: Record<EdgeKind, string> = { cites: 'var(--edge-cites)', followed: 'var(--accent)', yours: 'var(--purple)', note: 'var(--edge-note)', missing: 'var(--faint)' }
-const EDGE_LABEL: Record<EdgeKind, string> = { cites: 'cites (its reference list)', followed: 'you followed it', yours: 'your link · click to remove', note: 'a note cites it', missing: 'cites a paper you don’t have' }
+const EDGE_COLOUR: Record<EdgeKind, string> = { cites: 'var(--edge-cites)', followed: 'var(--accent)', yours: 'var(--purple)', page: 'var(--edge-note)', note: 'var(--edge-note)', missing: 'var(--faint)' }
+const EDGE_LABEL: Record<EdgeKind, string> = { cites: 'cites (its reference list)', followed: 'you followed it', yours: 'your link · click to remove', page: 'a page and its sub-note', note: 'a note links to it', missing: 'cites a paper you don’t have' }
 
 const NODE_H = 30
 /** Width in world units at full label (collisions and edge ends use it). */
@@ -345,7 +345,7 @@ export function WebGraph({ nodes, edges, query, go }: { nodes: WebNode[]; edges:
             const lit = near && near.has(e.a) && near.has(e.b) && !matches
             return (
               <g key={`${e.a}|${e.b}`} opacity={faint ? 0.12 : 1}>
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={EDGE_COLOUR[e.kind]} strokeWidth={lit ? 2.6 : e.kind === 'followed' || e.kind === 'yours' ? 2 : 1.3} strokeDasharray={e.kind === 'missing' ? '5 5' : undefined} vectorEffect="non-scaling-stroke" markerEnd={e.kind === 'cites' || e.kind === 'followed' || e.kind === 'missing' ? `url(#web-arrow-${e.kind})` : undefined} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={EDGE_COLOUR[e.kind]} strokeWidth={lit ? 2.6 : e.kind === 'followed' || e.kind === 'yours' || e.kind === 'page' ? 2 : 1.3} strokeDasharray={e.kind === 'missing' ? '5 5' : undefined} vectorEffect="non-scaling-stroke" markerEnd={e.kind === 'cites' || e.kind === 'followed' || e.kind === 'missing' ? `url(#web-arrow-${e.kind})` : undefined} />
                 <line className="web-edge-hit" x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="transparent" strokeWidth={12} vectorEffect="non-scaling-stroke" onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => e.kind === 'yours' && setEdgeMenu({ e, x: ev.clientX, y: ev.clientY })} style={{ cursor: e.kind === 'yours' ? 'pointer' : 'default' }}>
                   <title>{EDGE_LABEL[e.kind]}</title>
                 </line>
@@ -490,7 +490,7 @@ function WebPanel({ n, edges, byId, pinned, onOpen, onUnpin, onSelect }: { n: We
         <button className="btn pri" onClick={onOpen} disabled={!it && !noteName} title={noteName ? 'Open it in Notes, beside' : undefined}>{it && paneFor(it) === 'reader' ? 'Read' : 'Open'}</button>
         {it && <button className="btn" onClick={() => useStore.getState().setPane('library', { lens: 'around', focus: it.id, detail: null })}>Around</button>}
       </div>
-      {[['Cites', nb(['cites', 'missing'], 'out')], ['Cited by', nb(['cites'], 'in')], ['You followed', nb(['followed'])], ['Your links', nb(['yours'])], [noteName ? 'Mentions' : 'Notes', nb(['note'])]].map(([title, list]) =>
+      {[['Cites', nb(['cites', 'missing'], 'out')], ['Cited by', nb(['cites'], 'in')], ['You followed', nb(['followed'])], ['Your links', nb(['yours'])], ['Part of', nb(['page'], 'in')], ['Sub-notes', nb(['page'], 'out')], [noteName ? 'Links' : 'Notes', nb(['note'])]].map(([title, list]) =>
         (list as WebNode[]).length ? (
           <div key={title as string} className="col-flex" style={{ gap: 2 }}>
             <span className="label" style={{ marginTop: 6 }}>{title as string} · {(list as WebNode[]).length}</span>

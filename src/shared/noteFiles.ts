@@ -110,3 +110,15 @@ export function guessType(text: string): string | null {
 
 /** The extension for a language id or a guessed type. */
 export const extFor = (lang: string): string => (lang === 'csv' ? 'csv' : lang === 'svg' ? 'svg' : CODE_LANGS.find((l) => l.id === lang)?.ext ?? 'txt')
+
+/** P5.1 · a note's sub-notes live in the folder of its name beside it ("plan.md" → "plan/"), as pages do in a wiki;
+ *  a folder with no note of its name is a plain folder. Not a note (a file beside notes): null. */
+export const subNotesOf = (name: string): string | null => (/\.md$/i.test(name) && !isLink(name) ? name.slice(0, -3) : null)
+
+/** The page a note is a sub-note of ("plan/step-1.md" → "plan.md"), if `has` says there's such a note. */
+export function pageOf(name: string, has: (n: string) => boolean): string | null {
+  const i = name.lastIndexOf('/')
+  if (i < 0) return null
+  const page = `${name.slice(0, i)}.md`
+  return has(page) ? page : null
+}
