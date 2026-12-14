@@ -548,6 +548,16 @@ export function saveNoteOrder(slug: string, o: Record<string, string[]>): void {
 }
 export const setNoteOrder = (slug: string, folder: string, entries: string[]): void => saveNoteOrder(slug, { ...noteOrder(slug), [safeRel(folder)]: entries })
 
+/** P5.17 · to-dos dismissed in notes (shared/todos.ts todoKey), in notes\.todos.json */
+const todosPath = (slug: string): string => join(notesDir(slug), '.todos.json')
+export const dismissedTodos = (slug: string): string[] => readJson<{ dismissed?: string[] }>(todosPath(slug), {}).dismissed ?? []
+export function dismissTodo(slug: string, key: string): void {
+  const all = dismissedTodos(slug)
+  if (!key || all.includes(key)) return
+  mkdirSync(notesDir(slug), { recursive: true })
+  writeJsonAtomic(todosPath(slug), { dismissed: [...all, key] })
+}
+
 /** P5.2 · a pasted or dropped image, saved in notes\images\; returns the path to write in the note (relative to it). */
 export function saveNoteImage(slug: string, bytes: Uint8Array, ext: string): string {
   const dir = join(notesDir(slug), 'images')
@@ -848,6 +858,7 @@ export function projectData(): ProjectData {
     notes: listNotes(project.slug),
     noteFolders: listNoteFolders(project.slug),
     noteOrder: noteOrder(project.slug),
+    todosDismissed: dismissedTodos(project.slug),
     outputs: listOutputs(project.slug),
     tickets: listTickets(project.slug),
     allItems: all,
