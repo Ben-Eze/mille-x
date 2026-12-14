@@ -260,7 +260,7 @@ Board ticket card      Copy (Ctrl+C: the key, which pastes into a note as the ti
   ticket view          one Copy button (was a menu of five formats)
 Calendar event         Copy · Delete (every repeat, for a repeating one)
   a ticket's date      Copy MX-12 · Remove the deadline / reminder
-Library row, Web node  Delete (the Web's own menu keeps Open, Around, status)
+Library row, Web node  Rename (F2, P2.7) · Delete (the Web's own menu keeps Open, Around, status)
 Notes list row         Copy ([[link]] to it) · Duplicate ("… (copy)") · Open beside (as Shift+click) · Delete
 ```
 - **Copied things paste into a note as chips that look different at a glance:** a paper (blue, "Vlachas 2020 · p. 7"),
@@ -376,7 +376,7 @@ K.1 Direct shortcuts (full list in O5; Mac swaps Ctrl for ⌘)
 ├─ layout    Ctrl+Alt+arrows snap · Ctrl+Alt+L picker · Ctrl+Alt+C cutout · Ctrl+1…9 saved · Ctrl+Alt+S save · F11
 ├─ capture   Ctrl+⇧+Space quick capture (global, any app) · Ctrl+S save to library · Ctrl+⇧+C copy and pin
 │            Ctrl+⇧+V clipboard history (1–9 paste) · Ctrl+I send to iPad
-├─ research  Ctrl+K palette · Ctrl+O switch paper (P4.8) · Ctrl+← → (or Ctrl+[ ]) back / forward · Ctrl+M add to map · Ctrl+. copy \cite{key}
+├─ research  Ctrl+K palette · Ctrl+O switch paper (P4.8) · Ctrl+← → (or Ctrl+[ ]) back / forward · Ctrl+M add to map · Ctrl+. copy \cite{key} · F2 rename (P2.7)
 │            Ctrl+N note · Ctrl+⇧+N note on current item · Ctrl+T new tab · Ctrl+⇧+G next tab group
 ├─ claude    Ctrl+⇧+H hand over context · Ctrl+⇧+R catch reply
 ├─ dev       Ctrl+⇧+D developer panel · Ctrl+Alt+R report this now
@@ -450,7 +450,7 @@ P1
 │               a note: its text as the Notes preview shows it (maths, pictures, quotes), what it's part of, its
 │               sub-notes and its links;
 │               [Open] puts it in Notes beside the Web (the panel closes so it isn't covered)
-│   Ctrl+click or double-click  open it · right-click  open, Around, status, let the layout place it
+│   Ctrl+click or double-click  open it · right-click  open, Around, rename (P2.7), status, let the layout place it
 │   link        drag the knob on a node's right edge to another node: your own link (click it to remove)
 │   find        the search box dims everything that doesn't match; Enter goes to the first match
 ├─ P1.3 Filter      kinds (notes off by default), status (e.g. only Unread)
@@ -498,6 +498,9 @@ P2
 ├─ P2.6 New paper   [+ Add ▾] › New paper to write on: [Blank] [Lined] [Squared] → an A4 PDF of 5 pages in papers\
 │                   ("Lined paper · 14 Dec, 15:38"), marked Reading, opened in the Reader: ink and highlights as on any
 │                   PDF; on the iPad's reading list (pages added there, D1.3). iPad: sidebar › [Add iPad note]
+├─ P2.7 Rename      a box over the title: right-click a row (or a Web node) › Rename · the Reader's title (P4.8):
+│                   double-click or right-click · F2 for the one you're on (selected row, open paper). Enter or
+│                   clicking away keeps it, Esc doesn't. Only the title changes; the citation key stays
 ├─ bulk             tag, status, merge, add/remove from project
 └─ download catch   (P3.4) PDF of a page you saved: [Save as this item's PDF] [Add as a new item];
                     otherwise [Move to papers & add]
@@ -532,7 +535,8 @@ Persistent browser profile keeps sign-ins (university SSO, Overleaf, LinkedIn) s
 ```
 P4
 ├─ P4.8 Switcher  the title in the header is a button [Lam 2023 · GraphCast ▾] → searchable list of this
-│                 project's PDFs, most recently opened first (Ctrl+O from anywhere)
+│                 project's PDFs, most recently opened first (Ctrl+O from anywhere); double-click or right-click
+│                 it to rename the paper (P2.7, F2)
 ├─ P4.1 Toolbar   [Highlight ▾ colours] [Note] [Ink] [Find] [Zoom] [Send to iPad] [Open externally]
 ├─ P4.2 Page view continuous scroll; highlights inline; citation hover [n] → preview card [Open in new tab] [Save]
 │                 (only while the pointer rests on the [n] itself, ~0.25 s; closes ~0.3 s after leaving; ≤ 4 refs)

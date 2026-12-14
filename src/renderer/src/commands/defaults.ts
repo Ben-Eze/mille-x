@@ -13,6 +13,7 @@ import { api, itemById, saveCapture, shortLabel, useData } from '@/state/data'
 import { stepHistory } from '@/state/open'
 import { rememberCopy, selectionInPaper } from '@/state/clips'
 import { openTrash } from '@/state/trash'
+import { renameItem } from '@/components/RenameItem'
 import { register, type Command } from './registry'
 import * as NL from '@/components/notesLive'
 import { openLinkEditor } from '@/panes/notes/NoteMenus'
@@ -158,6 +159,22 @@ export function registerDefaults(): void {
         if (activeType() === 'code') return void window.dispatchEvent(new CustomEvent('millex:code-save'))
         const it = cur()
         S().toast(it ? `${shortLabel(it)} is in the library` : 'Nothing to save here · Ctrl+Shift+Space captures anything', 'info')
+      }
+    },
+    {
+      // P2.7 · rename the reference you're on: the Library's selected row, else the current item (the Reader's paper,
+      // the Browser's page…); the box opens over its title where one shows
+      id: 'item.rename', title: 'Rename this reference', group: 'Research', keys: ['F2'], spec: 'P2.7',
+      run: () => {
+        const a = activePane()
+        const sel = a && typeOf(a) === 'library' ? ((S().panes as unknown as Record<string, { sel?: string | null } | undefined>)[a]?.sel ?? null) : null
+        const it = (sel && itemById(sel)) || cur()
+        if (!it) return S().toast('Nothing to rename here', 'info')
+        const el =
+          document.querySelector(`[data-title-of="${CSS.escape(it.id)}"]`) ??
+          document.querySelector(`[data-node="${CSS.escape(it.id)}"]`) ??
+          (a ? document.querySelector(`[data-pane-id="${CSS.escape(a)}"] .paper-switch`) : null)
+        renameItem(it.id, el)
       }
     },
     {

@@ -22,6 +22,7 @@ import { Messages } from './components/Messages'
 import { About, DevicesPanel, Inbox, Merge, NewProject, ProjectSwitcher, Settings } from './overlays/Panels'
 import { ClipHistory } from './overlays/Clips'
 import { TrashPanel } from './overlays/Trash'
+import { RenameBox } from './components/RenameItem'
 import { CtxMenu } from './components/ContextMenu'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
@@ -77,6 +78,7 @@ function WorkspaceShell(): ReactNode {
       <ImgLatexJobs />
       <SmartCard />
       <CtxMenu />
+      <RenameBox />
       <Toasts />
       <HintBubble />
       <Tips />
@@ -235,6 +237,7 @@ function MainShell(): ReactNode {
       <ImgLatexJobs />
       <SmartCard />
       <CtxMenu />
+      <RenameBox />
       <Toasts />
       <Messages />
       <HintBubble />
