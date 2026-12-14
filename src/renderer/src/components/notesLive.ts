@@ -851,6 +851,18 @@ function typeBesideCard(view: EditorView, from: number, text: string): boolean {
   view.dispatch({ changes: { from, insert }, selection: EditorSelection.cursor(after ? from + insert.length : from + text.length), scrollIntoView: true, userEvent: 'input.type' })
   return true
 }
+/** P5.2 · Typing $ with text selected makes it maths, as Ctrl+B makes it bold: $…$ inside a line, a $$ block across
+ *  lines; again on the same selection removes it. Not in code, where a $ is just a $. */
+const dollarWraps = EditorView.inputHandler.of((view, _from, _to, text) => {
+  if (text !== '$') return false
+  const { state } = view
+  const rs = state.selection.ranges
+  if (rs.some((r) => r.empty || inCode(state, r.from) || inCode(state, r.to))) return false
+  const r = state.selection.main
+  if (rs.length === 1 && state.doc.lineAt(r.from).number !== state.doc.lineAt(r.to).number) return block(view, '$$', '$$')
+  return wrap(view, '$', '$')
+})
+
 const besideCard = [
   EditorView.inputHandler.of((view, from, to, text) => from === to && typeBesideCard(view, from, text)),
   // the card's line is a block with no text, so the browser's own caret sits at the start of the next line and would
@@ -1685,7 +1697,7 @@ const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
@@ -2006,6 +2018,14 @@ function insertCodeBlockFenced(v: EditorView): boolean {
 }
 
 /** True inside code or maths, where a backslash is LaTeX or code, not a command. */
+/** In a code block or inline code (maths doesn't count). */
+function inCode(state: EditorState, pos: number): boolean {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
+    if (['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText'].includes(n.name)) return true
+  }
+  return false
+}
+
 function inCodeOrMaths(state: EditorState, pos: number): boolean {
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
     if (['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText'].includes(n.name)) return true

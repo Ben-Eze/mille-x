@@ -791,7 +791,9 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   italic. Other markdown apps will show `*x*` as italic.
 - **P5.2 keys** (any text field): Ctrl(+Shift)+←/→ move/select by word, overriding pane cycling while you type. In notes:
   `Ctrl+L` selects the line, `Alt+←/→` go to the line start/end, `Alt+Shift+←/→` select to there.
-  `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note), `Ctrl+Alt+1/2/3` make
+  `Ctrl+B` / `Ctrl+I` bold / italic (again to remove; `Ctrl+I` is Send to iPad outside a note); typing `$` with text
+  selected makes it maths the same way (`$…$` in a line, a `$$` block across lines; again to remove; not in code),
+  `Ctrl+Alt+1/2/3` make
   the line a `#` / `##` / `###` heading (same again, or `Ctrl+Alt+0`, back to text); the cursor stays with the
   text, after the `# `.
 - **P5.2 lists:** bullets `-`, tasks `- [ ]` (also `1. [ ]`, or a box at a line's start: `[ ] x`, `[] x`; a ticked one is struck through with a faint line, its text still clear), numbered `1.` (or `1)`), lettered `a)` and roman `i)`; letters and roman
