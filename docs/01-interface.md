@@ -780,6 +780,11 @@ P5
 │               Row: type icon, 🔗 when linked; right-click › Rename (keeps the type) · Copy · Open beside · Delete
 │   in a note   drag a file from the list into a note: a picture → ![…](file), a CSV → a live table of it, code →
 │               its card ([[file.py]]; opens it)
+├─ P5.17 To-dos  "TODO:", "to do:", "todo:", "To-do:" (any case) start a to-do, to its full stop ("3.5", "l96.py",
+│   "e.g." don't end it) or the line's end; not in code or maths. It has a faint dashed underline and now and then the
+│   shine of a picture read as maths (P5.7). Hover › [Convert to ticket] makes a ticket in To do (its words the title,
+│   this note in its references) and puts its link in place of the to-do (its chip; its card on a line of its own) ·
+│   [×] dismisses it (remembered by its words in notes\.todos.json; it stops shining)
 └─ P5.10 Right-click menu: formatting (top bar's buttons + bold/italic, headings), link actions, cut/copy/paste
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).

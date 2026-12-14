@@ -286,6 +286,8 @@ export interface ProjectData {
   noteFolders: string[]
   /** P5.1 · Sort by › Custom: per folder ('' = the top), note file names and folder names + '/' in the order dragged */
   noteOrder: Record<string, string[]>
+  /** P5.17 · to-dos dismissed in notes (todoKey of their words) */
+  todosDismissed: string[]
   outputs: OutputMeta[]
   /** P11 board tickets, one .md each in projects\<slug>\tickets\ */
   tickets: Ticket[]

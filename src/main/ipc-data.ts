@@ -209,6 +209,7 @@ export const dataHandlers: Record<string, Handler> = {
     return n
   },
   'notes:setOrder': (folder: string, entries: string[]) => (D.setNoteOrder(D.currentProject().slug, folder, entries), broadcast()),
+  'notes:dismissTodo': (key: string) => (D.dismissTodo(D.currentProject().slug, key), broadcast()),
   // P5.16 · files beside notes: new (code, CSV), pasted, from the computer (copied or linked), renamed, link settings
   'notes:newFile': (folder: string, file: string, content?: string) => {
     const n = D.createNoteFile(D.currentProject().slug, folder, file, content ?? '')

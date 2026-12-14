@@ -12,7 +12,7 @@
 //     pasting a URL over selected text links that text
 // Keys (Windows): Ctrl+L selects the line; Alt+←/→ go to the start/end of the line (Shift extends the selection).
 import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import { Decoration, EditorView, ViewPlugin, WidgetType, closeHoverTooltips, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { acceptCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
@@ -31,7 +31,8 @@ import { useStore } from '@/state/store'
 import { quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
 import { eventLink, eventWhen, useCal } from '@/state/calendar'
 import { citationAt, parseRefCard, parseRefUrl, quoteMarkdown, refLinkMarkdown } from '@shared/quote'
-import { TICKET_LINK_LINE, TICKET_URL, ticketLink } from '@shared/tickets'
+import { TICKET_LINK_LINE, TICKET_URL, ticketLink, type Ticket, type TicketRef } from '@shared/tickets'
+import { findTodos, todoKey } from '@shared/todos'
 import { NOTE_LINE, noteCardClick, noteCardHTML, noteCardMenu, noteCardSig, useNoteIndex } from './noteCards'
 import { CITE_RE, chipClick, chipHTML, eventById, eventChipHTML, itemByKey, openSmart, ticketByKey, ticketCardHTML, useSmartCard, useTicketMenu } from './SmartChips'
 import { iconSvg } from './iconSet'
@@ -1629,6 +1630,21 @@ const liveTheme = EditorView.theme({
     padding: '4px 9px', cursor: 'pointer'
   },
   '.cm-md-img-tex button:hover': { background: 'rgba(242,165,65,.18)', color: '#F2A541' },
+  // P5.17 · a to-do: a faint underline, and now and then the shine of a picture read as maths (P5.7)
+  '.cm-todo': {
+    borderBottom: '1px dashed rgba(127,184,255,.45)', borderRadius: '3px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone',
+    backgroundImage: 'linear-gradient(115deg, transparent 30%, rgba(127,184,255,.3) 42%, rgba(181,156,255,.45) 50%, rgba(255,170,225,.3) 58%, transparent 70%)',
+    backgroundSize: '300% 100%', backgroundRepeat: 'no-repeat', backgroundPosition: '150% 0',
+    animation: 'millex-shine 9s ease-in-out infinite', animationDelay: 'var(--shine-delay, 0s)'
+  },
+  '.cm-todo-tip': { display: 'flex', alignItems: 'center', gap: '2px', padding: '3px', background: 'var(--pop-bg)', border: '1px solid var(--line-strong)', borderRadius: '8px', boxShadow: '0 8px 24px rgb(0 0 0 / calc(.45 * var(--sh)))' },
+  '.cm-todo-tip button': {
+    all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', height: '24px', padding: '0 8px', borderRadius: '6px',
+    font: "500 12px Inter, 'Segoe UI', sans-serif", color: 'var(--text)'
+  },
+  '.cm-todo-tip button[data-do="dismiss"]': { padding: '0', width: '24px', justifyContent: 'center', color: 'var(--text-2)' },
+  '.cm-todo-tip button:hover': { background: 'rgba(127,184,255,.18)', color: '#7FB8FF' },
+  '.cm-todo-tip button[disabled]': { opacity: '.5', cursor: 'default' },
   ...linkTheme,
   '.cm-md-math': { cursor: 'text', padding: '0 1px' },
   '.cm-md-math .katex': { fontSize: '1.08em' },
@@ -1776,13 +1792,140 @@ setTableHost({
   }
 })
 
+// ------------------------------------------------------------------ to-dos (P5.17)
+
+/** Dismissed just now, before main's copy (notes\.todos.json) comes back */
+const dismissing = new Set<string>()
+let dismissedOf: string[] | undefined
+let dismissed = new Set<string>()
+function todoDismissed(text: string): boolean {
+  const d = useData.getState().data?.todosDismissed
+  if (d !== dismissedOf) (dismissedOf = d), (dismissed = new Set(d))
+  const k = todoKey(text)
+  return dismissed.has(k) || dismissing.has(k)
+}
+
+interface DocTodo {
+  from: number
+  to: number
+  text: string
+}
+
+/** The to-dos on the lines from `from` to `to` that still want an answer (not dismissed, not in code or maths). */
+function todosIn(state: EditorState, from: number, to: number): DocTodo[] {
+  const out: DocTodo[] = []
+  for (let pos = from; pos <= to; ) {
+    const line = state.doc.lineAt(pos)
+    if (/to[ \t-]?do/i.test(line.text)) {
+      for (const t of findTodos(line.text)) {
+        const a = line.from + t.from
+        if (!todoDismissed(t.text) && !inCodeOrMaths(state, a + 1)) out.push({ from: a, to: line.from + t.to, text: t.text })
+      }
+    }
+    pos = line.to + 1
+  }
+  return out
+}
+
+const todosChanged = StateEffect.define<null>()
+/** A to-do's shine starts at its own moment (from its words, so it doesn't jump as you type elsewhere). */
+const shineDelay = (text: string): string => `${([...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 60) / 10}s`
+
+function todoDecos(view: EditorView): DecorationSet {
+  const ranges: Range<Decoration>[] = []
+  for (const { from, to } of view.visibleRanges) {
+    for (const t of todosIn(view.state, from, to)) {
+      if (t.to > t.from) ranges.push(Decoration.mark({ class: 'cm-todo', attributes: { style: `--shine-delay:${shineDelay(t.text)}` } }).range(t.from, t.to))
+    }
+  }
+  return Decoration.set(ranges, true)
+}
+
+/** P5.17 · to-dos shine now and then, as a picture read as maths does (P5.7). */
+const todoMarks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    off: () => void
+    constructor(view: EditorView) {
+      this.decorations = todoDecos(view)
+      let cur = useData.getState().data?.todosDismissed
+      this.off = useData.subscribe((st) => {
+        if (st.data?.todosDismissed === cur) return
+        cur = st.data?.todosDismissed
+        view.dispatch({ effects: todosChanged.of(null) })
+      })
+    }
+    update(u: ViewUpdate): void {
+      if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state) || u.transactions.some((t) => t.effects.some((e) => e.is(todosChanged)))) this.decorations = todoDecos(u.view)
+    }
+    destroy(): void {
+      this.off()
+    }
+  },
+  { decorations: (v) => v.decorations }
+)
+
+/** Make a ticket of the to-do (in To do, pointing back at this note); its link takes the to-do's place, so it reads as
+ *  its chip (or its card, on a line of its own). */
+async function todoToTicket(view: EditorView, t: DocTodo): Promise<void> {
+  const note = noteOf(view.dom)?.note
+  const meta = note ? useData.getState().data?.notes.find((n) => n.name === note) : undefined
+  const refs: TicketRef[] = note ? [{ kind: 'note', label: meta?.title ?? note, note }] : []
+  const made = await api<Ticket>('board:create', { title: t.text, status: 'todo', refs }).catch(() => null)
+  if (!made || !view.dom.isConnected) return
+  // The note may have changed meanwhile: the same to-do, nearest where it was.
+  const now = todosIn(view.state, 0, view.state.doc.length)
+    .filter((x) => x.text === t.text)
+    .sort((a, b) => Math.abs(a.from - t.from) - Math.abs(b.from - t.from))[0]
+  if (now) view.dispatch({ changes: { from: now.from, to: now.to, insert: ticketLink(made.key) }, userEvent: 'input' })
+}
+
+function dismissTodo(view: EditorView, t: DocTodo): void {
+  const k = todoKey(t.text)
+  dismissing.add(k)
+  view.dispatch({ effects: [todosChanged.of(null), closeHoverTooltips] })
+  void api('notes:dismissTodo', k).catch(() => dismissing.delete(k))
+}
+
+/** Hovering a to-do: "Convert to ticket" or dismiss it. */
+const todoTips = hoverTooltip(
+  (view, pos) => {
+    const line = view.state.doc.lineAt(pos)
+    const t = todosIn(view.state, line.from, line.from).find((x) => pos >= x.from && pos <= x.to)
+    if (!t) return null
+    return {
+      pos: t.from,
+      end: t.to,
+      above: true,
+      create: () => {
+        const dom = document.createElement('div')
+        dom.className = 'cm-todo-tip'
+        dom.dataset.specId = 'P5.17'
+        dom.innerHTML = `<button data-do="ticket" title="Make it a ticket (To do), its link in its place">${iconSvg('tasks', 13)}<span>Convert to ticket</span></button><button data-do="dismiss" title="Dismiss: stop offering it" aria-label="Dismiss">${iconSvg('close', 12)}</button>`
+        dom.addEventListener('mousedown', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button')
+          if (!b) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (b.dataset.do === 'ticket') {
+            b.disabled = true
+            void todoToTicket(view, t)
+          } else dismissTodo(view, t)
+        })
+        return { dom }
+      }
+    }
+  },
+  { hideOnChange: true, hoverTime: 250 }
+)
+
 /** Tab accepts a completion (\ commands, @ and [[), as Enter does. */
 const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }]))
 
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
