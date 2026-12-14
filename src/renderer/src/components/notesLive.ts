@@ -28,6 +28,9 @@ import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, saveCapture, shortLabel, useData } from '@/state/data'
 import { urlKey } from '@shared/web'
+import { byLastOpened, openedTimes } from '@shared/opened'
+import { pastWhen } from '@shared/when'
+import { TYPE_LABEL } from './colours'
 import type { Item } from '@shared/types'
 import { useStore } from '@/state/store'
 import { cardFor, quoteFor, smartFor, smartPasteText, ticketFor } from '@/state/clips'
@@ -2271,6 +2274,7 @@ const SLASH: { name: string; detail: string; aliases?: string[]; run: (v: Editor
   { name: 'note', detail: '[[ a link to a note (its card on a line of its own)', run: pickNext('[[') },
   { name: 'ref', detail: 'Table 2… a link to a table (here or in another note)', aliases: ['tableref'], run: pickNext('\\ref ') },
   { name: 'cite', detail: '@ a paper from your library', run: pickNext('@') },
+  { name: 'ref_card', detail: 'a reference… (its card: paper, video, page; last opened first)', aliases: ['refcard', 'card'], run: pickNext('\\ref_card ') },
   { name: 'newticket', detail: 'new ticket… (from this line)', run: () => (void import('@/commands/registry').then((m) => m.run('board.new', 'key')), true) }
 ]
 
@@ -2342,6 +2346,36 @@ function pickList(kind: 'ticket' | 'event'): Completion[] {
     boost: -i / 1000,
     apply: (view: EditorView, _c: Completion, from: number, to: number) => putLink(view, from, to, eventLink(e).md, false)
   }))
+}
+
+/** P5.18 · \ref_card …: the library, this project's last opened first, then the rest; picked, it goes in as its card
+ *  (on a line of its own; given a citation key first if it has none). */
+function refCardList(): Completion[] {
+  const data = useData.getState().data
+  if (!data) return []
+  const times = openedTimes(data.allItems, data.trails)
+  const order = byLastOpened(times)
+  const here = new Set(data.items.map((i) => i.id))
+  const list = [...[...data.items].sort(order), ...data.allItems.filter((i) => !here.has(i.id)).sort(order)]
+  return list.map((it, i) => {
+    const t = times.get(it.id)
+    return {
+      label: `\\ref_card ${it.title} ${it.authors.join(' ')} ${it.year ?? ''} ${it.key ?? ''}`,
+      displayLabel: it.title.length > 72 ? `${it.title.slice(0, 70).trimEnd()}…` : it.title,
+      detail: [TYPE_LABEL[it.type], it.year, t ? pastWhen(t) : '', here.has(it.id) ? '' : 'other project'].filter(Boolean).join(' · '),
+      boost: (here.has(it.id) ? 0 : -1) - i / 10000,
+      apply: (view: EditorView, _c: Completion, from: number, to: number) => {
+        // the typed \ref_card … goes now; the card once its key is sure
+        view.dispatch({ changes: { from, to }, selection: EditorSelection.cursor(from), userEvent: 'input.complete' })
+        void itemRefMd(it.id).then((md) => {
+          if (!md || !view.dom.isConnected) return
+          const at = Math.min(from, view.state.doc.length)
+          insertTicketLine(view, md, at)
+          view.focus()
+        })
+      }
+    }
+  })
 }
 
 /** P5.15.8 · \ref …: the tables to link to: this note's with a caption or label (one without a label gets one from
@@ -2435,6 +2469,9 @@ export function slashCompletions(ctx: CompletionContext): CompletionResult | nul
       }
     })
   }
+  // P5.18 · \ref_card …: a reference, as its card
+  const rc = ctx.matchBefore(/\\ref_?card [^\n]*/i)
+  if (rc && (rc.from === 0 || /\s/.test(ctx.state.sliceDoc(rc.from - 1, rc.from))) && !inCodeOrMaths(ctx.state, rc.from)) return { from: rc.from, options: refCardList() }
   // \ticket … / \event … / \ref …: pick one
   const pick = ctx.matchBefore(/\\(ticket|event|ref) [^\n]*/i)
   if (pick && (pick.from === 0 || /\s/.test(ctx.state.sliceDoc(pick.from - 1, pick.from))) && !inCodeOrMaths(ctx.state, pick.from)) {

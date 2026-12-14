@@ -808,7 +808,8 @@ P5
 ├─ P5.18 Reference cards  a reference on a line of its own ([@key]) → its card: kind icon · type · status · title ·
 │   authors · year · venue or site (click: more · Ctrl+click: open · drag: move · right-click: Copy, Delete). Put one in:
 │   right-click › Copy on a Library row (list, Journeys, the side card's list) or a Web node, then paste; or drag the
-│   row into the note. One without a citation key gets one first. A web address pasted in (it becomes its link)
+│   row into the note; or type \ref_card (\card): the library, this project's last opened first, type to filter,
+│   Enter puts its card in. One without a citation key gets one first. A web address pasted in (it becomes its link)
 │   shines like a to-do: hover › [Reference card] when it's in the library (the card takes the link's place), else
 │   [Add to library] (then it offers the card) · [×] keeps it a plain link. A page a note links to that isn't in the
 │   library is also a suggestion in the Web (P1.5)
