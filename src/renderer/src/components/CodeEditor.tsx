@@ -24,7 +24,9 @@ const theme = EditorView.theme(
     '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--faint)', border: 'none' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--muted)' },
     '.cm-tooltip': { backgroundColor: 'var(--bg-pane)', border: '1px solid var(--line-strong)', borderRadius: '8px', overflow: 'hidden' },
-    '.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px !important', fontFamily: 'Inter, sans-serif', fontSize: '12.5px' },
+    // (its own colour: the editor's is the code colour, which on the light theme is for a dark code background)
+    '.cm-tooltip-autocomplete > ul': { maxWidth: 'min(620px, 92vw) !important' },
+    '.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px !important', fontFamily: 'Inter, sans-serif', fontSize: '12.5px', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis' },
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--bg-sel)', color: 'var(--text)' },
     '.cm-completionDetail': { color: 'var(--accent)', fontFamily: "'JetBrains Mono', monospace", fontStyle: 'normal', marginLeft: '10px' },
     '.cm-panels': { backgroundColor: 'var(--bg-canvas)', color: 'var(--text)', borderTop: '1px solid var(--line)' },
