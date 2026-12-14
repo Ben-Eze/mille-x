@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { Annotations, Clip, Item, MapState, SaveOptions, Theme, TrailEvent } from '@shared/types'
 import * as D from './data'
-import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile } from './ingest'
+import { detect, linkTitle, importBibtex, save, addLocalFile, adoptAllFiles, adoptFiles, fetchPdfFor, relinkFile, createBlankPdf } from './ingest'
+import type { PaperStyle } from '@shared/blankPdf'
 import { mergeItems } from './dedupe'
 import { watchResearchRoot } from './watch'
 import { writeBib, toBibtex } from './bib'
@@ -84,6 +85,12 @@ export const dataHandlers: Record<string, Handler> = {
     const out = r.filePaths.map((p) => addLocalFile(p))
     broadcast()
     return out
+  },
+  // P2.6 · blank paper to write on
+  'ingest:blank': (style: PaperStyle, title?: string) => {
+    const it = createBlankPdf(style, { title })
+    broadcast()
+    return it
   },
   'ingest:importBib': async () => {
     const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'BibTeX', extensions: ['bib'] }] })

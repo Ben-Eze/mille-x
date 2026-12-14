@@ -1807,7 +1807,7 @@ function useByPage<T extends { page: number }>(items: T[]): Map<number, T[]> {
 type SelAction = 'cut' | 'copy' | 'duplicate' | 'delete' | 'colour' | 'tidy' | 'transform' | 'thick' | 'mirrorH' | 'mirrorV'
 
 /** One of the reader's own icons (readerIcons.ts). */
-function RI({ n, s = 22 }: { n: ReaderIconName; s?: number }): ReactNode {
+export function RI({ n, s = 22 }: { n: ReaderIconName; s?: number }): ReactNode {
   const ic: ReaderIcon = READER_ICONS[n]
   const w = ic.w ?? 24
   return <svg width={(s * w) / 24} height={s} viewBox={`0 0 ${w} 24`} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden dangerouslySetInnerHTML={{ __html: ic.svg }} />

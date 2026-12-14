@@ -495,6 +495,9 @@ P2
 │                   · citation key · identifiers · [Open] [Show in folder] [\cite]
 ├─ P2.5 Duplicates  banner "N possible duplicates" [Review] → pairs: Keep · Merge in · why
 │                   [Merge] [Keep the other] [Not the same] · [Merge all]; two ticked rows → [Merge into one]
+├─ P2.6 New paper   [+ Add ▾] › New paper to write on: [Blank] [Lined] [Squared] → an A4 PDF of 5 pages in papers\
+│                   ("Lined paper · 14 Dec, 15:38"), marked Reading, opened in the Reader: ink and highlights as on any
+│                   PDF; on the iPad's reading list (pages added there, D1.3). iPad: sidebar › [Add iPad note]
 ├─ bulk             tag, status, merge, add/remove from project
 └─ download catch   (P3.4) PDF of a page you saved: [Save as this item's PDF] [Add as a new item];
                     otherwise [Move to papers & add]
@@ -1149,7 +1152,8 @@ What each app is for, and so what it shows first, is in `docs/05-companion.md`.
 
 ### D1 · iPad (read and annotate)
 ```
-D1  sidebar {Read · Board · Notes · Library · Claude} · Follow laptop · [Capture] · ⋯ (folds away while reading)
+D1  sidebar {Read · Board · Notes · Library · Claude} · [Add iPad note] · Follow laptop · [Capture] · ⋯ (folds away
+    while reading). Add iPad note: [Blank] [Lined] [Squared] → new paper (P2.6) made on the laptop, opened here
 ├─ D1.1 Pairing       QR from T.5 (or ⋯ › Scan QR code)
 ├─ D1.2 Reading list  "open on laptop" + items sent with Ctrl+I + items marked Reading; every PDF is in Library
 ├─ D1.3 Reader        laid out like a notes app, fewer buttons, icons not words. Top: sidebar · title · search · undo ·

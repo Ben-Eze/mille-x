@@ -1,12 +1,13 @@
 // O2 · ingest: detect what was captured, fetch metadata from free public sources, download PDFs into papers\
 // (named by citation key), and create the item. Sources: arXiv API, Crossref, YouTube oEmbed, GitHub API, the page
 // itself (citation_* / og: meta tags). No accounts or keys needed.
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { DetectResult, Item, SaveOptions } from '@shared/types'
 import { addMember, addTrail, allItems, currentProject, findDuplicate, getItem, newItem, putItem, researchRoot, toStoredPath, updateItem } from './data'
+import { PAPER_STYLES, blankPdf, type PaperStyle } from '@shared/blankPdf'
 import { sameWork } from '@shared/dupes'
 import { isFollow } from '@shared/journeys'
 import { isAbs } from '@shared/paths'
@@ -352,6 +353,27 @@ export function addLocalFile(path: string, opts: SaveOptions = {}): Item {
   const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(stored), key: citeKey([], undefined, title), tags: opts.tags ?? [], openedFrom: followedFrom(opts), home: currentProject().slug }))
   log('info', 'O2', `added local file: ${basename(stored)}`)
   return attach(it, opts)
+}
+
+/** P2.6 · a new PDF of blank, lined or squared A4 pages in papers\, to write on (the iPad's Pencil, the laptop's
+ *  ink): an item like any PDF, marked Reading (so it's on the iPad's reading list). */
+export function createBlankPdf(style: PaperStyle, opts: { title?: string; pages?: number; device?: string } = {}): Item {
+  const when = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const kind = opts.device === 'ipad' ? 'iPad note' : `${PAPER_STYLES.find((p) => p.id === style)?.label ?? 'Blank'} paper`
+  const title = opts.title?.trim() || `${kind} · ${when}`
+  const pages = opts.pages ?? 5 // more: the iPad adds pages anywhere (D1.3)
+  const dir = join(researchRoot(), 'papers')
+  mkdirSync(dir, { recursive: true })
+  const d = new Date()
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  const name = `${kind.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+  let dest = join(dir, `${name}.pdf`)
+  for (let i = 2; existsSync(dest); i++) dest = join(dir, `${name}-${i}.pdf`)
+  writeFileSync(dest + '.tmp', Buffer.from(blankPdf(style, pages, title), 'latin1'))
+  renameSync(dest + '.tmp', dest)
+  const it = putItem(newItem({ type: 'pdf', title, file: toStoredPath(dest), status: 'reading', tags: [], home: currentProject().slug, paper: { style, pages } }))
+  log('info', 'P2.6', `new ${style} paper: ${basename(dest)} (${pages} pages)`)
+  return attach(it, { how: opts.device === 'ipad' ? 'phone' : 'capture' })
 }
 
 /** P2.5: get the PDF of an item saved as a link, for offline reading and highlights. Tries the link itself (a PDF,
