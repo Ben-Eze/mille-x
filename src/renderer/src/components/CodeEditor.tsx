@@ -8,9 +8,8 @@ import { bracketMatching, indentOnInput, syntaxHighlighting, HighlightStyle, fol
 import { autocompletion, closeBrackets, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { markdown } from '@codemirror/lang-markdown'
-import { python } from '@codemirror/lang-python'
-import { javascript } from '@codemirror/lang-javascript'
-import { json } from '@codemirror/lang-json'
+import { langSupport } from './codeLangs'
+import { kindOf } from '@shared/noteFiles'
 import { tags as t } from '@lezer/highlight'
 
 const theme = EditorView.theme(
@@ -58,11 +57,9 @@ const highlight = HighlightStyle.define([
 export function languageFor(file: string): Extension {
   const ext = file.split('.').pop()?.toLowerCase() ?? ''
   if (ext === 'md' || ext === 'markdown') return markdown()
-  if (ext === 'py') return python()
-  if (['js', 'mjs', 'cjs', 'jsx'].includes(ext)) return javascript({ jsx: true })
-  if (['ts', 'tsx'].includes(ext)) return javascript({ jsx: true, typescript: true })
-  if (ext === 'json') return json()
-  return []
+  if (['ts', 'tsx'].includes(ext)) return langSupport('typescript')
+  const k = kindOf(file)
+  return k?.lang ? langSupport(k.lang) : []
 }
 
 interface Props {

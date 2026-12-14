@@ -6,7 +6,7 @@ import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { isAllowedFile, migrateDecks, resetCache } from './data'
+import { isAllowedFile, migrateDecks, onLinkedChange, resetCache } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
 import { checkRoots, createRootFolders, ensureDefaultRoots, initConfig, readConfig, rootsHealth, suggestRoots, tilde, writeConfig } from './config'
 import { initLogFile, log, onLog, recentLogs, write } from './logger'
@@ -283,6 +283,7 @@ app.whenReady().then(() => {
     registerBoard()
     return runSelftest()
   }
+  onLinkedChange(broadcast) // P5.16: a file linked into Notes changed on disk
   const cfg = ensureDefaultRoots()
   if (cfg.roots) log('info', 'PR', `roots: research=${tilde(cfg.roots.researchRoot)} code=${tilde(cfg.roots.codeRoot)}`)
   registerIpc()

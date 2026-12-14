@@ -14,13 +14,11 @@
 import { EditorSelection, Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Line, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { cursorLineBoundaryBackward, cursorLineBoundaryForward, isolateHistory, selectLine, selectLineBoundaryBackward, selectLineBoundaryForward } from '@codemirror/commands'
-import { LanguageDescription, syntaxTree } from '@codemirror/language'
+import { syntaxTree } from '@codemirror/language'
 import { acceptCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import type { SyntaxNode } from '@lezer/common'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { python } from '@codemirror/lang-python'
-import { javascript } from '@codemirror/lang-javascript'
-import { json } from '@codemirror/lang-json'
+import { codeLanguages } from './codeLangs'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
@@ -43,19 +41,13 @@ import { TableWidget, activeTable, goToTable, insertLiveTable, insertTable, inse
 import { csvList, liveResult, liveSig, onLiveChange } from './liveData'
 import { tableFromClipboard } from './tablePaste'
 export { activeTable, insertTable, tableOfCell }
-/** P5.15.9 · a live table of tickets (its filter typed next), or a table from a CSV (\tab_csv: a file in Outputs,
- *  the clipboard, or any file on the computer). */
+/** P5.15.9 · a live table of tickets (its filter typed next), or a table from a CSV (\tab_csv: a CSV in Notes,
+ *  the clipboard, or any file on the computer, linked into Notes first: P5.16). */
 export const insertTicketTable = (v: EditorView): boolean => insertLiveTable(v, 'tickets', 'status:open')
 export const insertCsvTable = (v: EditorView): boolean => pickNext('\\tab_csv ')(v)
 
 // ------------------------------------------------------------------ language
 
-const codeLanguages = [
-  LanguageDescription.of({ name: 'python', alias: ['py', 'python3'], support: python() }),
-  LanguageDescription.of({ name: 'javascript', alias: ['js', 'jsx', 'mjs', 'node'], support: javascript({ jsx: true }) }),
-  LanguageDescription.of({ name: 'typescript', alias: ['ts', 'tsx'], support: javascript({ jsx: true, typescript: true }) }),
-  LanguageDescription.of({ name: 'json', alias: ['jsonc'], support: json() })
-]
 
 /** Markdown (GFM) with syntax highlighting inside fenced code blocks. Enter continues lists; Backspace undents. */
 export const notesMarkdown = markdown({ base: markdownLanguage, codeLanguages })
@@ -2027,8 +2019,8 @@ function inCodeOrMaths(state: EditorState, pos: number): boolean {
 
 /** Completion source for \ commands (used by the Notes editor alongside @cite and [[links). */
 export function slashCompletions(ctx: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> {
-  // P5.15.9 · \tab_csv …: a CSV in the project's outputs (or the path typed) as a live table; the CSV on the clipboard;
-  // or any file on the computer (live too)
+  // P5.15.9 · \tab_csv …: a CSV in Notes (P5.16: copied or linked there; or the path typed) as a live table; the CSV
+  // on the clipboard; or any file on the computer (linked into Notes first, so live too)
   const csv = ctx.matchBefore(/\\tab_csv [^\n]*/i)
   if (csv && (csv.from === 0 || /\s/.test(ctx.state.sliceDoc(csv.from - 1, csv.from))) && !inCodeOrMaths(ctx.state, csv.from)) {
     const typed = csv.text.slice(9).trim()
@@ -2036,7 +2028,7 @@ export function slashCompletions(ctx: CompletionContext): CompletionResult | nul
       const list = [...paths.filter((p) => !typed || p.toLowerCase().includes(typed.toLowerCase())), ...(typed && !paths.includes(typed) ? [typed] : [])]
       const files: Completion[] = list.map((p, i) => ({
         label: `\\tab_csv ${p}`,
-        displayLabel: p,
+        displayLabel: p.replace(/^notes\//, '').replace(/\.link$/, ' 🔗'),
         boost: 99 - i / 1000,
         apply: (view: EditorView, _c: Completion, from: number, to: number) => void insertLiveTable(view, 'csv', p, from, to)
       }))

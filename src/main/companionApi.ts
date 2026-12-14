@@ -30,7 +30,7 @@ export function snapshotExtras(): Pick<Snapshot, 'tickets' | 'prefix' | 'notes' 
     const c = checklist(t.body)
     return { key: t.key, title: t.title, status: t.status, type: t.type, rank: t.rank, star: t.star, high: t.high, labels: t.labels, updated: t.updated, done: t.done, check: c.total ? c : undefined, body: !!t.body.trim() }
   })
-  const notes = d.notes.map((n) => ({ name: n.name, title: n.title, updated: n.updated, claude: n.name.startsWith('claude-') }))
+  const notes = d.notes.filter((n) => n.kind === 'note').map((n) => ({ name: n.name, title: n.title, updated: n.updated, claude: n.name.startsWith('claude-') }))
   const library = d.items.map((i) => ({ id: i.id, title: i.title, authors: short(i), year: i.year, type: i.type, status: i.status, key: i.key, url: i.url, pdf: !!i.file, ipad: i.tags.includes('ipad'), venue: i.venue, added: i.added }))
   const seen = new Set<string>()
   const recent: Snapshot['recent'] = []

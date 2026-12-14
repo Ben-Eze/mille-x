@@ -18,6 +18,8 @@ import { IconText, type IconName } from '@/components/icons'
 import { storedToAbs } from '@shared/paths'
 import { NoteMenus } from './NoteMenus'
 import { NoteList, parentOf } from './NoteList'
+import { FileView, LinkMenu } from './NoteFile'
+import type { NoteKind } from '@shared/noteFiles'
 import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
@@ -25,6 +27,7 @@ import { copyNoteCard } from '@/components/noteCards'
 interface NoteFull {
   name: string
   title: string
+  kind: NoteKind
   text: string
 }
 
@@ -33,6 +36,9 @@ interface NoteFull {
 export function noteImageUrl(p: string): string {
   if (/^(https?|millex-file|data):/.test(p)) return p
   const data = useData.getState().data
+  // P5.16: a picture in the notes list (copied there, or linked: the file on disk), as of its last change
+  const file = data?.notes.find((n) => n.name === p.replace(/^\.\//, ''))
+  if (file?.link) return `millex-file://local/${encodeURIComponent(file.link.path)}?v=${Date.parse(file.updated)}`
   const root = data?.researchRoot ?? ''
   const sep = root.includes('\\') ? '\\' : '/' // Windows roots use '\', macOS ones '/'; stored paths may use either
   const rel = /^(inbox|papers|web|projects)[\\/]/.test(p) ? p : `projects/${data?.project.slug ?? ''}/notes/${p}`
@@ -45,7 +51,10 @@ export function Notes(): ReactNode {
   const ctx = usePaneCtx()
   const toast = useStore.getState().toast
   const notes = data?.notes ?? []
-  const name = notes.some((n) => n.name === st.note) ? st.note : notes[0]?.name ?? ''
+  const name = notes.some((n) => n.name === st.note) ? st.note : (notes.find((n) => n.kind === 'note') ?? notes[0])?.name ?? ''
+  // P5.16: a note, or a file beside notes (code, CSV, picture), maybe linked to a file on disk
+  const meta = notes.find((n) => n.name === name)
+  const kind = meta?.kind ?? 'note'
   const [text, setText] = useState('')
   const [loadedFor, setLoadedFor] = useState('')
   const [all, setAll] = useState<NoteFull[]>([])
@@ -76,12 +85,20 @@ export function Notes(): ReactNode {
 
   useEffect(() => {
     if (!name || !window.millex) return
-    api<string>('notes:read', name).then((t) => {
-      setText(t)
-      setLoadedFor(name)
-    })
+    // P5.16: a linked file is read again when it changes on disk (unless something typed here is still to be saved)
+    if (loadedFor === name && pending.current) return
+    api<string>('notes:read', name).then(
+      (t) => {
+        setText(t)
+        setLoadedFor(name)
+      },
+      () => {
+        setText('')
+        setLoadedFor(name)
+      }
+    )
     if (name !== st.note) set({ note: name })
-  }, [name])
+  }, [name, meta?.link ? meta.updated : ''])
 
   useEffect(() => {
     if (window.millex) api<NoteFull[]>('notes:all').then(setAll)
@@ -96,6 +113,7 @@ export function Notes(): ReactNode {
 
   const pending = useRef<{ name: string; text: string } | null>(null)
   const write = (t: string): void => {
+    if (meta?.link && !meta.link.write) return
     setText(t)
     if (saveTimer.current) clearTimeout(saveTimer.current)
     pending.current = { name, text: t }
@@ -113,7 +131,7 @@ export function Notes(): ReactNode {
   useEffect(() => {
     const onDrop = (e: Event): void => {
       const { pane, clip } = (e as CustomEvent<{ pane: string; clip: Clip }>).detail
-      if (pane !== ctx.id || !name) return
+      if (pane !== ctx.id || !name || kind !== 'note') return
       if (clip.tag === 'IMG' && clip.locator && data) {
         // Photos from the phone live in <research root>\inbox\; embed them by a path relative to the root.
         const rel = clip.locator.startsWith(data.researchRoot) ? clip.locator.slice(data.researchRoot.length + 1).replace(/\\/g, '/') : clip.locator
@@ -129,9 +147,9 @@ export function Notes(): ReactNode {
     return () => window.removeEventListener('millex:clip-drop', onDrop)
   })
 
-  const title = text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1') ?? name
-  const backlinks = all.filter((n) => n.name !== name && n.text.includes(`[[${title}]]`))
-  const cited = [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
+  const title = kind !== 'note' ? meta?.title ?? name : text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1') ?? name
+  const backlinks = all.filter((n) => n.name !== name && n.kind === 'note' && n.text.includes(`[[${title}]]`))
+  const cited = kind !== 'note' ? [] : [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
   const roomForList = ctx.width > 620 && !ctx.inCutout
   const showList = roomForList && (st.list || trashView)
   const showSide = ctx.width > 980 && !ctx.reserve
@@ -207,16 +225,17 @@ export function Notes(): ReactNode {
         more={[
           ...(roomForList ? [{ label: st.list ? 'Hide notes list' : 'Show notes list', run: () => set({ list: !st.list }), keys: 'Ctrl+Shift+L' }] : []),
           ...(name ? [{ label: 'Copy as a card (paste into another note)', run: () => copyNoteCard(title) }] : []),
-          ...(name ? [{ label: 'Delete this note (to Recently deleted)', run: () => void remove({ name, title }) }] : []),
+          ...(name ? [{ label: `Delete this ${kind === 'note' ? 'note' : 'file'} (to Recently deleted)`, run: () => void remove({ name, title }) }] : []),
           ...(roomForList ? [{ label: `Recently deleted · ${trash.length}`, run: () => setTrashView(true) }] : []),
           { label: 'LaTeX macros…', run: () => run('notes.macros', 'mouse') }
         ]}
         actions={
           <>
             {roomForList && !showList && <button className="btn" data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: true })}>☰</button>}
-            {name && !trashView && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
-            {name && !trashView && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title={st.preview ? 'Edit' : 'Preview'}><IconText icon={st.preview ? 'pencil' : 'eye'} label={st.preview ? 'Edit' : 'Preview'} /></button>}
-            {!ctx.tiny && name && !trashView && (
+            {name && !trashView && kind === 'note' && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
+            {name && !trashView && meta?.link && <LinkMenu meta={meta} onCopied={(n) => set({ note: n })} />}
+            {name && !trashView && (kind === 'note' || kind === 'csv') && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title={st.preview ? 'Edit' : 'Preview'}><IconText icon={st.preview ? 'pencil' : 'eye'} label={st.preview ? 'Edit' : 'Preview'} /></button>}
+            {!ctx.tiny && name && !trashView && kind === 'note' && (
               <Menu align="right" width={240} trigger={(o) => <button className="btn icon" data-spec-id="P5.5" title="Export" onClick={o}><IconText icon="export" label="Export" /> <span className="muted">▾</span></button>}>
                 {(close) => (
                   <>
@@ -292,6 +311,8 @@ export function Notes(): ReactNode {
               <span className="muted">Notes are markdown files in this project's notes\ folder. Use @ to cite from your library and [[ to link notes.</span>
               <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => create('Untitled note')}>New note</button>
             </div>
+          ) : kind !== 'note' && meta ? (
+            loadedFor === name || kind === 'image' ? <FileView key={name} meta={meta} text={text} url={noteImageUrl(name)} preview={!!st.preview} onChange={write} /> : null
           ) : st.preview ? (
             <div
               title="Double-click to edit"
