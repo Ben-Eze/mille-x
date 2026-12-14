@@ -1,7 +1,7 @@
 // Compact markdown renderer for notes (P5.2): headings, paragraphs, lists, tasks, quotes and clip blocks, code
 // fences, inline code/bold/italic/links, $maths$ / $$display$$ (KaTeX), @citekey chips and [[links]].
 import { cloneElement, isValidElement, useEffect, useReducer, type ReactNode } from 'react'
-import { findImages, imageRow, type Img } from './noteImages'
+import { captionOf, findImages, imageRow, type Img } from './noteImages'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
@@ -167,15 +167,25 @@ const LIST_ITEM = /^(\s*)([-*+]|\d+[.)]|[a-zA-Z]\)|[ivxlcdmIVXLCDM]+\))\s/
 const TASK_ITEM = /^\s*(?:[-*+]\s+|\d+[.)]\s+|[a-zA-Z]\)\s+)?\[( |x)?\](?=\s|$)/i
 const BULLET_MARKS = ['•', '◦', '▪']
 
-function NoteImg({ im, h }: { im: Img; h: MdHandlers }): ReactNode {
+function NoteImg({ im, h, caption = '', n = 0, k = '' }: { im: Img; h: MdHandlers; caption?: string; n?: number; k?: string }): ReactNode {
   const src = /^(https?|millex-file|data):/.test(im.path) ? im.path : h.resolveImg?.(im.path) ?? im.path
   const sized = im.width !== null
-  return (
+  const img = (
     <img
       src={src}
       alt={im.alt}
-      style={{ width: sized ? `${im.width}%` : undefined, maxWidth: '100%', maxHeight: sized ? undefined : 480, flex: sized ? '0 0 auto' : '0 1 auto', minWidth: 0, borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }}
+      style={{ width: sized ? (caption ? '100%' : `${im.width}%`) : undefined, maxWidth: '100%', maxHeight: sized ? undefined : 480, flex: sized ? '0 0 auto' : '0 1 auto', minWidth: 0, borderRadius: 8, border: '1px solid var(--line)', display: 'block', margin: '6px 0' }}
     />
+  )
+  if (!caption) return img
+  // P5.8: a captioned picture is a figure, its caption under it
+  return (
+    <figure className="md-fig" data-spec-id="P5.8" style={{ width: sized ? `${im.width}%` : undefined, flex: sized ? '0 0 auto' : '0 1 auto' }}>
+      {img}
+      <figcaption>
+        <b>Figure {n}.</b> {inline(caption, h, `fig-${k}`)}
+      </figcaption>
+    </figure>
   )
 }
 
@@ -297,6 +307,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
   const lines = src.split('\n')
   const found = findTables(lines)
   const tables = new Map(found.map((t) => [t.first, t]))
+  let fig = 0 // P5.8: captioned pictures, numbered down the note
   // P5.15.8: the labelled tables' numbers, for the links to them
   h = { ...h, tables: new Map(found.filter((t) => t.table.label).map((t) => [t.table.label!, { n: t.n, caption: t.table.caption ?? '' }])) }
   const blocks: ReactNode[] = []
@@ -385,7 +396,8 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       push(<div key={k} className="md-list">{els}</div>)
     } else if (imageRow(l)) {
       // P5.8: a line of only pictures is a row, side by side, each at its {width=…%}.
-      push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => <NoteImg key={j} im={im} h={h} />)}</div>)
+      // Their alt text is their caption (pandoc's figures), "Figure n." numbered down the note.
+      push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => { const c = captionOf(im); return <NoteImg key={j} im={im} h={h} caption={c} n={c ? ++fig : 0} k={`${k}-${j}`} /> })}</div>)
     } else if (cardRenderer && TICKET_LINE.test(l) && cardRenderer(cardKey(l), k)) {
       const at = i
       push(cardRenderer(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))

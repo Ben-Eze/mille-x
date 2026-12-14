@@ -23,7 +23,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { macrosVersion, onMacrosChange, texMacros } from './texMacros'
 import { LIST_LINE, listKeys, markerFor } from './notesLists'
-import { IMAGE, findImages, imageRow, moveImage, withWidth, type Drop, type Img } from './noteImages'
+import { IMAGE, captionOf, findImages, imageRow, moveImage, withCaption, withWidth, type Drop, type Img } from './noteImages'
 import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
 import { api, paneFor, useData } from '@/state/data'
@@ -165,6 +165,9 @@ interface RowImg {
   alt: string
   raw: string
   width: number | null
+  /** P5.8: its caption ('' none; only on a line of only pictures) and figure number down the note (0: none) */
+  caption: string
+  n: number
 }
 
 /** P5.8: the pictures of one line. A line of only pictures is a row (side by side); pictures inside a line of text
@@ -518,7 +521,7 @@ class ImageRowWidget extends WidgetType {
     super()
   }
   eq(o: ImageRowWidget): boolean {
-    return o.row === this.row && o.imgs.length === this.imgs.length && o.imgs.every((x, i) => x.raw === this.imgs[i].raw && x.src === this.imgs[i].src)
+    return o.row === this.row && o.imgs.length === this.imgs.length && o.imgs.every((x, i) => x.raw === this.imgs[i].raw && x.src === this.imgs[i].src && x.n === this.imgs[i].n)
   }
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
@@ -535,8 +538,8 @@ class ImageRowWidget extends WidgetType {
     })
     return wrap
   }
-  ignoreEvent(): boolean {
-    return false
+  ignoreEvent(e: Event): boolean {
+    return !!(e.target as HTMLElement).closest?.('.cm-md-img-capin') // typing a caption: the box's, not the note's
   }
 }
 
@@ -544,6 +547,68 @@ class ImageRowWidget extends WidgetType {
 function rowLine(view: EditorView, wrap: HTMLElement): { line: { from: number; number: number; text: string }; imgs: Img[] } {
   const line = view.state.doc.lineAt(view.posAtDOM(wrap))
   return { line, imgs: findImages(line.text) }
+}
+
+/** P5.8 · Under a picture on a line of only pictures: its caption ("Figure 2. …"; click to change it), and on hover a
+ *  button to add one. Typed in a box there; Enter or leaving keeps it, Esc doesn't, empty takes it off. */
+function captionParts(view: EditorView, wrap: HTMLElement, box: HTMLElement, im: RowImg, idx: number): void {
+  if (wrap.dataset.row !== '1') return
+  const cap = document.createElement('span')
+  cap.className = 'cm-md-img-cap'
+  cap.dataset.specId = 'P5.8'
+  if (im.caption) {
+    cap.innerHTML = `<b>Figure ${im.n}.</b> ${cellHTML(im.caption)}`
+    cap.title = 'Click to change the caption'
+    box.appendChild(cap)
+  }
+  const edit = (): void => {
+    if (box.querySelector('.cm-md-img-capin')) return
+    const input = document.createElement('input')
+    input.className = 'cm-md-img-capin'
+    input.value = im.caption
+    let done = false
+    const finish = (keep: boolean): void => {
+      if (done) return
+      done = true
+      const { line, imgs } = rowLine(view, wrap)
+      const cur = imgs[idx]
+      const insert = cur && keep ? withCaption(cur, input.value) : null
+      input.remove()
+      cap.style.display = ''
+      if (cur && insert !== null && insert !== cur.raw) view.dispatch({ changes: { from: line.from + cur.from, to: line.from + cur.to, insert }, userEvent: 'input.caption' })
+      else view.focus()
+    }
+    input.onkeydown = (e) => {
+      e.stopPropagation()
+      if (e.key === 'Enter') (e.preventDefault(), finish(true))
+      if (e.key === 'Escape') (e.preventDefault(), finish(false))
+    }
+    input.onmousedown = (e) => e.stopPropagation()
+    input.onblur = () => finish(true)
+    cap.style.display = 'none'
+    box.appendChild(input)
+    input.focus()
+    input.select()
+  }
+  cap.onmousedown = (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('a, .sc-chip')) return
+    e.preventDefault()
+    e.stopPropagation()
+    edit()
+  }
+  if (!im.caption) {
+    const add = document.createElement('span')
+    add.className = 'cm-md-img-capbtn'
+    add.title = 'Add a caption (Figure n.)'
+    add.innerHTML = iconSvg('caption', 14)
+    add.onmousedown = (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      edit()
+    }
+    box.appendChild(add)
+  }
 }
 
 function setImageWidth(view: EditorView, wrap: HTMLElement, idx: number, width: number | null): void {
@@ -576,6 +641,7 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
   img.draggable = false
   img.onload = img.onerror = () => view.requestMeasure()
   box.appendChild(img)
+  captionParts(view, wrap, box, im, idx)
 
   // Resize: drag the corner. Width is a % of the text width; it snaps to ¼ ⅓ ½ ⅔ ¾ and full.
   const size = document.createElement('span')
@@ -1371,6 +1437,7 @@ function build(state: EditorState): Built {
 
   if (images && !lite) {
     const seen = new Set<number>()
+    let fig = 0 // P5.8: captioned pictures are numbered down the note
     for (const m of text.matchAll(IMAGE)) {
       const line = doc.lineAt(m.index!)
       if (seen.has(line.number)) continue
@@ -1378,7 +1445,13 @@ function build(state: EditorState): Built {
       const imgs = findImages(line.text).filter((i) => !inSkip(line.from + i.from, line.from + i.to))
       if (!imgs.length) continue
       const row = !!imageRow(line.text) && imgs.length === findImages(line.text).length
-      const w = new ImageRowWidget(imgs.map((i) => ({ src: images!.resolve(i.path), alt: i.alt, raw: i.raw, width: i.width })), row)
+      const w = new ImageRowWidget(
+        imgs.map((i) => {
+          const caption = row ? captionOf(i) : ''
+          return { src: images!.resolve(i.path), alt: i.alt, raw: i.raw, width: i.width, caption, n: caption ? ++fig : 0 }
+        }),
+        row
+      )
       // The markdown of a picture is never shown, wherever the cursor is: a line of only pictures is the row of
       // pictures; pictures inside a line of text are hidden in it and shown under it. The cursor steps over them, and
       // Backspace / Delete next to one removes the whole picture.
@@ -1523,6 +1596,18 @@ const liveTheme = EditorView.theme({
   // P5.7: a picture the model reads as maths. Now and then a glossy, faintly holographic sheen sweeps across it (like
   // a sticker catching the light); on hover, three buttons put its LaTeX above, in place of, or below it.
   '.cm-md-img-box': { position: 'relative', display: 'inline-block', maxWidth: '100%', verticalAlign: 'top', borderRadius: '8px' },
+  // P5.8 · a caption under the picture, its box while it's typed, and the button that adds one (on hover)
+  '.cm-md-img-cap': { display: 'block', padding: '6px 2px 0', fontSize: '0.88em', lineHeight: '1.45', color: 'var(--text-2)', textAlign: 'center', cursor: 'text' },
+  '.cm-md-img-cap b': { color: 'var(--text)', fontWeight: '600' },
+  '.cm-md-img-capin': {
+    display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '6px', padding: '4px 8px', font: 'inherit', fontSize: '0.88em', textAlign: 'center',
+    color: 'var(--text)', background: 'var(--bg-hover)', border: '1px solid var(--line-strong)', borderRadius: '6px', outline: 'none'
+  },
+  '.cm-md-img-capbtn': {
+    position: 'absolute', top: '6px', right: '6px', zIndex: '3', display: 'inline-flex', padding: '3px 5px', borderRadius: '5px', cursor: 'pointer',
+    background: 'rgba(14,17,20,.8)', color: '#C9CED6', border: '1px solid #3A424D', opacity: '0', transition: 'opacity .12s', userSelect: 'none'
+  },
+  '.cm-md-img-box:hover .cm-md-img-capbtn': { opacity: '1' },
   '.cm-md-img-box.has-tex::after': {
     content: '""', position: 'absolute', top: '0', left: '0', right: '0', bottom: '0', pointerEvents: 'none', borderRadius: '8px',
     background: 'linear-gradient(115deg, transparent 30%, rgba(140,190,255,.28) 42%, rgba(255,255,255,.85) 50%, rgba(255,170,225,.28) 58%, transparent 70%)',

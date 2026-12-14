@@ -131,3 +131,24 @@ export function moveImage(text: string, from: ImgAt, to: Drop): string | null {
   const result = out.flat().join('\n')
   return result === text ? null : result
 }
+
+// ------------------------------------------------------------------ captions (P5.8)
+// A picture's caption is its alt text, pandoc's figure caption: ![Error per step](plot.png). Only on a line of only
+// pictures, as pandoc makes figures of those; numbered down the note (Figure 1, 2…), as tables are (P5.15.8).
+
+/** The alt text a picture gets by itself (empty, "image", its file's name): not a caption. */
+function standIn(alt: string, path: string): boolean {
+  const a = alt.trim().toLowerCase()
+  if (!a || a === 'image') return true
+  const file = (path.split(/[\\/]/).pop() ?? '').replace(/\.link$/i, '').toLowerCase()
+  return a === file || a === file.replace(/\.\w+$/, '') || /^pasted-[\d-]+$/.test(a)
+}
+
+/** A picture's caption ('' when it has none). */
+export const captionOf = (img: Pick<Img, 'alt' | 'path'>): string => (standIn(img.alt, img.path) ? '' : img.alt.trim())
+
+/** The same picture with this caption (its alt text); '' takes it off. Size and other {attributes} are kept. */
+export function withCaption(img: Pick<Img, 'path' | 'attrs'>, caption: string): string {
+  const alt = caption.replace(/[\r\n]+/g, ' ').replace(/[[\]]/g, '').trim()
+  return `![${alt}](${img.path})${img.attrs ? `{${img.attrs}}` : ''}`
+}

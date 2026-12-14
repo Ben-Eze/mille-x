@@ -1,6 +1,6 @@
 // npm test — picture size and side-by-side pictures in notes (P5.8).
 import assert from 'node:assert/strict'
-import { findImages, fitRow, imageRow, moveImage, widthOf, withWidth } from '../src/renderer/src/components/noteImages.ts'
+import { captionOf, findImages, fitRow, imageRow, moveImage, widthOf, withCaption, withWidth } from '../src/renderer/src/components/noteImages.ts'
 
 let n = 0
 const eq = (a: unknown, b: unknown, name: string): void => {
@@ -59,4 +59,14 @@ eq(moveImage(`${A}\nsee here`, { line: 0, idx: 0 }, { kind: 'beside', line: 1, i
 
 eq(moveImage(`Figures\n\n${A}\n\n${B}\n\nThe end.`, { line: 4, idx: 0 }, { kind: 'beside', line: 2, idx: 0, side: 'right' }), 'Figures\n\n![a](a.png){width=49%} ![b](b.png){width=49%}\n\nThe end.', 'no double blank left behind')
 eq(moveImage(`x\n\n${A}\n\n${B}`, { line: 4, idx: 0 }, { kind: 'beside', line: 2, idx: 0, side: 'right' }), 'x\n\n![a](a.png){width=49%} ![b](b.png){width=49%}', 'no trailing blank left behind')
+// Captions (the alt text, unless it's only a stand-in)
+const cap = (md: string): string => captionOf(findImages(md)[0])
+eq(cap('![Error per step](plot.png)'), 'Error per step', 'a caption')
+eq(cap('![](plot.png)'), '', 'no alt: none')
+eq(cap('![image](images/pasted-2026-12-14-10-00-00.png)'), '', 'pasted: "image"')
+eq(cap('![plot](figs/plot.png)'), '', "the file's own name")
+eq(cap('![plot.png](plot.png.link)'), '', 'a linked file dragged in')
+eq(cap('![pasted-2026-12-14-10-00-00](images/x.png)'), '', 'a pasted file name')
+eq(withCaption(findImages('![](p.png){width=40%}')[0], 'Loss [a]\nnext'), '![Loss a next](p.png){width=40%}', 'set, keeping the size; no brackets or new lines')
+eq(withCaption(findImages('![Old](p.png)')[0], '  '), '![](p.png)', 'taken off')
 console.log(`noteImages: ${n} passed`)
