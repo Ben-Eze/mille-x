@@ -2,6 +2,7 @@
 // (persist:mille-x) so sign-ins (university SSO, Overleaf, claude.ai) survive restarts. The renderer positions each
 // view over a placeholder element and hides it while overlays are open.
 import { join } from 'node:path'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { BrowserWindow, WebContentsView, app, ipcMain, session, shell, type Rectangle } from 'electron'
 import type { DownloadEvent, ViewState } from '@shared/types'
 import { log } from './logger'
@@ -92,7 +93,54 @@ async function detect(id: string, v: WebContentsView): Promise<ViewState['detect
 
 function state(id: string, v: WebContentsView, detected?: ViewState['detected']): ViewState {
   const wc = v.webContents
-  return { id, url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), detected }
+  return { id, url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), zoom: wc.getZoomFactor(), detected }
+}
+
+// ------------------------------------------------------------------ P3.2 · zoom
+// Ctrl+= / Ctrl+- / Ctrl+0 (and Ctrl+wheel, a pinch) zoom a page in Chrome's steps. Each site keeps its zoom, on this
+// computer, across restarts (web-zoom.json in the app's data; never in the research root).
+const ZOOMS = [0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+let zooms: Record<string, number> | null = null
+const zoomFile = (): string => join(app.getPath('userData'), 'web-zoom.json')
+function siteZooms(): Record<string, number> {
+  if (zooms) return zooms
+  try {
+    zooms = existsSync(zoomFile()) ? (JSON.parse(readFileSync(zoomFile(), 'utf8')) as Record<string, number>) : {}
+  } catch {
+    zooms = {}
+  }
+  return zooms
+}
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
+}
+function saveZoom(url: string, z: number): void {
+  const host = hostOf(url)
+  if (!host) return
+  const all = siteZooms()
+  if (z === 1) delete all[host]
+  else all[host] = z
+  try {
+    writeFileSync(zoomFile() + '.tmp', JSON.stringify(all))
+    renameSync(zoomFile() + '.tmp', zoomFile())
+  } catch (e) {
+    log('warn', 'P3.2', `zoom not saved: ${(e as Error).message}`)
+  }
+}
+/** Zoom a view in, out or back to 100%. */
+export function zoomView(id: string, dir: 'in' | 'out' | 'reset'): void {
+  const v = views.get(id)
+  if (!v) return
+  const wc = v.webContents
+  const cur = wc.getZoomFactor()
+  const z = dir === 'reset' ? 1 : dir === 'in' ? (ZOOMS.find((s) => s > cur + 0.001) ?? ZOOMS[ZOOMS.length - 1]) : ([...ZOOMS].reverse().find((s) => s < cur - 0.001) ?? ZOOMS[0])
+  wc.setZoomFactor(z)
+  saveZoom(wc.getURL(), z)
+  sendFor(id, 'view:state', state(id, v))
 }
 
 export interface ViewOpts {
@@ -118,7 +166,13 @@ function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWin
   wc.on('did-start-loading', push)
   wc.on('did-stop-loading', async () => sendFor(id, 'view:state', state(id, v!, await detect(id, v!))))
   wc.on('page-title-updated', push)
-  wc.on('did-navigate', push)
+  // a site's own zoom (P3.2) as it opens
+  wc.on('did-navigate', () => {
+    const z = siteZooms()[hostOf(wc.getURL())] ?? 1
+    if (Math.abs(wc.getZoomFactor() - z) > 0.001) wc.setZoomFactor(z)
+    push()
+  })
+  wc.on('zoom-changed', (_e, dir) => zoomView(id, dir))
   wc.on('did-navigate-in-page', push)
   wc.on('did-fail-load', (_e, code, desc, failedUrl) => code !== -3 && log('warn', 'P3', `${failedUrl}: ${desc}`))
   // Links that open a new window become a new tab "opened from" this one (the trail rule).
@@ -133,6 +187,14 @@ function ensure(id: string, url: string, opts: ViewOpts = {}, target: BrowserWin
     // Let the app's shortcuts work while a page has focus.
     if (input.type !== 'keyDown') return
     const mod = input.control || input.meta
+    // P3.2: Ctrl+= (or Ctrl++) / Ctrl+- / Ctrl+0 zoom the page (an editor such as VS Code keeps its own)
+    if (opts.keys !== 'editor' && mod && !input.alt) {
+      const dir = /^(Equal|NumpadAdd)$/.test(input.code) ? 'in' : /^(Minus|NumpadSubtract)$/.test(input.code) ? 'out' : /^(Digit0|Numpad0)$/.test(input.code) && !input.shift ? 'reset' : null
+      if (dir) {
+        e.preventDefault()
+        return zoomView(id, dir)
+      }
+    }
     const editorKey = (input.alt && !mod && /^(Digit[0-9]|Minus)$/.test(input.code)) || input.key === 'F11' || (mod && input.shift && input.code === 'Space')
     const appKey = opts.keys === 'editor' ? editorKey : (mod && ['k', 's', 'm', 'i', '.', '[', ']', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(input.key.toLowerCase()) && !input.alt) || (mod && input.shift) || (input.alt && /^[0-9-]$/.test(input.key)) || input.key === 'F11' || (mod && input.alt)
     if (appKey) {
@@ -195,6 +257,7 @@ export function registerViews(w: BrowserWindow): void {
   ipcMain.on('view:back', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goBack())
   ipcMain.on('view:forward', (_e, id: string) => views.get(id)?.webContents.navigationHistory.goForward())
   ipcMain.on('view:reload', (_e, id: string) => views.get(id)?.webContents.reload())
+  ipcMain.on('view:zoom', (_e, id: string, dir: 'in' | 'out' | 'reset') => zoomView(id, dir))
   // P8.3 sign out: clears the cookies and site data of the given sites only (other sign-ins in the shared session stay),
   // then loads `home`. Used to switch claude.ai accounts; `sites` may add the Microsoft / Google sign-in pages.
   ipcMain.handle('view:signOut', async (_e, id: string, sites: string[], home: string) => {

@@ -334,6 +334,8 @@ export interface ViewState {
   loading: boolean
   canBack: boolean
   canForward: boolean
+  /** P3.2 · the page's zoom (1 = 100%) */
+  zoom?: number
   /** page classification for the mille-X bar (P3.3) */
   detected?: { kind: 'paper' | 'video' | 'repo' | 'web'; doi?: string; arxiv?: string; title?: string; pdf?: string }
 }

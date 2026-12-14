@@ -519,7 +519,8 @@ the link.
 ```
 P3
 ├─ P3.1 Tabs      TG; each tab remembers what it was followed from, and the search it came through
-├─ P3.2 Address bar + ← → ↻
+├─ P3.2 Address bar + ← → ↻ · zoom: Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+wheel (Chrome's steps, 33–300%); each site keeps
+│                  its zoom on this computer; the bar shows it when not 100% [125%] (click: 100%)
 ├─ P3.3 mille-X bar  status chip {In library | Paper detected (arXiv/DOI) | Video detected | Repository detected |
 │                    Not saved} · [Save] Ctrl+S · [Clip selection] Ctrl+⇧+C · [Highlight]
 │                    P4.9 row: "← X · link" (a page followed from item X) or "← search “…”" (a result of a search):
