@@ -362,7 +362,8 @@ FM  F11 (leader f)
 ├─ FM.4      hold Alt (~¼ s): a notch slides in from the left edge (black, a phone's notch on its side) with
 │            each pane's key and icon, in rail order, the active one lit; click (shift+click: beside) or press
 │            Alt+key; drag a pane out of it into the drop picker (ST.4) or onto another window (ST.6), as from the
-│            rail; it slides back out when Alt is let go (a quick Alt+key doesn't flash it) and during a drag
+│            rail; it slides back out when Alt is let go (a quick Alt+key doesn't flash it) and during a drag;
+│            always on top: a web page under it steps aside, and a snapshot taken as Alt went down shows instead
 └─ remembered per saved layout
 ```
 

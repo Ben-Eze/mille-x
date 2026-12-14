@@ -39,14 +39,19 @@ export function AltRail(): ReactNode {
       outTimer = window.setTimeout(() => setPhase((p) => (p === 'out' ? null : p)), OUT_MS)
     }
     const hide = (): void => {
+      if (held) window.dispatchEvent(new CustomEvent('millex:alt-hold', { detail: false }))
       held = false
       clearTimeout(timer)
       if (!drag.current) show(false) // dragend hides it instead
     }
+    // In case Alt going up was missed (a page that had focus stepped aside): the mouse moving without Alt hides it.
+    const onMove = (e: MouseEvent): void => void (held && !e.altKey && !drag.current && hide())
     ctl.current.hide = hide
     const altDown = (): void => {
       if (held) return
       held = true
+      // web pages take a snapshot now, to stand in for them while the notch is over them (WebView.tsx)
+      window.dispatchEvent(new CustomEvent('millex:alt-hold', { detail: true }))
       clearTimeout(timer)
       timer = window.setTimeout(() => held && show(true), HOLD_MS)
     }
@@ -58,6 +63,7 @@ export function AltRail(): ReactNode {
     window.addEventListener('keydown', onDown, true)
     window.addEventListener('keyup', onUp, true)
     window.addEventListener('blur', hide)
+    window.addEventListener('mousemove', onMove, true)
     // a web page with focus: main forwards Alt going down and up (views.ts)
     const off = window.millex?.on<boolean>('view:alt', (isDown) => (isDown ? altDown() : hide()))
     return () => {
@@ -67,6 +73,7 @@ export function AltRail(): ReactNode {
       window.removeEventListener('keydown', onDown, true)
       window.removeEventListener('keyup', onUp, true)
       window.removeEventListener('blur', hide)
+      window.removeEventListener('mousemove', onMove, true)
       off?.()
     }
   }, [focusMode])

@@ -233,9 +233,11 @@ export function registerViews(w: BrowserWindow): void {
     return true
   })
   ipcMain.handle('view:transcript', async (_e, id: string) => views.get(id)?.webContents.executeJavaScript(TRANSCRIPT_JS, true))
-  ipcMain.handle('view:capture', async (_e, id: string) => {
+  // a thumbnail for the side columns; full: as big as it is (FM.4: shown in its place while the Alt notch is over it)
+  ipcMain.handle('view:capture', async (_e, id: string, full?: boolean) => {
     const v = views.get(id)
     if (!v || !v.getVisible()) return null
-    return (await v.webContents.capturePage()).resize({ width: 480 }).toDataURL()
+    const img = await v.webContents.capturePage()
+    return (full ? img : img.resize({ width: 480 })).toDataURL()
   })
 }
