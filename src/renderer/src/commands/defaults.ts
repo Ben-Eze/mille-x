@@ -551,7 +551,7 @@ export function registerDefaults(): void {
 
   // P10.8: gather things for a deck from anywhere
   cmds.push(
-    { id: 'deck.addTo', title: 'Add to deckâ€¦ (the selected text, table, picture, passage or ticket)', group: 'Research', leader: 'o a', spec: 'P10.8', run: addHereToDeck },
+    { id: 'deck.addTo', title: 'Add to deck… (the selected text, table, picture, passage or ticket)', group: 'Research', leader: 'o a', spec: 'P10.8', run: addHereToDeck },
     { id: 'reader.region', title: 'Add a region of a page to a deck (drag a box)', group: 'Research', leader: 'r d', spec: 'P10.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent(REGION_EVENT)), 60) } }
   )
 
@@ -603,7 +603,7 @@ export function registerDefaults(): void {
     deckCmd('prevSlide', 'previous slide', ['PageUp']),
     deckCmd('present', 'present from the start', ['F5']),
     deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
-    deckCmd('tray', 'show / hide the tray (things gathered with Add to deckâ€¦)', ['Alt+T'], 'P10.8'),
+    deckCmd('tray', 'show / hide the tray (things gathered with Add to deck…)', ['Alt+T'], 'P10.8'),
     deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14')
   )
 

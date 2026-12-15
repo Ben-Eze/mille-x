@@ -156,7 +156,7 @@ export function NoteList(p: NoteListProps): ReactNode {
       { icon: 'copy', label: 'Copy (paste into a note: its card)', run: () => copyNoteCard(n.title) },
       { icon: 'sidepanel', label: 'Open beside', hint: 'Shift+click', run: () => p.beside(n) },
       // P10.8: a picture or CSV goes to a deck's tray (live when the file is in the research or code folder)
-      ...((d) => (d ? [{ icon: 'slide' as const, label: 'Add to deckâ€¦', hint: keysFor('deck.addTo')[0] && keyLabel(keysFor('deck.addTo')[0]), run: () => addToDeck(d) }] : []))(fileDraft(n, noteImageUrl)),
+      ...((d) => (d ? [{ icon: 'slide' as const, label: 'Add to deck…', hint: keysFor('deck.addTo')[0] && keyLabel(keysFor('deck.addTo')[0]), run: () => addToDeck(d) }] : []))(fileDraft(n, noteImageUrl)),
       ...(n.link
         ? [
             { icon: 'pencil' as const, label: n.link.write ? 'Stop edits changing the file' : 'Let edits change the file', run: () => void api('notes:linkWrite', n.name, !n.link!.write) },

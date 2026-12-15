@@ -47,7 +47,7 @@ interface LiveInfo {
   mtime?: number
   loading?: number
 }
-/** A picture's own size (800 Ã— 600 if it won't load). */
+/** A picture's own size (800 × 600 if it won't load). */
 const naturalSize = (url: string): Promise<{ w: number; h: number }> =>
   new Promise((ok) => {
     const im = new Image()
@@ -505,7 +505,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
     void api('tray:used', name, it.id, true)
   }
-  /** â–¸ Make a slide: after this one, its title the note, the item fitted below it. */
+  /** ▸ Make a slide: after this one, its title the note, the item fitted below it. */
   const makeSlideFrom = async (it: TrayItem): Promise<void> => {
     if (!doc.current || !slide) return
     const html = await trayMarkup(it, undefined, { l: 120, t: 280, w: 1680, h: 720 })
@@ -1422,7 +1422,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         {tb('image', 'image', 'Add an image (or drop / paste one)')}
         <span className="grow" />
         {!narrow && (
-          <button className={`btn sm ghost deck-ib deck-tray-btn${trayOpen ? ' on' : ''}`} data-spec-id="P10.8" onClick={() => { run('tray'); refocus() }} title={`Tray: what you gathered for this deck with Add to deckâ€¦ (right-click, or leader o a, anywhere)${hintOf('tray') ? `  (${hintOf('tray')})` : ''}`}>
+          <button className={`btn sm ghost deck-ib deck-tray-btn${trayOpen ? ' on' : ''}`} data-spec-id="P10.8" onClick={() => { run('tray'); refocus() }} title={`Tray: what you gathered for this deck with Add to deck… (right-click, or leader o a, anywhere)${hintOf('tray') ? `  (${hintOf('tray')})` : ''}`}>
             <Icon name="tray" size={16} />
             {tray.length > 0 && <span className="deck-badge">{tray.length}</span>}
           </button>
