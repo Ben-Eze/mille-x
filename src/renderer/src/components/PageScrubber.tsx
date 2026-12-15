@@ -1,7 +1,8 @@
 // P4.2 / D1.3 · The page scrubber: a handle on the right edge of the pages, as in a notes app. It shows while you
 // scroll (and, with a mouse, when you point at the edge); drag it (finger, Pencil or mouse) to run through the whole
 // paper at once, with the page and chapter beside it, chapters marked on the track (the handle settles on one when
-// you let go close to it). A tap on the track goes there.
+// you let go close to it). Only the handle itself, while it shows, can be taken: a touch on the track or on the hidden
+// handle does nothing (a hand resting on the iPad's right edge used to jump the paper somewhere).
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { chapterAt, type Chapter } from '@/panes/reader/outline'
 import './PageScrubber.css'
@@ -130,18 +131,20 @@ export function PageScrubber({
       }}
       onPointerDown={(e) => {
         if (e.button > 0) return
+        // only the handle, and only while it shows (scrolling has started, or the mouse is at the edge)
+        const thumb = (e.target as Element).closest('.pscrub-thumb')
+        if (!thumb || !(shown || drag)) return
         e.preventDefault()
         e.stopPropagation()
-        ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+        thumb.setPointerCapture(e.pointerId)
         onStart?.()
         const r = track.current!.getBoundingClientRect()
-        const y = e.clientY - r.top
-        // on the handle: hold it where it was taken; on the track: the handle's middle jumps there
-        const grab = y >= top - 6 && y <= top + THUMB + 6 ? y - top : THUMB / 2
+        // hold the handle where it was taken: it doesn't jump
+        const grab = Math.max(0, Math.min(THUMB, e.clientY - r.top - top))
         setDrag({ id: e.pointerId, grab })
         setShown(true)
         if (hideT.current) clearTimeout(hideT.current)
-        moveTo(e.clientY, grab)
+        setLabel(placeAt())
       }}
       onPointerUp={(e) => {
         if (!drag || e.pointerId !== drag.id) return

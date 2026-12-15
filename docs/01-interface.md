@@ -574,7 +574,8 @@ match is off screen. Esc closes it and clears the marks.
 **P4.2 page scrubber:** a handle on the right edge of the pages (also on the iPad, D1.3) shows while you scroll and
 when the mouse is at the edge. Drag it to run through the whole paper: a bubble beside it shows `p. 42 / 81` and the
 chapter you're in. Chapters are marked on the track (sections fainter); let go near a mark and it settles on that
-chapter's heading. A click on the track goes there.
+chapter's heading. Only the handle can be taken, and only while it shows: a click or touch on the track does
+nothing (a hand resting on the iPad's edge must not move the paper).
 
 **P4.7 spring:** B (or the spring button) plants a spring where you are reading: a dashed line across the page with a
 spring tag in the margin, and the button shows its page. Scroll or search anywhere; while the spring is off screen a
