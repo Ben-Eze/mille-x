@@ -23,14 +23,15 @@ export const READER_ICONS = {
   graph: { label: 'Graph', svg: '<circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="19" cy="16" r="2.2"/><path d="M6.1 16.1l4.8-8.6M13.2 7.4l4.7 6.8M7.2 17.7l9.6-1.4"/>' },
   lassoFree: { label: 'Freeform', svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4zM8 14.5c-1 2-1 4 1 5.5" stroke-dasharray="3 2.5"/>' },
   lassoRect: { label: 'Rectangle', svg: '<rect x="4" y="5" width="16" height="13" rx="1.5" stroke-dasharray="3 2.5"/>' },
-  // a chisel-tip highlighter, aslant: its body and tip in the highlighter's colour (--hl), a window on the barrel
+  // a chisel-tip highlighter, aslant: an outline like the other tools with its tip in the highlighter's colour (--hl);
+  // in hand, its body too (--hl-body) and a grey window and neck (--hl-grey)
   highlighter: {
     label: 'Highlighter',
     svg:
-      '<g transform="rotate(45 12 12)" stroke-width="1.25">' +
-      '<rect x="7.6" y="0.8" width="8.8" height="12" rx="1.8" style="fill:var(--hl, none)"/>' +
-      '<rect x="10.7" y="3.2" width="2.6" height="6.4" rx="1.1" style="fill:#BFC4CA"/>' +
-      '<path d="M7.6 12.8l1.9 4.4h5l1.9-4.4z" style="fill:#BFC4CA"/>' +
+      '<g transform="rotate(45 12 12)" stroke-width="1.5">' +
+      '<rect x="7.6" y="0.8" width="8.8" height="12" rx="1.8" style="fill:var(--hl-body, none)"/>' +
+      '<rect x="10.7" y="3.2" width="2.6" height="6.4" rx="1.1" style="fill:var(--hl-grey, none)"/>' +
+      '<path d="M7.6 12.8l1.9 4.4h5l1.9-4.4z" style="fill:var(--hl-grey, none)"/>' +
       '<path d="M9.8 17.2v4l4.4-1.6v-2.4z" style="fill:var(--hl, none)"/>' +
       '</g>'
   },
