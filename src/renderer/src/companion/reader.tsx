@@ -1069,8 +1069,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           requestAnimationFrame(fade)
           return
         }
-        // A stroke being saved stays painted until it's drawn below with the others (no flicker)
-        const saving = !!l && l.kind === 'ink' && l.page === page && (l.straight || l.points.length >= 2)
+        // A stroke being saved stays painted until it's drawn below with the others (no flicker). A quick tap is a
+        // dot: one point (no move came before the Pencil lifted), kept like any stroke
+        const saving = !!l && l.kind === 'ink' && l.page === page && (l.straight || l.points.length >= 1)
         setL(null, saving)
         if (!l || l.page !== page) return
         const objs = c.objectsBy.get(page) ?? []
@@ -1089,7 +1090,9 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
         if (l.kind === 'ink') {
           if (!saving) return
           // the finished stroke: smoothed both ways now that the whole of it is known (the page hands it over)
-          const points = l.straight ? [l.points[0], l.points[l.points.length - 1]] : final && final.length >= 2 ? final : l.points
+          const got = l.straight ? [l.points[0], l.points[l.points.length - 1]] : final && final.length >= 2 ? final : l.points
+          // a dot as two points in one place: every stroke has a start and an end
+          const points = got.length === 1 ? [got[0], got[0]] : got
           addStroke({ ...base, ...l.style, shape: l.straight ? 'line' : undefined, points, v: 2 })
           return
         }
