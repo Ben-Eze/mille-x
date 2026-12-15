@@ -1204,7 +1204,9 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · [Add iPad note] · 
 │                     the nib, the glow breathing slowly; whole until the Pencil lifts, then it fades (going down again before it's
 │                     gone brings the line back and carries on); nothing kept. Pages menu › Fine Pencil (test, off by default; the page
 │                     reloads): while the Reader is open (only there), the page laid out at half scale and the app zoomed ×2 (CSS
-│                     zoom: drawn at full resolution), so Safari's whole-pixel Pencil positions are twice as fine (the raw ink logs carry `fine`). The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
+│                     zoom: drawn at full resolution), so Safari's whole-pixel Pencil positions are twice as fine (the raw ink logs carry `fine`; icon line widths are
+│                     kept as they are, Safari otherwise draws them twice as thick under zoom; a page left narrower than the
+│                     window after a turn is given its width outright and noted in the laptop's log). The selection's bar (icons, act on lift, Pencil or finger): Cut · Copy ·
 │                     Duplicate · Colour (the pen colour in use) · Transform · (Tidy, with graph points) · Delete;
 │                     drag inside to move (smooth: follows the Pencil exactly); Paste (icon beside the lasso's kinds).
 │                     Transform: handles on the selection: corners scale evenly (from the opposite corner), the

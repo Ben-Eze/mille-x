@@ -1,6 +1,6 @@
 // Companion web app entry (D1, D2). Open companion.html on a phone or iPad; ?device=phone|ipad forces one,
 // ?frame=both shows both inside device frames (the desktop app's preview window).
-import './fine' // D1.3 Fine Pencil (experiment): the Reader turns it on and off (enterFine / leaveFine)
+import { watchViewport } from './fine' // D1.3 Fine Pencil (experiment): the Reader turns it on and off (enterFine / leaveFine)
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'
@@ -30,6 +30,8 @@ tint(useCmp.getState().remote?.slug, useCmp.getState().remote?.colour)
 useCmp.subscribe((s, p) => (s.remote?.slug !== p.remote?.slug || s.remote?.colour !== p.remote?.colour) && tint(s.remote?.slug, s.remote?.colour))
 
 const params = new URLSearchParams(location.search)
+// an iPad or iPhone only (a desktop window's outer width counts its frame)
+if (/iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) watchViewport()
 
 function useSize(): { w: number; h: number } {
   const [s, set] = useState({ w: innerWidth, h: innerHeight })
