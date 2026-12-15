@@ -2,7 +2,7 @@
 // No Electron here, so tests can run it on folders of their own.
 import { basename } from 'node:path'
 
-export function swapScript({ dir, pid, exe, logFile, relaunch }: { dir: string; pid: number; exe: string; logFile: string; relaunch: boolean }): string {
+export function swapScript({ dir, pid, exe, logFile, relaunch, args = [] }: { dir: string; pid: number; exe: string; logFile: string; relaunch: boolean; args?: string[] }): string {
   const q = (s: string): string => `'${s.replace(/'/g, "''")}'`
   const leaf = basename(dir)
   return `
@@ -27,7 +27,7 @@ if ($ok) {
   try { Rename-Item -LiteralPath $n -NewName ${q(leaf)}; Say 'updated' }
   catch { Say "couldn't put the update in: $_"; Rename-Item -LiteralPath $p -NewName ${q(leaf)} }
 } else { Say 'the install folder stayed in use; the update waits for the next close' }
-${relaunch ? `Start-Process -FilePath (Join-Path $t ${q(exe)}) -WorkingDirectory $t` : ''}
+${relaunch ? `Start-Process -FilePath (Join-Path $t ${q(exe)}) -WorkingDirectory $t${args.length ? ` -ArgumentList @(${args.map((a) => q(/\s/.test(a) ? `"${a}"` : a)).join(', ')})` : ''}` : ''}
 if (Test-Path -LiteralPath $old) { try { Remove-Item -LiteralPath $old -Recurse -Force } catch {} }
 `
 }
