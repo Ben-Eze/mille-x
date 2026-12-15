@@ -10,7 +10,7 @@ import { BrowserWindow, Notification, app, ipcMain, shell } from 'electron'
 import type { DevMessage } from '@shared/api'
 import { log } from './logger'
 import { quiet } from './quiet'
-import { mergeAndBuild, restartIntoUpdate, stagedUpdate, swapOnExit } from './update'
+import { mergeAndBuild, restartIntoUpdate, stagedUpdate, swapArranged, swapOnExit } from './update'
 
 const dir = (): string => join(app.getPath('userData'), 'messages')
 
@@ -107,8 +107,15 @@ export function registerMessages(main: () => BrowserWindow | null): void {
     }
     return r.ok
   })
-  // Closing mille-X puts a waiting update in (Restart has already arranged it)
-  app.on('will-quit', () => void swapOnExit(false))
+  // Closing mille-X puts a waiting update in (Restart has already arranged it): the quit waits until the swap is on
+  // its own, then goes ahead
+  let swapTried = false
+  app.on('will-quit', (e) => {
+    if (swapTried || swapArranged() || !stagedUpdate()) return
+    swapTried = true
+    e.preventDefault()
+    void swapOnExit(false).then(() => app.quit())
+  })
   // Open the repo the message came from in VS Code (it focuses the window already showing it)
   ipcMain.handle('messages:openVSCode', (_e, repo: string) => shell.openExternal(`vscode://file/${encodeURI(repo.replace(/\\/g, '/').replace(/^\/+/, ''))}`))
 }

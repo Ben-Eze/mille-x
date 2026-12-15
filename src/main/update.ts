@@ -9,7 +9,7 @@
 // out, merge the branch (--no-ff), typecheck, then promote (which stages, as above). A conflict or a type error
 // undoes the merge and says so on the message; nothing half-done is left on main.
 import { execFile, spawn } from 'node:child_process'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { app } from 'electron'
 import { log } from './logger'
@@ -24,27 +24,45 @@ export const stagedUpdate = (): boolean => {
 }
 
 let swapping = false
-/** Swap the waiting update in once this app has exited (and start it again when `relaunch`). False: nothing waiting. */
-export function swapOnExit(relaunch: boolean): boolean {
+/** Is the swap already arranged (so quitting can go ahead)? */
+export const swapArranged = (): boolean => swapping
+/** Swap the waiting update in once this app has exited (and start it again, with the same arguments, when
+ *  `relaunch`). Resolves when the swap is safely on its own: false if there's nothing waiting or it couldn't start.
+ *  The script goes in a file and is started through `cmd /c start`: a process Electron starts itself (even detached)
+ *  is ended with it when it quits, so the swap never ran. It starts in userData, not in mille-X's working folder (the
+ *  shortcut's is the install folder, which would then be in use and couldn't be renamed). Quit only once this resolves. */
+export function swapOnExit(relaunch: boolean): Promise<boolean> {
   const dir = installDir()
-  if (!dir || swapping || !existsSync(`${dir}.next`)) return false
+  if (!dir || swapping || !existsSync(`${dir}.next`)) return Promise.resolve(false)
   swapping = true
-  const ps = swapScript({ dir, pid: process.pid, exe: basename(app.getPath('exe')), logFile: join(app.getPath('userData'), 'update.log'), relaunch })
-  try {
-    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-    log('info', 'DV.5', `update: swapping in on exit${relaunch ? ' and restarting' : ''}`)
-    return true
-  } catch (e) {
-    swapping = false
-    log('error', 'DV.5', `update: couldn't start the swap: ${(e as Error).message}`)
-    return false
-  }
+  const script = join(app.getPath('userData'), 'update-swap.ps1')
+  const args = process.argv.slice(1).filter((a) => !a.startsWith('--type=') && !a.startsWith('--original-process-start-time'))
+  return new Promise((resolve) => {
+    const fail = (why: string): void => {
+      swapping = false
+      log('error', 'DV.5', `update: couldn't start the swap: ${why}`)
+      resolve(false)
+    }
+    try {
+      writeFileSync(script, `\ufeff${swapScript({ dir, pid: process.pid, exe: basename(app.getPath('exe')), logFile: join(app.getPath('userData'), 'update.log'), relaunch, args })}`, 'utf8')
+      const c = spawn('cmd.exe', ['/d', '/s', '/c', `"start "" /b powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}""`], { cwd: dirname(script), detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true })
+      c.on('error', (e) => fail(e.message))
+      c.on('exit', () => {
+        log('info', 'DV.5', `update: swapping in on exit${relaunch ? ' and restarting' : ''}`)
+        resolve(true)
+      })
+    } catch (e) {
+      fail((e as Error).message)
+    }
+  })
 }
 
 /** Restart into the waiting update (or just restart). */
 export function restartIntoUpdate(): void {
-  if (!swapOnExit(true)) app.relaunch()
-  app.quit()
+  void swapOnExit(true).then((ok) => {
+    if (!ok) app.relaunch()
+    app.quit()
+  })
 }
 
 const run = (cmd: string, args: string[], cwd: string): Promise<string> =>
