@@ -160,7 +160,8 @@ SHELL
 │   │                               Windows    per pane: Library (the Web: suggestions, reference lists) · Board (working
 │   │                                          hours, deadline reminders) · Claude · Notes (LaTeX macros); more to come
 │   │                               Shortcuts  learning hints, Edit shortcuts… (the keymap)
-│   │                               Look       Theme (dark / light, LK.2) · Button labels · Rail (order, hidden panes) ·
+│   │                               Look       Theme (dark / light, LK.2) · Button labels · Tooltips (LK.4: a slider, Immediate ·
+│   │                                          Fast · Slow (default) · Off) · Rail (order, hidden panes) ·
 │   │                                          Side columns (auto, previews, chips, strip, hidden)
 │   │                               Tutorial   (empty for now)
 │   └─ T.7 Working on             starred ticket(s), right side; hidden in focus mode (P11)

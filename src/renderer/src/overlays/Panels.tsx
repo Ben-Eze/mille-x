@@ -17,7 +17,7 @@ import { Logo, useDevices } from '@/shell/TopBar'
 import { pretty } from '@/state/env'
 import { MacrosSettings } from './MacrosSettings'
 import { LayoutSettings } from './LayoutSettings'
-import { LabelsPick, SidePick, Sub, ThemePick, openSub } from './SettingsParts'
+import { LabelsPick, SidePick, Sub, ThemePick, TipSpeedPick, openSub } from './SettingsParts'
 import { Icon, type IconName } from '@/components/iconSet'
 import { META } from '@/panes/registry'
 
@@ -402,6 +402,7 @@ export function Settings(): ReactNode {
             <>
               <Sub id="theme" icon="eye" title="Theme" sub="dark or light" first><ThemePick /></Sub>
               <Sub id="labels" icon="heading" title="Button labels" sub="icons, or icons and words"><LabelsPick /></Sub>
+              <Sub id="tips" icon="hourglass" title="Tooltips" sub="how soon they show on hover"><TipSpeedPick /></Sub>
               <Sub id="rail" icon="layout" title="Rail" sub="order, keys, which panes show"><LayoutSettings /></Sub>
               <Sub id="side" icon="sidepanel" title="Side columns" sub="what the panes beside the focus area show"><SidePick /></Sub>
             </>

@@ -37,6 +37,17 @@
 .set-pick-l { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .set-pick.on .set-pick-l { color: var(--accent); }
 .set-pick-s { font-size: 10.5px; line-height: 1.35; color: var(--muted); }
+/* LK.4 a slider of named stops: each name sits under its place on the track (the thumb is 16px wide) */
+.set-slider { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 0; max-width: 420px; }
+.set-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.set-slider-stops { position: relative; height: 22px; }
+.set-slider-stops button { all: unset; position: absolute; top: 2px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.set-slider-stops button:nth-child(1) { left: 8px; transform: none; margin-left: -8px; }
+.set-slider-stops button:nth-child(2) { left: calc(8px + (100% - 16px) / 3); }
+.set-slider-stops button:nth-child(3) { left: calc(8px + (100% - 16px) * 2 / 3); }
+.set-slider-stops button:nth-child(4) { left: auto; right: 0; transform: none; }
+.set-slider-stops button:hover { color: var(--text); }
+.set-slider-stops button.on { color: var(--accent); font-weight: 600; }
 
 /* the theme pictures: a little window, in its own theme's colours whichever is on */
 .pic-win { position: relative; width: 120px; height: 62px; border-radius: 5px; overflow: hidden; display: grid; grid-template-columns: 7px 22px 1fr 22px; grid-template-rows: 8px 1fr; gap: 2px; padding: 0 2px 2px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }

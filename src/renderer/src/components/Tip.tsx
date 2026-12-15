@@ -1,10 +1,43 @@
-// Tooltips for the icon buttons (and anything else with a title): shown quickly and styled, instead of the system's
-// slow one. Any element's `title` works, so no component needs to change. While the pointer is on an element its
+// Tooltips for the icon buttons (and anything else with a title): styled, instead of the system's, and as soon as
+// Settings › Look › Tooltips says (LK.4). Any element's `title` works, so no component needs to change. While the pointer is on an element its
 // title moves to data-tip (so the system tooltip never appears) and comes back when the pointer leaves.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { create } from 'zustand'
 
-const DELAY = 280 // ms before the first tip
-const WARM = 600 // ms after a tip closes in which the next one shows at once (moving along a toolbar)
+/** LK.4 · How soon a tip shows (Settings › Look › Tooltips), per computer. */
+export type TipSpeed = 'now' | 'fast' | 'slow' | 'off'
+export const TIP_SPEEDS: { v: TipSpeed; label: string }[] = [
+  { v: 'now', label: 'Immediate' },
+  { v: 'fast', label: 'Fast' },
+  { v: 'slow', label: 'Slow' },
+  { v: 'off', label: 'Off' }
+]
+// ms before the first tip, and after a tip closes how long the next one shows at once (moving along a toolbar)
+const TIMING: Record<Exclude<TipSpeed, 'off'>, { delay: number; warm: number }> = {
+  now: { delay: 0, warm: 0 },
+  fast: { delay: 300, warm: 600 },
+  slow: { delay: 900, warm: 0 }
+}
+const KEY = 'millex.tipSpeed'
+const readSpeed = (): TipSpeed => {
+  try {
+    const v = localStorage.getItem(KEY)
+    return v === 'now' || v === 'fast' || v === 'off' ? v : 'slow'
+  } catch {
+    return 'slow'
+  }
+}
+export const useTipSpeed = create<{ speed: TipSpeed; setSpeed: (s: TipSpeed) => void }>((set) => ({
+  speed: readSpeed(),
+  setSpeed: (speed) => {
+    try {
+      localStorage.setItem(KEY, speed)
+    } catch {
+      /* private window */
+    }
+    set({ speed })
+  }
+}))
 
 interface At { text: string; x: number; y: number; place: 'below' | 'above' | 'right' }
 
@@ -49,8 +82,11 @@ export function Tips(): ReactNode {
         t.dataset.tip = t.getAttribute('title')!
         t.removeAttribute('title')
       }
-      if (Date.now() - lastHide < WARM) show(t)
-      else timer = window.setTimeout(() => show(t), DELAY)
+      const speed = useTipSpeed.getState().speed
+      if (speed === 'off') return
+      const { delay, warm } = TIMING[speed]
+      if (delay === 0 || Date.now() - lastHide < warm) show(t)
+      else timer = window.setTimeout(() => show(t), delay)
     }
     const leaveWindow = (e: PointerEvent): void => void (!e.relatedTarget && hide())
     window.addEventListener('pointerover', over, true)
