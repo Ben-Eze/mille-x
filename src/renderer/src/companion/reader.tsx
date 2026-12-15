@@ -1533,13 +1533,13 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       </div>
       {drawable && (
         <div className="r-toolbar">
-          <button className={`r-tool${!graph && tool === 'pen' ? ' on' : ''}`} onClick={() => pickTool('pen')} aria-label="Pen"><I n="pen" /></button>
-          <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter" style={{ ['--hl' as string]: markColours[markIdx] }}><RI n="highlighter" s={26} /></button>
-          <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" /></button>
-          <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><RI n={lassoKind === 'rect' ? 'lassoRect' : 'lassoFree'} /></button>
-          <button className={`r-tool${!graph && tool === 'laser' ? ' on' : ''}`} onClick={() => pickTool('laser')} aria-label="Laser" title="Laser"><RI n="laser" /></button>
-          <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 18px var(--serif, Georgia)' }}>T</span></button>
-          <button className="r-tool" onClick={() => imageInput.current?.click()} aria-label="Picture" title="Insert a picture"><RI n="image" /></button>
+          <button className={`r-tool${!graph && tool === 'pen' ? ' on' : ''}`} onClick={() => pickTool('pen')} aria-label="Pen"><I n="pen" s={TOOL_IC} /></button>
+          <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter" style={(!graph && tool === 'highlighter' ? { '--hl': markColours[markIdx], '--hl-body': markColours[markIdx], '--hl-grey': '#BFC4CA' } : { '--hl': markColours[markIdx] }) as unknown as React.CSSProperties}><RI n="highlighter" s={TOOL_IC} /></button>
+          <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" s={TOOL_IC} /></button>
+          <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><RI n={lassoKind === 'rect' ? 'lassoRect' : 'lassoFree'} s={TOOL_IC} /></button>
+          <button className={`r-tool${!graph && tool === 'laser' ? ' on' : ''}`} onClick={() => pickTool('laser')} aria-label="Laser" title="Laser"><RI n="laser" s={TOOL_IC} /></button>
+          <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 24px var(--serif, Georgia)' }}>T</span></button>
+          <button className="r-tool" onClick={() => imageInput.current?.click()} aria-label="Picture" title="Insert a picture"><RI n="image" s={TOOL_IC} /></button>
           <input
             ref={imageInput}
             type="file"
@@ -1552,7 +1552,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
             }}
           />
           <button className={`r-tool wide${graph ? ' on' : ''}`} onClick={() => (graph ? leaveMaths() : setMenu(menu === 'maths' ? null : 'maths'))} aria-label="Maths" title="Maths modes">
-            <RI n="maths" s={22} />
+            <RI n="maths" s={TOOL_IC} />
             <svg className="r-caret" width={9} height={6} viewBox="0 0 9 6" aria-hidden><path d="M1 1l3.5 3.5L8 1" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
           <span className="r-sep-v" />
@@ -1909,6 +1909,8 @@ export function RI({ n, s = 22 }: { n: ReaderIconName; s?: number }): ReactNode 
   return <svg width={(s * w) / 24} height={s} viewBox={`0 0 ${w} 24`} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden dangerouslySetInnerHTML={{ __html: ic.svg }} />
 }
 
+/** The tool row's icons, all one size (the highlighter's detail needs it) */
+const TOOL_IC = 26
 const NONE_S: InkStroke[] = []
 /** Toolbar options: the one in use, the others */
 const ON = 'var(--accent)'
