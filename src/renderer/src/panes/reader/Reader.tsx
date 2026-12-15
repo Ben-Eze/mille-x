@@ -25,6 +25,8 @@ import { PaperSwitcher } from './Switcher'
 import { useThumbs } from '../minis'
 import { HOLD_MS, startTrack, stopTrack, updateTrack, useTrack } from '@/state/track'
 import type { TrackView } from '@shared/companion'
+import { RegionToDeck } from './RegionToDeck'
+import { addToDeck, passageDraft } from '@/state/tray'
 import './reader.css'
 
 const COLOURS = ['#F7D154', '#7FB8FF', '#7EE2A8', '#F59BB0']
@@ -955,9 +957,11 @@ function Pages({ doc, zoom, onZoom, ann, spring, landing, refs, pulse, onDeleteH
           ))}
           <button className="btn sm" title="To ticket: a new ticket quoting this, with the paper and page · Ctrl+Alt+N" data-spec-id="O9" onClick={() => { run('board.new', 'mouse'); setSelBar(null) }}><IconText icon="toTicket" label="Ticket" size={13} /></button>
           <button className="btn sm" title="Copy and pin to the clipboard history · Ctrl+Shift+C (Ctrl+C copies without pinning; both paste into a note as a reference card)" onClick={() => { run('clip', 'mouse'); setSelBar(null) }}><IconText icon="copypin" label="Pin" size={13} /></button>
+          <button className="btn sm" title="Add to deck: the passage as a quote with its citation and page (leader o a)" data-spec-id="P10.8" onClick={() => { const d = passageDraft(); setSelBar(null); if (d) addToDeck(d, x - 70, y + 48) }}><IconText icon="slide" label="Deck" size={13} /></button>
         </div>
         )
       })()}
+      <RegionToDeck wrap={wrap} itemId={item.id} />
       {cite && <div className="cite-mark" style={{ left: cite.box.left - 2, top: cite.box.top - 1, width: cite.box.width + 4, height: cite.box.height + 2 }} />}
       {cite && <CiteCard cite={cite} refs={refs} item={item} onEnter={citeHover.stay} onLeave={citeHover.away} />}
       {hlMenu && ann.highlights.some((h) => h.id === hlMenu.id) && (

@@ -20,6 +20,8 @@ import { openLinkEditor } from '@/panes/notes/NoteMenus'
 import * as TK from '@/state/tickets'
 import * as CAL from '@/panes/calendar/Calendar'
 import { backgroundShown, openImgLatex } from '@/state/imgLatexJobs'
+import { addHereToDeck } from '@/state/tray'
+import { REGION_EVENT } from '@/panes/reader/RegionToDeck'
 
 const S = useStore.getState
 const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j', calendar: 'a' }
@@ -547,6 +549,12 @@ export function registerDefaults(): void {
     stageCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.6.10')
   )
 
+  // P10.8: gather things for a deck from anywhere
+  cmds.push(
+    { id: 'deck.addTo', title: 'Add to deckâ€¦ (the selected text, table, picture, passage or ticket)', group: 'Research', leader: 'o a', spec: 'P10.8', run: addHereToDeck },
+    { id: 'reader.region', title: 'Add a region of a page to a deck (drag a box)', group: 'Research', leader: 'r d', spec: 'P10.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent(REGION_EVENT)), 60) } }
+  )
+
   // P10.5: the deck editor (while focus is in it and no text is being edited). Figma's keys where it has them.
   const dk = (a: DeckAction) => () => deckCtl.active?.(a)
   const deckCmd = (id: DeckAction, title: string, keys: string[], spec = 'P10.5'): Command => ({ id: `deck.${id}`, title: `Deck: ${title}`, group: 'Pane keys', keys, spec, when: deckKeysOk, run: dk(id) })
@@ -595,6 +603,7 @@ export function registerDefaults(): void {
     deckCmd('prevSlide', 'previous slide', ['PageUp']),
     deckCmd('present', 'present from the start', ['F5']),
     deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
+    deckCmd('tray', 'show / hide the tray (things gathered with Add to deckâ€¦)', ['Alt+T'], 'P10.8'),
     deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14')
   )
 

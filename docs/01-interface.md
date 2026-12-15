@@ -1017,6 +1017,18 @@ P10
 │                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into
 │                 stage\, linked to that project (a name taken gets -2; deleted ones go to stage\.trash\); what moved
 │                 where is in stage\.moved.json
+├─ P10.8 Tray     things gathered for a deck, each with a note. Add to deck… (leader o a, or right-click) on: a
+│                 note's selection, table or picture; a picture or CSV in the notes list; a passage in the Reader
+│                 (and the selection bar's Deck button: a quote with its citation and page); a region of a page
+│                 (leader r d: drag a box; the picture with paper and page as its source); a ticket on the Board.
+│                 Picker: slide decks last edited first, the last one used first and pre-selected (Enter), type to
+│                 narrow, + New deck… (linked to this project); then the note (Enter adds, Esc adds without one);
+│                 toast "Added to …" [Open deck]. In the editor: the tray button (Alt+T, a count on it) shows a
+│                 column beside the thumbnails (open by itself when it has things and the editor is ≥ 1000 px
+│                 wide): rows with a picture or the kind's icon, the note in bold, where it came from (click: go
+│                 there), when. Drag a row onto the slide (put where it's released; the note goes into the slide's
+│                 speaker notes, <aside class="notes">); ▸ makes a slide after this one (title = the note, the item
+│                 fitted below); × removes (Ctrl+Z puts it back). Used rows fade; 🗑 n clears them
 └─ P10.6 Stage: a talk = one world + a path of beats + a script (design and rationale: docs/04-stage.md)
    ├─ P10.6.1 Bar      [←] name {Canvas | Script} [↶ ↷] [+ Insert ▾] [● Rec] [✦ Director ▾] [Ask Claude…]
    │                   [⟲ Versions] [Export ▾ single HTML · handout PDF · video (.webm, paced by the last rehearsal

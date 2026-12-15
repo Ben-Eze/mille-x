@@ -852,3 +852,16 @@ body.tb-col-resize { user-select: none; }
 /* P5.18 · a reference on a line of its own in a note: its card (the line is just [@key]); its edge in the kind's colour */
 .pc-card .pc-kind { font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 .pc-card .sc-loz { margin-left: auto; }
+
+/* P10.8 Add to deck ▸ */
+.atd { position: fixed; z-index: 97; width: 320px; padding: 5px; }
+.atd-filter { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px; color: var(--muted); }
+.atd-filter .fld { flex: 1; min-width: 0; padding: 5px 8px; font-size: 12.5px; }
+.atd-list { max-height: 268px; overflow-y: auto; }
+.atd-row { display: flex; align-items: center; gap: 8px; padding: 6px 9px; font-size: 12.5px; }
+.atd-row.on { background: var(--hover, rgba(127,127,127,.14)); }
+.atd-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atd-when { font-size: 11px; color: var(--muted); }
+.atd-count { font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: var(--line); color: var(--muted); }
+.atd-new { color: var(--muted); border-top: 1px solid var(--line-soft, var(--line)); margin-top: 2px; }
+.atd-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px 6px; font-size: 12px; font-weight: 600; }

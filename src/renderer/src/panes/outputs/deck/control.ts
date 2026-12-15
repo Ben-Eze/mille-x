@@ -7,7 +7,7 @@ export type DeckAction =
   | 'alignLeft' | 'alignCentre' | 'alignRight' | 'alignTop' | 'alignMiddle' | 'alignBottom' | 'distH' | 'distV'
   | 'front' | 'forward' | 'backward' | 'back'
   | 'left' | 'right' | 'up' | 'down' | 'left10' | 'right10' | 'up10' | 'down10'
-  | 'edit' | 'text' | 'image' | 'newSlide' | 'dupSlide' | 'nextSlide' | 'prevSlide' | 'present' | 'presentHere' | 'versions'
+  | 'edit' | 'text' | 'image' | 'newSlide' | 'dupSlide' | 'nextSlide' | 'prevSlide' | 'present' | 'presentHere' | 'versions' | 'tray'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
 

@@ -20,6 +20,7 @@ import { STATUS_COLOUR, STATUS_LABEL, type TicketStatus } from '@shared/tickets'
 import { moveTo, ticketByKey } from '@/state/tickets'
 import { watchCsv } from './liveData'
 import { DEFAULT_TICKET_COLS, TICKET_COLS } from '@shared/liveTables'
+import { addToDeck, noteFrom } from '@/state/tray'
 
 /** P5.15.9 · a live table: where its rows come from, and what working them out found. */
 export interface LiveInfo {
@@ -1833,6 +1834,7 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
     sep()
     item('link', 'Copy a link to this table', 'table.copyRef', () => c.copyRef())
     item('send', 'Put into the paper (Write)', 'table.toWrite', () => c.toWrite())
+    item('slide', 'Add to deck…', 'deck.addTo', () => addToDeck({ kind: 'table', md: c.markdown(), from: noteFrom(c.view) }, x, y))
     item('overleaf', 'Copy table as LaTeX', 'table.copyLatex', () => c.copyLatex())
     item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))
     sep()
@@ -1870,6 +1872,8 @@ function openTableMenu(c: TableCtl, x: number, y: number): void {
   sep()
   item('link', 'Copy a link to this table', 'table.copyRef', () => c.copyRef())
   item('send', 'Put into the paper (Write)', 'table.toWrite', () => c.toWrite())
+  // P10.8: the table as it is now, for a deck's tray
+  item('slide', 'Add to deck…', 'deck.addTo', () => addToDeck({ kind: 'table', md: c.markdown(), from: noteFrom(c.view) }, x, y))
   item('overleaf', 'Copy table as LaTeX', 'table.copyLatex', () => c.copyLatex())
   item('copy', 'Copy table as Markdown', null, () => void api('clipboard:write', c.markdown()))
   item('copy', 'Copy table as TSV (Excel)', null, () => void api('clipboard:write', c.tsv()))

@@ -24,6 +24,8 @@ import { SlideView } from './SlideView'
 import { Thumbs, type Thumb } from './Thumbs'
 import { Overlay, type OverlayBox } from './Overlay'
 import { Versions } from './Versions'
+import { TRAY_DRAG, Tray, useTray } from './Tray'
+import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
 import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckStyleClip, type DeckAction } from './control'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
 import {
@@ -45,12 +47,33 @@ interface LiveInfo {
   mtime?: number
   loading?: number
 }
+/** A picture's own size (800 Ã— 600 if it won't load). */
+const naturalSize = (url: string): Promise<{ w: number; h: number }> =>
+  new Promise((ok) => {
+    const im = new Image()
+    im.onload = () => ok({ w: im.naturalWidth || 800, h: im.naturalHeight || 600 })
+    im.onerror = () => ok({ w: 800, h: 600 })
+    im.src = url
+  })
+
 const liveSrcOf = (ref: string): string => {
   const [k, ...rest] = ref.split(':')
   return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
 }
 
 type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null }
+/** Ctrl+Z steps: the deck as it was, or tray items removed (P10.8) */
+type Step = string | { tray: { item: TrayItem; at: number }[] }
+/** what tray:place gives for an item */
+interface Placed {
+  img?: { src: string; live?: string }
+  html?: string
+  w: number
+  h: number
+  cls: string
+  style?: string
+}
+const escHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export function DeckEditor({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
   const toast = useStore.getState().toast
@@ -76,8 +99,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const [dropHot, setDropHot] = useState(false)
   const [versions, setVersions] = useState(false)
   const [warnPop, setWarnPop] = useState<{ id: string; ref: string; x: number; y: number; found: string[] | null } | null>(null)
-  const undo = useRef<string[]>([])
-  const redo = useRef<string[]>([])
+  const undo = useRef<Step[]>([])
+  const redo = useRef<Step[]>([])
+  const tray = useTray(name)
+  // shown when asked for, or (never asked) when it has things in it and the editor is wide enough
+  const [trayPref, setTrayPref] = useState<string | null>(() => localStorage.getItem('millex.deck.tray'))
+  const [wide, setWide] = useState(true)
   const saveT = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** a change made outside arrived while dragging / typing: dealt with when that ends */
   const pendingReload = useRef(false)
@@ -89,6 +116,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const thumbsEl = useRef<HTMLDivElement | null>(null)
   const [area, setArea] = useState({ w: 1000, h: 600 })
   const [narrow, setNarrow] = useState(false)
+  const trayOpen = trayPref === 'on' || (trayPref === null && tray.length > 0 && wide)
   const live = useRef(new Map<string, LiveInfo>())
   const [liveTick, setLiveTick] = useState(0)
   const pasteN = useRef<{ key: string; n: number }>({ key: '', n: 0 })
@@ -202,17 +230,27 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
   }
   const undoOnce = (): void => {
-    const html = undo.current.pop()
-    if (html && doc.current) {
+    const step = undo.current.pop()
+    if (step && typeof step !== 'string') {
+      for (const r of step.tray) void api('tray:put', name, r.item, r.at)
+      redo.current.push(step)
+      return
+    }
+    if (step && doc.current) {
       redo.current.push(serialize(doc.current))
-      restore(html)
+      restore(step)
     }
   }
   const redoOnce = (): void => {
-    const html = redo.current.pop()
-    if (html && doc.current) {
+    const step = redo.current.pop()
+    if (step && typeof step !== 'string') {
+      for (const r of step.tray) void api('tray:remove', name, r.item.id)
+      undo.current.push(step)
+      return
+    }
+    if (step && doc.current) {
       undo.current.push(serialize(doc.current))
-      restore(html)
+      restore(step)
     }
   }
   const refocus = (): void => void setTimeout(() => wrap.current?.focus(), 0)
@@ -244,6 +282,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const ro = new ResizeObserver(() => {
       if (wrap.current) setArea({ w: wrap.current.clientWidth, h: wrap.current.clientHeight })
       if (rootEl.current) setNarrow(rootEl.current.clientWidth < 640)
+      if (rootEl.current) setWide(rootEl.current.clientWidth >= 1000)
     })
     ro.observe(wrap.current)
     ro.observe(rootEl.current)
@@ -410,12 +449,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (!loc) return
     const r = await api<{ src: string; live?: string; origin?: string; frozeOutside?: boolean }>('deck:image', name, from, isLive)
     const url = r.src.startsWith('/') ? loc.origin + r.src : loc.base + r.src
-    const dims = await new Promise<{ w: number; h: number }>((ok) => {
-      const im = new Image()
-      im.onload = () => ok({ w: im.naturalWidth || 800, h: im.naturalHeight || 600 })
-      im.onerror = () => ok({ w: 800, h: 600 })
-      im.src = url
-    })
+    const dims = await naturalSize(url)
     const k = Math.min(1, 900 / dims.w, 700 / dims.h)
     const w = Math.round(dims.w * k)
     const h = Math.round(dims.h * k)
@@ -425,6 +459,90 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (r.live) toast('Linked live: it shows the file as it is now · Freeze in the toolbar copies it in', 'info')
     else if (r.frozeOutside) toast('That file is outside your code / research folders, so it was copied in (frozen)', 'info')
   }
+  // ---------------------------------------------------------------- P10.8 the tray
+  /** A tray item's markup: fitted into `fit` (a picture keeps its shape), or at its own size centred on `at`. */
+  const trayMarkup = async (it: TrayItem, at?: { x: number; y: number }, fit?: Rect): Promise<string | null> => {
+    if (!loc) return null
+    const r = await api<Placed>('tray:place', name, it.id).catch((e: Error) => (toast(e.message, 'warn'), null))
+    if (!r) return null
+    let w = r.w
+    let h = r.h
+    if (r.img) {
+      const d = await naturalSize(r.img.src.startsWith('/') ? loc.origin + r.img.src : loc.base + r.img.src)
+      const k = fit ? Math.min(fit.w / d.w, fit.h / d.h) : Math.min(1, 900 / d.w, 700 / d.h)
+      w = Math.round(d.w * k)
+      h = Math.round(d.h * k)
+    } else if (fit) {
+      w = fit.w
+      h = Math.min(fit.h, h)
+    }
+    const l = fit ? fit.l + (fit.w - w) / 2 : Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2))
+    const t = fit ? fit.t + (r.img ? (fit.h - h) / 2 : 0) : Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
+    const style = `left:${Math.round(l)}px;top:${Math.round(t)}px;width:${w}px;height:${h}px${r.style ? `;${r.style}` : ''}`
+    const id = newId('b')
+    return r.img
+      ? `<img class="box" data-id="${id}" src="${r.img.src}"${r.img.live ? ` data-live="${r.img.live}"` : ''} alt="" style="${style}">`
+      : `<div class="box ${r.cls}" data-id="${id}" style="${style}">${r.html ?? ''}</div>`
+  }
+  /** A tray item's note goes into the slide's speaker notes (appended). */
+  const addSpeakerNote = (s: Element, note: string): void => {
+    if (!note.trim() || !doc.current) return
+    let a = s.querySelector(':scope > aside.notes')
+    if (!a) {
+      a = doc.current.createElement('aside')
+      a.className = 'notes'
+      a.setAttribute('style', 'display:none')
+      s.appendChild(a)
+    }
+    a.insertAdjacentHTML('beforeend', `<p>${escHtml(note.trim())}</p>`)
+  }
+  /** Dropped on the slide (or Enter on it): where it was released. */
+  const placeTray = async (it: TrayItem, at?: { x: number; y: number }): Promise<void> => {
+    const html = await trayMarkup(it, at)
+    if (!html || !slide) return
+    addElement(html)
+    addSpeakerNote(slide, it.note)
+    changed()
+    void api('tray:used', name, it.id, true)
+  }
+  /** â–¸ Make a slide: after this one, its title the note, the item fitted below it. */
+  const makeSlideFrom = async (it: TrayItem): Promise<void> => {
+    if (!doc.current || !slide) return
+    const html = await trayMarkup(it, undefined, { l: 120, t: 280, w: 1680, h: 720 })
+    if (!html) return
+    checkpoint()
+    const s = doc.current.createElement('section')
+    s.className = 'slide'
+    s.setAttribute('data-id', newId('s'))
+    const title = escHtml(it.note.trim() || trayLabelOf(it))
+    s.innerHTML = `\n  <div class="box text" data-id="${newId('b')}" style="left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700">${title}</div>\n  ${html}\n`
+    slide.after(s)
+    addSpeakerNote(s, it.note)
+    changed()
+    setCur(cur + 1)
+    setSel([])
+    void api('tray:used', name, it.id, true)
+  }
+  const removeTray = async (it: TrayItem): Promise<void> => {
+    const r = await api<{ item: TrayItem; at: number } | null>('tray:remove', name, it.id)
+    if (!r) return
+    undo.current.push({ tray: [r] })
+    redo.current = []
+    refocus()
+  }
+  const clearUsed = async (): Promise<void> => {
+    const gone = tray.map((item, at) => ({ item, at })).filter((x) => x.item.used)
+    await api('tray:clearUsed', name)
+    if (gone.length) undo.current.push({ tray: gone })
+    redo.current = []
+    refocus()
+  }
+  const toggleTray = (): void => {
+    const v = trayOpen ? 'off' : 'on'
+    localStorage.setItem('millex.deck.tray', v)
+    setTrayPref(v)
+  }
+
   const remove = (): void => {
     const els = selEls()
     if (!els.length) return
@@ -1139,6 +1257,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'prevSlide': return goSlide(cur - 1)
       case 'present': return void api('deck:present', name, 1)
       case 'presentHere': return void api('deck:present', name, cur + 1)
+      case 'tray':
+        return toggleTray()
       case 'versions':
         flush()
         return setVersions(true)
@@ -1194,6 +1314,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (!loc) return
     const at = slidePoint(e.clientX, e.clientY)
     const dt = e.dataTransfer
+    // P10.8: a row of the tray, placed where it's released
+    const tid = dt.getData(TRAY_DRAG)
+    if (tid) {
+      const it = tray.find((x) => x.id === tid)
+      return it ? placeTray(it, at) : undefined
+    }
     // Shelf clips: photos link to their file; text becomes a text box.
     const clipId = dt.getData('text/millex-clip')
     if (clipId) {
@@ -1277,7 +1403,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   )
 
   return (
-    <div className={`deck${narrow ? ' narrow' : ''}`} data-spec-id="P10.5" onKeyDown={onKeyDown} ref={rootEl}>
+    <div className={`deck${narrow ? ' narrow' : ''}${trayOpen && !narrow ? ' tray-open' : ''}`} data-spec-id="P10.5" onKeyDown={onKeyDown} ref={rootEl}>
       <div className="deck-bar">
         <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list"><IconText icon="back" label="Outputs" size={14} /></button>
         <strong className="deck-name">{name.replace(/\.deck$/, '')}</strong>
@@ -1295,6 +1421,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         {tb('text', 'textbox', 'Add a text box (or paste text)')}
         {tb('image', 'image', 'Add an image (or drop / paste one)')}
         <span className="grow" />
+        {!narrow && (
+          <button className={`btn sm ghost deck-ib deck-tray-btn${trayOpen ? ' on' : ''}`} data-spec-id="P10.8" onClick={() => { run('tray'); refocus() }} title={`Tray: what you gathered for this deck with Add to deckâ€¦ (right-click, or leader o a, anywhere)${hintOf('tray') ? `  (${hintOf('tray')})` : ''}`}>
+            <Icon name="tray" size={16} />
+            {tray.length > 0 && <span className="deck-badge">{tray.length}</span>}
+          </button>
+        )}
         {tb('versions', 'clock', 'Versions')}
         <button
           className="btn sm"
@@ -1378,6 +1510,9 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             onAdd={() => { addSlide(); refocus() }}
             focusRef={(el) => (thumbsEl.current = el)}
           />
+        )}
+        {!narrow && trayOpen && loc && (
+          <Tray name={name} origin={loc.origin} items={tray} onMakeSlide={(it) => void makeSlideFrom(it)} onRemove={(it) => void removeTray(it)} onClearUsed={() => void clearUsed()} />
         )}
 
         <div

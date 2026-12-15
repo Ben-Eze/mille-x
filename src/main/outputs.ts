@@ -7,6 +7,7 @@ import { quiet } from './quiet'
 import katex from 'katex'
 import type { Item } from '@shared/types'
 import { readMathBlock } from '@shared/mathBlock'
+import { isDelimiter, parseTable } from '@shared/tables'
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
@@ -41,7 +42,7 @@ function inline(s: string, items: Item[]): string {
     })
 }
 
-function authorYear(it: Item): string {
+export function authorYear(it: Item): string {
   const last = (a: string): string => (a.includes(',') ? a.split(',')[0] : a.trim().split(/\s+/).pop() ?? a)
   const who = it.authors.length > 2 ? `${last(it.authors[0])} et al.` : it.authors.map(last).join(' & ') || it.site || ''
   return `${who}${it.year ? ` ${it.year}` : ''}`
@@ -82,6 +83,16 @@ export function mdToHtml(md: string, items: Item[]): string {
       const body: string[] = clip ? [] : [l.replace(/^>\s?/, '')]
       while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^>\s?/, ''))
       out.push(clip ? `<blockquote class="clip">${inline(body.join(' '), items)}<footer>${inline(clip[2], items)}</footer></blockquote>` : `<blockquote>${inline(body.join(' '), items)}</blockquote>`)
+    } else if (l.trim().startsWith('|') && isDelimiter(lines[i + 1] ?? '')) {
+      // P5.15 pipe tables (P10.8: a note's table put on a slide)
+      const body = [l]
+      while (lines[i + 1]?.trim().startsWith('|') || /^\s*<!--\s*table:/.test(lines[i + 1] ?? '')) body.push(lines[++i])
+      const t = parseTable(body.filter((x) => x.trim().startsWith('|')).join('\n'))
+      if (t) {
+        const head = t.meta.header !== 'off'
+        const al = (c: number): string => (t.align[c] === 'r' ? ' style="text-align:right"' : t.align[c] === 'c' ? ' style="text-align:center"' : '')
+        out.push(`<table>${t.rows.map((r, ri) => `<tr>${r.map((c, ci) => `<${head && ri === 0 ? 'th' : 'td'}${al(ci)}>${inline(c, items)}</${head && ri === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')}</table>`)
+      }
     } else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
       const ordered = /^\s*\d+\./.test(l)
       const its = [l]
@@ -90,7 +101,7 @@ export function mdToHtml(md: string, items: Item[]): string {
       out.push(ordered ? `<ol>${li}</ol>` : `<ul>${li}</ul>`)
     } else {
       const para = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*]\s|\s*\d+\.\s|\$\$)/.test(lines[i + 1])) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\s*[-*]\s|\s*\d+\.\s|\$\$|\s*\|)/.test(lines[i + 1])) para.push(lines[++i])
       out.push(`<p>${inline(para.join(' '), items)}</p>`)
     }
   }

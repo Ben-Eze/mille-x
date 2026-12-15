@@ -369,6 +369,15 @@ Easy wins may be pulled earlier (quick capture, download catch).
   20 s) and sends `deck:live` `[deck, {ref: {exists, mtime}}]`; each good load is copied to `assets\live\<hash>`
   (`data-good`), which is served, exported and shown when the file is gone. Versions: `decks.ts` `snapshot()` (also
   used by Stage) after each write, forced for Restore and when an outside change meets unsaved edits.
+- P10.8 deck tray: `src/shared/tray.ts` (TrayItem / TrayDraft, labels, starting sizes; `tests/tray.unit.mts`),
+  `src/main/deckTray.ts` (`stage\<deck>\tray.json` written atomically + `tray\` for copied files; `tray:decks`,
+  `tray:add`, `tray:remove` / `tray:put` (undo), `tray:used`, `tray:clearUsed`, `tray:place` → an image (live ref or a
+  copy into assets\) or a box's HTML: markdown through `outputs.ts` `mdToHtml` (which now renders pipe tables), a
+  quote as the passage + "— Author Year, p. N" with `data-cite`, a CSV as a table of its first 40 rows; sends
+  `tray:changed`). Renderer: `state/tray.ts` (addToDeck, drafts from a note / file / passage / page region /
+  ticket, the providers behind leader o a, `openFrom`), `components/AddToDeck.tsx` (the picker; one input across its
+  steps so the focus never falls back to the note under it), `panes/reader/RegionToDeck.tsx`, `deck/Tray.tsx`. A
+  table from a live CSV block goes in as its rows at that moment (a live tray table is for later).
 
 ### P11 · Board
 - `src/shared/tickets.ts` (format, keys, commit-message matching; unit tests in `tests/tickets.unit.mts`),

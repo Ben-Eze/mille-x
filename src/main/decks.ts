@@ -153,7 +153,7 @@ function deckFromThread(title: string, ids: string[], projects?: string[] | null
 // ------------------------------------------------------------------------------------------------ live and frozen images
 
 /** A file under the code or research folder can be linked live: 'code:rom/fig.png'. Else null. */
-function liveRef(abs: string): string | null {
+export function liveRef(abs: string): string | null {
   const r = D.roots()
   for (const [k, base] of [['code', r.code], ['research', r.research]] as const) {
     if (!base) continue
@@ -162,11 +162,11 @@ function liveRef(abs: string): string | null {
   }
   return null
 }
-const liveSrc = (ref: string): string => {
+export const liveSrc = (ref: string): string => {
   const [k, ...rest] = ref.split(':')
   return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
 }
-function liveFile(ref: string): string | null {
+export function liveFile(ref: string): string | null {
   const [k, ...rest] = ref.split(':')
   const r = D.roots()
   const base = k === 'code' ? r.code : k === 'research' ? r.research : null
@@ -275,7 +275,7 @@ async function findByName(file: string, limit = 12, budgetMs = 1500): Promise<st
   return out
 }
 
-function copyIntoAssets(name: string, from: string | { bytes: Uint8Array; ext: string }): string {
+export function copyIntoAssets(name: string, from: string | { bytes: Uint8Array; ext: string }): string {
   const dir = join(deckDir(name), 'assets')
   mkdirSync(dir, { recursive: true })
   const stem = typeof from === 'string' ? basename(from, extname(from)).replace(/[^\w.-]+/g, '-').slice(0, 40) : 'pasted'
