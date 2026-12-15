@@ -9,6 +9,13 @@
 // heavy on memory). Under zoom, element sizes, rects and scroll offsets already come in the app's own units; what
 // doesn't is the viewport's: pointer and touch positions, the window's size and hit-testing by point. A shim keeps
 // those in the usual units while it's on (and a probe adds rects too, should an engine report them zoomed).
+//
+// Safari also zooms a line width set on an outer <svg> (stroke-width="1.8", as the icons have it) twice: the <svg> is
+// the zoomed box, so the width is zoomed there, and the shapes inside inherit it and are drawn zoomed again. Every
+// icon came out twice as thick. A plain number in the <svg>'s style is zoomed once, so while it's on each outer
+// <svg>'s stroke-width is mirrored there (only where a probe finds the double width).
+
+import { reportError } from './state'
 
 const KEY = 'millex.finePen'
 /** layout pixels per app pixel while it's on */
@@ -65,15 +72,87 @@ function rectsZoomed(): boolean {
   return w > 150
 }
 
+/** Does this engine draw an outer <svg>'s stroke-width zoomed twice (WebKit)? Asks the drawn line itself. */
+function strokesZoomedTwice(): boolean {
+  const p = document.createElement('div')
+  p.style.cssText = `position:fixed;left:0;top:0;zoom:${K};visibility:hidden;pointer-events:none`
+  p.innerHTML = '<svg width="20" height="10" viewBox="0 0 20 10" fill="none" stroke="#000" stroke-width="2"><path d="M0 5H20"/></svg>'
+  document.body.appendChild(p)
+  const svg = p.firstElementChild as SVGSVGElement
+  const pt = svg.createSVGPoint()
+  pt.x = 10
+  pt.y = 6.6 // outside a 2-wide line, inside a 4-wide one
+  const twice = (svg.firstElementChild as SVGPathElement).isPointInStroke(pt)
+  p.remove()
+  return twice
+}
+
+/** While it's on: each outer <svg>'s stroke-width attribute also as a plain number in its style (which wins, and is
+ *  zoomed once). A width the app set in the style itself is left alone; shapes inside an <svg> aren't affected. */
+function mirrorStrokes(root: HTMLElement): void {
+  const ours = new WeakMap<Element, string>()
+  const mine = new Set<SVGSVGElement>()
+  const fix = (el: Element): void => {
+    if (!(el instanceof SVGSVGElement) || el.ownerSVGElement) return
+    const v = el.getAttribute('stroke-width')
+    const st = el.style
+    if (st.strokeWidth && ours.get(el) !== st.strokeWidth) return
+    if (v === null || !/^\s*[\d.]+(px)?\s*$/.test(v)) {
+      if (ours.has(el)) st.removeProperty('stroke-width')
+      ours.delete(el)
+      return
+    }
+    st.strokeWidth = String(parseFloat(v))
+    ours.set(el, st.strokeWidth)
+    mine.add(el)
+  }
+  const scan = (n: Node): void => {
+    if (!(n instanceof Element)) return
+    fix(n)
+    for (const e of n.querySelectorAll('svg[stroke-width]')) fix(e)
+  }
+  scan(root)
+  const mo = new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'attributes') fix(m.target as Element)
+      else m.addedNodes.forEach(scan)
+    }
+  })
+  mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['stroke-width'] })
+  undo.push(() => {
+    mo.disconnect()
+    for (const el of mine) if (ours.get(el) === el.style.strokeWidth) el.style.removeProperty('stroke-width')
+    mine.clear()
+  })
+}
+
 function setViewport(content: string): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
   if (meta) meta.content = content
+}
+
+/** Text against the layout, in the app's units (the same in both modes unless the engine resizes text itself): for the
+ *  laptop's log, to find out why text read smaller on the iPad with it on. */
+function textMeasure(): string {
+  const root = document.getElementById('root')
+  if (!root) return '?'
+  const p = document.createElement('div')
+  p.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;font:400 100px Inter,sans-serif;white-space:nowrap'
+  p.textContent = 'MMMMMMMMMM'
+  root.appendChild(p)
+  const w = p.getBoundingClientRect().width
+  const fs = getComputedStyle(p).fontSize
+  p.remove()
+  const ui = document.querySelector('.cmp')
+  return `text ${w.toFixed(1)} (font ${fs}, app font ${ui ? getComputedStyle(ui).fontSize : '?'}), scale ${(window.visualViewport?.scale ?? 1).toFixed(3)}, layout ${document.documentElement.clientWidth}`
 }
 
 /** The Reader opens with Fine Pencil on: half-scale page, the app zoomed ×2, the viewport's units shimmed. */
 export function enterFine(): void {
   if (active || !fineOn()) return
   active = true
+  const normal = textMeasure()
+  setTimeout(() => active && reportError('fine-text', `normal: ${normal} · fine: ${textMeasure()}`), 1500)
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
   metaBefore = meta?.content ?? null
   setViewport(`width=device-width, initial-scale=${1 / K}, minimum-scale=${1 / K}, maximum-scale=${1 / K}, user-scalable=no, viewport-fit=cover`)
@@ -107,6 +186,8 @@ export function enterFine(): void {
       })
     }
   }
+  const root = document.getElementById('root')
+  if (root && strokesZoomedTwice()) mirrorStrokes(root)
 }
 
 /** The Reader closes: everything as it was (the other screens never see Fine Pencil). */
@@ -120,6 +201,41 @@ export function leaveFine(): void {
   setViewport('width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover')
   const before = metaBefore
   setTimeout(() => !active && before && setViewport(before), 400)
+}
+
+/** A black bar down one side (seen on a 13" iPad in landscape, Fine Pencil on): the page was laid out only as wide as
+ *  the screen is in portrait, and stayed so until the app was restarted. After a resize or a turn, if the page shows
+ *  narrower than the window, this says so in the laptop's log (with the numbers, to find out when) and gives Safari
+ *  the width outright instead of "device-width". Started once, from main. */
+export function watchViewport(): void {
+  let t = 0
+  const check = (): void => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    const scale = window.visualViewport?.scale ?? 1
+    const shown = document.documentElement.clientWidth * scale
+    const win = window.outerWidth
+    if (!meta || !(win > 0)) return
+    const want = active ? 1 / K : 1
+    // once given outright, the width follows the window (turned the other way, the old width would be shrunk to fit)
+    const given = /width=(\d+)/.exec(meta.content)
+    if (given) {
+      const w = Math.round(win / want)
+      if (Number(given[1]) !== w) meta.content = meta.content.replace(/width=\d+/, `width=${w}`)
+      return
+    }
+    if (shown >= win * 0.9) return // the bar was a quarter of the screen; small gaps are frames
+    const before = meta.content
+    meta.content = before.replace(/width=[^,]*/, `width=${Math.round(win / want)}`)
+    reportError('viewport', `narrower than the window: shown ${Math.round(shown)} of ${win} (layout ${document.documentElement.clientWidth}, scale ${scale.toFixed(3)}, screen ${screen.width}x${screen.height}, ${matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait'}, fine ${active}); was "${before}", now "${meta.content}"`)
+  }
+  const later = (): void => {
+    clearTimeout(t)
+    t = window.setTimeout(check, 400)
+  }
+  addEventListener('resize', later)
+  addEventListener('orientationchange', later)
+  window.visualViewport?.addEventListener('resize', later)
+  later()
 }
 
 /** Is it in effect now (for the raw ink logs). */
