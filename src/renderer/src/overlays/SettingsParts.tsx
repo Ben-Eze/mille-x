@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { useStore, type SideMode } from '@/state/store'
 import { useTheme, type Theme } from '@/state/theme'
 import { Icon, type IconName } from '@/components/iconSet'
+import { TIP_SPEEDS, useTipSpeed } from '@/components/Tip'
 import './settings.css'
 
 const OPEN_KEY = 'millex.settings.open'
@@ -157,6 +158,25 @@ export function SidePick(): ReactNode {
           )}
         </Pick>
       ))}
+    </div>
+  )
+}
+
+/** LK.4 · Tooltips: how soon the name (and key) of what you hover shows, from at once to never. */
+export function TipSpeedPick(): ReactNode {
+  const speed = useTipSpeed((s) => s.speed)
+  const setSpeed = useTipSpeed((s) => s.setSpeed)
+  const i = Math.max(0, TIP_SPEEDS.findIndex((t) => t.v === speed))
+  return (
+    <div className="set-slider" data-spec-id="LK.4">
+      <input type="range" min={0} max={TIP_SPEEDS.length - 1} step={1} value={i} onChange={(e) => setSpeed(TIP_SPEEDS[Number(e.target.value)].v)} aria-label="Tooltip speed" aria-valuetext={TIP_SPEEDS[i].label} />
+      <div className="set-slider-stops">
+        {TIP_SPEEDS.map((t, j) => (
+          <button key={t.v} className={j === i ? 'on' : ''} onClick={() => setSpeed(t.v)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
