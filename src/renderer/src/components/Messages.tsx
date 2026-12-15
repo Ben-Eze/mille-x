@@ -44,9 +44,21 @@ export function Messages(): ReactNode {
             <span className="muted">{ago(m.at)}{m.branch ? ` · ${m.branch}` : ''}</span>
           </div>
           <div className="dev-msg-text">{m.text}</div>
-          {m.repo && (
+          {m.progress && (
+            <div className="dev-msg-progress"><span className="dev-msg-spin" />{m.progress}</div>
+          )}
+          {m.error && <div className="dev-msg-error">{m.error}</div>}
+          {(m.repo || m.action) && (
             <div className="row-flex" style={{ gap: 6, marginTop: 8 }}>
-              <button className="btn sm" title={m.repo} onClick={() => void window.millex?.invoke('messages:openVSCode', m.repo).then(() => dismiss(m.id))}>Open VS Code</button>
+              {m.action?.kind === 'merge-build' && (
+                <button className="btn sm pri" disabled={!!m.progress} title={`Merge ${m.action.branch} into main, check it and build it; mille-X keeps running`} onClick={() => void window.millex?.invoke('messages:run', m.id)}>
+                  {m.error ? 'Try again' : 'Merge & build'}
+                </button>
+              )}
+              {m.action?.kind === 'restart' && (
+                <button className="btn sm pri" title="Close and reopen mille-X on the new version (a few seconds)" onClick={() => void window.millex?.invoke('messages:run', m.id)}>Restart</button>
+              )}
+              {m.repo && <button className="btn sm" title={m.repo} onClick={() => void window.millex?.invoke('messages:openVSCode', m.repo).then(() => dismiss(m.id))}>Open VS Code</button>}
             </div>
           )}
         </div>
