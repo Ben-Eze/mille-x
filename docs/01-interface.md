@@ -1380,14 +1380,19 @@ DV  [</>] bottom-left under the rail · Ctrl+Shift+D · bottom drawer (~470px)
 ├─ DV.3 Report this now  Ctrl+Alt+R anywhere: freeze screenshot + state, then open DV.2
 ├─ DV.4 Dev view    spec-ID tags over the real app
 ├─ DV.5 Safe self-editing  stable build (research) + Dev build (repo, hot reload); promote with one command;
-│                          Dev backs up the index before schema changes
+│                          Dev backs up the index before schema changes · while stable is open, promote builds into
+│                          mille-X.next and stable shows "Update ready" [Restart]; Restart (or just closing it) swaps
+│                          the new version in, a few seconds (the old one kept for rollback)
 └─ DV.6 Messages from Claude Code  a card at the top right (Claude mark · from · time · branch · text
-                           · [Open VS Code] · ×), kept until dismissed; a system notification too when mille-X
+                           · [Merge & build] · [Open VS Code] · ×), kept until dismissed; a system notification too when mille-X
                            isn't in front. Claude runs `node scripts/notify.mjs "…"` (e.g. "Feature implemented,
                            ready to merge/build"), which drops <settings>/messages/<id>.json; dismissed → seen/.
                            Several stack in one card's space: newest on top, older ones peek out under it;
                            [2/4] steps to the next older one, the bin clears them all.
-                           So VS Code can stay closed while Claude works.
+                           So VS Code can stay closed while Claude works. [Merge & build] (Claude sends it with
+                           notify.mjs --merge when that's the next step): mille-X merges the branch into main where
+                           main is checked out, typechecks and builds while you keep working (progress on the card),
+                           then [Restart]; a conflict or type errors undo the merge and say why [Try again].
 ```
 
 ## 9. Integration matrix

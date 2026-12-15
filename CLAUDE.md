@@ -75,6 +75,11 @@ Fastify (HTTPS) for companion PWAs; Tailscale for the secure address (fallback m
   ready to merge/build, when a build is installed, or when you are blocked on their answer, run
   `node scripts/notify.mjs "Feature implemented: <what>, ready to merge/build"` (one short line; `--to=dev` /
   `--to=sandbox` for those builds). They keep VS Code closed while you work and rely on this.
+- **Add `--merge`** to that notification when merging and building is the natural next step (committed, tested, on
+  its feature branch): the card gets a Merge & build button and mille-X does it itself (merge into main where it is
+  checked out, typecheck, `promote`), then offers Restart. Leave it off when you want the user to look first.
+- **Never ask the user to close mille-X to build.** `npm run promote` while stable is open stages the build
+  (`mille-X.next`) and stable shows "Update ready" [Restart]; restarting or closing it swaps the new version in.
 
 - The user sends reports from the developer panel (`.millex/dev/reports/*.md` + screenshot) once DV exists: they contain
   the screen, spec IDs, source files, recent actions and errors. Start from the report.
