@@ -23,7 +23,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AnnObject, Highlight, InkPoint, InkStroke } from '@shared/types'
-import { fineOn, setFine } from './fine'
+import { enterFine, fineActive, fineOn, leaveFine, setFine } from './fine'
 import { GRAPH_SIZES, bounds, cluster, dist, duplicated, edgeAt, isStrip, lassoSelect, newPageKey, pageLayout, mapXY, moved, newId, nodeAt, pageOrder, rectPoly, scaleAbout, snap45, tidy, transformed, turnAbout, type Affine, type Edge, type Inserted, type Node, type Selection } from '@shared/graph'
 import { AnnShapes, Paper, baseHeight, paintLive, type LivePaint } from '@/components/AnnLayer'
 import { PenFilter, settle, type RawSample } from '@shared/penInput'
@@ -175,6 +175,13 @@ function scrollToPlace(stage: HTMLElement, p: { page: number; fy: number }): boo
 }
 
 export function Reader({ id, onSide, place }: { id: string; onSide?: () => void; place?: { page: number; fy: number; id: string } }): ReactNode {
+  // D1.3 Fine Pencil applies only while the Reader is open: on before anything inside measures the page, off as it
+  // closes (the other screens never see it)
+  useState(enterFine)
+  useLayoutEffect(() => {
+    enterFine()
+    return leaveFine
+  }, [])
   const item = useCmp((s) => s.remote?.library.find((i) => i.id === id) ?? s.remote?.reading.find((r) => r.id === id))
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [aspect, setAspect] = useState<number[]>([])
@@ -2364,7 +2371,7 @@ const Page = memo(function Page({
           pn.f.push(sample(e.nativeEvent, pn.r, pn.pencil))
           // the whole stroke, smoothed both ways now it's all known
           const final = settle(pn.f.samples).map((o) => norm(o, pn.r))
-          if (pn.log) sendRawLog(pn.log, { fine: fineOn(), page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
+          if (pn.log) sendRawLog(pn.log, { fine: fineActive(), page: [Math.round(pn.r.width), Math.round(pn.r.height)], kept: pn.f.samples.length, dropped: pn.f.dropped })
           ctl.up(pageKey, final)
         }}
         onPointerCancel={() => {
