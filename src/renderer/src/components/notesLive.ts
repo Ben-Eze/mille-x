@@ -2148,6 +2148,38 @@ export function ticketText(): Extension {
   ]
 }
 
+/** P10.5.5 · a slide's text box: the notes editor (lists, headings, maths, chips, cards, small tables, links, the
+ *  formatting keys and right-click menu, which act on it as on a note: it's the active notes view while focused), at
+ *  the box's own font size, colour and alignment (the container sets them; the editor inherits). */
+export function slideText(): Extension {
+  return [
+    livePreview,
+    macrosWatch,
+    chipsWatch,
+    refTips,
+    Prec.high(liveTheme),
+    Prec.highest(
+      EditorView.theme({
+        '&': { height: 'auto', background: 'transparent', color: 'inherit', fontSize: 'inherit' },
+        '&.cm-focused': { outline: 'none' },
+        '.cm-scroller': { lineHeight: 'inherit', fontFamily: 'inherit', overflow: 'hidden' },
+        '.cm-content': { fontSize: 'inherit', maxWidth: 'none', padding: '0', textAlign: 'inherit', caretColor: 'currentColor' },
+        '.cm-line': { padding: '0' },
+        '.cm-activeLine': { backgroundColor: 'transparent' }
+      })
+    ),
+    notesKeys,
+    listKeys,
+    cardKeys,
+    dollarWraps,
+    linkClicks,
+    ctrlHeld,
+    tableEnter,
+    acceptKeys,
+    EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })
+  ]
+}
+
 export const toggleBullet = (v: EditorView): boolean => toggleLines(v, 'bullet')
 export const toggleTask = (v: EditorView): boolean => toggleLines(v, 'task')
 export const toggleNumbered = (v: EditorView): boolean => toggleLines(v, 'number')

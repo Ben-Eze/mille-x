@@ -8,6 +8,7 @@ export type DeckAction =
   | 'front' | 'forward' | 'backward' | 'back'
   | 'left' | 'right' | 'up' | 'down' | 'left10' | 'right10' | 'up10' | 'down10'
   | 'edit' | 'text' | 'image' | 'newSlide' | 'dupSlide' | 'nextSlide' | 'prevSlide' | 'present' | 'presentHere' | 'versions' | 'tray'
+  | 'bigger' | 'smaller' | 'textLeft' | 'textCentre' | 'textRight' | 'textJustify' | 'anchor' | 'spacing' | 'fit' | 'font' | 'colour' | 'toMd'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
 
@@ -16,6 +17,14 @@ export let deckEditing = false
 export const setDeckEditing = (on: boolean): void => {
   deckEditing = on
 }
+
+/** P10.5.5 · while a markdown box is being edited (in the Notes editor: Ctrl+B and the rest are the Notes keys). */
+export let deckMdEditing = false
+export const setDeckMdEditing = (on: boolean): void => {
+  deckMdEditing = on
+}
+/** The keys that also work while typing in a markdown box (the text's size). */
+export const deckTextKeysOk = (): boolean => deckKeysOk() || (deckMdEditing && !!deckCtl.root?.contains(document.activeElement))
 
 /** Focus is in the deck editor, not in a field of it (the Ask Claude box) and not editing text. */
 export function deckKeysOk(): boolean {

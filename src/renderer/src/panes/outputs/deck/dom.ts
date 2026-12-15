@@ -7,7 +7,7 @@ export const newId = (p: string): string => `${p}${Date.now().toString(36).slice
 
 export const serialize = (doc: Document): string => `<!doctype html>\n${doc.documentElement.outerHTML}\n`
 export const slidesOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('section.slide')]
-export const isText = (el: Element): boolean => el.tagName !== 'IMG' && el.tagName !== 'VIDEO' && !el.classList.contains('group') && !el.querySelector('img,video,canvas,svg,iframe')
+export const isText = (el: Element): boolean => el.hasAttribute('data-md') || (el.tagName !== 'IMG' && el.tagName !== 'VIDEO' && !el.classList.contains('group') && !el.querySelector('img,video,canvas,svg,iframe'))
 export const isGroup = (el: Element): boolean => el.classList.contains('group')
 export const isLocked = (el: Element): boolean => el.hasAttribute('data-locked')
 
@@ -83,5 +83,5 @@ export function displayHtml(s: Element, base: string, origin: string, liveUrl: (
 /** Inline styles copied by Copy formatting (P10.5.4): how it looks, not where it is. */
 export const STYLE_PROPS = [
   'font-size', 'font-family', 'font-weight', 'font-style', 'color', 'background', 'background-color', 'text-align', 'line-height',
-  'letter-spacing', 'text-decoration', 'border', 'border-radius', 'box-shadow', 'opacity', 'padding'
+  'letter-spacing', 'text-decoration', 'border', 'border-radius', 'box-shadow', 'opacity', 'padding', 'justify-content'
 ]

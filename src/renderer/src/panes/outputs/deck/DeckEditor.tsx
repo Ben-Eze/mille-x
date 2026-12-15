@@ -9,7 +9,7 @@
 // (P10.5.2), cut / copy / paste of objects and slides between decks and paste formatting (P10.5.4). Live images
 // (P10.5.10) are checked and watched in the background and swapped in once a new version has loaded whole; a deleted
 // file shows its last good copy with a ⚠. Keys are registered commands (control.ts, commands/defaults.ts).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { api, useData } from '@/state/data'
 import { useStore } from '@/state/store'
 import { copySuffix, type PaneId } from '@/panes/registry'
@@ -26,7 +26,10 @@ import { Overlay, type OverlayBox } from './Overlay'
 import { Versions } from './Versions'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
-import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckStyleClip, type DeckAction } from './control'
+import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
+import { TextEditor, type TextLook } from './TextEditor'
+import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
+import { log } from '@/state/logs'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
 import {
   H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect,
@@ -73,6 +76,32 @@ interface Placed {
   cls: string
   style?: string
 }
+/** P10.5.6 · the format bar's fonts and colours (the first of each: the deck's theme). */
+const FONTS = [
+  { label: 'Theme', v: '' },
+  { label: 'Sans', v: "Inter, 'Segoe UI', system-ui, sans-serif" },
+  { label: 'Serif', v: "Georgia, 'Times New Roman', serif" },
+  { label: 'Mono', v: "'JetBrains Mono', Consolas, monospace" }
+]
+const COLOURS = [
+  { label: 'Theme', v: '' },
+  { label: 'Muted', v: 'var(--muted)' },
+  { label: 'Accent', v: 'var(--accent)' },
+  { label: 'Blue', v: '#2563eb' },
+  { label: 'Green', v: '#15803d' },
+  { label: 'Red', v: '#dc2626' },
+  { label: 'Black', v: '#111111' },
+  { label: 'White', v: '#ffffff' }
+]
+const next = <T,>(xs: T[], at: number): T => xs[(at + 1) % xs.length]
+/** A value as the browser writes it back (#2563eb \u2192 rgb(37, 99, 235)), to compare with an element's style. */
+const cssNorm = (prop: string, v: string): string => {
+  const s = document.createElement('i').style
+  s.setProperty(prop, v)
+  return s.getPropertyValue(prop)
+}
+/** A new slide's title: a markdown box (P10.5.5). */
+const titleBox = (text: string): string => mdBoxHtml(text, newId('b'), 'left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700')
 const escHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export function DeckEditor({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
@@ -92,6 +121,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   /** the group being edited inside (double-click), else the slide */
   const [scope, setScope] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  /** P10.5.5 · the markdown box being edited (in the Notes editor laid over it), and what it holds now */
+  const [mdEdit, setMdEdit] = useState<{ id: string; md: string; all?: boolean } | null>(null)
+  const mdEditRef = useRef(mdEdit)
+  mdEditRef.current = mdEdit
+  const mdVal = useRef('')
+  const [fontTick, setFontTick] = useState(0)
   const [drag, setDrag] = useState<DragView | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [alt, setAlt] = useState(false)
@@ -126,6 +161,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const r = await api<{ html: string; base: string; origin: string; dir: string }>('deck:read', name)
     const d = new DOMParser().parseFromString(r.html, 'text/html')
     ensureIds(d)
+    // P10.5.5 · markdown boxes changed outside (Claude edits the source): rendered again; only their HTML changed: kept
+    // as HTML boxes (and logged)
+    const mds = [...d.querySelectorAll<HTMLElement>('[data-md]')]
+    let fixed = false
+    for (const b of mds) {
+      const how = reconcile(b)
+      if (how === 'plain') log('info', 'deck', `${name}: box ${b.getAttribute('data-id')} had its HTML changed outside but not its markdown, so it is kept as an HTML box`)
+      if (how !== 'ok') fixed = true
+    }
+    if (mds.length) {
+      if (ensureMdHead(d)) fixed = true
+      await api('deck:ensureKatex', name)
+    }
     doc.current = d
     setLoc({ base: r.base, origin: r.origin, dir: r.dir })
     if (!keep) {
@@ -139,6 +187,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       setSel(selRef.current.filter((id) => d.querySelector(`[data-id="${id}"]`)))
     }
     setVer((v) => v + 1)
+    if (fixed) void api('deck:write', name, serialize(d))
   }, [name])
 
   const write = (o?: { snapshot?: boolean }): Promise<unknown> => (doc.current ? api('deck:write', name, serialize(doc.current), o) : Promise.resolve())
@@ -198,6 +247,16 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       offLive?.()
       void api('deck:watch', null)
       void api('deck:liveWatch', null, [])
+      // closed while typing in a markdown box: what was typed is kept
+      const me = mdEditRef.current
+      const mel = me && doc.current?.querySelector<HTMLElement>(`[data-id="${me.id}"]`)
+      if (mel && mdVal.current.trim() && mdVal.current !== mdOf(mel)) {
+        setMd(mel, mdVal.current)
+        if (saveT.current) clearTimeout(saveT.current)
+        saveT.current = null
+        void api('deck:write', name, serialize(doc.current!))
+      }
+      setDeckMdEditing(false)
       if (saveT.current) {
         clearTimeout(saveT.current)
         if (doc.current) void api('deck:write', name, serialize(doc.current))
@@ -398,6 +457,35 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   // after the slide is redrawn, the overlay measures again
   const [, setDrawn] = useState(0)
   useLayoutEffect(() => setDrawn((n) => n + 1), [mainHtml, scale])
+  // P10.5.6 · shrink to fit: each markdown box's drawn text measured, and the scale it needs kept in the file (on
+  // .mx-md, so the presented deck needs no script for it). Again when fonts arrive (KaTeX's, the theme's).
+  useLayoutEffect(() => {
+    const root = mainRoot.current
+    if (!root || mdEditRef.current) return
+    let any = false
+    for (const d of root.querySelectorAll<HTMLElement>('[data-md]')) {
+      const el = elOf(d.getAttribute('data-id'))
+      const out = el?.querySelector<HTMLElement>(':scope > .mx-md')
+      if (!el || !out) continue
+      const k = el.hasAttribute('data-fit') ? fitScale(d) : 1
+      if (out.style.fontSize !== (k < 1 ? `${Math.round(k * 100)}%` : '')) {
+        setFit(el, k)
+        setFit(d, k)
+        any = true
+      }
+    }
+    if (any) changed()
+  }, [mainHtml, fontTick])
+  useEffect(() => {
+    const f = (): void => setFontTick((t) => t + 1)
+    document.fonts.addEventListener('loadingdone', f)
+    return () => document.fonts.removeEventListener('loadingdone', f)
+  }, [])
+  // the box being typed in: its drawn text hidden (the editor over it shows it)
+  useLayoutEffect(() => {
+    const out = mdEdit ? drawnOf(mdEdit.id)?.querySelector<HTMLElement>(':scope > .mx-md') : null
+    if (out) out.style.visibility = 'hidden'
+  })
 
   // ---------------------------------------------------------------- element ops
   const place = (el: HTMLElement, r: Rect): void => {
@@ -425,24 +513,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
     return id
   }
-  const addText = (at?: { x: number; y: number }, text = 'Text'): void => {
+  /** P10.5.5 · the deck's head gets the markdown CSS, and its folder KaTeX (once). */
+  const ensureMd = async (): Promise<void> => {
+    if (doc.current) ensureMdHead(doc.current)
+    await api('deck:ensureKatex', name)
+  }
+  /** A markdown text box (T, pasted text): edited like a note. */
+  const addText = async (at?: { x: number; y: number }, text = 'Text'): Promise<void> => {
     const l = at ? Math.max(0, at.x - 300) : 160
     const t = at ? Math.max(0, at.y - 50) : 400
-    const html = text.split(/\n{2,}/).map((p) => `<p>${p.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;')).replace(/\n/g, '<br>')}</p>`).join('')
-    const id = addElement(`<div class="box text" style="left:${l}px;top:${t}px;width:600px;height:${Math.min(600, 80 + 60 * text.split('\n').length)}px">${html}</div>`)
+    await ensureMd()
+    const id = addElement(mdBoxHtml(text, newId('b'), `left:${l}px;top:${t}px;width:600px;height:${Math.min(600, 80 + 60 * text.split('\n').length)}px`))
     // A new empty box (T) starts in typing, its placeholder selected, as in Figma.
-    if (id && text === 'Text') {
-      setTimeout(() => {
-        beginText(id)
-        const d = drawnOf(id)
-        if (!d) return
-        const r = document.createRange()
-        r.selectNodeContents(d)
-        const s = getSelection()
-        s?.removeAllRanges()
-        s?.addRange(r)
-      }, 60)
-    }
+    if (id && text === 'Text') setTimeout(() => beginMd(id, true), 60)
   }
   /** Add an image: from a path (live when it's in the code / research folder) or bytes (frozen). */
   const addImage = async (from: { path?: string; bytes?: Uint8Array; ext?: string }, at?: { x: number; y: number }, isLive = true): Promise<void> => {
@@ -480,9 +563,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const t = fit ? fit.t + (r.img ? (fit.h - h) / 2 : 0) : Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
     const style = `left:${Math.round(l)}px;top:${Math.round(t)}px;width:${w}px;height:${h}px${r.style ? `;${r.style}` : ''}`
     const id = newId('b')
-    return r.img
-      ? `<img class="box" data-id="${id}" src="${r.img.src}"${r.img.live ? ` data-live="${r.img.live}"` : ''} alt="" style="${style}">`
-      : `<div class="box ${r.cls}" data-id="${id}" style="${style}">${r.html ?? ''}</div>`
+    if (r.img) return `<img class="box" data-id="${id}" src="${r.img.src}"${r.img.live ? ` data-live="${r.img.live}"` : ''} alt="" style="${style}">`
+    // text and tables from notes stay markdown (edited like a note); quotes and tickets are laid out as cards
+    if ((it.kind === 'text' || it.kind === 'table') && it.md?.trim()) {
+      await ensureMd()
+      return mdBoxHtml(it.md, id, style)
+    }
+    return `<div class="box ${r.cls}" data-id="${id}" style="${style}">${r.html ?? ''}</div>`
   }
   /** A tray item's note goes into the slide's speaker notes (appended). */
   const addSpeakerNote = (s: Element, note: string): void => {
@@ -514,8 +601,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const s = doc.current.createElement('section')
     s.className = 'slide'
     s.setAttribute('data-id', newId('s'))
-    const title = escHtml(it.note.trim() || trayLabelOf(it))
-    s.innerHTML = `\n  <div class="box text" data-id="${newId('b')}" style="left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700">${title}</div>\n  ${html}\n`
+    await ensureMd()
+    s.innerHTML = `\n  ${titleBox(it.note.trim() || trayLabelOf(it))}\n  ${html}\n`
     slide.after(s)
     addSpeakerNote(s, it.note)
     changed()
@@ -584,16 +671,69 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (how === 'backward') for (const el of sorted) sib(el, -1)?.before(el)
     changed()
   }
-  const fontSize = (d: number): void => {
-    const els = selEls().filter(isText)
+  // ---------------------------------------------------------------- P10.5.6 the text's format
+  /** Each selected text box (or the one being typed in) gets `f`; one undo step. */
+  const styleText = (f: (el: HTMLElement) => void): void => {
+    const els = mdEditRef.current ? [elOf(mdEditRef.current.id)].filter((x): x is HTMLElement => !!x) : selEls().filter(isText)
     if (!els.length) return
     checkpoint()
-    for (const el of els) {
-      const sh = drawnOf(el.getAttribute('data-id'))
-      const now = parseFloat(sh ? getComputedStyle(sh).fontSize : el.style.fontSize) || 44
-      el.style.fontSize = `${Math.max(10, Math.round(now + d))}px`
-    }
+    for (const el of els) f(el)
     changed()
+  }
+  const textEls = (): HTMLElement[] => (mdEditRef.current ? [elOf(mdEditRef.current.id)].filter((x): x is HTMLElement => !!x) : selEls().filter(isText))
+  /** The box's text size as drawn (its own, or the theme's). */
+  const sizeOf = (el: HTMLElement): number => {
+    const sh = drawnOf(el.getAttribute('data-id'))
+    return Math.round(parseFloat(sh ? getComputedStyle(sh).fontSize : el.style.fontSize) || 44)
+  }
+  const setSize = (px: number): void => styleText((el) => void (el.style.fontSize = `${Math.max(8, Math.min(400, Math.round(px)))}px`))
+  /** Figma's steps: 1 px up to 12, then 2, 4 and 8 as text gets bigger. */
+  const stepSize = (up: boolean): void => {
+    const els = textEls()
+    if (!els.length) return
+    const step = (n: number): number => (n < 12 ? 1 : n < 32 ? 2 : n < 72 ? 4 : 8)
+    styleText((el) => {
+      const n = sizeOf(el)
+      el.style.fontSize = `${Math.max(8, Math.min(400, up ? n + step(n) : n - step(n - 1)))}px`
+    })
+  }
+  const setAlignText = (a: 'left' | 'center' | 'right' | 'justify'): void =>
+    styleText((el) => (a === 'left' ? el.style.removeProperty('text-align') : el.style.setProperty('text-align', a)))
+  /** Top, middle or bottom of the box (a markdown box is a column already; an older one becomes one). */
+  const setAnchor = (v: '' | 'center' | 'flex-end'): void =>
+    styleText((el) => {
+      if (v) el.style.setProperty('justify-content', v)
+      else el.style.removeProperty('justify-content')
+      if (!isMdBox(el)) {
+        for (const [p, x] of [['display', 'flex'], ['flex-direction', 'column']]) v ? el.style.setProperty(p, x) : el.style.removeProperty(p)
+      }
+    })
+  const anchorOf = (el?: HTMLElement): '' | 'center' | 'flex-end' => (el?.style.justifyContent as '' | 'center' | 'flex-end') || ''
+  const SPACING = [1, 1.15, 1.3, 1.5, 2]
+  const spacingOf = (el?: HTMLElement): number => parseFloat(el?.style.lineHeight ?? '') || 1.3
+  const setSpacing = (v: number): void => styleText((el) => (v === 1.3 ? el.style.removeProperty('line-height') : el.style.setProperty('line-height', String(v))))
+  const setFont = (v: string): void => styleText((el) => (v ? el.style.setProperty('font-family', v) : el.style.removeProperty('font-family')))
+  const setColour = (v: string): void => styleText((el) => (v ? el.style.setProperty('color', v) : el.style.removeProperty('color')))
+  /** Shrink to fit: on, the text gets smaller rather than run out of the box (the % shows how much). */
+  const toggleFit = (): void => {
+    const on = !textEls().every((el) => el.hasAttribute('data-fit'))
+    styleText((el) => {
+      if (on) el.setAttribute('data-fit', '')
+      else {
+        el.removeAttribute('data-fit')
+        setFit(el, 1)
+      }
+    })
+  }
+  /** P10.5.5 · an older box (HTML typed in place) as markdown. */
+  const toMd = async (): Promise<void> => {
+    const els = selEls().filter((e) => isText(e) && !isMdBox(e))
+    if (!els.length) return toast('Select an older text box: this one is markdown already', 'info')
+    await ensureMd()
+    checkpoint()
+    for (const el of els) setMd(el, htmlToMd(el))
+    changed()
+    toast(`Markdown now${els.length > 1 ? ` (${els.length} boxes)` : ''} \u00b7 double-click to edit it like a note`, 'ok')
   }
   /** The slide's box, in the scope's coordinates (what aligning one object goes by). */
   const scopeBox = (): Rect => {
@@ -778,6 +918,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       els.push(imported)
     }
     if (!els.length) return
+    if (els.some((e) => e.matches('[data-md]') || e.querySelector('[data-md]'))) await ensureMd()
     checkpoint()
     if (c.kind === 'slides') {
       let after: Element = slide
@@ -826,7 +967,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const s = doc.current.createElement('section')
     s.className = 'slide'
     s.setAttribute('data-id', newId('s'))
-    s.innerHTML = `\n  <div class="box text" data-id="${newId('b')}" style="left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700">Title</div>\n`
+    void ensureMd()
+    s.innerHTML = `\n  ${titleBox('Title')}\n`
     slide.after(s)
     changed()
     setCur(cur + 1)
@@ -1113,7 +1255,41 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       return
     }
     if (!isText(el)) return
-    beginText(id)
+    if (isMdBox(el)) beginMd(id)
+    else beginText(id)
+  }
+  /** P10.5.5 · a markdown box opens in the Notes editor, laid over it (`all`: its text selected, for a new box). */
+  const beginMd = (id: string, all = false): void => {
+    const el = elOf(id)
+    if (!el || !isMdBox(el)) return
+    if (editing) commitText()
+    setSel([id])
+    mdVal.current = mdOf(el)
+    setMdEdit({ id, md: mdVal.current, all })
+    setDeckMdEditing(true)
+    busy.current = true
+  }
+  /** Back onto the slide: rendered into the box (an emptied box goes, as in Figma). */
+  const commitMd = (focus = true): void => {
+    const me = mdEditRef.current
+    if (!me) return
+    mdEditRef.current = null
+    setMdEdit(null)
+    setDeckMdEditing(false)
+    const el = elOf(me.id)
+    const md = mdVal.current.replace(/\s+$/, '')
+    if (el && !md.trim()) {
+      checkpoint()
+      el.remove()
+      setSel([])
+      changed()
+    } else if (el && md !== mdOf(el)) {
+      checkpoint()
+      setMd(el, md)
+      changed()
+    } else setVer((v) => v + 1)
+    settle()
+    if (focus) refocus()
   }
   const beginText = (id: string): void => {
     const d = drawnOf(id)
@@ -1246,10 +1422,11 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         if (el && isGroup(el)) {
           setScope(el.getAttribute('data-id'))
           setSel([])
-        } else if (el && isText(el)) beginText(el.getAttribute('data-id') ?? '')
+        } else if (el && isMdBox(el)) beginMd(el.getAttribute('data-id') ?? '')
+        else if (el && isText(el)) beginText(el.getAttribute('data-id') ?? '')
         return
       }
-      case 'text': return addText()
+      case 'text': return void addText()
       case 'image': return void api<string | null>('deck:pickImage').then((f) => { if (f) void addImage({ path: f }) })
       case 'newSlide': return addSlide()
       case 'dupSlide': return dupSlide()
@@ -1259,6 +1436,21 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'presentHere': return void api('deck:present', name, cur + 1)
       case 'tray':
         return toggleTray()
+      case 'bigger': return stepSize(true)
+      case 'smaller': return stepSize(false)
+      case 'textLeft': return setAlignText('left')
+      case 'textCentre': return setAlignText('center')
+      case 'textRight': return setAlignText('right')
+      case 'textJustify': return setAlignText('justify')
+      case 'anchor': {
+        const xs: ('' | 'center' | 'flex-end')[] = ['', 'center', 'flex-end']
+        return setAnchor(next(xs, xs.indexOf(anchorOf(textEls()[0]))))
+      }
+      case 'spacing': return setSpacing(next(SPACING, SPACING.indexOf(spacingOf(textEls()[0]))))
+      case 'fit': return toggleFit()
+      case 'font': return setFont(next(FONTS, FONTS.findIndex((f) => cssNorm('font-family', f.v) === (textEls()[0]?.style.fontFamily ?? ''))).v)
+      case 'colour': return setColour(next(COLOURS, COLOURS.findIndex((c) => cssNorm('color', c.v) === (textEls()[0]?.style.color ?? ''))).v)
+      case 'toMd': return void toMd()
       case 'versions':
         flush()
         return setVersions(true)
@@ -1377,7 +1569,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const first = els[0]
   const isImg = els.length === 1 && first?.tagName === 'IMG'
   const isLive = !!first?.hasAttribute('data-live')
-  const boxes: OverlayBox[] = editing ? [] : els.map((el) => ({ id: el.getAttribute('data-id') ?? '', r: onSlide(rectIn(el)), rot: rotOfEl(el) }))
+  const boxes: OverlayBox[] = editing || mdEdit ? [] : els.map((el) => ({ id: el.getAttribute('data-id') ?? '', r: onSlide(rectIn(el)), rot: rotOfEl(el) }))
   const bound = boxes.length > 1 ? bounds(boxes.map((b) => rotatedBounds(b.r, b.rot))) : null
   const hoverEl = hover ? elOf(hover) : null
   const hoverBox: OverlayBox | null = hoverEl && !drag ? { id: hover!, r: onSlide(rectIn(hoverEl)), rot: rotOfEl(hoverEl) } : null
@@ -1396,8 +1588,53 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         return { id: img.getAttribute('data-id') ?? '', r, ref: img.getAttribute('data-live') ?? '' }
       })
     : []
-  const tb = (a: DeckAction, icon: IconName, title: string, disabled = false): ReactNode => (
-    <button className="btn sm ghost deck-ib" disabled={disabled} onClick={() => { run(a); refocus() }} title={`${title}${hintOf(a) ? `  (${hintOf(a)})` : ''}`} aria-label={title}>
+  // P10.5.5 · the box being typed in: where the editor goes, and how its text looks there (the box's own font, size,
+  // colour, alignment and padding, at the stage's scale; the deck's colours for what the editor draws in them)
+  const mdLook = ((): TextLook | null => {
+    const el = mdEdit ? elOf(mdEdit.id) : null
+    const d = mdEdit ? drawnOf(mdEdit.id) : null
+    if (!el || !d) return null
+    const r = onSlide(rectIn(el))
+    const cs = getComputedStyle(d)
+    const k = (parseFloat(d.querySelector<HTMLElement>(':scope > .mx-md')?.style.fontSize ?? '') || 100) / 100
+    const px = (v: string, f = scale): string => `${(parseFloat(v) || 0) * f}px`
+    const vars: Record<string, string> = { '--text': cs.color, '--code-text': cs.color }
+    for (const v of ['--muted', '--accent']) if (cs.getPropertyValue(v).trim()) vars[v] = cs.getPropertyValue(v).trim()
+    return {
+      left: r.l * scale,
+      top: r.t * scale,
+      width: r.w * scale,
+      height: r.h * scale,
+      rot: rotOfEl(el),
+      style: {
+        ...vars,
+        fontFamily: cs.fontFamily,
+        fontSize: px(cs.fontSize, scale * k),
+        fontWeight: cs.fontWeight as CSSProperties['fontWeight'],
+        fontStyle: cs.fontStyle,
+        color: cs.color,
+        lineHeight: cs.lineHeight === 'normal' ? 'normal' : px(cs.lineHeight, scale * k),
+        textAlign: cs.textAlign as CSSProperties['textAlign'],
+        justifyContent: cs.justifyContent,
+        padding: `${px(cs.paddingTop)} ${px(cs.paddingRight)} ${px(cs.paddingBottom)} ${px(cs.paddingLeft)}`
+      }
+    }
+  })()
+  // P10.5.6 · the format bar's text box: the one being typed in, else the first selected
+  const tx = mdEdit ? elOf(mdEdit.id) : els.find(isText)
+  const txDrawn = tx ? drawnOf(tx.getAttribute('data-id')) : null
+  /** a colour as it shows on this deck (its theme's variables resolved) */
+  const deckColour = (v: string): string => {
+    const s = mainRoot.current?.querySelector('section.slide')
+    if (!s) return v || '#888'
+    const cs = getComputedStyle(s)
+    if (!v) return cs.color
+    const m = /^var\((--[\w-]+)\)$/.exec(v)
+    return m ? cs.getPropertyValue(m[1]).trim() || v : v
+  }
+  const fitPct = tx ? Math.round((parseFloat(tx.querySelector<HTMLElement>(':scope > .mx-md')?.style.fontSize ?? '') || 100)) : 100
+  const tb = (a: DeckAction, icon: IconName, title: string, disabled = false, on = false): ReactNode => (
+    <button className={`btn sm ghost deck-ib${on ? ' on' : ''}`} disabled={disabled} onClick={() => { run(a); refocus() }} title={`${title}${hintOf(a) ? `  (${hintOf(a)})` : ''}`} aria-label={title}>
       <Icon name={icon} size={16} />
     </button>
   )
@@ -1456,26 +1693,111 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       <div className="deck-bar deck-bar2">
         {els.length > 0 && (
           <>
-            <span data-spec-id="P10.5.2" className="row-flex" style={{ gap: 0 }}>
-              {tb('alignLeft', 'alL', els.length === 1 ? 'Align left (to the slide)' : 'Align left')}
-              {tb('alignCentre', 'alC', 'Align centres')}
-              {tb('alignRight', 'alR', 'Align right')}
-              {tb('alignTop', 'alT', 'Align top')}
-              {tb('alignMiddle', 'alM', 'Align middles')}
-              {tb('alignBottom', 'alB', 'Align bottom')}
-              {els.length > 2 && tb('distH', 'distH', 'Distribute horizontally')}
-              {els.length > 2 && tb('distV', 'distV', 'Distribute vertically')}
-            </span>
+            {(() => {
+              const btns = (
+                <>
+                  {tb('alignLeft', 'alL', els.length === 1 ? 'Align left (to the slide)' : 'Align left')}
+                  {tb('alignCentre', 'alC', 'Align centres')}
+                  {tb('alignRight', 'alR', 'Align right')}
+                  {tb('alignTop', 'alT', 'Align top')}
+                  {tb('alignMiddle', 'alM', 'Align middles')}
+                  {tb('alignBottom', 'alB', 'Align bottom')}
+                  {els.length > 2 && tb('distH', 'distH', 'Distribute horizontally')}
+                  {els.length > 2 && tb('distV', 'distV', 'Distribute vertically')}
+                </>
+              )
+              // with text selected the text's format needs the room: aligning the objects folds into one button
+              return tx ? (
+                <Menu width={els.length > 2 ? 250 : 190} trigger={(o) => <button className="btn sm ghost deck-ib" data-spec-id="P10.5.2" onClick={o} title="Align" aria-label="Align"><Icon name="alL" size={16} /></button>}>
+                  {(close) => <div className="deck-menurow" onClick={close}>{btns}</div>}
+                </Menu>
+              ) : (
+                <span data-spec-id="P10.5.2" className="row-flex" style={{ gap: 0 }}>{btns}</span>
+              )
+            })()}
             <span className="deck-sep" />
             {tb('front', 'front', 'Bring to front')}
             {tb('back', 'backward', 'Send to back')}
             {els.length > 1 ? tb('group', 'group', 'Group') : first && isGroup(first) ? tb('ungroup', 'ungroup', 'Ungroup') : null}
             {tb('lock', 'lock', 'Lock')}
-            {els.some(isText) && (
-              <>
-                <button className="btn sm ghost" onClick={() => fontSize(-4)} title="Smaller text">A−</button>
-                <button className="btn sm ghost" onClick={() => fontSize(4)} title="Bigger text">A+</button>
-              </>
+            {tx && (
+              <span className="row-flex deck-fmt" data-spec-id="P10.5.6">
+                <span className="deck-sep" />
+                <Menu width={150} trigger={(o) => <button className="btn sm ghost deck-ib" onClick={o} title={`Font${hintOf('font') ? `  (${hintOf('font')} next)` : ''}`} aria-label="Font"><Icon name="font" size={16} /></button>}>
+                  {(close) => FONTS.map((f) => (
+                    <div key={f.label} className={`menu-item${cssNorm('font-family', f.v) === tx.style.fontFamily ? ' on' : ''}`} style={{ fontFamily: f.v || undefined }} onClick={() => { close(); setFont(f.v); refocus() }}>{f.label}</div>
+                  ))}
+                </Menu>
+                <button className="btn sm ghost deck-ib" onClick={() => { run('smaller'); refocus() }} title={`Smaller text  (${hintOf('smaller') ?? ''})`} aria-label="Smaller text">A−</button>
+                <input
+                  key={`${tx.getAttribute('data-id')}-${ver}`}
+                  className="fld deck-fsize"
+                  defaultValue={txDrawn ? Math.round(parseFloat(getComputedStyle(txDrawn).fontSize)) : 44}
+                  title="Text size (px on the 1920 × 1080 slide)"
+                  aria-label="Text size"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter' && Number(e.currentTarget.value) > 0) { setSize(Number(e.currentTarget.value)); refocus() }
+                    if (e.key === 'Escape') refocus()
+                  }}
+                />
+                <button className="btn sm ghost deck-ib" onClick={() => { run('bigger'); refocus() }} title={`Bigger text  (${hintOf('bigger') ?? ''})`} aria-label="Bigger text">A+</button>
+                <Menu width={176} trigger={(o) => (
+                  <button className="btn sm ghost deck-ib deck-colour" onClick={o} title={`Colour${hintOf('colour') ? `  (${hintOf('colour')} next)` : ''}`} aria-label="Colour">
+                    <span style={{ borderBottomColor: txDrawn ? getComputedStyle(txDrawn).color : undefined }}>A</span>
+                  </button>
+                )}>
+                  {(close) => (
+                    <div className="deck-swatches">
+                      {COLOURS.map((c) => (
+                        <button key={c.label} className={`deck-sw${cssNorm('color', c.v) === tx.style.color ? ' on' : ''}`} title={c.v ? c.label : 'Theme'} aria-label={c.label} style={{ background: deckColour(c.v) }} onClick={() => { close(); setColour(c.v); refocus() }} />
+                      ))}
+                    </div>
+                  )}
+                </Menu>
+                {(() => {
+                  const al = tx.style.textAlign || 'left'
+                  const an = anchorOf(tx)
+                  const sp = spacingOf(tx)
+                  const icon: IconName = al === 'center' ? 'alignc' : al === 'right' ? 'alignr' : al === 'justify' ? 'alignj' : 'alignl'
+                  return (
+                    <Menu width={196} trigger={(o) => <button className="btn sm ghost deck-ib" onClick={o} title="Paragraph: alignment, where in the box, line spacing" aria-label="Paragraph"><Icon name={icon} size={16} /></button>}>
+                      {() => (
+                        <div className="deck-para">
+                          <div className="deck-menurow">
+                            {tb('textLeft', 'alignl', 'Align text left', false, al === 'left' || al === 'start')}
+                            {tb('textCentre', 'alignc', 'Centre text', false, al === 'center')}
+                            {tb('textRight', 'alignr', 'Align text right', false, al === 'right')}
+                            {tb('textJustify', 'alignj', 'Justify text', false, al === 'justify')}
+                          </div>
+                          <div className="deck-menurow" title={`Where the text sits in the box  (${hintOf('anchor') ?? ''} next)`}>
+                            {(['', 'center', 'flex-end'] as const).map((v) => (
+                              <button key={v} className={`btn sm ghost deck-ib${an === v ? ' on' : ''}`} title={v === 'center' ? 'Middle of the box' : v ? 'Bottom of the box' : 'Top of the box'} onClick={() => setAnchor(v)}>
+                                <Icon name={v === 'center' ? 'vmid' : v ? 'vbot' : 'vtop'} size={16} />
+                              </button>
+                            ))}
+                          </div>
+                          <div className="deck-menurow" title={`Line spacing  (${hintOf('spacing') ?? ''} next)`}>
+                            <Icon name="lineh" size={15} />
+                            {SPACING.map((v) => (
+                              <button key={v} className={`btn sm ghost deck-sp${sp === v ? ' on' : ''}`} onClick={() => setSpacing(v)}>{v}</button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </Menu>
+                  )
+                })()}
+                {isMdBox(tx) ? (
+                  <button className={`btn sm ghost deck-ib deck-fit${tx.hasAttribute('data-fit') ? ' on' : ''}`} onClick={() => { run('fit'); refocus() }} title={`Shrink to fit: ${tx.hasAttribute('data-fit') ? `on${fitPct < 100 ? `, the text is at ${fitPct}%` : ''}` : 'off'}  (${hintOf('fit') ?? ''})`} aria-label="Shrink to fit">
+                    <Icon name="fit" size={16} />
+                    {tx.hasAttribute('data-fit') && fitPct < 100 && <span className="deck-pct">{fitPct}%</span>}
+                  </button>
+                ) : (
+                  tb('toMd', 'notepad', 'Make it markdown: edited like a note (maths, lists, citations)')
+                )}
+              </span>
             )}
             {isImg && (
               <button className={`btn sm${isLive ? ' on' : ''}`} data-spec-id="P10.5.10" onClick={() => void toggleLive()} title={isLive ? 'Live: shows the file as it is now. Click to freeze (copy it into the deck)' : 'Frozen copy. Click to follow the original file again'}>
@@ -1570,6 +1892,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
                 void api<string[]>('deck:findByName', file).then((found) => setWarnPop((p) => (p && p.id === id ? { ...p, found } : p)))
               }}
             />
+            {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
           </div>
           {warnPop && (
             <div className="deck-warnpop" style={{ left: Math.max(4, Math.min(warnPop.x, (rootEl.current?.getBoundingClientRect().right ?? innerWidth) - 272)), top: warnPop.y + 12 }} data-spec-id="P10.5.10" onPointerDown={(e) => e.stopPropagation()}>

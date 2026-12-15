@@ -1007,6 +1007,19 @@ P10
    ├─ P10.5.4  Clipboard Ctrl+X/C/V objects (or slides when the strip has focus), across decks (files brought along);
    │                    paste again offsets 20 px; images and text from other apps paste as an image / a text box;
    │                    Ctrl+D duplicate · Alt-drag leaves a copy · Ctrl+Alt+C / V copy / paste formatting
+   ├─ P10.5.5  Text     text boxes are markdown, typed in the Notes editor laid over the box (its font, size,
+   │                    colour, alignment): lists, headings, $maths$, @citations (shown on the slide as (Author
+   │                    Year, p. N)), tables, links, picture → LaTeX, the Notes keys (Ctrl+B …) and right-click menu.
+   │                    T adds one with "Text" selected; double-click / Enter edits; Esc or a click elsewhere puts
+   │                    it back (emptied: the box goes). Pasted text, new slides' titles and tray text / tables are
+   │                    markdown boxes too. Older boxes keep in-place editing; Alt+Shift+M (or the bar's note button) makes
+   │                    one markdown
+   ├─ P10.5.6  Format   in the second row when text is selected (object alignment folds into one button there):
+   │                    font Aa (Alt+Shift+F next) · A− size A+ (Ctrl+Shift+, / .; also while typing) · colour A
+   │                    (theme, muted, accent, …; Alt+Shift+C next) · paragraph ≡: text left / centre / right /
+   │                    justify (Ctrl+Alt+L / T / Shift+R / J), top / middle / bottom of the box (Alt+Shift+A),
+   │                    line spacing 1 – 2 (Alt+Shift+L) · shrink to fit (Alt+Shift+S; on for new boxes, shows the
+   │                    % when it shrinks). Highlight: later
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove

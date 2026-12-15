@@ -185,6 +185,12 @@ script, not the rendered HTML. If a change made outside changes the rendered HTM
 
 Older boxes (no `data-md`) keep today's contenteditable editing; a command converts one to markdown.
 
+*As built (phase 3):* the format bar is the editor's second row, not floating (selecting never moves the slide, as
+in phase 1); with text selected, object alignment folds into one button and text alignment, vertical anchor and line
+spacing share a paragraph menu, so the row fits a 700 px editor. Citations render as "(Author Year, p. N)". The
+source hash and the rendering hash are kept in `data-md` to tell which one was changed outside. Highlight is left for
+later.
+
 ### P10.5.10 · Live images (the main live link)
 
 Today: `data-live="code:…"` / `"research:…"`, served from `/@live/…`, ❄ Freeze copies it into `assets\`

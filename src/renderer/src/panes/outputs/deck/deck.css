@@ -94,3 +94,21 @@
 .deck-bar:not(.deck-bar2) > :not(.deck-name) { flex-shrink: 0; }
 /* with the tray open the thumbnails narrow, so the slide keeps its room */
 .deck.tray-open .deck-thumbs { width: 132px; }
+
+/* P10.5.5 · a markdown box being typed in: the Notes editor over the box */
+.deck-mdedit { position: absolute; z-index: 6; box-sizing: border-box; display: flex; flex-direction: column; outline: 1.5px solid #4C8DFF; cursor: text; transform-origin: 50% 50%; }
+.deck-mdedit > div:first-child { flex: none !important; height: auto !important; overflow: visible !important; }
+/* P10.5.6 · the format bar */
+.deck-fmt { gap: 0; }
+.deck-fsize { width: 44px; padding: 3px 4px; font-size: 12px; text-align: center; margin: 0 2px; }
+.deck-colour span { display: inline-block; font-weight: 700; font-size: 14px; line-height: 14px; border-bottom: 3px solid currentColor; padding: 0 2px; }
+.deck-ib.on { background: var(--bg-sel); color: var(--text); }
+.deck-fit { display: inline-flex; align-items: center; gap: 3px; }
+.deck-pct { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.deck-swatches { display: grid; grid-template-columns: repeat(4, 30px); gap: 8px; padding: 10px; }
+.deck-sw { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-strong); cursor: pointer; padding: 0; }
+.deck-sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deck-menurow { display: flex; align-items: center; gap: 2px; padding: 4px 6px; }
+.deck-para { padding: 4px 0; }
+.deck-sp { padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.deck-sp.on { background: var(--bg-sel); color: var(--text); }

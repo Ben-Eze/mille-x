@@ -58,6 +58,18 @@ export const setChipRenderer = (f: ChipRenderer, open?: SmartOpener): void => vo
 type CardRenderer = (key: string, k: string, onDelete?: () => void) => ReactNode | null
 let cardRenderer: CardRenderer | null = null
 export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
+/** P10.5.5 · render without the desktop's smart chips and cards (a slide's text: plain HTML that works anywhere); a
+ *  citation shows as `cite` writes it. */
+export function withPlainChips<T>(cite: (key: string, page?: number) => string, f: () => T): T {
+  const was = [chipRenderer, cardRenderer] as const
+  chipRenderer = (kind, key, page, k) => (kind === 'cite' ? <span key={k} className="md-cite" data-cite={key}>{cite(key, page)}</span> : null)
+  cardRenderer = null
+  try {
+    return f()
+  } finally {
+    ;[chipRenderer, cardRenderer] = was
+  }
+}
 // P5.14: and a link to a note ([[Title]]) on a line of its own, its note's card
 // a ticket's link ([MX-12](ticket:MX-12)) or a note's ([[Title]]) on a line of its own: the card's key
 // a ticket's link, a note's [[link]] or a reference, [@key] (P5.18), on a line of its own: its card

@@ -5,7 +5,7 @@ import { useStore, activePane, activeType, claudeWeb, normaliseLayout, resolveCo
 import { applyRailKeys, useRail } from '@/state/rail'
 import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
-import { deckCtl, deckEditing, deckKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
+import { deckCtl, deckEditing, deckKeysOk, deckTextKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
@@ -604,7 +604,20 @@ export function registerDefaults(): void {
     deckCmd('present', 'present from the start', ['F5']),
     deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
     deckCmd('tray', 'show / hide the tray (things gathered with Add to deck…)', ['Alt+T'], 'P10.8'),
-    deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14')
+    deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14'),
+    // P10.5.6 · the text's format (Figma's keys where it has them)
+    { ...deckCmd('bigger', 'bigger text', ['Ctrl+Shift+.'], 'P10.5.6'), when: deckTextKeysOk },
+    { ...deckCmd('smaller', 'smaller text', ['Ctrl+Shift+,'], 'P10.5.6'), when: deckTextKeysOk },
+    deckCmd('textLeft', 'text: align left', ['Ctrl+Alt+L'], 'P10.5.6'),
+    deckCmd('textCentre', 'text: centre', ['Ctrl+Alt+T'], 'P10.5.6'),
+    deckCmd('textRight', 'text: align right', ['Ctrl+Alt+Shift+R'], 'P10.5.6'),
+    deckCmd('textJustify', 'text: justify', ['Ctrl+Alt+J'], 'P10.5.6'),
+    deckCmd('anchor', 'text: top / middle / bottom of the box', ['Alt+Shift+A'], 'P10.5.6'),
+    deckCmd('spacing', 'text: line spacing (1 · 1.15 · 1.3 · 1.5)', ['Alt+Shift+L'], 'P10.5.6'),
+    deckCmd('fit', 'text: shrink to fit on / off', ['Alt+Shift+S'], 'P10.5.6'),
+    deckCmd('font', 'text: next font (theme · serif · mono)', ['Alt+Shift+F'], 'P10.5.6'),
+    deckCmd('colour', 'text: next colour (theme · muted · accent…)', ['Alt+Shift+C'], 'P10.5.6'),
+    deckCmd('toMd', 'text: make an older box markdown (edited like a note)', ['Alt+Shift+M'], 'P10.5.5')
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)

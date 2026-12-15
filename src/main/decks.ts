@@ -77,6 +77,12 @@ A few conventions keep it editable in mille-X (please keep them):
   \`data-live="research:path"\` and \`src="/@live/code/…"\`: they show the file as it is now (e.g. a figure your script
   regenerates). Keep \`data-live\` on them. \`data-good="assets/live/…"\` is mille-X's last good copy of a live image
   (shown if the file is deleted); leave it.
+- Markdown text boxes (\`data-md\`) keep their source in \`<script type="text/x-mx-md">\` and its rendering in
+  \`<div class="mx-md">\`. To change one, **edit the script** (markdown, \`$maths$\`, lists, tables): mille-X renders it
+  again when it opens the deck. Leave the \`data-md\` value and the rendered HTML as they are; if only the HTML is
+  changed, the box becomes a plain HTML box (your HTML is kept). For a new one, add
+  \`<div class="box text" data-md data-fit data-id="…" style="…"><script type="text/x-mx-md">…</script></div>\`.
+  \`<style id="mx-md">\` styles them; \`assets/katex/\` is KaTeX for the maths.
 - Theme variables are in \`<style id="theme">\` (\`:root\`).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
@@ -436,7 +442,9 @@ export function selfContained(name: string): string {
     if (!file || !existsSync(file)) return null
     return `data:${MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`
   }
+  const katex = katexInline(dir)
   return html
+    .replace(/<link\b[^>]*\bid="mx-katex"[^>]*>/, (m) => (katex ? `<style id="mx-katex">${katex}</style>` : m))
     .replace(/(\ssrc=")([^"]+)(")/g, (m, a: string, src: string, b: string) => {
       const d = toData(src)
       return d ? a + d + b : m
@@ -445,6 +453,36 @@ export function selfContained(name: string): string {
       const d = toData(src)
       return d ? `url(${q}${d}${q})` : m
     })
+}
+
+/** P10.5.5 · KaTeX's stylesheet and fonts in the deck (assets/katex/), so its maths shows offline and anywhere the
+ *  folder goes. Copied once; the deck links it as <link id="mx-katex">. */
+export function ensureKatex(name: string): void {
+  // decks made before markdown boxes: DECK.md learns about them (the part about them is added at the end)
+  const guide = join(deckDir(name), 'DECK.md')
+  const was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
+  if (!was.includes('data-md')) {
+    const part = DECK_MD.split('\n- ').find((p) => p.startsWith('Markdown text boxes'))
+    if (part) writeAtomic(guide, was ? `${was.trimEnd()}\n\n- ${part.trimEnd()}\n` : DECK_MD)
+  }
+  const to = join(deckDir(name), 'assets', 'katex')
+  if (existsSync(join(to, 'katex.min.css'))) return
+  const from = dirname(require.resolve('katex/dist/katex.min.css'))
+  mkdirSync(join(to, 'fonts'), { recursive: true })
+  for (const f of readdirSync(join(from, 'fonts'))) if (f.endsWith('.woff2')) copyFileSync(join(from, 'fonts', f), join(to, 'fonts', f))
+  // (only the woff2 fonts are copied: every browser that shows the deck reads them)
+  const css = readFileSync(join(from, 'katex.min.css'), 'utf8').replace(/(src:url\(fonts\/[\w-]+\.woff2\) format\("woff2"\))[^;}]*/g, '$1')
+  writeAtomic(join(to, 'katex.min.css'), css)
+}
+
+/** The deck's KaTeX stylesheet with its fonts inside (woff2 only), for the single-file export. */
+function katexInline(dir: string): string | null {
+  const css = join(dir, 'assets', 'katex', 'katex.min.css')
+  if (!existsSync(css)) return null
+  return readFileSync(css, 'utf8').replace(/src:url\(fonts\/([\w-]+)\.woff2\)[^;}]*/g, (m, f: string) => {
+    const p = join(dir, 'assets', 'katex', 'fonts', `${f}.woff2`)
+    return existsSync(p) ? `src:url(data:font/woff2;base64,${readFileSync(p).toString('base64')}) format("woff2")` : m
+  })
 }
 
 /** A copy of the deck folder where live images are frozen into assets\ (the link kept as data-origin). */
@@ -649,6 +687,7 @@ export function registerDecks(): void {
     return ts
   })
   // P10.5.10 live images: checked in the background, then watched; the last good copy kept in the deck
+  ipcMain.handle('deck:ensureKatex', (_e, name: string) => ensureKatex(name))
   ipcMain.handle('deck:liveStat', (_e, refs: string[]) => liveStat(refs))
   ipcMain.handle('deck:liveWatch', (_e, name: string | null, refs: string[]) => watchLive(name, refs))
   ipcMain.handle('deck:keepGood', async (_e, name: string, ref: string, mtime: number) => {

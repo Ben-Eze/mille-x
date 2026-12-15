@@ -369,6 +369,20 @@ Easy wins may be pulled earlier (quick capture, download catch).
   20 s) and sends `deck:live` `[deck, {ref: {exists, mtime}}]`; each good load is copied to `assets\live\<hash>`
   (`data-good`), which is served, exported and shown when the file is gone. Versions: `decks.ts` `snapshot()` (also
   used by Stage) after each write, forced for Restore and when an outside change meets unsaved edits.
+- P10.5.5–6 markdown text boxes: `deck/mdBox.ts` (on disk: `<div class="box text" data-md="<source hash>-<HTML
+  hash>" data-fit>`, the source in `<script type="text/x-mx-md">`, the rendering in `<div class="mx-md">` made by
+  `components/Markdown.tsx` through `renderToStaticMarkup`, with `withPlainChips` so citations are plain "(Author
+  Year, p. N)" and cards stay text). When the deck is read, `reconcile()` compares the hashes: the source changed (or a
+  box written by hand with only a script) → rendered again; only the HTML changed → the box becomes a plain HTML box
+  (script dropped, HTML kept) and it's logged. The deck's head gets `<style id="mx-md">` (MD_CSS, in em of the box's
+  font and the theme's variables) and `<link id="mx-katex" href="assets/katex/katex.min.css">`; `deck:ensureKatex`
+  copies KaTeX's CSS (woff2 only) and fonts into `assets\katex\` and teaches an older DECK.md about markdown boxes;
+  the single-file export inlines that CSS with its fonts. Shrink to fit: after each redraw the drawn box is measured
+  (`fitScale`, binary search 40–100 %) and the scale written to `.mx-md`'s font-size (not part of the hash), so the
+  presented deck needs no script. Editing: `deck/TextEditor.tsx` = `CodeEditor` with `notesLive.ts` `slideText()`
+  (the Notes extensions, transparent, inheriting the box's font) over the box, `NoteMenus` for its right-click; it's
+  the active notes view, so the `notes.*` commands act on it, and `control.ts` `deckMdEditing` lets the size keys work
+  while typing. Format commands: `deck.bigger … deck.toMd` in `commands/defaults.ts`.
 - P10.8 deck tray: `src/shared/tray.ts` (TrayItem / TrayDraft, labels, starting sizes; `tests/tray.unit.mts`),
   `src/main/deckTray.ts` (`stage\<deck>\tray.json` written atomically + `tray\` for copied files; `tray:decks`,
   `tray:add`, `tray:remove` / `tray:put` (undo), `tray:used`, `tray:clearUsed`, `tray:place` → an image (live ref or a
