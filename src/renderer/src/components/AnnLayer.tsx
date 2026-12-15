@@ -272,6 +272,14 @@ export function Objects({ objects, w, h, selected, pending }: { objects: AnnObje
         )
       })}
       {objects.map((o) =>
+        o.kind === 'image' ? (
+          <g key={o.id}>
+            <image href={o.src} x={o.x * w} y={o.y * h} width={o.w * w} height={o.h * h} preserveAspectRatio="none" />
+            {sel(o.id) && <rect x={o.x * w - 2} y={o.y * h - 2} width={o.w * w + 4} height={o.h * h + 4} fill="none" stroke="rgba(127,184,255,.8)" strokeWidth={2} />}
+          </g>
+        ) : null
+      )}
+      {objects.map((o) =>
         o.kind === 'text' ? (
           <foreignObject key={o.id} x={o.x * w} y={o.y * h} width={Math.max(40, (1 - o.x) * w)} height={o.size * w * 1.5 * Math.max(1, o.text.split('\n').length)} style={{ overflow: 'visible', pointerEvents: 'none' }}>
             <div className="ann-label" style={{ font: `${o.size * w}px/1.4 var(--font, system-ui)`, color: o.colour, whiteSpace: 'pre-wrap', outline: sel(o.id) ? '2px solid rgba(127,184,255,.7)' : undefined }} dangerouslySetInnerHTML={{ __html: mathHtml(o.text) }} />

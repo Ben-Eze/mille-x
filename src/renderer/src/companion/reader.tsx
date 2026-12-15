@@ -259,6 +259,11 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   }
   const [labelFor, setLabelFor] = useState<AnnObject | null>(null)
   const [textAt, setTextAt] = useState<{ page: number; x: number; y: number; edit?: AnnObject } | null>(null)
+  /** D1.3 · a finger held still on a page: the menu there (Paste, Text, Space) */
+  const [held, setHold] = useState<{ page: number; xy: XY; x: number; y: number } | null>(null)
+  /** what a copy in here put on the iPad's clipboard, so Paste knows the ink is still the latest thing copied */
+  const clipMark = useRef('')
+  const imageInput = useRef<HTMLInputElement>(null)
   // View
   const [zoom, setZoom] = useState(1)
   const [fit, setFit] = useState(800)
@@ -991,14 +996,14 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           return setL({ ...l, at: xy, trail })
         }
         if (l.kind === 'ink') {
-          if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], last] }) : undefined
+          if (l.straight) return pts.length ? setL({ ...l, points: [l.points[0], snapLine(l.points[0], last, c.aspectOf(page))] }) : undefined
           // Hold still ~0.7 s → a straight line; moving restarts the wait
           if (pts.length && dist(hold.current.at, xy, 1) > 0.004) {
             hold.current.at = xy
             if (hold.current.t) clearTimeout(hold.current.t)
             hold.current.t = setTimeout(() => {
               const cur = liveRef.current
-              if (cur && cur.kind === 'ink' && !cur.straight && pathLen(cur.points) > 0.03) setL({ ...cur, straight: true, ahead: undefined, points: [cur.points[0], cur.points[cur.points.length - 1]] })
+              if (cur && cur.kind === 'ink' && !cur.straight && pathLen(cur.points) > 0.03) setL({ ...cur, straight: true, ahead: undefined, points: [cur.points[0], snapLine(cur.points[0], cur.points[cur.points.length - 1], st.current.aspectOf(cur.page))] })
             }, HOLD_MS)
           }
           // the points are only ever added to (the ref owns them); `ahead` is where the pen is predicted to be by
@@ -1165,14 +1170,21 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
   const selPage = sel?.page
   const selStrokes = sel ? (strokesBy.get(sel.page) ?? []).filter((s) => sel.s.strokes.includes(s.id)) : []
   const selObjects = sel ? (objectsBy.get(sel.page) ?? []).filter((o) => sel.s.objects.includes(o.id)) : []
+  /** The ink goes on the iPad's clipboard too (as a line naming it), so a later copy in another app wins on Paste. */
+  const markClip = (): void => {
+    clipMark.current = `mille-X ink · ${newId().slice(0, 6)}`
+    if (navigator.clipboard && window.isSecureContext) void navigator.clipboard.writeText(clipMark.current).catch(() => undefined)
+  }
   const copySel = (): void => {
     if (!sel) return
     setClip({ strokes: selStrokes, objects: selObjects, page: sel.page })
+    markClip()
     say('Copied')
   }
   const cutSel = (): void => {
     if (!sel) return
     setClip({ strokes: selStrokes, objects: selObjects, page: sel.page })
+    markClip()
     deleteSel()
   }
   /** Transform: live while a handle is dragged, saved when it's let go (one undo step). */
@@ -1222,6 +1234,62 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     apply({ s: d.strokes.map((x) => [null, x]), o: d.objects.map((x) => [null, x]) })
     setTool('lasso')
     setSel({ page, s: { strokes: d.strokes.map((x) => x.id), objects: d.objects.map((x) => x.id) } })
+  }
+  /** The copied ink, centred where the finger was held. */
+  const pasteClip = (page: number, xy: XY): void => {
+    if (!clip) return say('Nothing to paste')
+    const all = { strokes: clip.strokes.map((s) => s.id), objects: clip.objects.map((o) => o.id) }
+    const b = bounds(all, clip.strokes, clip.objects)
+    const [dx, dy] = b ? [xy[0] - (b[0] + b[2]) / 2, xy[1] - (b[1] + b[3]) / 2] : [0, 0]
+    const d = duplicated(all, clip.strokes, clip.objects, dx, dy, page)
+    apply({ s: d.strokes.map((x) => [null, x]), o: d.objects.map((x) => [null, x]) })
+    setTool('lasso')
+    setSel({ page, s: { strokes: d.strokes.map((x) => x.id), objects: d.objects.map((x) => x.id) } })
+  }
+  /** A picture on the page, centred at xy (made small first), selected so it can be moved or resized at once. */
+  const placeImage = async (blob: Blob, page: number, xy: XY): Promise<void> => {
+    const pic = await shrinkImage(blob)
+    if (!pic) return say("Couldn't read that picture")
+    const a = aspectOf(page)
+    let w = Math.max(0.12, Math.min(0.45, pic.w / 1400))
+    let h = (w * pic.h) / pic.w / a
+    if (h > 0.6) [w, h] = [(w * 0.6) / h, 0.6]
+    const r4 = (v: number): number => Math.round(v * 1e4) / 1e4
+    const o: AnnObject = { id: newId(), kind: 'image', page, x: r4(Math.max(0, Math.min(1 - w, xy[0] - w / 2))), y: r4(Math.max(0, Math.min(1 - h, xy[1] - h / 2))), w: r4(w), h: r4(h), src: pic.src }
+    putObjects([], [o])
+    setTool('lasso')
+    setSel({ page, s: { strokes: [], objects: [o.id] } })
+  }
+  /** Paste where the finger was held: whatever was copied last. A picture from another app → a picture, text → a
+   *  text box, the ink copied in here → the ink. (iOS shows its own Paste button first when another app's copy is
+   *  read.) Without the iPad's clipboard (plain HTTP), the ink copied in here. */
+  const pasteAt = (h: { page: number; xy: XY }): void => {
+    setHold(null)
+    const ink = (): void => pasteClip(h.page, h.xy)
+    if (!navigator.clipboard || !window.isSecureContext) return ink()
+    navigator.clipboard
+      .read()
+      .then(async (items) => {
+        for (const it of items) {
+          const img = it.types.find((t) => t.startsWith('image/'))
+          if (img) return placeImage(await it.getType(img), h.page, h.xy)
+        }
+        for (const it of items) {
+          if (!it.types.includes('text/plain')) continue
+          const t = (await (await it.getType('text/plain')).text()).trim()
+          if (!t || (clip && t === clipMark.current)) break
+          return putObjects([], [{ id: newId(), kind: 'text', page: h.page, x: Math.min(0.9, h.xy[0]), y: Math.max(0, h.xy[1] - textSize * 0.7), text: t.slice(0, 4000), size: textSize, colour: penColour }])
+        }
+        ink()
+      })
+      .catch(() => (clip ? ink() : undefined))
+  }
+  /** The toolbar's picture button: a photo, a picture from Files or the camera, onto the page in view. */
+  const insertImage = (f: File): void => {
+    const el = stage.current
+    const sp = el && pageSpan(el, current)
+    const fy = el && sp ? Math.max(0.15, Math.min(0.85, (el.scrollTop + el.clientHeight / 2 - sp.top) / sp.h)) : 0.4
+    void placeImage(f, current, [0.5, fy])
   }
   /** The size slider: new nodes and edges take it, and the cluster in hand (the last node touched) is resized. */
   const resizeCluster = (stop: number): void => {
@@ -1317,15 +1385,19 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
     if (!p || Math.abs(p.aspect - a) < 0.002) return
     const k = p.aspect / a
     const ss = strokesBy.get(key) ?? []
-    const os = (objectsBy.get(key) ?? []).filter((o) => o.kind === 'node' || o.kind === 'text')
+    const os = (objectsBy.get(key) ?? []).filter((o) => o.kind === 'node' || o.kind === 'text' || o.kind === 'image')
     apply({
       s: ss.map((s) => [s, { ...s, points: s.points.map((q) => (q.length > 2 ? [q[0], q[1] * k, q[2]!] : [q[0], q[1] * k]) as InkPoint) }]),
-      o: [[p, { ...p, aspect: Math.round(a * 1e4) / 1e4 }], ...os.map((o) => [o, { ...o, y: (o as Node).y * k } as AnnObject] as [AnnObject, AnnObject])]
+      o: [[p, { ...p, aspect: Math.round(a * 1e4) / 1e4 }], ...os.map((o) => [o, (o.kind === 'image' ? { ...o, y: o.y * k, h: o.h * k } : { ...o, y: (o as Node).y * k }) as AnnObject] as [AnnObject, AnnObject])]
     })
   }
   const stripAct = useRef<(a: 'resize' | 'remove', key: number, aspect?: number) => void>(() => undefined)
   stripAct.current = (a, key, aspect) => (a === 'remove' ? removePage(key) : aspect && resizeStrip(key, aspect))
   const onStrip = useCallback((a: 'resize' | 'remove', key: number, aspect?: number) => stripAct.current(a, key, aspect), [])
+  const onHold = useCallback((page: number, xy: XY, x: number, y: number) => {
+    navigator.vibrate?.(10)
+    setHold({ page, xy, x, y })
+  }, [])
   const removePage = (key: number): void => {
     const p = inserted.find((x) => x.page === key)
     if (!p) return
@@ -1462,11 +1534,23 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
       {drawable && (
         <div className="r-toolbar">
           <button className={`r-tool${!graph && tool === 'pen' ? ' on' : ''}`} onClick={() => pickTool('pen')} aria-label="Pen"><I n="pen" /></button>
-          <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter"><I n="marker" /></button>
+          <button className={`r-tool${!graph && tool === 'highlighter' ? ' on' : ''}`} onClick={() => pickTool('highlighter')} aria-label="Highlighter" style={{ ['--hl' as string]: markColours[markIdx] }}><RI n="highlighter" s={26} /></button>
           <button className={`r-tool${!graph && tool === 'eraser' ? ' on' : ''}`} onClick={() => pickTool('eraser')} aria-label="Eraser"><I n="eraser" /></button>
           <button className={`r-tool${!graph && tool === 'lasso' ? ' on' : ''}`} onClick={() => pickTool('lasso')} aria-label="Lasso"><RI n={lassoKind === 'rect' ? 'lassoRect' : 'lassoFree'} /></button>
           <button className={`r-tool${!graph && tool === 'laser' ? ' on' : ''}`} onClick={() => pickTool('laser')} aria-label="Laser" title="Laser"><RI n="laser" /></button>
           <button className={`r-tool${!graph && tool === 'text' ? ' on' : ''}`} onClick={() => pickTool('text')} aria-label="Text"><span style={{ font: '600 18px var(--serif, Georgia)' }}>T</span></button>
+          <button className="r-tool" onClick={() => imageInput.current?.click()} aria-label="Picture" title="Insert a picture"><RI n="image" /></button>
+          <input
+            ref={imageInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) insertImage(f)
+            }}
+          />
           <button className={`r-tool wide${graph ? ' on' : ''}`} onClick={() => (graph ? leaveMaths() : setMenu(menu === 'maths' ? null : 'maths'))} aria-label="Maths" title="Maths modes">
             <RI n="maths" s={22} />
             <svg className="r-caret" width={9} height={6} viewBox="0 0 9 6" aria-hidden><path d="M1 1l3.5 3.5L8 1" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -1687,7 +1771,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           </div>
         )}
         <div className="r-stage-wrap">
-        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" data-tool={drawing ? '1' : '0'} onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false) }}>
+        <div ref={stage} className="r-stage" onScroll={onScroll} data-drawing="0" data-tool={drawing ? '1' : '0'} onPointerDown={() => { if (menu) setMenu(null); if (sizeEdit) setSizeEdit(null); if (headEdit) setHeadEdit(false); if (held) setHold(null) }}>
           {err && <div className="c-empty">Can't open this PDF ({err}). It may not be on the laptop yet, or the laptop is away.</div>}
           {!doc && !err && <div className="c-empty">Loading…</div>}
           {doc && (
@@ -1703,6 +1787,7 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
                   strip={!!p.inserted && isStrip(p.inserted)}
                   joined={p.piece ? GAP * zoom : p.inserted && isStrip(p.inserted) ? GAP * zoom : 0}
                   onStrip={onStrip}
+                  onHold={onHold}
                   width={width}
                   zoomed={zoom > 1.2}
                   aspect={aspectOf(p.key)}
@@ -1766,6 +1851,17 @@ export function Reader({ id, onSide, place }: { id: string; onSide?: () => void;
           onSave={(v) => { putObjects([labelFor], [{ ...labelFor, label: v || undefined } as AnnObject]); setLabelFor(null) }}
         />
       )}
+      {held && (
+        <div className="r-holdmenu" data-spec-id="D1.3" style={{ left: Math.max(8, Math.min(window.innerWidth - 200, held.x - 70)), top: Math.max(8, held.y - 70) }} onPointerDown={(e) => e.stopPropagation()}>
+          {(clip || (!!navigator.clipboard && window.isSecureContext)) && (
+            <button className="r-selbtn" onClick={() => pasteAt(held)} aria-label="Paste" title="Paste"><RI n="paste" s={20} /></button>
+          )}
+          <button className="r-selbtn" onClick={() => { setTextAt({ page: held.page, x: held.xy[0], y: held.xy[1] }); setHold(null) }} aria-label="Text" title="Text here"><span style={{ font: '600 17px var(--serif, Georgia)' }}>T</span></button>
+          {Number.isInteger(held.page) && (
+            <button className="r-selbtn" onClick={() => { addStrip(held.page, held.xy[1], 'blank'); setHold(null) }} aria-label={READER_ICONS.pageSplit.label} title="Space here: a blank strip"><RI n="pageSplit" s={20} /></button>
+          )}
+        </div>
+      )}
       {textAt && (
         <TextSheet
           title={textAt.edit ? 'Edit text' : 'Text'}
@@ -1819,6 +1915,53 @@ const ON = 'var(--accent)'
 const OFF = 'var(--faint)'
 const NONE_O: AnnObject[] = []
 const NONE_H: Hl[] = []
+
+/** When the Pencil last touched a page (a palm resting while writing mustn't open the held-finger menu). */
+let penAt = 0
+
+/** A picture made small enough to keep with the ink: at most 1400 px on its longer side; a PNG stays one (it may be
+ *  see-through) unless it's big, otherwise a JPEG on white. */
+async function shrinkImage(blob: Blob, max = 1400): Promise<{ src: string; w: number; h: number } | null> {
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
+    const w = Math.max(1, Math.round(img.naturalWidth * k))
+    const h = Math.max(1, Math.round(img.naturalHeight * k))
+    const cv = document.createElement('canvas')
+    cv.width = w
+    cv.height = h
+    const g = cv.getContext('2d')
+    if (!g) return null
+    g.drawImage(img, 0, 0, w, h)
+    const png = blob.type === 'image/png' ? cv.toDataURL('image/png') : ''
+    if (png && png.length < 700_000) return { src: png, w, h }
+    g.globalCompositeOperation = 'destination-over'
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, w, h)
+    return { src: cv.toDataURL('image/jpeg', 0.85), w, h }
+  } catch {
+    return null
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** A held straight line's end, snapped so the line runs at a multiple of 45° when it's within 10° of one (the
+ *  angle measured on the page, x and y in the same units); its length is kept. */
+function snapLine(a: InkPoint, b: InkPoint, aspect: number): InkPoint {
+  const dx = b[0] - a[0]
+  const dy = (b[1] - a[1]) * aspect
+  const t0 = Math.atan2(dy, dx)
+  const t = snap45(t0, (10 * Math.PI) / 180)
+  if (t === t0) return b
+  const len = Math.hypot(dx, dy)
+  const x = a[0] + len * Math.cos(t)
+  const y = a[1] + (len * Math.sin(t)) / aspect
+  return (b.length > 2 ? [x, y, b[2]!] : [x, y]) as InkPoint
+}
 
 /** Is xy near the straight stroke's segment? */
 function segNear(pts: InkPoint[], xy: XY, aspect: number, r = 0.012): boolean {
@@ -1893,7 +2036,7 @@ function pumpDraws(): void {
 }
 
 const Page = memo(function Page({
-  doc, pageKey, paper, clip, piece, strip, joined, onStrip, width, zoomed, aspect, strokes, objects, hls, marks, live, spring, landing, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
+  doc, pageKey, paper, clip, piece, strip, joined, onStrip, onHold, width, zoomed, aspect, strokes, objects, hls, marks, live, spring, landing, liveColour, selected, selBox, pending, ctl, tapTools, stage, onSelAction, hasNodes, penColour, xmode, thick, onXform
 }: {
   doc: PDFDocumentProxy
   pageKey: number
@@ -1906,6 +2049,8 @@ const Page = memo(function Page({
   /** the gap above it closed (px): the pieces of a split page and its strips sit together */
   joined: number
   onStrip: (a: 'resize' | 'remove', key: number, aspect?: number) => void
+  /** a finger held still on the page (where, as page fractions, and on screen) */
+  onHold: (page: number, xy: XY, x: number, y: number) => void
   width: number
   zoomed: boolean
   aspect: number
@@ -1957,7 +2102,8 @@ const Page = memo(function Page({
   const shownH = clip ? Math.round((clip[1] - clip[0]) * height) : (dragH ?? height)
   const off = clip ? Math.round(clip[0] * height) : 0
   const isPdf = paper === null
-  const touch = useRef<{ id: number; x: number; y: number; t: number } | null>(null)
+  const touch = useRef<{ id: number; x: number; y: number; t: number; held?: boolean } | null>(null)
+  const holdT = useRef(0)
 
   useEffect(() => {
     const el = frame.current ?? box.current
@@ -2129,13 +2275,25 @@ const Page = memo(function Page({
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         style={{ touchAction: 'pan-x pan-y' }}
+        onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
-          if (!ctl) return
           if (e.pointerType === 'touch') {
-            // A finger scrolls; a quick tap still works for taps (graph, text, lasso actions)
-            if (tapTools) touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }
+            // A finger scrolls; a quick tap still works for taps (graph, text, lasso actions); held still, the menu
+            // (not a palm: a wide touch, or one while the Pencil is writing or just after, never opens it)
+            const at = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), held: false }
+            touch.current = at
+            clearTimeout(holdT.current)
+            if (e.width > 40 || Date.now() - penAt < 1500) return
+            holdT.current = window.setTimeout(() => {
+              if (touch.current !== at || !box.current || pen.current || Date.now() - penAt < 1500) return
+              at.held = true
+              const p = pt({ clientX: at.x, clientY: at.y, pointerType: 'touch', pressure: 0 })
+              onHold(pageKey, [p[0], p[1]], at.x, at.y)
+            }, 520)
             return
           }
+          if (e.pointerType === 'pen') penAt = Date.now()
+          if (!ctl) return
           if (!draws(e)) return
           ;(e.target as Element).setPointerCapture(e.pointerId)
           flag(true)
@@ -2157,6 +2315,8 @@ const Page = memo(function Page({
           }
         }}
         onPointerMove={(e) => {
+          const tc = touch.current
+          if (e.pointerType === 'touch' && tc && tc.id === e.pointerId && Math.hypot(e.clientX - tc.x, e.clientY - tc.y) > 10) clearTimeout(holdT.current)
           // only while the pen is down (a hovering Pencil sends moves too)
           const pn = pen.current
           if (!ctl || !pn || !draws(e)) return
@@ -2182,16 +2342,18 @@ const Page = memo(function Page({
           if (pts.length || ahead) ctl.move(pageKey, pts, ahead)
         }}
         onPointerUp={(e) => {
-          if (!ctl) return
           const t = touch.current
           if (e.pointerType === 'touch') {
             touch.current = null
-            if (t && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && Date.now() - t.t < 450) {
+            clearTimeout(holdT.current)
+            if (ctl && tapTools && t && !t.held && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && Date.now() - t.t < 450) {
               ctl.down(pageKey, pt(e))
               ctl.up(pageKey)
             }
             return
           }
+          if (e.pointerType === 'pen') penAt = Date.now()
+          if (!ctl) return
           flag(false)
           const pn = pen.current
           pen.current = null
@@ -2204,6 +2366,7 @@ const Page = memo(function Page({
           ctl.up(pageKey, final)
         }}
         onPointerCancel={() => {
+          clearTimeout(holdT.current)
           touch.current = null
           pen.current = null
           flag(false)

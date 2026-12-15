@@ -192,6 +192,8 @@ body { overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-t
 .r-menu-maths { left: 12px; transform: none; padding: 6px; }
 .r-menu-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text); font: 15px var(--font); cursor: pointer; text-align: left; }
 .r-menu-row.on { border-color: var(--accent); color: var(--accent); background: rgba(242,165,65,.08); }
+.r-holdmenu { position: fixed; z-index: 30; display: flex; gap: 4px; background: var(--bg-pane); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.r-page, .r-page svg.ink { -webkit-touch-callout: none; }
 .r-selbtn { width: 40px; height: 38px; display: grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0; }
 .r-selbtn.on { border-color: var(--accent); color: var(--accent); background: rgba(242,165,65,.08); }
 .r-selbtn.bad { color: #FF8A8A; }

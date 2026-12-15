@@ -23,6 +23,18 @@ export const READER_ICONS = {
   graph: { label: 'Graph', svg: '<circle cx="5" cy="18" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="19" cy="16" r="2.2"/><path d="M6.1 16.1l4.8-8.6M13.2 7.4l4.7 6.8M7.2 17.7l9.6-1.4"/>' },
   lassoFree: { label: 'Freeform', svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4zM8 14.5c-1 2-1 4 1 5.5" stroke-dasharray="3 2.5"/>' },
   lassoRect: { label: 'Rectangle', svg: '<rect x="4" y="5" width="16" height="13" rx="1.5" stroke-dasharray="3 2.5"/>' },
+  // a chisel-tip highlighter, aslant: its body and tip in the highlighter's colour (--hl), a window on the barrel
+  highlighter: {
+    label: 'Highlighter',
+    svg:
+      '<g transform="rotate(45 12 12)" stroke-width="1.25">' +
+      '<rect x="7.6" y="0.8" width="8.8" height="12" rx="1.8" style="fill:var(--hl, none)"/>' +
+      '<rect x="10.7" y="3.2" width="2.6" height="6.4" rx="1.1" style="fill:#BFC4CA"/>' +
+      '<path d="M7.6 12.8l1.9 4.4h5l1.9-4.4z" style="fill:#BFC4CA"/>' +
+      '<path d="M9.8 17.2v4l4.4-1.6v-2.4z" style="fill:var(--hl, none)"/>' +
+      '</g>'
+  },
+  image: { label: 'Picture', svg: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M3.5 17.5l5-5 3.5 3.5 2.5-2.5 6 5.5"/>' },
   paste: { label: 'Paste', svg: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3h6v3.2H9zM9 11h6M9 14.5h6M9 18h3.5"/>' },
   cut: { label: 'Cut', svg: '<circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.2 8L20 18.5M8.2 16L20 5.5"/>' },
   copy: { label: 'Copy', svg: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>' },

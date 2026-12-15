@@ -183,6 +183,9 @@ export type AnnObject =
   | { id: string; kind: 'node'; page: number; x: number; y: number; r: number; colour: string; fill?: string; label?: string }
   | { id: string; kind: 'edge'; page: number; from: string; to: string; colour: string; arrow?: boolean; dash?: boolean; label?: string; width?: number }
   | { id: string; kind: 'text'; page: number; x: number; y: number; text: string; size: number; colour: string }
+  /** D1.3 a picture on the page (pasted or inserted on the iPad): x, w are shares of the page's width, y, h of its
+   *  height; `src` is the picture itself, made small (a data: URL), so it travels with the ink */
+  | { id: string; kind: 'image'; page: number; x: number; y: number; w: number; h: number; src: string }
   /** an inserted page (D1.3); `cut`: a strip set into the PDF page before it (Math.floor(page)) at that height
    *  (a fraction of it), splitting it there; `aspect` is its height / width */
   | { id: string; kind: 'page'; page: number; paper: 'blank' | 'lined' | 'grid'; aspect: number; cut?: number }
