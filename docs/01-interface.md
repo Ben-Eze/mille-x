@@ -1181,7 +1181,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · [Add iPad note] · 
 │                     a PDF page where it should open and a strip of blank or lined paper is set in there, the page
 │                     carrying on below it; drag the strip's ↕ arrows for its height (what's written on it stays
 │                     put), × asks "Remove strip and contents?" [bin] [×] (a tap elsewhere is no; Undo also brings it back); strips aren't counted as pages) · page n/N (the paper's chapters, tap to go there; insert blank / lined /
-│                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter · eraser · lasso · text · Maths ▾ (calculator,
+│                     squared pages after any page; remove inserted ones) · Open the PDF (share icon: save or share it from iOS). Tool row: pen · highlighter (drawn as a chisel-tip marker in the colour in use) · eraser · lasso · laser · text · picture (a photo, a file or the camera, placed in the middle of the page in view, selected so it can be moved or resized) · Maths ▾ (calculator,
 │                     compasses, π), then the tool's settings. Tap the tool in hand again to put it down: nothing
 │                     in hand, the Pencil scrolls and pinches like a finger (the lasso no longer switches kind on a
 │                     second tap). Settings: colours (tap to use; tap the one in use to change it), three sizes
@@ -1196,7 +1196,7 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · [Add iPad note] · 
 │                     from where it lands, as the laptop's selection does, and lifting saves a real highlight (the
 │                     laptop's kind: in Yours, groups, Claude's context; a tap alone doesn't highlight; pages without
 │                     text get ink). Eraser: three sizes, a dotted ring shows its
-│                     area while erasing; it also removes text highlights (the laptop's too). Hold still at the end of a stroke → straight line. Lasso: freeform or
+│                     area while erasing; it also removes text highlights (the laptop's too). Hold still at the end of a stroke → straight line (within 10° of a multiple of 45°, it snaps to it). Lasso: freeform or
 │                     rectangle (two icons beside it); a freeform lasso stays open (no line back to the start)
 │                     until the pen lifts; what it takes: {Whole items only (default) | Anything touched} (two icons
 │                     beside the kinds). Laser (after the lasso): {dot | line}; a small glowing dot under the Pencil
@@ -1212,7 +1212,12 @@ D1  sidebar {Read · Board · Notes · Library · Claude} · [Add iPad note] · 
 │                     shown); the selection is drawn as it will be while dragging, saved on lift (one undo). Its
 │                     bar adds: line thickness scales too (on by default; off keeps line widths, point sizes and
 │                     text size) · mirror left–right · mirror top–bottom. Text boxes ($maths$). Search: every
-│                     match marked, ‹ ›.
+│                     match marked, ‹ ›. Hold a finger still on a page (½ s; not a palm, nor while the Pencil is
+│                     writing) → a menu there: Paste (what was copied last, where you held: a picture from another app →
+│                     a picture on the page, text → a text box, ink copied with the lasso → that ink; iOS asks with its
+│                     own Paste button first) · Text (a text box here) · Split (a blank strip here). Pictures are kept
+│                     small (≤1400 px) inside the annotations, so they sync with the ink and show on the laptop too;
+│                     the lasso moves, scales and deletes them.
 │                     Pencil draws: its samples are cleaned as they come (repeats dropped, Safari's whole-pixel
 │                     steps smoothed, faster when the pen moves fast; pressure smoothed), the stroke is painted
 │                     straight into its own layer in the same frame (no app redraw while drawing), drawn on a

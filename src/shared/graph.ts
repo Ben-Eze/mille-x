@@ -6,6 +6,7 @@ import type { AnnObject, InkStroke } from './types'
 export type Node = Extract<AnnObject, { kind: 'node' }>
 export type Edge = Extract<AnnObject, { kind: 'edge' }>
 export type TextBox = Extract<AnnObject, { kind: 'text' }>
+export type Picture = Extract<AnnObject, { kind: 'image' }>
 export type Inserted = Extract<AnnObject, { kind: 'page' }>
 type XY = [number, number]
 
@@ -100,9 +101,9 @@ export function lassoSelect(poly: XY[], strokes: InkStroke[], objects: AnnObject
   const byId = new Map(objects.map((o) => [o.id, o]))
   const nodeHit = (n: Node): boolean => (mode === 'whole' ? inside([n.x, n.y], poly) && ring.every(([a, b]) => segDist([n.x, n.y], a, b, 1) >= n.r) : inside([n.x, n.y], poly) || ring.some(([a, b]) => segDist([n.x, n.y], a, b, 1) < n.r))
   const nodes = new Set(objects.filter((o) => o.kind === 'node' && nodeHit(o as Node)).map((o) => o.id))
-  const textHit = (t: TextBox): boolean => {
-    const x1 = t.x + t.size * Math.max(2, t.text.length * 0.55)
-    const y1 = t.y + t.size * 1.4
+  const textHit = (t: TextBox | Picture): boolean => {
+    const x1 = t.kind === 'image' ? t.x + t.w : t.x + t.size * Math.max(2, t.text.length * 0.55)
+    const y1 = t.kind === 'image' ? t.y + t.h : t.y + t.size * 1.4
     const box: XY[] = [[t.x, t.y], [x1, t.y], [x1, y1], [t.x, y1], [t.x, t.y]]
     if (mode === 'whole') return hit(box)
     return hit(box) || poly.some((p) => p[0] >= t.x && p[0] <= x1 && p[1] >= t.y && p[1] <= y1)
@@ -115,7 +116,7 @@ export function lassoSelect(poly: XY[], strokes: InkStroke[], objects: AnnObject
     return !!a && !!b && hit([[a.x, a.y], [b.x, b.y]])
   }
   const o = objects
-    .filter((x) => (x.kind === 'node' && nodes.has(x.id)) || (x.kind === 'text' && textHit(x)) || (x.kind === 'edge' && edgeHit(x as Edge)))
+    .filter((x) => (x.kind === 'node' && nodes.has(x.id)) || ((x.kind === 'text' || x.kind === 'image') && textHit(x)) || (x.kind === 'edge' && edgeHit(x as Edge)))
     .map((x) => x.id)
   return { strokes: s, objects: o }
 }
@@ -129,6 +130,7 @@ export function bounds(sel: Selection, strokes: InkStroke[], objects: AnnObject[
     if (!sel.objects.includes(o.id)) continue
     if (o.kind === 'node') xs.push(o.x - o.r, o.x + o.r), ys.push(o.y - o.r, o.y + o.r)
     if (o.kind === 'text') xs.push(o.x, o.x + o.size * Math.max(2, o.text.length * 0.55)), ys.push(o.y, o.y + o.size * 1.4)
+    if (o.kind === 'image') xs.push(o.x, o.x + o.w), ys.push(o.y, o.y + o.h)
   }
   if (!xs.length) return null
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
@@ -138,7 +140,7 @@ export function bounds(sel: Selection, strokes: InkStroke[], objects: AnnObject[
 export function moved(sel: Selection, strokes: InkStroke[], objects: AnnObject[], dx: number, dy: number): { strokes: InkStroke[]; objects: AnnObject[] } {
   return {
     strokes: strokes.filter((s) => sel.strokes.includes(s.id)).map((s) => ({ ...s, points: s.points.map((p) => (p.length > 2 ? [p[0] + dx, p[1] + dy, p[2]!] : [p[0] + dx, p[1] + dy])) as InkStroke['points'] })),
-    objects: objects.filter((o) => sel.objects.includes(o.id) && (o.kind === 'node' || o.kind === 'text')).map((o) => ({ ...o, x: (o as Node).x + dx, y: (o as Node).y + dy }) as AnnObject)
+    objects: objects.filter((o) => sel.objects.includes(o.id) && (o.kind === 'node' || o.kind === 'text' || o.kind === 'image')).map((o) => ({ ...o, x: (o as Node).x + dx, y: (o as Node).y + dy }) as AnnObject)
   }
 }
 
@@ -198,6 +200,12 @@ export function transformed(sel: Selection, strokes: InkStroke[], objects: AnnOb
           const h = o.size * 1.4
           const [cx, cy] = map(o.x + w / 2, o.y + h / 2)
           return { ...o, size: o.size * k, x: cx - (w * k) / 2, y: cy - (h * k) / 2 }
+        }
+        // a picture keeps upright and in proportion, and always grows with the box
+        if (o.kind === 'image') {
+          const g = growth(m)
+          const [cx, cy] = map(o.x + o.w / 2, o.y + o.h / 2)
+          return { ...o, w: o.w * g, h: o.h * g, x: cx - (o.w * g) / 2, y: cy - (o.h * g) / 2 }
         }
         if (o.kind === 'edge') return k !== 1 ? { ...o, width: (o.width ?? 1) * k } : o
         return o
