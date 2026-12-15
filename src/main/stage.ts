@@ -8,7 +8,7 @@ import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } 
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
-import { deckDir, deckUrl, ensureServer, indexOf, lastWritten, linkTo, onRecordingDone, outDir, selfContained, slugify, writeAtomic } from './decks'
+import { deckDir, deckUrl, ensureServer, histDir, indexOf, lastWritten, linkTo, onRecordingDone, outDir, selfContained, slugify, snapshot, writeAtomic } from './decks'
 import { STAGE_JS, STAGE_MD } from './stageAssets'
 
 export const isStageHtml = (html: string): boolean => /<meta\s+name="mx-format"\s+content="stage\//i.test(html)
@@ -178,21 +178,7 @@ ${beats.join(',\n')}
 
 // ------------------------------------------------------------------------------------------------ versions (P10.6.10)
 
-const lastSnap = new Map<string, number>()
-const histDir = (name: string): string => join(deckDir(name), '.history')
-/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing; last 100 kept). */
-function snapshot(name: string, force = false): void {
-  const p = indexOf(name)
-  if (!existsSync(p)) return
-  const now = Date.now()
-  if (!force && now - (lastSnap.get(name) ?? 0) < 90_000) return
-  lastSnap.set(name, now)
-  const dir = histDir(name)
-  mkdirSync(dir, { recursive: true })
-  copyFileSync(p, join(dir, `${now}.html`))
-  const all = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f)).sort()
-  for (const f of all.slice(0, Math.max(0, all.length - 100))) rmSync(join(dir, f), { force: true })
-}
+// snapshot() and histDir() live in decks.ts: classic decks keep versions the same way (P10.5.14)
 
 // ------------------------------------------------------------------------------------------------ library (examples, tutorials)
 

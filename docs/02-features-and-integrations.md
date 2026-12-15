@@ -358,6 +358,17 @@ Easy wins may be pulled earlier (quick capture, download catch).
   serves `/d/<name>.deck/…` (the older `/d/<project>/<name>.deck/…` still works). `listOutputs` = the project's files +
   every deck; the create calls (`deck:new`, `deck:fromThread`, `deck:importPptx`, `stage:new`, `stage:libraryLoad`)
   take the projects to link; `deck:setProjects` changes them. The watcher refreshes on a `deck.json` change.
+- P10.5 deck editor (plan and phases: `docs/06-slides.md`): `panes/outputs/deck/`: `model.ts` (pure geometry: rects,
+  rotation, resize in the rotated frame, align / distribute, snapping with equal gaps, Alt measure, groups; unit tests
+  in `tests/deck.unit.mts`), `dom.ts` (the deck document: ids, boxes, groups, locks), `SlideView.tsx` (a slide in a
+  shadow root, redrawn only when its HTML changes; dragging moves the drawn element directly), `Overlay.tsx` (frame,
+  handles, guides, gap labels, marquee, ⚠), `Thumbs.tsx`, `Versions.tsx`, `control.ts` (the actions behind the
+  `deck.*` commands; `deckKeysOk` = focus in the editor and not typing). Clipboard: an internal clip plus a marker
+  written to the system clipboard, so a later copy elsewhere wins; `deck:clipboardRead` reads text, HTML and PNG.
+  Live images (P10.5.10): `deck:liveWatch` watches the linked files' folders (debounced 250 ms, re-checked every
+  20 s) and sends `deck:live` `[deck, {ref: {exists, mtime}}]`; each good load is copied to `assets\live\<hash>`
+  (`data-good`), which is served, exported and shown when the file is gone. Versions: `decks.ts` `snapshot()` (also
+  used by Stage) after each write, forced for Restore and when an outside change meets unsaved edits.
 
 ### P11 · Board
 - `src/shared/tickets.ts` (format, keys, commit-message matching; unit tests in `tests/tickets.unit.mts`),

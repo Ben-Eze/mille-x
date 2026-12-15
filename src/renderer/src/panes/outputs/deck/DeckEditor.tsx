@@ -1,0 +1,1485 @@
+// P10.5 · Deck editor: a slide editor over a deck's index.html (see src/main/decks.ts for the format; docs/06-slides.md
+// for the plan). The file is the source of truth and Claude Code edits it freely; this editor parses it, draws each
+// slide in a shadow root (the deck's own CSS, isolated from mille-X) and edits it in place. Every change is written
+// back (atomically, a version kept per burst, P10.5.14), and a change made outside reloads the editor.
+//
+// It feels like Figma: click / Shift+click / marquee / Ctrl+A select (P10.5.1), drag moves with red smart guides and
+// equal gaps (P10.5.3, Ctrl: no snap, Shift: one axis, Alt-drag copies), 8 handles resize (images keep their shape,
+// Shift frees it), the round handle turns, groups (double-click enters one), lock, align / distribute / order
+// (P10.5.2), cut / copy / paste of objects and slides between decks and paste formatting (P10.5.4). Live images
+// (P10.5.10) are checked and watched in the background and swapped in once a new version has loaded whole; a deleted
+// file shows its last good copy with a ⚠. Keys are registered commands (control.ts, commands/defaults.ts).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { api, useData } from '@/state/data'
+import { useStore } from '@/state/store'
+import { copySuffix, type PaneId } from '@/panes/registry'
+import * as L from '@/state/layout'
+import { Menu } from '@/components/ui'
+import { IconText } from '@/components/icons'
+import { Icon, type IconName } from '@/components/iconSet'
+import { openCtxMenu, type CtxItem } from '@/components/ContextMenu'
+import { primaryKey } from '@/commands/registry'
+import { keyLabel } from '@/commands/keys'
+import { SlideView } from './SlideView'
+import { Thumbs, type Thumb } from './Thumbs'
+import { Overlay, type OverlayBox } from './Overlay'
+import { Versions } from './Versions'
+import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckStyleClip, type DeckAction } from './control'
+import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
+import {
+  H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect,
+  type AlignKind, type Gap, type Guide, type Handle, type Rect
+} from './model'
+import './deck.css'
+
+const IMG_EXT = /\.(png|jpe?g|gif|svg|webp|bmp)$/i
+
+/** The Claude Code session (a Claude copy, ST.5) each deck asks: its own, so it never types into another chat. */
+const deckClaude = new Map<string, PaneId>()
+
+/** P10.5.10 · what's known of a live image's file, and what's shown for it. */
+interface LiveInfo {
+  exists?: boolean
+  /** the version shown (a blob of the file as it was when it last loaded whole) */
+  shown?: string
+  mtime?: number
+  loading?: number
+}
+const liveSrcOf = (ref: string): string => {
+  const [k, ...rest] = ref.split(':')
+  return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
+}
+
+type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null }
+
+export function DeckEditor({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
+  const toast = useStore.getState().toast
+  const doc = useRef<Document | null>(null)
+  const [loc, setLoc] = useState<{ base: string; origin: string; dir: string } | null>(null)
+  const locRef = useRef(loc)
+  locRef.current = loc
+  const [ver, setVer] = useState(0)
+  const [cur, setCur] = useState(0)
+  const [, setSelState] = useState<string[]>([])
+  const selRef = useRef<string[]>([])
+  const setSel = (s: string[]): void => {
+    selRef.current = s
+    setSelState(s)
+  }
+  /** the group being edited inside (double-click), else the slide */
+  const [scope, setScope] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [drag, setDrag] = useState<DragView | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const [alt, setAlt] = useState(false)
+  const [ask, setAsk] = useState('')
+  const [dropHot, setDropHot] = useState(false)
+  const [versions, setVersions] = useState(false)
+  const [warnPop, setWarnPop] = useState<{ id: string; ref: string; x: number; y: number; found: string[] | null } | null>(null)
+  const undo = useRef<string[]>([])
+  const redo = useRef<string[]>([])
+  const saveT = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** a change made outside arrived while dragging / typing: dealt with when that ends */
+  const pendingReload = useRef(false)
+  const busy = useRef(false)
+  const mainRoot = useRef<ShadowRoot | null>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const rootEl = useRef<HTMLDivElement>(null)
+  const thumbsEl = useRef<HTMLDivElement | null>(null)
+  const [area, setArea] = useState({ w: 1000, h: 600 })
+  const [narrow, setNarrow] = useState(false)
+  const live = useRef(new Map<string, LiveInfo>())
+  const [liveTick, setLiveTick] = useState(0)
+  const pasteN = useRef<{ key: string; n: number }>({ key: '', n: 0 })
+
+  // ---------------------------------------------------------------- load / save / reload
+  const load = useCallback(async (keep = false) => {
+    const r = await api<{ html: string; base: string; origin: string; dir: string }>('deck:read', name)
+    const d = new DOMParser().parseFromString(r.html, 'text/html')
+    ensureIds(d)
+    doc.current = d
+    setLoc({ base: r.base, origin: r.origin, dir: r.dir })
+    if (!keep) {
+      setCur(0)
+      setSel([])
+      setScope(null)
+      undo.current = []
+      redo.current = []
+    } else {
+      // keep the selection where its things still exist
+      setSel(selRef.current.filter((id) => d.querySelector(`[data-id="${id}"]`)))
+    }
+    setVer((v) => v + 1)
+  }, [name])
+
+  const write = (o?: { snapshot?: boolean }): Promise<unknown> => (doc.current ? api('deck:write', name, serialize(doc.current), o) : Promise.resolve())
+  const flush = (): void => {
+    if (!saveT.current) return
+    clearTimeout(saveT.current)
+    saveT.current = null
+    void write()
+  }
+  const save = (): void => {
+    if (saveT.current) clearTimeout(saveT.current)
+    saveT.current = setTimeout(() => {
+      saveT.current = null
+      void write()
+    }, 350)
+  }
+
+  /** A change made outside (Claude, VS Code, OneDrive): reload, unless edits here aren't saved yet — then theirs is
+   *  kept as a version and ours written (P10.5.14: nothing lost either way). */
+  const outsideChange = async (): Promise<void> => {
+    if (busy.current) {
+      pendingReload.current = true
+      return
+    }
+    if (saveT.current) {
+      clearTimeout(saveT.current)
+      saveT.current = null
+      await api('deck:keepOutside', name)
+      await write()
+      toast('Changed outside while you were editing: kept yours · theirs is in Versions', 'info')
+      return
+    }
+    await load(true)
+    toast('Deck changed on disk (Claude?) · reloaded', 'info')
+  }
+  const outsideRef = useRef(outsideChange)
+  outsideRef.current = outsideChange
+  /** After a drag or an edit: a change made outside meanwhile is dealt with now. */
+  const settle = (): void => {
+    busy.current = false
+    if (pendingReload.current) {
+      pendingReload.current = false
+      void outsideRef.current()
+    }
+  }
+
+  useEffect(() => {
+    void load()
+    void api('deck:watch', name)
+    const off = window.millex?.on<string>('deck:changed', (n) => n === name && void outsideRef.current())
+    // main sends [deck, {ref: state}] as one value (the preload passes on only the first argument)
+    const offLive = window.millex?.on<[string, Record<string, { exists: boolean; mtime: number }>]>('deck:live', ([n, st]) => {
+      if (n === name) onLiveRef.current(st)
+    })
+    return () => {
+      off?.()
+      offLive?.()
+      void api('deck:watch', null)
+      void api('deck:liveWatch', null, [])
+      if (saveT.current) {
+        clearTimeout(saveT.current)
+        if (doc.current) void api('deck:write', name, serialize(doc.current))
+      }
+      for (const i of live.current.values()) if (i.shown?.startsWith('blob:')) URL.revokeObjectURL(i.shown)
+      live.current.clear()
+      setDeckEditing(false)
+      deckCtl.active = null
+    }
+  }, [name])
+
+  /** Call before a change: remembers the current state for Ctrl+Z. */
+  const checkpoint = (): void => {
+    if (!doc.current) return
+    undo.current.push(serialize(doc.current))
+    if (undo.current.length > 100) undo.current.shift()
+    redo.current = []
+  }
+  const changed = (): void => {
+    setVer((v) => v + 1)
+    save()
+  }
+  const restore = (html: string): void => {
+    const d = new DOMParser().parseFromString(html, 'text/html')
+    ensureIds(d)
+    doc.current = d
+    setSel([])
+    setScope(null)
+    setCur((c) => Math.min(c, Math.max(0, slidesOf(d).length - 1)))
+    changed()
+  }
+  const undoOnce = (): void => {
+    const html = undo.current.pop()
+    if (html && doc.current) {
+      redo.current.push(serialize(doc.current))
+      restore(html)
+    }
+  }
+  const redoOnce = (): void => {
+    const html = redo.current.pop()
+    if (html && doc.current) {
+      undo.current.push(serialize(doc.current))
+      restore(html)
+    }
+  }
+  const refocus = (): void => void setTimeout(() => wrap.current?.focus(), 0)
+
+  // ---------------------------------------------------------------- derived
+  const slides = useMemo(() => (doc.current ? slidesOf(doc.current) : []), [ver])
+  const slide = slides[Math.min(cur, slides.length - 1)]
+  const css = useMemo(() => (doc.current && loc ? deckCss(doc.current, loc.base) : ''), [ver, loc])
+  const elOf = (id: string | null): HTMLElement | null => (id && slide ? slide.querySelector<HTMLElement>(`[data-id="${id}"]`) : null)
+  const drawnOf = (id: string | null): HTMLElement | null => (id ? mainRoot.current?.querySelector<HTMLElement>(`[data-id="${id}"]`) ?? null : null)
+  const scopeEl = (): HTMLElement | null => (scope ? elOf(scope) : null) ?? slide ?? null
+  /** Where the scope's own coordinates start on the slide (a group's top-left; the slide: 0, 0). */
+  const scopeAt = (): { l: number; t: number } => {
+    const g = scope ? elOf(scope) : null
+    if (!g) return { l: 0, t: 0 }
+    const r = rectOf(g, drawnOf(scope))
+    return { l: r.l, t: r.t }
+  }
+  const rectIn = (el: HTMLElement): Rect => rectOf(el, drawnOf(el.getAttribute('data-id')))
+  const onSlide = (r: Rect): Rect => {
+    const o = scopeAt()
+    return { ...r, l: r.l + o.l, t: r.t + o.t }
+  }
+  const selEls = (): HTMLElement[] => selRef.current.map((id) => elOf(id)).filter((x): x is HTMLElement => !!x)
+
+  // The stage only exists once the deck has loaded, hence `loc` in the deps.
+  useEffect(() => {
+    if (!wrap.current || !rootEl.current) return
+    const ro = new ResizeObserver(() => {
+      if (wrap.current) setArea({ w: wrap.current.clientWidth, h: wrap.current.clientHeight })
+      if (rootEl.current) setNarrow(rootEl.current.clientWidth < 640)
+    })
+    ro.observe(wrap.current)
+    ro.observe(rootEl.current)
+    return () => ro.disconnect()
+  }, [!!loc])
+  const scale = Math.max(0.1, Math.min((area.w - 40) / W, (area.h - 40) / H))
+
+  // ---------------------------------------------------------------- live images (P10.5.10)
+  const liveUrl = useCallback((img: Element): string | null => {
+    const l = locRef.current
+    if (!l) return null
+    const ref = img.getAttribute('data-live') ?? ''
+    const info = live.current.get(ref)
+    if (info?.shown && info.exists !== false) return info.shown
+    const good = img.getAttribute('data-good')
+    if (good) return l.base + good
+    if (info?.shown) return info.shown
+    return l.origin + (img.getAttribute('src') ?? '').split('?')[0]
+  }, [])
+  const bumpLive = (): void => setLiveTick((t) => t + 1)
+
+  /** The last good copy: kept in the deck once a version of the file has been shown whole. */
+  const keepGood = async (ref: string, mtime: number): Promise<void> => {
+    const d = doc.current
+    if (!d) return
+    const imgs = [...d.querySelectorAll(`img[data-live="${CSS.escape(ref)}"]`)]
+    if (!imgs.length || imgs.every((i) => i.getAttribute('data-good-mtime') === String(Math.round(mtime)) && i.getAttribute('data-good'))) return
+    const r = await api<{ good: string; mtime: number } | null>('deck:keepGood', name, ref, mtime)
+    if (!r || doc.current !== d) return
+    for (const i of d.querySelectorAll(`img[data-live="${CSS.escape(ref)}"]`)) {
+      i.setAttribute('data-good', r.good)
+      i.setAttribute('data-good-mtime', String(Math.round(r.mtime)))
+    }
+    save()
+  }
+  /** Load a version of the file in the background; swap it in only once it has loaded whole (a script rewriting the plot
+   *  leaves it half-written for a moment: the previous version stays meanwhile, no warning). */
+  const preload = async (ref: string, mtime: number, tries = 0): Promise<void> => {
+    const l = locRef.current
+    const info = live.current.get(ref) ?? {}
+    live.current.set(ref, info)
+    if (!l || info.loading === mtime) return
+    info.loading = mtime
+    try {
+      const res = await fetch(`${l.origin}${liveSrcOf(ref)}?t=${Math.round(mtime)}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(String(res.status))
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      await new Promise<void>((ok, fail) => {
+        const im = new Image()
+        im.onload = () => (im.naturalWidth > 0 ? ok() : fail(new Error('empty')))
+        im.onerror = () => fail(new Error('undecodable'))
+        im.src = url
+      }).catch((e) => {
+        URL.revokeObjectURL(url)
+        throw e
+      })
+      if (info.shown?.startsWith('blob:')) URL.revokeObjectURL(info.shown)
+      info.shown = url
+      info.mtime = mtime
+      info.loading = undefined
+      bumpLive()
+      void keepGood(ref, mtime)
+    } catch {
+      info.loading = undefined
+      if (tries < 4) setTimeout(() => void preload(ref, mtime, tries + 1), 700)
+    }
+  }
+  const onLive = (st: Record<string, { exists: boolean; mtime: number }>): void => {
+    let warnChanged = false
+    for (const [ref, s] of Object.entries(st)) {
+      const info = live.current.get(ref) ?? {}
+      live.current.set(ref, info)
+      if (info.exists !== s.exists) warnChanged = true
+      info.exists = s.exists
+      if (s.exists && s.mtime !== info.mtime) void preload(ref, s.mtime)
+    }
+    if (warnChanged) bumpLive()
+  }
+  const onLiveRef = useRef(onLive)
+  onLiveRef.current = onLive
+  // the linked files: checked once in the background after the deck has drawn, then watched (one watcher per folder)
+  const watched = useRef('')
+  useEffect(() => {
+    const d = doc.current
+    if (!d || !loc) return
+    const refs = [...new Set([...d.querySelectorAll('img[data-live]')].map((i) => i.getAttribute('data-live') ?? '').filter(Boolean))].sort()
+    const key = refs.join('\n')
+    if (key === watched.current) return
+    watched.current = key
+    const fresh = refs.filter((r) => !live.current.has(r))
+    const t = setTimeout(() => {
+      void api('deck:liveWatch', name, refs)
+      if (fresh.length) void api<Record<string, { exists: boolean; mtime: number }>>('deck:liveStat', fresh).then((st) => onLiveRef.current(st))
+    }, 50)
+    return () => clearTimeout(t)
+  }, [ver, loc])
+
+  const missing = (img: Element): boolean => live.current.get(img.getAttribute('data-live') ?? '')?.exists === false
+
+  // ---------------------------------------------------------------- what's drawn
+  // While editing text, keep the slide as it is (redrawing would drop the caret).
+  const frozenHtml = useRef('')
+  const mainHtml = useMemo(() => {
+    if (editing) return frozenHtml.current
+    frozenHtml.current = slide && loc ? displayHtml(slide, loc.base, loc.origin, liveUrl) : ''
+    return frozenHtml.current
+  }, [slide, loc, ver, liveTick, editing])
+  const thumbs: Thumb[] = useMemo(
+    () => (loc ? slides.map((s) => ({ id: s.getAttribute('data-id') ?? '', html: displayHtml(s, loc.base, loc.origin, liveUrl), warn: [...s.querySelectorAll('img[data-live]')].some(missing) })) : []),
+    [slides, loc, ver, liveTick]
+  )
+  // after the slide is redrawn, the overlay measures again
+  const [, setDrawn] = useState(0)
+  useLayoutEffect(() => setDrawn((n) => n + 1), [mainHtml, scale])
+
+  // ---------------------------------------------------------------- element ops
+  const place = (el: HTMLElement, r: Rect): void => {
+    setRect(el, r)
+    const d = drawnOf(el.getAttribute('data-id'))
+    if (d) setRect(d, r)
+  }
+  const turn = (el: HTMLElement, deg: number): void => {
+    setRot(el, deg)
+    const d = drawnOf(el.getAttribute('data-id'))
+    if (d) setRot(d, deg)
+  }
+  const addElement = (html: string, select = true): string | null => {
+    const sc = scopeEl()
+    if (!doc.current || !sc) return null
+    checkpoint()
+    const t = doc.current.createElement('template')
+    t.innerHTML = html.trim()
+    const el = t.content.firstElementChild as HTMLElement
+    if (!el) return null
+    const id = el.getAttribute('data-id') ?? newId('b')
+    el.setAttribute('data-id', id)
+    sc.appendChild(doc.current.importNode(el, true))
+    if (select) setSel([id])
+    changed()
+    return id
+  }
+  const addText = (at?: { x: number; y: number }, text = 'Text'): void => {
+    const l = at ? Math.max(0, at.x - 300) : 160
+    const t = at ? Math.max(0, at.y - 50) : 400
+    const html = text.split(/\n{2,}/).map((p) => `<p>${p.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;')).replace(/\n/g, '<br>')}</p>`).join('')
+    const id = addElement(`<div class="box text" style="left:${l}px;top:${t}px;width:600px;height:${Math.min(600, 80 + 60 * text.split('\n').length)}px">${html}</div>`)
+    // A new empty box (T) starts in typing, its placeholder selected, as in Figma.
+    if (id && text === 'Text') {
+      setTimeout(() => {
+        beginText(id)
+        const d = drawnOf(id)
+        if (!d) return
+        const r = document.createRange()
+        r.selectNodeContents(d)
+        const s = getSelection()
+        s?.removeAllRanges()
+        s?.addRange(r)
+      }, 60)
+    }
+  }
+  /** Add an image: from a path (live when it's in the code / research folder) or bytes (frozen). */
+  const addImage = async (from: { path?: string; bytes?: Uint8Array; ext?: string }, at?: { x: number; y: number }, isLive = true): Promise<void> => {
+    if (!loc) return
+    const r = await api<{ src: string; live?: string; origin?: string; frozeOutside?: boolean }>('deck:image', name, from, isLive)
+    const url = r.src.startsWith('/') ? loc.origin + r.src : loc.base + r.src
+    const dims = await new Promise<{ w: number; h: number }>((ok) => {
+      const im = new Image()
+      im.onload = () => ok({ w: im.naturalWidth || 800, h: im.naturalHeight || 600 })
+      im.onerror = () => ok({ w: 800, h: 600 })
+      im.src = url
+    })
+    const k = Math.min(1, 900 / dims.w, 700 / dims.h)
+    const w = Math.round(dims.w * k)
+    const h = Math.round(dims.h * k)
+    const l = Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2))
+    const t = Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
+    addElement(`<img class="box" src="${r.src}"${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
+    if (r.live) toast('Linked live: it shows the file as it is now · Freeze in the toolbar copies it in', 'info')
+    else if (r.frozeOutside) toast('That file is outside your code / research folders, so it was copied in (frozen)', 'info')
+  }
+  const remove = (): void => {
+    const els = selEls()
+    if (!els.length) return
+    checkpoint()
+    els.forEach((el) => el.remove())
+    setSel([])
+    changed()
+  }
+  /** Copies of the selection beside it (Ctrl+D), selected. */
+  const duplicate = (): void => {
+    const els = selEls()
+    if (!els.length) return
+    checkpoint()
+    const ids: string[] = []
+    for (const el of els) {
+      const c = el.cloneNode(true) as HTMLElement
+      freshIds(c)
+      const r = rectIn(el)
+      setRect(c, { ...r, l: r.l + 20, t: r.t + 20 })
+      el.parentElement?.appendChild(c)
+      ids.push(c.getAttribute('data-id')!)
+    }
+    setSel(ids)
+    changed()
+  }
+  const order = (how: 'front' | 'forward' | 'backward' | 'back'): void => {
+    const els = selEls()
+    if (!els.length) return
+    checkpoint()
+    const sib = (el: Element, dir: 1 | -1): Element | null => {
+      let s = dir > 0 ? el.nextElementSibling : el.previousElementSibling
+      while (s && (s.tagName === 'SCRIPT' || s.tagName === 'STYLE' || els.includes(s as HTMLElement))) s = dir > 0 ? s.nextElementSibling : s.previousElementSibling
+      return s
+    }
+    const sorted = [...els].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    if (how === 'front') for (const el of sorted) el.parentElement?.appendChild(el)
+    if (how === 'back') for (const el of [...sorted].reverse()) el.parentElement?.prepend(el)
+    if (how === 'forward') for (const el of [...sorted].reverse()) sib(el, 1)?.after(el)
+    if (how === 'backward') for (const el of sorted) sib(el, -1)?.before(el)
+    changed()
+  }
+  const fontSize = (d: number): void => {
+    const els = selEls().filter(isText)
+    if (!els.length) return
+    checkpoint()
+    for (const el of els) {
+      const sh = drawnOf(el.getAttribute('data-id'))
+      const now = parseFloat(sh ? getComputedStyle(sh).fontSize : el.style.fontSize) || 44
+      el.style.fontSize = `${Math.max(10, Math.round(now + d))}px`
+    }
+    changed()
+  }
+  /** The slide's box, in the scope's coordinates (what aligning one object goes by). */
+  const scopeBox = (): Rect => {
+    const g = scope ? elOf(scope) : null
+    if (g) {
+      const r = rectIn(g)
+      return { l: 0, t: 0, w: r.w, h: r.h }
+    }
+    return { l: 0, t: 0, w: W, h: H }
+  }
+  const doAlign = (kind: AlignKind): void => {
+    const els = selEls()
+    if (!els.length) return
+    checkpoint()
+    const out = align(els.map(rectIn), kind, els.length === 1 ? scopeBox() : undefined, els.map(rotOfEl))
+    els.forEach((el, i) => place(el, out[i]))
+    changed()
+  }
+  const doDistribute = (axis: 'h' | 'v'): void => {
+    const els = selEls()
+    if (els.length < 3) return toast('Distribute needs three or more', 'info')
+    checkpoint()
+    const out = distribute(els.map(rectIn), axis, els.map(rotOfEl))
+    els.forEach((el, i) => place(el, out[i]))
+    changed()
+  }
+  const group = (): void => {
+    const els = selEls()
+    if (els.length < 2 || !doc.current) return
+    checkpoint()
+    const sorted = [...els].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    const { group: g, inner } = groupRects(sorted.map(rectIn), sorted.map(rotOfEl))
+    const box = doc.current.createElement('div')
+    box.className = 'box group'
+    const id = newId('g')
+    box.setAttribute('data-id', id)
+    setRect(box, g)
+    // the group sits where the topmost of them was
+    sorted[sorted.length - 1].after(box)
+    sorted.forEach((el, i) => {
+      setRect(el, inner[i])
+      box.appendChild(el)
+    })
+    setSel([id])
+    changed()
+  }
+  const ungroup = (): void => {
+    const gs = selEls().filter(isGroup)
+    if (!gs.length) return
+    checkpoint()
+    const ids: string[] = []
+    for (const g of gs) {
+      const gr = rectIn(g)
+      const grot = rotOfEl(g)
+      for (const c of boxesIn(g)) {
+        const u = ungroupRect(rectIn(c), rotOfEl(c), gr, grot)
+        setRect(c, u.r)
+        setRot(c, u.rot)
+        g.before(c)
+        ids.push(c.getAttribute('data-id') ?? '')
+      }
+      g.remove()
+    }
+    setSel(ids.filter(Boolean))
+    changed()
+  }
+  const toggleLock = (els = selEls()): void => {
+    if (!els.length) return
+    checkpoint()
+    const lock = !els.every(isLocked)
+    for (const el of els) lock ? el.setAttribute('data-locked', '') : el.removeAttribute('data-locked')
+    if (lock) setSel([])
+    changed()
+    toast(lock ? 'Locked: clicks go past it · right-click it to unlock' : 'Unlocked', 'info')
+  }
+  const copyStyle = (): void => {
+    const el = selEls()[0]
+    if (!el) return
+    const s: Record<string, string> = {}
+    for (const p of STYLE_PROPS) {
+      const v = el.style.getPropertyValue(p)
+      if (v) s[p] = v
+    }
+    setDeckStyleClip(s)
+    toast('Formatting copied · Ctrl+Alt+V puts it on what you select', 'info')
+  }
+  const pasteStyle = (): void => {
+    const els = selEls()
+    if (!els.length || !deckStyleClip) return
+    checkpoint()
+    for (const el of els) {
+      for (const p of STYLE_PROPS) el.style.removeProperty(p)
+      for (const [p, v] of Object.entries(deckStyleClip)) el.style.setProperty(p, v)
+    }
+    changed()
+  }
+  const toggleLive = async (): Promise<void> => {
+    const el = selEls()[0]
+    if (!el || el.tagName !== 'IMG') return
+    try {
+      checkpoint()
+      const liveRef = el.getAttribute('data-live')
+      if (liveRef) {
+        const r = missing(el) && el.getAttribute('data-good') ? await api<{ src: string }>('deck:freezeGood', name, el.getAttribute('data-good')) : await api<{ src: string }>('deck:freeze', name, liveRef)
+        el.setAttribute('src', r.src)
+        el.removeAttribute('data-live')
+        el.removeAttribute('data-good')
+        el.removeAttribute('data-good-mtime')
+        el.setAttribute('data-origin', liveRef)
+        toast('Frozen: copied into the deck (assets/)', 'ok')
+      } else {
+        const origin = el.getAttribute('data-origin')
+        if (!origin) return toast('This image has no linked file to follow', 'info')
+        const r = await api<{ src: string; live: string }>('deck:unfreeze', origin)
+        el.setAttribute('src', r.src)
+        el.setAttribute('data-live', r.live)
+        el.removeAttribute('data-origin')
+        toast('Live again: follows the file', 'ok')
+      }
+      changed()
+    } catch (e) {
+      toast((e as Error).message, 'warn')
+    }
+  }
+  /** P10.5.10 · a deleted file's image pointed at another file (or the same one found elsewhere). */
+  const relink = async (id: string, path: string): Promise<void> => {
+    const el = elOf(id)
+    if (!el) return
+    const r = await api<{ src: string; live?: string; origin?: string }>('deck:image', name, { path }, true)
+    checkpoint()
+    el.setAttribute('src', r.src)
+    if (r.live) el.setAttribute('data-live', r.live)
+    else {
+      el.removeAttribute('data-live')
+      el.removeAttribute('data-good')
+      el.removeAttribute('data-good-mtime')
+    }
+    if (r.origin) el.setAttribute('data-origin', r.origin)
+    setWarnPop(null)
+    changed()
+    toast(r.live ? 'Linked again' : 'Copied in (frozen): that file is outside your folders', 'ok')
+  }
+
+  // ---------------------------------------------------------------- clipboard (P10.5.4)
+  const inThumbs = (): boolean => !!thumbsEl.current && thumbsEl.current.contains(document.activeElement)
+  const copy = (cut = false): void => {
+    const slidesMode = inThumbs() || !selRef.current.length
+    if (slidesMode && !inThumbs()) return
+    const marker = `mille-X deck ${slidesMode ? 'slides' : 'objects'} · ${Date.now().toString(36)}`
+    const html = slidesMode ? (slide ? [slide.outerHTML] : []) : selEls().map((e) => e.outerHTML)
+    if (!html.length) return
+    setDeckClip({ kind: slidesMode ? 'slides' : 'objects', deck: name, slide: slide?.getAttribute('data-id') ?? '', html, marker })
+    void api('clipboard:write', marker)
+    if (cut) {
+      if (slidesMode) delSlide()
+      else remove()
+    }
+  }
+  /** Frozen images and good copies of what was copied in another deck come along. */
+  const bringAssets = async (el: Element, from: string): Promise<void> => {
+    if (from === name) return
+    const imgs = [el, ...el.querySelectorAll('[src],[data-good]')].filter((x) => x.hasAttribute('src') || x.hasAttribute('data-good'))
+    for (const i of imgs) {
+      for (const a of ['src', 'data-good']) {
+        const v = i.getAttribute(a)
+        if (v && !/^(https?:|data:|\/)/.test(v)) i.setAttribute(a, await api<string>('deck:copyAsset', from, v, name))
+      }
+    }
+  }
+  const pasteClip = async (c: NonNullable<typeof deckClip>): Promise<void> => {
+    const d = doc.current
+    if (!d || !slide) return
+    const t = d.createElement('template')
+    const els: HTMLElement[] = []
+    for (const h of c.html) {
+      t.innerHTML = h
+      const el = t.content.firstElementChild as HTMLElement | null
+      if (!el) continue
+      const imported = d.importNode(el, true) as HTMLElement
+      freshIds(imported)
+      await bringAssets(imported, c.deck)
+      els.push(imported)
+    }
+    if (!els.length) return
+    checkpoint()
+    if (c.kind === 'slides') {
+      let after: Element = slide
+      for (const s of els) {
+        after.after(s)
+        after = s
+      }
+      changed()
+      setCur(cur + 1)
+      setSel([])
+      return
+    }
+    // the same slide: offset each time (20 px); another slide or deck: the same place
+    const key = `${c.marker}|${slide.getAttribute('data-id')}`
+    const same = c.deck === name && c.slide === slide.getAttribute('data-id')
+    pasteN.current = pasteN.current.key === key ? { key, n: pasteN.current.n + 1 } : { key, n: 1 }
+    const off = same ? 20 * pasteN.current.n : 0
+    const sc = scopeEl()!
+    for (const el of els) {
+      if (off) {
+        const r = rectOf(el)
+        setRect(el, { ...r, l: r.l + off, t: r.t + off })
+      }
+      sc.appendChild(el)
+    }
+    setSel(els.map((e) => e.getAttribute('data-id') ?? '').filter(Boolean))
+    changed()
+  }
+  const paste = async (): Promise<void> => {
+    const c = await api<{ text: string; html: string; image: Uint8Array | null }>('deck:clipboardRead')
+    if (deckClip && c.text === deckClip.marker) return pasteClip(deckClip)
+    if (c.image) return addImage({ bytes: c.image, ext: 'png' })
+    // text from another app comes in clean (its plain text)
+    if (c.text.trim()) addText(undefined, c.text.trim())
+  }
+
+  // ---------------------------------------------------------------- slides
+  const goSlide = (i: number): void => {
+    setCur(Math.max(0, Math.min(slides.length - 1, i)))
+    setSel([])
+    setScope(null)
+  }
+  const addSlide = (): void => {
+    if (!doc.current || !slide) return
+    checkpoint()
+    const s = doc.current.createElement('section')
+    s.className = 'slide'
+    s.setAttribute('data-id', newId('s'))
+    s.innerHTML = `\n  <div class="box text" data-id="${newId('b')}" style="left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700">Title</div>\n`
+    slide.after(s)
+    changed()
+    setCur(cur + 1)
+    setSel([])
+  }
+  const dupSlide = (): void => {
+    if (!slide) return
+    checkpoint()
+    const c = slide.cloneNode(true) as HTMLElement
+    freshIds(c)
+    slide.after(c)
+    changed()
+    setCur(cur + 1)
+  }
+  const delSlide = (): void => {
+    if (!slide || slides.length < 2) return
+    checkpoint()
+    slide.remove()
+    changed()
+    setCur(Math.max(0, cur - 1))
+    setSel([])
+  }
+  const moveSlide = useCallback((from: number, to: number): void => {
+    const all = doc.current ? slidesOf(doc.current) : []
+    if (from === to || !all[from] || !all[to]) return
+    checkpoint()
+    const a = all[from]
+    if (to > from) all[to].after(a)
+    else all[to].before(a)
+    changed()
+    setCur(to)
+  }, [])
+
+  // ---------------------------------------------------------------- pointer: select, move, resize, turn, marquee
+  const slidePoint = (cx0: number, cy0: number): { x: number; y: number } => {
+    const b = stage.current!.querySelector('.deck-slide-host')!.getBoundingClientRect()
+    return { x: (cx0 - b.left) / scale, y: (cy0 - b.top) / scale }
+  }
+  /** The thing under the pointer (in the scope, not locked): what a click selects. */
+  const hit = (x: number, y: number, withLocked = false): HTMLElement | null => {
+    const root = mainRoot.current
+    const sc = scopeEl()
+    if (!root || !sc) return null
+    const scDrawn = scope ? drawnOf(scope) : root.querySelector('section.slide')
+    for (const e of root.elementsFromPoint(x, y)) {
+      let n = e as HTMLElement | null
+      while (n && n.parentElement !== scDrawn) n = n.parentElement
+      if (!n || n.tagName === 'SCRIPT') continue
+      if (!withLocked && n.hasAttribute('data-locked')) continue
+      const el = elOf(n.getAttribute('data-id'))
+      if (el) return el
+    }
+    return null
+  }
+  const others = (moving: string[]): Rect[] => {
+    const sc = scopeEl()
+    return sc ? boxesIn(sc).filter((e) => !moving.includes(e.getAttribute('data-id') ?? '')).map((e) => rotatedBounds(rectIn(e), rotOfEl(e))) : []
+  }
+  const slideInScope = (): Rect => {
+    const o = scopeAt()
+    return { l: -o.l, t: -o.t, w: W, h: H }
+  }
+  const track = (onMove: (ev: PointerEvent) => void, onUp: (ev: PointerEvent) => void): void => {
+    let raf = 0
+    let last: PointerEvent | null = null
+    const move = (ev: PointerEvent): void => {
+      last = ev
+      if (!raf)
+        raf = requestAnimationFrame(() => {
+          raf = 0
+          if (last) onMove(last)
+        })
+    }
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (raf) cancelAnimationFrame(raf)
+      if (last) onMove(last)
+      onUp(ev)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const startMove = (e: RPointerEvent, ids: string[]): void => {
+    const p0 = slidePoint(e.clientX, e.clientY)
+    let targets = ids.map((id) => elOf(id)).filter((x): x is HTMLElement => !!x && !isLocked(x))
+    if (!targets.length) return
+    const r0 = targets.map(rectIn)
+    const b0 = bounds(targets.map((el, i) => rotatedBounds(r0[i], rotOfEl(el))))
+    const rest = others(ids)
+    const tol = 6 / scale
+    let moved = false
+    busy.current = true
+    track(
+      (ev) => {
+        const p = slidePoint(ev.clientX, ev.clientY)
+        let dx = p.x - p0.x
+        let dy = p.y - p0.y
+        if (!moved && Math.hypot(dx, dy) * scale < 3) return
+        if (!moved) {
+          checkpoint()
+          moved = true
+          // Alt-drag: a copy stays behind (below), the selection moves on
+          if (ev.altKey) {
+            for (const el of targets) {
+              const c = el.cloneNode(true) as HTMLElement
+              freshIds(c)
+              el.before(c)
+              const dr = drawnOf(el.getAttribute('data-id'))
+              if (dr) {
+                const dc = dr.cloneNode(true) as HTMLElement
+                dc.setAttribute('data-id', c.getAttribute('data-id') ?? '')
+                dr.before(dc)
+              }
+            }
+            targets = [...targets]
+          }
+        }
+        if (ev.shiftKey) {
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0
+          else dx = 0
+        }
+        let guides: Guide[] = []
+        let gaps: Gap[] = []
+        if (!ev.ctrlKey) {
+          const s = snapMove({ ...b0, l: b0.l + dx, t: b0.t + dy }, rest, tol, slideInScope())
+          if (!ev.shiftKey || dy === 0) dx += s.dx
+          if (!ev.shiftKey || dx === 0) dy += s.dy
+          guides = s.guides
+          gaps = s.gaps
+        }
+        targets.forEach((el, i) => place(el, { ...r0[i], l: r0[i].l + dx, t: r0[i].t + dy }))
+        const o = scopeAt()
+        setDrag({ guides: guides.map((g) => ({ ...g, at: g.at + (g.axis === 'x' ? o.l : o.t), from: g.from + (g.axis === 'x' ? o.t : o.l), to: g.to + (g.axis === 'x' ? o.t : o.l) })), gaps: gaps.map((g) => ({ ...g, a: g.a + (g.axis === 'x' ? o.l : o.t), b: g.b + (g.axis === 'x' ? o.l : o.t), at: g.at + (g.axis === 'x' ? o.t : o.l) })) })
+      },
+      () => {
+        setDrag(null)
+        if (moved) changed()
+        settle()
+      }
+    )
+  }
+
+  const startResize = (e: RPointerEvent, handle: Handle): void => {
+    const els = selEls().filter((x) => !isLocked(x))
+    if (!els.length) return
+    const p0 = slidePoint(e.clientX, e.clientY)
+    const r0 = els.map(rectIn)
+    const rots = els.map(rotOfEl)
+    const single = els.length === 1
+    const b0 = single ? r0[0] : bounds(r0.map((r, i) => rotatedBounds(r, rots[i])))
+    const deg = single ? rots[0] : 0
+    const keepDefault = single && (els[0].tagName === 'IMG' || isGroup(els[0]))
+    // a group's children are scaled with it
+    const kids = els.map((el) => (isGroup(el) ? boxesIn(el).map((k) => ({ k, r: rectIn(k) })) : []))
+    const rest = others(selRef.current)
+    let moved = false
+    busy.current = true
+    track(
+      (ev) => {
+        const p = slidePoint(ev.clientX, ev.clientY)
+        const d: [number, number] = [p.x - p0.x, p.y - p0.y]
+        if (!moved && Math.hypot(d[0], d[1]) * scale < 2) return
+        if (!moved) checkpoint()
+        moved = true
+        const keep = keepDefault ? !ev.shiftKey : ev.shiftKey
+        let nb = resizeRect(b0, deg, handle, d, keep)
+        let guides: Guide[] = []
+        if (!ev.ctrlKey && !deg && !keep) {
+          const s = snapResize(nb, handle, rest, 6 / scale, slideInScope())
+          nb = s.r
+          guides = s.guides
+        }
+        els.forEach((el, i) => {
+          const r = single ? nb : scaleInto(r0[i], b0, nb)
+          place(el, r)
+          for (const { k, r: kr } of kids[i]) place(k, scaleInto(kr, { l: 0, t: 0, w: r0[i].w, h: r0[i].h }, { l: 0, t: 0, w: r.w, h: r.h }))
+        })
+        const o = scopeAt()
+        setDrag({ guides: guides.map((g) => ({ ...g, at: g.at + (g.axis === 'x' ? o.l : o.t), from: g.from + (g.axis === 'x' ? o.t : o.l), to: g.to + (g.axis === 'x' ? o.t : o.l) })), gaps: [], label: `${Math.round(nb.w)} × ${Math.round(nb.h)}` })
+      },
+      () => {
+        setDrag(null)
+        if (moved) changed()
+        settle()
+      }
+    )
+  }
+
+  const startRotate = (e: RPointerEvent): void => {
+    const el = selEls()[0]
+    if (!el || isLocked(el)) return
+    const r = onSlide(rectIn(el))
+    const centre: [number, number] = [cx(r), cy(r)]
+    let moved = false
+    busy.current = true
+    void e
+    track(
+      (ev) => {
+        const p = slidePoint(ev.clientX, ev.clientY)
+        if (!moved) checkpoint()
+        moved = true
+        let a = dragAngle(centre, [p.x, p.y], ev.shiftKey ? 15 : 0)
+        // without Shift, still settle on square angles when close
+        if (!ev.shiftKey) {
+          const sq = Math.round(a / 90) * 90
+          if (Math.abs(a - sq) < 3) a = sq === 180 ? 180 : sq
+        }
+        turn(el, a)
+        setDrag({ guides: [], gaps: [], label: `${Math.round(a)}°` })
+      },
+      () => {
+        setDrag(null)
+        if (moved) changed()
+        settle()
+      }
+    )
+  }
+
+  const startMarquee = (e: RPointerEvent): void => {
+    const p0 = slidePoint(e.clientX, e.clientY)
+    const base = e.shiftKey ? selRef.current : []
+    const sc = scopeEl()
+    if (!sc) return
+    const o = scopeAt()
+    const items = boxesIn(sc)
+      .filter((x) => !isLocked(x))
+      .map((x) => ({ id: x.getAttribute('data-id') ?? '', r: rotatedBounds(onSlide(rectIn(x)), rotOfEl(x)) }))
+    void o
+    busy.current = true
+    track(
+      (ev) => {
+        const p = slidePoint(ev.clientX, ev.clientY)
+        const m: Rect = { l: Math.min(p0.x, p.x), t: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) }
+        const inside = items.filter((it) => intersects(it.r, m)).map((it) => it.id)
+        setSel([...new Set([...base, ...inside])])
+        setDrag({ guides: [], gaps: [], marquee: m })
+      },
+      () => {
+        setDrag(null)
+        settle()
+      }
+    )
+  }
+
+  const onPointerDown = (e: RPointerEvent): void => {
+    if (e.button !== 0) return
+    setWarnPop(null)
+    const el = hit(e.clientX, e.clientY)
+    const id = el?.getAttribute('data-id') ?? null
+    if (editing && id === editing) return // the caret moves inside the text
+    if (editing) commitText()
+    wrap.current?.focus()
+    if (!el || !id) {
+      if (!e.shiftKey) setSel([])
+      return startMarquee(e)
+    }
+    let next = selRef.current
+    if (e.shiftKey) {
+      next = next.includes(id) ? next.filter((x) => x !== id) : [...next, id]
+      setSel(next)
+      if (!next.includes(id)) return
+    } else if (!next.includes(id)) {
+      next = [id]
+      setSel(next)
+    }
+    startMove(e, next)
+  }
+  const onHoverMove = (e: React.PointerEvent): void => {
+    if (busy.current || e.buttons) return
+    const el = hit(e.clientX, e.clientY)
+    const id = el?.getAttribute('data-id') ?? null
+    if (id !== hover) setHover(id)
+    if (e.altKey !== alt) setAlt(e.altKey)
+  }
+  const onDoubleClick = (e: React.MouseEvent): void => {
+    const el = hit(e.clientX, e.clientY)
+    if (!el) return
+    const id = el.getAttribute('data-id')!
+    if (isGroup(el)) {
+      setScope(id)
+      setSel([])
+      return
+    }
+    if (!isText(el)) return
+    beginText(id)
+  }
+  const beginText = (id: string): void => {
+    const d = drawnOf(id)
+    if (!d) return
+    setSel([id])
+    setEditing(id)
+    setDeckEditing(true)
+    busy.current = true
+    d.contentEditable = 'true'
+    d.focus()
+    d.addEventListener('blur', commitText, { once: true })
+  }
+  const commitText = (): void => {
+    const id = editing ?? [...(mainRoot.current?.querySelectorAll<HTMLElement>('[contenteditable="true"]') ?? [])][0]?.getAttribute('data-id') ?? null
+    const sh = drawnOf(id)
+    const el = elOf(id)
+    setDeckEditing(false)
+    setEditing(null)
+    if (sh && el) {
+      sh.removeAttribute('contenteditable')
+      if (sh.innerHTML !== el.innerHTML) {
+        checkpoint()
+        el.innerHTML = sh.innerHTML
+        changed()
+      }
+    }
+    settle()
+  }
+
+  // ---------------------------------------------------------------- right-click (registered commands with their keys)
+  const hintOf = (a: DeckAction): string | undefined => {
+    const k = primaryKey(`deck.${a}`)
+    return k ? keyLabel(k) : undefined
+  }
+  const item = (a: DeckAction, icon: IconName, label: string, danger = false): CtxItem => ({ icon, label, run: () => run(a), hint: hintOf(a), danger })
+  const onContextMenu = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const el = hit(e.clientX, e.clientY)
+    const locked = hit(e.clientX, e.clientY, true)
+    const items: CtxItem[] = []
+    if (locked && isLocked(locked) && locked !== el) items.push({ icon: 'unlock', label: 'Unlock', run: () => toggleLock([locked]) })
+    if (el) {
+      const id = el.getAttribute('data-id') ?? ''
+      if (!selRef.current.includes(id)) setSel([id])
+      const n = selRef.current.includes(id) ? selRef.current.length : 1
+      items.push(item('cut', 'scissors', 'Cut'), item('copy', 'copy', 'Copy'), item('paste', 'clipboard', 'Paste'), item('duplicate', 'copy', 'Duplicate'))
+      if (n > 1) items.push(item('group', 'group', 'Group'))
+      if (isGroup(el)) items.push(item('ungroup', 'ungroup', 'Ungroup'))
+      items.push(item('front', 'front', 'Bring to front'), item('back', 'backward', 'Send to back'), item('lock', 'lock', 'Lock'), item('copyStyle', 'copy', 'Copy formatting'))
+      if (deckStyleClip) items.push(item('pasteStyle', 'clipboard', 'Paste formatting'))
+      items.push(item('delete', 'bin', 'Delete', true))
+    } else {
+      items.push(item('paste', 'clipboard', 'Paste'), item('selectAll', 'layout', 'Select all'), item('newSlide', 'slide', 'New slide'))
+    }
+    openCtxMenu(e.clientX, e.clientY, items, 'P10.5.4')
+  }
+  const slideMenu = useCallback((): CtxItem[] => [
+    { icon: 'scissors', label: 'Cut slide', hint: hintOf('cut'), run: () => { thumbsEl.current?.focus(); run('cut') } },
+    { icon: 'copy', label: 'Copy slide', hint: hintOf('copy'), run: () => { thumbsEl.current?.focus(); run('copy') } },
+    { icon: 'clipboard', label: 'Paste slides', hint: hintOf('paste'), run: () => { thumbsEl.current?.focus(); run('paste') } },
+    { icon: 'copy', label: 'Duplicate slide', hint: hintOf('dupSlide'), run: () => run('dupSlide') },
+    { icon: 'slide', label: 'New slide', hint: hintOf('newSlide'), run: () => run('newSlide') },
+    { icon: 'bin', label: 'Delete slide', danger: true, run: () => { thumbsEl.current?.focus(); run('delete') } }
+  ], [])
+
+  // ---------------------------------------------------------------- commands (keys, palette, right-click)
+  const nudge = (dx: number, dy: number): void => {
+    const els = selEls().filter((x) => !isLocked(x))
+    if (!els.length) {
+      if (dx > 0 || dy > 0) goSlide(cur + 1)
+      else goSlide(cur - 1)
+      return
+    }
+    checkpoint()
+    for (const el of els) {
+      const r = rectIn(el)
+      place(el, { ...r, l: r.l + dx, t: r.t + dy })
+    }
+    setDrawn((n) => n + 1)
+    save()
+  }
+  const cycle = (dir: 1 | -1): void => {
+    const sc = scopeEl()
+    if (!sc) return
+    const ids = boxesIn(sc).filter((x) => !isLocked(x)).map((x) => x.getAttribute('data-id') ?? '')
+    if (!ids.length) return
+    const i = ids.indexOf(selRef.current[0] ?? '')
+    setSel([ids[(i + dir + ids.length) % ids.length]])
+  }
+  const run = (a: DeckAction): void => {
+    const thumbs = inThumbs()
+    switch (a) {
+      case 'undo': return undoOnce()
+      case 'redo': return redoOnce()
+      case 'selectAll': {
+        const sc = scopeEl()
+        return setSel(sc ? boxesIn(sc).filter((x) => !isLocked(x)).map((x) => x.getAttribute('data-id') ?? '') : [])
+      }
+      case 'nextObj': return cycle(1)
+      case 'prevObj': return cycle(-1)
+      case 'delete': return thumbs ? delSlide() : remove()
+      case 'duplicate': return thumbs ? dupSlide() : duplicate()
+      case 'copy': return copy()
+      case 'cut': return copy(true)
+      case 'paste': return void paste()
+      case 'copyStyle': return copyStyle()
+      case 'pasteStyle': return pasteStyle()
+      case 'group': return group()
+      case 'ungroup': return ungroup()
+      case 'lock': return toggleLock()
+      case 'alignLeft': return doAlign('left')
+      case 'alignCentre': return doAlign('centre')
+      case 'alignRight': return doAlign('right')
+      case 'alignTop': return doAlign('top')
+      case 'alignMiddle': return doAlign('middle')
+      case 'alignBottom': return doAlign('bottom')
+      case 'distH': return doDistribute('h')
+      case 'distV': return doDistribute('v')
+      case 'front': case 'forward': case 'backward': case 'back': return order(a)
+      case 'left': return thumbs ? goSlide(cur - 1) : nudge(-1, 0)
+      case 'right': return thumbs ? goSlide(cur + 1) : nudge(1, 0)
+      case 'up': return thumbs ? goSlide(cur - 1) : nudge(0, -1)
+      case 'down': return thumbs ? goSlide(cur + 1) : nudge(0, 1)
+      case 'left10': return nudge(-10, 0)
+      case 'right10': return nudge(10, 0)
+      case 'up10': return nudge(0, -10)
+      case 'down10': return nudge(0, 10)
+      case 'edit': {
+        const el = selEls()[0]
+        if (el && isGroup(el)) {
+          setScope(el.getAttribute('data-id'))
+          setSel([])
+        } else if (el && isText(el)) beginText(el.getAttribute('data-id') ?? '')
+        return
+      }
+      case 'text': return addText()
+      case 'image': return void api<string | null>('deck:pickImage').then((f) => { if (f) void addImage({ path: f }) })
+      case 'newSlide': return addSlide()
+      case 'dupSlide': return dupSlide()
+      case 'nextSlide': return goSlide(cur + 1)
+      case 'prevSlide': return goSlide(cur - 1)
+      case 'present': return void api('deck:present', name, 1)
+      case 'presentHere': return void api('deck:present', name, cur + 1)
+      case 'versions':
+        flush()
+        return setVersions(true)
+    }
+  }
+  const runRef = useRef(run)
+  runRef.current = run
+  useEffect(() => {
+    deckCtl.active = (a) => runRef.current(a)
+    deckCtl.root = rootEl.current
+  })
+  // Esc: out of the text, then the selection, then the group (the global keys leave Esc to the pane)
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key !== 'Escape') return
+    if (editing) return void drawnOf(editing)?.blur()
+    if (warnPop) return setWarnPop(null)
+    if (versions) { setVersions(false); return refocus() }
+    if (selRef.current.length) return setSel([])
+    if (scope) {
+      setSel([scope])
+      setScope(null)
+    }
+  }
+
+  // ---------------------------------------------------------------- paste / drop from outside
+  const onPaste = (e: React.ClipboardEvent): void => {
+    if (editing) return
+    const img = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'))
+    if (img) {
+      e.preventDefault()
+      void img.arrayBuffer().then((b) => addImage({ bytes: new Uint8Array(b), ext: img.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png' }))
+      return
+    }
+    const text = e.clipboardData.getData('text/plain')
+    if (text.trim()) {
+      e.preventDefault()
+      if (deckClip && text === deckClip.marker) void pasteClip(deckClip)
+      else addText(undefined, text.trim())
+    }
+  }
+  /** A path from a dropped URI: file:///…, millex-file://local/…, vscode-file / vscode-remote with a Windows path. */
+  const pathFromUri = (u: string): string | null => {
+    const s = u.trim()
+    if (s.startsWith('millex-file://local/')) return decodeURIComponent(s.slice('millex-file://local/'.length).split('?')[0])
+    const m = /^(?:file|vscode-file|vscode-remote):\/\/[^/]*\/(.+)$/.exec(s)
+    if (m) return decodeURIComponent(m[1]).replace(/\//g, '\\').replace(/^([a-z])%3A/i, '$1:')
+    if (/^[a-z]:[\\/]/i.test(s)) return s
+    return null
+  }
+  const onDrop = async (e: React.DragEvent): Promise<void> => {
+    e.preventDefault()
+    setDropHot(false)
+    if (!loc) return
+    const at = slidePoint(e.clientX, e.clientY)
+    const dt = e.dataTransfer
+    // Shelf clips: photos link to their file; text becomes a text box.
+    const clipId = dt.getData('text/millex-clip')
+    if (clipId) {
+      const c = useData.getState().data?.shelf.find((x) => x.id === clipId)
+      useStore.setState({ dragging: null })
+      if (c?.tag === 'IMG' && c.locator) return addImage({ path: c.locator }, at)
+      if (c) return addText(at, c.text)
+    }
+    const files = [...dt.files]
+    if (files.length) {
+      for (const f of files) {
+        if (!f.type.startsWith('image/') && !IMG_EXT.test(f.name)) continue
+        const p = window.millex?.pathForFile(f)
+        if (p) await addImage({ path: p }, at)
+        else await addImage({ bytes: new Uint8Array(await f.arrayBuffer()), ext: f.name.split('.').pop() ?? 'png' }, at)
+      }
+      return
+    }
+    // From VS Code / a note: URIs or paths.
+    const uris = (dt.getData('text/uri-list') || dt.getData('resourceurls') || '').split(/[\r\n]+|","|^\["|"\]$/).filter(Boolean)
+    const plain = dt.getData('text/plain')
+    for (const u of uris.length ? uris : [plain]) {
+      const p = pathFromUri(u)
+      if (p && IMG_EXT.test(p)) return addImage({ path: p }, at)
+    }
+    if (plain.trim()) addText(at, plain.trim())
+  }
+
+  // ---------------------------------------------------------------- Claude
+  const askClaude = async (): Promise<void> => {
+    if (!loc || !ask.trim()) return
+    const ids = selRef.current
+    const where = `slide ${cur + 1} (data-id="${slide?.getAttribute('data-id')}")${ids.length ? `, the selected element${ids.length > 1 ? 's' : ''} ${ids.map((i) => `data-id="${i}"`).join(', ')}` : ''}`
+    const request = `In the slide deck "${loc.dir}\\index.html" (read DECK.md next to it for the conventions), looking at ${where}: ${ask.trim()}`
+    // The deck's own Claude Code session: a new Claude pane the first time (your other chats are left alone), the same
+    // one for follow-ups while it's open. Claude is started with the request, or gets it if it's already running.
+    const s = useStore.getState()
+    const open = [...L.focusPanes(s.layout.focus), ...s.layout.left, ...s.layout.right]
+    let copyPane = deckClaude.get(name)
+    if (!copyPane || !open.includes(copyPane)) {
+      copyPane = s.newCopy('claude', 'beside', { tab: 'code' })
+      deckClaude.set(name, copyPane)
+    } else {
+      s.setCopy(copyPane, { tab: 'code' })
+      s.openPane(copyPane, 'beside')
+    }
+    const r = await api<string>('claude:ask', `claude-code${copySuffix(copyPane)}`, request)
+    toast(r === 'started' ? 'Claude Code started in its own session with your request · the deck reloads when it edits' : 'Sent to the deck’s Claude Code session', 'ok')
+    setAsk('')
+  }
+
+  // ---------------------------------------------------------------- render
+  if (!loc || !doc.current) return <div className="muted" style={{ padding: 20 }}>Opening the deck…</div>
+  const els = selEls()
+  const first = els[0]
+  const isImg = els.length === 1 && first?.tagName === 'IMG'
+  const isLive = !!first?.hasAttribute('data-live')
+  const boxes: OverlayBox[] = editing ? [] : els.map((el) => ({ id: el.getAttribute('data-id') ?? '', r: onSlide(rectIn(el)), rot: rotOfEl(el) }))
+  const bound = boxes.length > 1 ? bounds(boxes.map((b) => rotatedBounds(b.r, b.rot))) : null
+  const hoverEl = hover ? elOf(hover) : null
+  const hoverBox: OverlayBox | null = hoverEl && !drag ? { id: hover!, r: onSlide(rectIn(hoverEl)), rot: rotOfEl(hoverEl) } : null
+  const selVis = boxes.length ? bound ?? rotatedBounds(boxes[0].r, boxes[0].rot) : null
+  const measures = alt && selVis && hoverBox && !boxes.some((b) => b.id === hoverBox.id) && !drag ? measure(selVis, rotatedBounds(hoverBox.r, hoverBox.rot)) : []
+  const sizeLabel = drag?.label ?? (selVis && !drag ? `${Math.round(selVis.w)} × ${Math.round(selVis.h)}` : null)
+  const scopeRect = scope && elOf(scope) ? onSlide({ ...rectIn(elOf(scope)!), l: 0, t: 0 }) : null
+  const warns = slide
+    ? [...slide.querySelectorAll<HTMLElement>('img[data-live]')].filter(missing).map((img) => {
+        let r = rectIn(img)
+        // inside a group: add where the group is
+        for (let p = img.parentElement; p && p !== slide; p = p.parentElement) {
+          const pr = rectIn(p)
+          r = { ...r, l: r.l + pr.l, t: r.t + pr.t }
+        }
+        return { id: img.getAttribute('data-id') ?? '', r, ref: img.getAttribute('data-live') ?? '' }
+      })
+    : []
+  const tb = (a: DeckAction, icon: IconName, title: string, disabled = false): ReactNode => (
+    <button className="btn sm ghost deck-ib" disabled={disabled} onClick={() => { run(a); refocus() }} title={`${title}${hintOf(a) ? `  (${hintOf(a)})` : ''}`} aria-label={title}>
+      <Icon name={icon} size={16} />
+    </button>
+  )
+
+  return (
+    <div className={`deck${narrow ? ' narrow' : ''}`} data-spec-id="P10.5" onKeyDown={onKeyDown} ref={rootEl}>
+      <div className="deck-bar">
+        <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list"><IconText icon="back" label="Outputs" size={14} /></button>
+        <strong className="deck-name">{name.replace(/\.deck$/, '')}</strong>
+        {narrow && (
+          <span className="row-flex" style={{ gap: 2 }}>
+            {tb('prevSlide', 'back', 'Previous slide')}
+            <span className="muted" style={{ fontSize: 12 }}>{cur + 1} / {slides.length}</span>
+            {tb('nextSlide', 'forward', 'Next slide')}
+          </span>
+        )}
+        <span className="deck-sep" />
+        {tb('undo', 'undo', 'Undo', !undo.current.length)}
+        {tb('redo', 'redo', 'Redo', !redo.current.length)}
+        <span className="deck-sep" />
+        {tb('text', 'textbox', 'Add a text box (or paste text)')}
+        {tb('image', 'image', 'Add an image (or drop / paste one)')}
+        <span className="grow" />
+        {tb('versions', 'clock', 'Versions')}
+        <button
+          className="btn sm"
+          data-spec-id="P10.6"
+          title="Make a Stage talk from these slides: each slide becomes a place on one canvas with a beat, so you can zoom, build, cut and script it (this deck stays as it is)"
+          onClick={async () => {
+            const n = await api<string>('stage:fromSlides', name)
+            useStore.getState().setPane('outputs', { sel: n, deck: n })
+            toast('A talk made from the slides · each slide is a frame on the canvas with its own beat', 'ok')
+          }}
+        >
+          → Talk
+        </button>
+        <button className="btn pri sm" onClick={() => run('presentHere')} title={`Present from this slide (${hintOf('presentHere') ?? 'Shift+F5'}) · F full screen, O overview`}>Present ▸</button>
+        <Menu align="right" width={260} trigger={(o) => <button className="btn sm" title="Export" onClick={o}><IconText icon="export" label="Export" size={13} /> ▾</button>}>
+          {(close) => (
+            <>
+              <div className="menu-item" onClick={async () => { close(); const p = await api<string>('deck:exportHtml', name); toast(`One self-contained file · ${p.split(/[\\/]/).pop()}`, 'ok') }}>Single HTML file (images inside)</div>
+              <div className="menu-item" onClick={async () => { close(); const p = await api<string | null>('deck:exportFolder', name); if (p) toast(`Folder copy (live images frozen) · ${p}`, 'ok') }}>Folder copy, to work on elsewhere…</div>
+              <div className="menu-item" onClick={async () => { close(); toast('Building the PDF…', 'info'); const p = await api<string>('deck:pdf', name); toast(`PDF · ${p.split(/[\\/]/).pop()}`, 'ok') }}>PDF</div>
+              <div className="menu-item" onClick={async () => { close(); const u = await api<string>('deck:url', name); void api('clipboard:write', u); toast(`Copied ${u}`, 'ok') }}>Copy the local URL</div>
+              <div className="menu-item" onClick={() => { close(); void api('deck:folder', name) }}>Open the deck folder</div>
+            </>
+          )}
+        </Menu>
+      </div>
+      <div className="deck-bar deck-bar2">
+        {els.length > 0 && (
+          <>
+            <span data-spec-id="P10.5.2" className="row-flex" style={{ gap: 0 }}>
+              {tb('alignLeft', 'alL', els.length === 1 ? 'Align left (to the slide)' : 'Align left')}
+              {tb('alignCentre', 'alC', 'Align centres')}
+              {tb('alignRight', 'alR', 'Align right')}
+              {tb('alignTop', 'alT', 'Align top')}
+              {tb('alignMiddle', 'alM', 'Align middles')}
+              {tb('alignBottom', 'alB', 'Align bottom')}
+              {els.length > 2 && tb('distH', 'distH', 'Distribute horizontally')}
+              {els.length > 2 && tb('distV', 'distV', 'Distribute vertically')}
+            </span>
+            <span className="deck-sep" />
+            {tb('front', 'front', 'Bring to front')}
+            {tb('back', 'backward', 'Send to back')}
+            {els.length > 1 ? tb('group', 'group', 'Group') : first && isGroup(first) ? tb('ungroup', 'ungroup', 'Ungroup') : null}
+            {tb('lock', 'lock', 'Lock')}
+            {els.some(isText) && (
+              <>
+                <button className="btn sm ghost" onClick={() => fontSize(-4)} title="Smaller text">A−</button>
+                <button className="btn sm ghost" onClick={() => fontSize(4)} title="Bigger text">A+</button>
+              </>
+            )}
+            {isImg && (
+              <button className={`btn sm${isLive ? ' on' : ''}`} data-spec-id="P10.5.10" onClick={() => void toggleLive()} title={isLive ? 'Live: shows the file as it is now. Click to freeze (copy it into the deck)' : 'Frozen copy. Click to follow the original file again'}>
+                {isLive ? '↻ Live' : '❄ Frozen'}
+              </button>
+            )}
+            {tb('delete', 'bin', 'Delete')}
+            <span className="deck-sep" />
+          </>
+        )}
+        <input
+          className="fld deck-ask"
+          placeholder={els.length ? 'Ask Claude about this…' : 'Ask Claude about this slide…'}
+          value={ask}
+          onChange={(e) => setAsk(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') void askClaude()
+          }}
+        />
+      </div>
+
+      <div className="deck-body">
+        {!narrow && (
+          <Thumbs
+            thumbs={thumbs}
+            cur={cur}
+            css={css}
+            onGo={goSlide}
+            onMove={moveSlide}
+            menu={slideMenu}
+            onAdd={() => { addSlide(); refocus() }}
+            focusRef={(el) => (thumbsEl.current = el)}
+          />
+        )}
+
+        <div
+          ref={wrap}
+          className={`deck-stage-wrap${dropHot ? ' drop' : ''}`}
+          tabIndex={0}
+          onPaste={onPaste}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDropHot(true)
+          }}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropHot(false)}
+          onDrop={(e) => void onDrop(e)}
+        >
+          <div
+            ref={stage}
+            className="deck-stage"
+            onPointerDown={onPointerDown}
+            onPointerMove={onHoverMove}
+            onPointerLeave={() => setHover(null)}
+            onDoubleClick={onDoubleClick}
+            onContextMenu={onContextMenu}
+            // a press on an image moves it (onPointerDown); the browser's own image drag would also start, and its drop
+            // (the picture's file and address) landed here as a second copy of the image
+            // (selected text in the box being edited still drags)
+            onDragStart={(e) => {
+              const n = e.nativeEvent.composedPath()[0] as Node | undefined
+              const el = n instanceof Element ? n : n?.parentElement
+              if (!el?.closest('[contenteditable="true"]')) e.preventDefault()
+            }}
+          >
+            {slide && <SlideView html={mainHtml} css={css} scale={scale} editable onRoot={(r) => (mainRoot.current = r)} />}
+            <Overlay
+              scale={scale}
+              boxes={boxes}
+              bound={bound}
+              hover={hoverBox}
+              guides={drag?.guides ?? []}
+              gaps={drag?.gaps ?? []}
+              measures={measures}
+              marquee={drag?.marquee ?? null}
+              label={sizeLabel}
+              badge={isImg && !(first && missing(first)) ? { text: isLive ? '↻ LIVE' : '❄ FROZEN', live: isLive } : null}
+              scope={scopeRect}
+              warns={editing ? [] : warns}
+              onHandle={startResize}
+              onRotate={startRotate}
+              onWarn={(e, id) => {
+                const w = warns.find((x) => x.id === id)
+                if (!w) return
+                setSel([id])
+                const pop = { id, ref: w.ref, x: e.clientX, y: e.clientY, found: null as string[] | null }
+                setWarnPop(pop)
+                const file = w.ref.split('/').pop() ?? ''
+                void api<string[]>('deck:findByName', file).then((found) => setWarnPop((p) => (p && p.id === id ? { ...p, found } : p)))
+              }}
+            />
+          </div>
+          {warnPop && (
+            <div className="deck-warnpop" style={{ left: Math.max(4, Math.min(warnPop.x, (rootEl.current?.getBoundingClientRect().right ?? innerWidth) - 272)), top: warnPop.y + 12 }} data-spec-id="P10.5.10" onPointerDown={(e) => e.stopPropagation()}>
+              <div className="deck-warnpop-head">File deleted: {warnPop.ref.split(':').slice(1).join(':')}</div>
+              {warnPop.found === null && <div className="muted" style={{ fontSize: 11, padding: '2px 10px' }}>Looking for it…</div>}
+              {warnPop.found?.map((p) => (
+                <div key={p} className="menu-item" title={p} onClick={() => void relink(warnPop.id, p)}>
+                  <Icon name="link" size={13} /> {p.length > 60 ? `…${p.slice(-58)}` : p}
+                </div>
+              ))}
+              <div className="menu-item" onClick={async () => { const f = await api<string | null>('deck:pickImage'); if (f) void relink(warnPop.id, f) }}>
+                <Icon name="folder" size={13} /> Relink…
+              </div>
+              <div
+                className={`menu-item${elOf(warnPop.id)?.getAttribute('data-good') ? '' : ' disabled'}`}
+                onClick={() => {
+                  if (!elOf(warnPop.id)?.getAttribute('data-good')) return
+                  setWarnPop(null)
+                  void toggleLive()
+                }}
+              >
+                <Icon name="pin" size={13} /> Freeze as is
+              </div>
+              <div className="menu-item danger" onClick={() => { setWarnPop(null); remove() }}>
+                <Icon name="bin" size={13} /> Remove
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {versions && (
+        <Versions
+          name={name}
+          base={loc.base}
+          onClose={() => { setVersions(false); refocus() }}
+          onRestore={(html) => {
+            checkpoint()
+            restore(html)
+            void write({ snapshot: true })
+            setVersions(false)
+            refocus()
+            toast('Restored · Ctrl+Z goes back', 'ok')
+          }}
+        />
+      )}
+    </div>
+  )
+}

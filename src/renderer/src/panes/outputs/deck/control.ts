@@ -1,0 +1,45 @@
+// P10.5 · the open deck editor's actions, for the command registry (palette, keys, cheat sheet): every key in the
+// editor is a registered command (non-negotiable 6). Keys apply while focus is in the editor and no text is being
+// edited (see defaults.ts).
+export type DeckAction =
+  | 'undo' | 'redo' | 'selectAll' | 'nextObj' | 'prevObj' | 'delete' | 'duplicate' | 'copy' | 'cut' | 'paste'
+  | 'copyStyle' | 'pasteStyle' | 'group' | 'ungroup' | 'lock'
+  | 'alignLeft' | 'alignCentre' | 'alignRight' | 'alignTop' | 'alignMiddle' | 'alignBottom' | 'distH' | 'distV'
+  | 'front' | 'forward' | 'backward' | 'back'
+  | 'left' | 'right' | 'up' | 'down' | 'left10' | 'right10' | 'up10' | 'down10'
+  | 'edit' | 'text' | 'image' | 'newSlide' | 'dupSlide' | 'nextSlide' | 'prevSlide' | 'present' | 'presentHere' | 'versions'
+
+export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
+
+/** While a text box is being edited (Ctrl+B / Ctrl+I go to it; see commands/defaults.ts). */
+export let deckEditing = false
+export const setDeckEditing = (on: boolean): void => {
+  deckEditing = on
+}
+
+/** Focus is in the deck editor, not in a field of it (the Ask Claude box) and not editing text. */
+export function deckKeysOk(): boolean {
+  if (!deckCtl.active || !deckCtl.root || deckEditing) return false
+  const a = document.activeElement as HTMLElement | null
+  if (!a || !deckCtl.root.contains(a)) return false
+  return a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA' && !a.isContentEditable
+}
+
+/** Copied objects or slides, shared by every deck editor (P10.5.4: paste into another deck). The system clipboard gets
+ *  a marker, so a paste knows whether it still holds these or something copied in another app since. */
+export interface DeckClip {
+  kind: 'objects' | 'slides'
+  deck: string
+  slide: string
+  html: string[]
+  marker: string
+}
+export let deckClip: DeckClip | null = null
+export const setDeckClip = (c: DeckClip | null): void => {
+  deckClip = c
+}
+/** Copied formatting (Ctrl+Alt+C), applied with Ctrl+Alt+V. */
+export let deckStyleClip: Record<string, string> | null = null
+export const setDeckStyleClip = (c: Record<string, string> | null): void => {
+  deckStyleClip = c
+}

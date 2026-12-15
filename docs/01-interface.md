@@ -987,12 +987,31 @@ P10
 │        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
 │        A deck in the list previews as it presents: [Edit] [Present ▸] [● ● ▾ its projects: tick / untick, at
 │        least one]. A presentation goes to stage\.trash\ (Recently deleted lists it in every project)
-└─ P10.5 Deck editor (a Deck opens in it)
-         [← Outputs] [+ Text] [+ Image] [A− A+] [↑ ↓ order] [↻ Live / ❄ Frozen] [Delete]
-         [Ask Claude about this slide / element…] [Present ▸] [Export ▾ single HTML · folder copy · PDF · URL]
-         slide thumbnails (click, drag to reorder) [+ Slide] [Dup] [Del] │ the slide: click selects, drag moves (snaps
-         to the centre lines), 8 handles resize (images keep their shape; Shift frees it), double-click edits text
-         (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
+└─ P10.5 Deck editor (a Deck opens in it; the whole plan, with phases, is docs/06-slides.md; looks and keys after Figma)
+         row 1: [← Outputs] name · undo redo · [T text] [image] ········ [🕑 versions] [→ Talk] [Present ▸] [Export ▾]
+         row 2 (fixed height, so selecting never moves the slide): the selection's tools, then [Ask Claude about this…]
+         slide thumbnails (click, drag to reorder, right-click: cut / copy / paste / duplicate / delete slide, ⚠ when a
+         slide has a deleted figure) [+] │ the slide; under 640 px wide the strip hides and ‹ n / N › shows instead.
+         Every action is a registered command (Deck: …) with Figma's key where it has one; right-click lists them
+   ├─ P10.5.1  Select   click · Shift+click adds/removes · drag on empty slide = marquee (touching selects; Shift adds)
+   │                    · Ctrl+A · Tab / Shift+Tab next/previous · hover outline · Esc steps out (text → selection →
+   │                    group). Group Ctrl+G / ungroup Ctrl+Shift+G (double-click enters a group) · lock Ctrl+Shift+L
+   │                    (locked: not hit by clicks or marquee; right-click › Unlock) · rotate handle above the
+   │                    frame (Shift 15° steps, settles on 90° multiples) · size label W × H under the frame
+   ├─ P10.5.2  Arrange  align left Alt+A · centres Alt+H · right Alt+D · top Alt+W · middles Alt+V · bottom Alt+S
+   │                    (one object: to the slide) · distribute Alt+Shift+H / V (3+) · order Ctrl+] [ (Shift: to
+   │                    front / back) · arrows nudge 1 px (Shift 10) · multi-resize scales the selection as a whole
+   ├─ P10.5.3  Guides   while dragging or resizing: red lines at slide edges/centres and other objects' edges/centres,
+   │                    equal gaps shown with their size; Ctrl held = no snapping; Shift = one axis; Alt + hover =
+   │                    distances from the selection to what's under the pointer
+   ├─ P10.5.4  Clipboard Ctrl+X/C/V objects (or slides when the strip has focus), across decks (files brought along);
+   │                    paste again offsets 20 px; images and text from other apps paste as an image / a text box;
+   │                    Ctrl+D duplicate · Alt-drag leaves a copy · Ctrl+Alt+C / V copy / paste formatting
+   ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
+   │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
+   │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   └─ P10.5.14 Versions 🕑 / Ctrl+Alt+H: snapshots in .history\ (as Stage's P10.6.10), preview, Restore (Ctrl+Z
+                        goes back); a change made outside mille-X while you edit is kept as a version too
 ├─ P10.7 Shared   presentations live in stage\, not in a project: linked to the projects ticked (deck.json), listed
 │                 in Outputs from every project. Exports (PDF, web page, video, handout) go to the current project's
 │                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into
