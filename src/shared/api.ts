@@ -17,6 +17,12 @@ export interface DevMessage {
   text: string
   branch?: string
   repo?: string
+  /** DV.6 a button on the message: merge the branch into main (where `repo` has it checked out) and build, or
+   *  restart into the update that's ready */
+  action?: { kind: 'merge-build'; branch: string; repo: string } | { kind: 'restart' }
+  /** while its action runs: what it's doing; when it failed: why */
+  progress?: string
+  error?: string
 }
 
 export interface AppConfig {
