@@ -188,7 +188,8 @@ export function strokeGeometry(s: Pick<InkStroke, 'points' | 'tool' | 'width' | 
       heads.push(arrowHead(st[0], st[1], pts[0][0], pts[0][1], width, hs))
     }
   }
-  if (s.dash && !hl) {
+  // dashes need a line: a dot (one point) is drawn whole
+  if (s.dash && !hl && pts.length > 1) {
     const c = centreLine(pts)
     return { line: c.d, dash: dashArray(c.length, width, false), head: heads.join('') || undefined, width }
   }
