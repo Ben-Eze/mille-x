@@ -909,6 +909,8 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
   The picture's markdown is never shown in the editor: the cursor steps over a picture, and Backspace / Delete next to
   one removes it whole (Undo brings it back). The markdown is still in the `.md` file.
+  A picture keeps its shape before it has loaded (each picture's size is read once, a note's all when it opens), so
+  scrolling through a note of figures never jumps when one comes into view.
 - **P5.6 LaTeX macros:** Settings › Windows › Notes (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in

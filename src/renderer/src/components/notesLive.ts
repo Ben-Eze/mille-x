@@ -174,6 +174,83 @@ interface RowImg {
   /** P5.8: its caption ('' none; only on a line of only pictures) and figure number down the note (0: none) */
   caption: string
   n: number
+  /** its pixel size, once known (picSize): the picture keeps its place before it loads */
+  size: PicSize | null
+}
+
+/** P5.8 · Pictures' own sizes, by address. A picture's row is drawn each time it scrolls into view, and its picture
+ *  loads a moment later; without its size the row would be a caption's height until then and then grow, pushing the
+ *  note down under the reader (and CodeMirror would guess one line's height for rows it hasn't drawn). So each
+ *  picture's size is read once (all of a note's, when it opens) and its box keeps that shape from the start. */
+interface PicSize {
+  w: number
+  h: number
+}
+const picSizes = new Map<string, PicSize | null>() // null: loading, or it couldn't be read
+const picSizeWaiters = new Set<() => void>()
+let picSizeTimer = 0
+function learnPicSize(src: string, w: number, h: number): void {
+  const was = picSizes.get(src)
+  if (!w || !h || (was && was.w === w && was.h === h)) return
+  picSizes.set(src, { w, h })
+  clearTimeout(picSizeTimer)
+  picSizeTimer = window.setTimeout(() => picSizeWaiters.forEach((f) => f()), 30) // one redraw for a note's worth
+}
+function picSize(src: string): PicSize | null {
+  const s = picSizes.get(src)
+  if (s !== undefined) return s
+  picSizes.set(src, null)
+  const im = new Image()
+  im.onload = () => learnPicSize(src, im.naturalWidth, im.naturalHeight)
+  im.src = src
+  return null
+}
+const picSized = StateEffect.define<null>()
+/** The width the notes' text (and so a row of pictures) has, as last measured. */
+let picRowWidth = 0
+const picSizeWatch = ViewPlugin.define((view) => {
+  const measure = (): void =>
+    view.requestMeasure({
+      key: picSizeWatch,
+      read: (v) => {
+        const cs = getComputedStyle(v.contentDOM)
+        return v.contentDOM.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      },
+      write: (w) => {
+        if (w > 0) picRowWidth = w
+      }
+    })
+  const redraw = (): void => view.dispatch({ effects: picSized.of(null) })
+  picSizeWaiters.add(redraw)
+  measure()
+  return {
+    update: (u: ViewUpdate) => void (u.geometryChanged && measure()),
+    destroy: () => void picSizeWaiters.delete(redraw)
+  }
+})
+/** CSS for a picture of known size: the shape it will have once loaded (max-height 480px unless it has a width). */
+function picStyle(img: HTMLImageElement, im: RowImg): void {
+  if (!im.size) return
+  img.style.aspectRatio = `auto ${im.size.w} / ${im.size.h}` // (auto: of the picture, not its border)
+  img.style.width = im.width === null ? `${Math.min(im.size.w, (480 * im.size.w) / im.size.h)}px` : ''
+}
+/** A row's height as drawn (see the .cm-md-img CSS), or -1 while a picture's size isn't known. */
+function rowHeight(imgs: RowImg[], row: boolean): number {
+  const W = picRowWidth
+  if (!W || imgs.some((i) => !i.size)) return -1
+  const gaps = (W * (imgs.length - 1)) / 100
+  const own = imgs.map((i) => (i.width !== null ? (W * i.width) / 100 : Math.min(i.size!.w, (480 * i.size!.w) / i.size!.h)))
+  const fixed = imgs.reduce((a, i, k) => a + (i.width !== null ? own[k] : 0), 0)
+  const free = own.reduce((a, w, k) => a + (imgs[k].width === null ? w : 0), 0)
+  const shrink = free && fixed + free + gaps > W ? Math.max(0, (W - gaps - fixed) / free) : 1
+  let h = 0
+  imgs.forEach((i, k) => {
+    const w = Math.min(i.width === null ? own[k] * shrink : own[k], W)
+    // a caption: 6px above, lines of 0.88em × 1.45 (≈ 7px a character, 12.3px font)
+    const cap = row && i.caption ? 6 + Math.ceil(((`Figure ${i.n}. `.length + i.caption.length) * 6.6) / Math.max(40, w - 4)) * 17.9 : 0
+    h = Math.max(h, (w * i.size!.h) / i.size!.w + 2 + cap)
+  })
+  return Math.round(h + 12)
 }
 
 /** P5.8: the pictures of one line. A line of only pictures is a row (side by side); pictures inside a line of text
@@ -556,13 +633,26 @@ class ImageRowWidget extends WidgetType {
   constructor(readonly imgs: RowImg[], readonly row: boolean) {
     super()
   }
+  /** the same pictures (a size learnt since only reshapes them: updateDOM) */
+  get key(): string {
+    return `${this.row ? 1 : 0}\n${this.imgs.map((i) => `${i.raw}\n${i.src}\n${i.n}`).join('\n')}`
+  }
   eq(o: ImageRowWidget): boolean {
-    return o.row === this.row && o.imgs.length === this.imgs.length && o.imgs.every((x, i) => x.raw === this.imgs[i].raw && x.src === this.imgs[i].src && x.n === this.imgs[i].n)
+    return o.key === this.key && o.imgs.every((x, i) => x.size?.w === this.imgs[i].size?.w && x.size?.h === this.imgs[i].size?.h)
+  }
+  get estimatedHeight(): number {
+    return rowHeight(this.imgs, this.row)
+  }
+  updateDOM(dom: HTMLElement): boolean {
+    if (dom.dataset.key !== this.key) return false
+    dom.querySelectorAll<HTMLImageElement>(':scope > .cm-md-img-box > img').forEach((img, k) => this.imgs[k] && picStyle(img, this.imgs[k]))
+    return true
   }
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'cm-md-img'
     wrap.dataset.row = this.row ? '1' : ''
+    wrap.dataset.key = this.key
     this.imgs.forEach((im, idx) => wrap.appendChild(imageBox(view, wrap, im, idx)))
     wrap.insertAdjacentHTML('beforeend', CARET)
     // beside the pictures (the row is wider than they are): the cursor goes to the end of the line
@@ -675,7 +765,12 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
   img.src = im.src
   img.alt = im.alt
   img.draggable = false
-  img.onload = img.onerror = () => view.requestMeasure()
+  picStyle(img, im)
+  img.onload = () => {
+    learnPicSize(im.src, img.naturalWidth, img.naturalHeight)
+    view.requestMeasure()
+  }
+  img.onerror = () => view.requestMeasure()
   box.appendChild(img)
   captionParts(view, wrap, box, im, idx)
 
@@ -701,6 +796,7 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
       pct = p
       box.style.width = `${p}%`
       box.classList.add('sized')
+      img.style.width = '' // (its own size's width, from picStyle, would hold it)
       badge.textContent = `${p}%`
     }
     const up = (): void => {
@@ -1511,7 +1607,8 @@ function build(state: EditorState): Built {
       const w = new ImageRowWidget(
         imgs.map((i) => {
           const caption = row ? captionOf(i) : ''
-          return { src: images!.resolve(i.path), alt: i.alt, raw: i.raw, width: i.width, caption, n: caption ? ++fig : 0 }
+          const src = images!.resolve(i.path)
+          return { src, alt: i.alt, raw: i.raw, width: i.width, caption, n: caption ? ++fig : 0, size: picSize(src) }
         }),
         row
       )
@@ -1592,7 +1689,7 @@ interface Built {
 const livePreview = StateField.define<Built>({
   create: build,
   update: (b, tr: Transaction) =>
-    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged) || e.is(chipsChanged)) ? build(tr.state) : b,
+    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(macrosChanged) || e.is(chipsChanged) || e.is(picSized)) ? build(tr.state) : b,
   provide: (f) => [EditorView.decorations.from(f, (b) => b.deco), EditorView.atomicRanges.of((v) => v.state.field(f).atoms)]
 })
 
@@ -2072,7 +2169,7 @@ const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, urlSugs, urlSugTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, picSizeWatch, refTips, todoMarks, todoTips, urlSugs, urlSugTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands
