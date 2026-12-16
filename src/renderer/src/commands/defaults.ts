@@ -653,6 +653,8 @@ export function registerDefaults(): void {
     deckCmd('route', 'line: straight / elbow', ['Alt+Shift+R'], 'P10.5.8'),
     deckCmd('crop', 'image: crop (Enter or Esc when done)', ['Alt+Shift+X'], 'P10.5.9'),
     deckCmd('feedback', 'open the last talk’s feedback note', ['Ctrl+Alt+F'], 'P10.10'),
+    deckCmd('cardLook', 'card: as the slide · light · dark · see-through', ['Alt+Shift+Y'], 'P10.5.18'),
+    deckCmd('cardMono', 'card: black & white on / off', ['Alt+Shift+Q'], 'P10.5.18'),
     deckCmd('zoomIn', 'zoom in (or Ctrl+wheel, a pinch)', ['Ctrl+=', 'Ctrl+Shift+='], 'P10.5.19'),
     deckCmd('zoomOut', 'zoom out', ['Ctrl+-'], 'P10.5.19'),
     deckCmd('zoomFit', 'zoom to fit the slide', ['Ctrl+0', 'Shift+1'], 'P10.5.19'),

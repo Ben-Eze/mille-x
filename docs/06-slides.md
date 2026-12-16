@@ -381,7 +381,11 @@ and which renders as a card in plain HTML (kind and colour, key / status / date,
 `data-go` to where it came from: Ctrl+click in the editor, a click while presenting. A clip from the shelf is a quote
 with its reference (from a paper; the quote links to the passage) or with a link back (a page); a link clip is the
 reference's card when the library has it. The card shows things as they were when drawn; editing the box draws it
-again.
+again. A strip beside a selected (or hovered) card: ↗ to where it came from, its look (as the slide, light, dark,
+see-through) and black & white (right-click too; `data-card="dark mono"` on the box, styled by `<style id="mx-cards">`).
+Fixed: a plain click on a card followed its `ticket:` / `cite:` link in the window, which Windows offered to open with
+an app; links on drawn slides are never followed by the window now, and main hands Windows only web, mail and a few
+app links (`openExternal` permission, window-open handler).
 
 ### P10.5.19 · Zoom
 

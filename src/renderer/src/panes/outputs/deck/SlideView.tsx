@@ -8,7 +8,14 @@ export const SlideView = memo(function SlideView({ html, css, scale, onRoot, edi
   const root = useRef<ShadowRoot | null>(null)
   useLayoutEffect(() => {
     if (!host.current) return
-    root.current ??= host.current.attachShadow({ mode: 'open' })
+    if (!root.current) {
+      root.current = host.current.attachShadow({ mode: 'open' })
+      // a link on a drawn slide (a card's, a jump link) is never followed by the window itself: mille-X goes there
+      // (Ctrl+click, the ↗ button, presenting); the window would hand ticket: or cite: to Windows
+      root.current.addEventListener('click', (e) => {
+        if ((e.target as Element | null)?.closest?.('a[href]')) e.preventDefault()
+      })
+    }
     root.current.innerHTML = `<style>${css}
 .mx-stage { transform-origin: 0 0; width: ${W}px; height: ${H}px; user-select: none; }
 .mx-stage section.slide { margin: 0 !important; }
