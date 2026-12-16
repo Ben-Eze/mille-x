@@ -37,7 +37,7 @@ function GapMark({ g, scale }: { g: Gap; scale: number }): ReactNode {
 }
 
 export function Overlay({
-  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, onHandle, onRotate, onWarn, ends, endKinds, onEnd, onEndMenu, anchors, hot, pin, hint, crop, onCrop
+  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, builds = [], onHandle, onRotate, onWarn, ends, endKinds, onEnd, onEndMenu, anchors, hot, pin, hint, crop, onCrop
 }: {
   scale: number
   boxes: OverlayBox[]
@@ -52,6 +52,8 @@ export function Overlay({
   badge: { text: string; live: boolean } | null
   scope: Rect | null
   warns: { id: string; r: Rect; ref: string }[]
+  /** P10.5.12 · what appears on click, and when (1, 2, 3…) */
+  builds?: { id: string; r: Rect; n: number }[]
   onHandle: (e: RPointerEvent, h: Handle) => void
   onRotate: (e: RPointerEvent) => void
   onWarn: (e: RPointerEvent, id: string) => void
@@ -124,6 +126,11 @@ export function Overlay({
           </div>
         </>
       )}
+      {builds.map((b) => (
+        <span key={b.id} className="deck-build" data-spec-id="P10.5.12" style={{ left: b.r.l * scale, top: b.r.t * scale }} title={`Appears on click ${b.n}`}>
+          {b.n}
+        </span>
+      ))}
       {warns.map((w) => (
         <span
           key={w.id}

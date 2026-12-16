@@ -203,6 +203,15 @@
   border-radius: 20px; padding: 6px 16px; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center;
 }
 
+/* P10.9.1 · ◀ Back to presentation (a detour from a talk), in the top bar's middle, above everything */
+.talk-pill {
+  position: fixed; top: 5px; left: 50%; z-index: 96; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px;
+  border-radius: 16px; background: #f2a541; color: #17130b; font: 600 13px var(--font); cursor: pointer; -webkit-app-region: no-drag;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.45); user-select: none; touch-action: none;
+}
+.talk-pill:hover { background: #ffb85c; }
+.talk-pill .keys, .talk-pill kbd { opacity: .7; }
+
 /* toasts + hints */
 .toasts { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast {

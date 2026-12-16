@@ -19,6 +19,7 @@ import { captureVisibleViews, registerViews } from './views'
 import { registerLinks } from './links'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerDecks } from './decks'
+import { registerPresent } from './present'
 import { registerTray } from './deckTray'
 import { registerStage } from './stage'
 import { registerTerminals } from './terminals'
@@ -295,6 +296,7 @@ app.whenReady().then(() => {
   registerVSCodeWeb()
   registerOutputs()
   registerDecks()
+  registerPresent(() => win, (w, q) => load(w, 'index', q), windowOptions) // P10.9
   registerTray()
   registerStage()
   registerMerge()
@@ -369,6 +371,25 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
   console.log('deck:', deck)
   console.log('deck pdf:', await call('outputs:pdf', deck))
   console.log('outputs:', D2.listOutputs(d.project.slug).map((o) => o.name).join(', '))
+  // P10.9 · a deck: present it (with ink), end → a presented copy; practice keeps nothing
+  {
+    const fs = await import('node:fs')
+    const pth = await import('node:path')
+    const K = await import('./decks')
+    const P = await import('./present')
+    const name = K.sampleDeck()
+    const sid = /<section class="slide" data-id="([^"]+)"/.exec(fs.readFileSync(K.indexOf(name), 'utf8'))?.[1] ?? ''
+    await P.present(name, { from: 2 })
+    await new Promise((r) => setTimeout(r, 1500))
+    P.setInk(sid, '<path d="M10 10 L200 200" stroke="red"/>')
+    const stamp = P.endShow()
+    const copy = stamp ? fs.readFileSync(pth.join(K.deckDir(name), '.presented', stamp, 'index.html'), 'utf8') : ''
+    await P.present(name, { practice: true })
+    await new Promise((r) => setTimeout(r, 800))
+    const none = P.endShow()
+    console.log(`deck: ${name} presented copy ${stamp} with ink ${copy.includes('mx-ink')} and builds ${copy.includes('data-build="1"')} · practice kept nothing ${none === null && P.presentedList(name).length === 1} · preflight ${P.preflight(name).length} missing`)
+    fs.rmSync(K.deckDir(name), { recursive: true, force: true })
+  }
   {
     // P5.1 Recently deleted: delete → listed in the trash, not in notes; restore → back (renamed if taken); purge → gone.
     const s = d.project.slug

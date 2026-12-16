@@ -5,7 +5,7 @@
 //    on an existing link it edits it. Enter writes [name](url), Esc leaves it, a click outside keeps what's typed.
 //  - Right-click: the top bar's formatting as icons (bold / italic when text is selected), the link actions (open,
 //    edit, copy, remove when on a link), cut / copy / paste and headings. Every entry is a registered command.
-import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { linkAt, looksLikeUrl, nameFromUrl, normaliseUrl, unlink, writeLink, type NoteLink } from '@/components/noteLinks'
@@ -18,6 +18,10 @@ import { openInDefault } from '@/components/LinkOut'
 import { api, useData } from '@/state/data'
 import { useStore } from '@/state/store'
 import { addToDeck, noteDraft, registerTrayTarget } from '@/state/tray'
+import { findPlaces, type Place, type PlaceKind } from '@/state/places'
+import { installCalendarSync } from '@/state/calendar'
+
+const PLACE_ICON: Record<PlaceKind, IconName> = { paper: 'page', note: 'notepad', ticket: 'kanban', event: 'calendar', slide: 'slide', web: 'link' }
 
 const EVENT = 'millex:note-link'
 
@@ -209,8 +213,29 @@ function LinkEditor({ box, setBox }: { box: LinkBox; setBox: Dispatch<SetStateAc
     return () => window.removeEventListener('mousedown', down, true)
   }, [])
 
+  // P10.5.13 · words typed for the address (not a URL): places in mille-X to link to, picked with ↓ ↑ Enter
+  const [hi, setHi] = useState(0)
+  const q = box.url.trim()
+  const inDeck = !!box.view.dom.closest('.deck')
+  const places = useMemo(() => (q && !looksLikeUrl(q) && !/^([a-z][\w+.-]*:|#)/i.test(q) ? findPlaces(q, { slides: inDeck }) : []), [q, inDeck])
+  useEffect(() => setHi(0), [q])
+  useEffect(() => installCalendarSync(), [])
+  const pick = (p: Place): void => {
+    const b = latest.current
+    setBox(null)
+    if (!b.view.dom.isConnected) return
+    writeLink(b.view, b.from, b.to, b.text.trim() && !b.auto ? b.text : p.label, p.href)
+    b.view.focus()
+  }
+
   const keys = (e: ReactKeyboardEvent): void => {
-    if (e.key === 'Enter') {
+    if (places.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      setHi((i) => (i + (e.key === 'ArrowDown' ? 1 : places.length - 1)) % places.length)
+    } else if (e.key === 'Enter' && places.length) {
+      e.preventDefault()
+      pick(places[hi] ?? places[0])
+    } else if (e.key === 'Enter') {
       e.preventDefault()
       done(true)
     } else if (e.key === 'Escape') {
@@ -241,6 +266,16 @@ function LinkEditor({ box, setBox }: { box: LinkBox; setBox: Dispatch<SetStateAc
         <input ref={textRef} className="fld" value={box.text} onChange={(e) => setBox({ ...box, text: e.target.value, auto: false })} />
         {fetching && box.auto && <span className="muted note-linkbox-busy" title="Reading the page’s title"><Icon name="hourglass" size={12} /></span>}
       </label>
+      {places.length > 0 && (
+        <div className="note-linkbox-places" data-spec-id="P10.5.13">
+          {places.map((p, i) => (
+            <div key={p.href} className={`menu-item${i === hi ? ' sel' : ''}`} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)} title={p.href}>
+              <Icon name={PLACE_ICON[p.kind]} size={12} />
+              <span>{p.title}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

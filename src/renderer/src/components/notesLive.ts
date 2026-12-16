@@ -26,6 +26,7 @@ import { LIST_LINE, listKeys, markerFor } from './notesLists'
 import { IMAGE, captionOf, findImages, imageRow, moveImage, withCaption, withWidth, type Drop, type Img } from './noteImages'
 import { moveLines, moveSpan } from './noteMove'
 import { openItem, openUrl } from '@/state/open'
+import { openPlace } from '@/state/places'
 import { api, paneFor, saveCapture, shortLabel, useData } from '@/state/data'
 import { urlKey } from '@shared/web'
 import { byLastOpened, openedTimes } from '@shared/opened'
@@ -1203,7 +1204,7 @@ const linkClicks = EditorView.domEventHandlers({
       if (ref) openSmart('cite', ref.key, ref.page, (pos != null && linkAt(view.state, pos)?.text) || undefined)
       else if (tk && ticketByKey(tk[1])) openSmart('ticket', tk[1])
       else if (parseTableRef(url)) goToTable(view.dom, url, e.shiftKey) // P5.15.8: a link to a table
-      else openUrl(url)
+      else openPlace(url) // P10.5.13: note:, ticket:, event: go there; a web address opens in mille-X
       return true
     }
     if (pos == null) return false

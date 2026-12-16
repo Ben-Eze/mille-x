@@ -5,6 +5,7 @@ import { useStore, activePane, activeType, claudeWeb, normaliseLayout, resolveCo
 import { applyRailKeys, useRail } from '@/state/rail'
 import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
+import { backToTalk, inDetour } from '@/state/present'
 import { deckCtl, deckEditing, deckHistOk, deckKeysOk, deckTextKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
@@ -601,8 +602,14 @@ export function registerDefaults(): void {
     deckCmd('dupSlide', 'duplicate the slide', ['Ctrl+Shift+D']),
     deckCmd('nextSlide', 'next slide', ['PageDown']),
     deckCmd('prevSlide', 'previous slide', ['PageUp']),
-    deckCmd('present', 'present from the start', ['F5']),
-    deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
+    deckCmd('present', 'present from the start (keeps a copy of what was shown)', ['F5'], 'P10.9'),
+    deckCmd('presentHere', 'present from this slide', ['Shift+F5'], 'P10.9'),
+    deckCmd('practice', 'practice (the same windows; keeps nothing)', ['Ctrl+F5'], 'P10.9'),
+    deckCmd('presentAudience', 'present the slides only (no presenter view)', ['Ctrl+Alt+F5'], 'P10.9'),
+    deckCmd('build', 'appears on click (on / off for the selection)', ['Alt+Shift+N'], 'P10.5.12'),
+    deckCmd('rename', 'rename the presentation', ['F2'], 'P10.7'),
+    // P10.9.1 · during a detour from a talk (the main window showing a jump link's place to the audience)
+    { id: 'present.back', title: 'Back to the presentation (from a detour)', group: 'Research', keys: ['Ctrl+Shift+F5', 'Backspace'], spec: 'P10.9.1', when: inDetour, run: backToTalk },
     deckCmd('tray', 'show / hide the tray (things gathered with Add to deck…)', ['Alt+T'], 'P10.8'),
     { ...deckCmd('versions', 'history: compare versions', ['Ctrl+Alt+H'], 'P10.5.14'), when: () => deckKeysOk() || deckHistOk() },
     { ...deckCmd('commit', 'history: commit (keep this version, with a message)', ['Ctrl+Shift+S'], 'P10.5.14'), when: () => deckKeysOk() || deckHistOk() },

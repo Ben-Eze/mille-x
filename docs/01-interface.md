@@ -988,7 +988,8 @@ P10
 │        A deck in the list previews as it presents: [Edit] [Present ▸] [● ● ▾ its projects: tick / untick, at
 │        least one]. A presentation goes to stage\.trash\ (Recently deleted lists it in every project)
 └─ P10.5 Deck editor (a Deck opens in it; the whole plan, with phases, is docs/06-slides.md; looks and keys after Figma)
-         row 1: [← Outputs] name · undo redo · [T text] [image] ········ [🕑 versions] [→ Talk] [Present ▸] [Export ▾]
+         row 1: [← Outputs] name (double-click or F2: rename, P10.7) · undo redo · [T text] [image] ········
+         [🕑 versions] [→ Talk] [▶ Present] [Practice] [▾] [Export ▾] (P10.9)
          row 2 (fixed height, so selecting never moves the slide): the selection's tools, then [Ask Claude about this…]
          slide thumbnails (click, drag to reorder, right-click: cut / copy / paste / duplicate / delete slide, ⚠ when a
          slide has a deleted figure) [+] │ the slide; under 640 px wide the strip hides and ‹ n / N › shows instead.
@@ -1041,6 +1042,13 @@ P10
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   ├─ P10.5.12 Builds   right-click ▸ Appears on click (Alt+Shift+N; several selected appear together): a number badge
+   │                    on its corner (1, 2, 3…, kept without gaps); ▸ Appears a click earlier / later; Appears on
+   │                    click n · remove. While presenting → fades them in, in order, before the next slide
+   ├─ P10.5.13 Links    jump links in text: the link box (Ctrl+Alt+K, as P5.9) suggests places as you type words in
+   │                    its address (↓ ↑ Enter): papers ("vlachas p7": at page 7), notes, tickets, events, this
+   │                    deck's slides; stored as cite:key#page=7 · note:… · ticket:… · event:… · #slide-5. On the
+   │                    slide: Ctrl+click (or right-click ▸ Go to …) goes there; while presenting: P10.9.1
    ├─ P10.5.17 Source   where an object came from, kept on it: a paper's page (or the region cut from it), a note,
    │                    a ticket, a file (live, frozen or copied in), a web address. Right-click ▸ Source: … (first
    │                    item) and ↗ in row 2: hover shows a preview (the page with the region outlined; the note's
@@ -1071,10 +1079,29 @@ P10
                            the object picked, else the slide; Remove / Bring back for added / deleted slides) ·
                            Restore A (Ctrl+Alt+Shift+Z; what it replaces is kept as Before restore) · Esc back
 ├─ P10.7 Shared   presentations live in stage\, not in a project: linked to the projects ticked (deck.json), listed
-│                 in Outputs from every project. Exports (PDF, web page, video, handout) go to the current project's
+│                 in Outputs from every project. Rename: ✎ on a row (hover), right-click ▸ Rename, or in the editor
+│                 double-click the name / F2 (the folder is renamed, its history and copies go with it). Exports (PDF, web page, video, handout) go to the current project's
 │                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into
 │                 stage\, linked to that project (a name taken gets -2; deleted ones go to stage\.trash\); what moved
 │                 where is in stage\.moved.json
+├─ P10.9 Present  [▶ Present] F5 (Shift+F5: from this slide) · [Practice] Ctrl+F5 · ▾: from this slide · slides only
+│                 (Ctrl+Alt+F5, no presenter view) · Presented. Two mille-X windows: the slides full screen on the
+│                 second display (else a window) and the presenter view on the laptop:
+│                 ┌ PRESENTING 12:04 10:31 3 / 12 [build 1/2] ⚠ 1 figure's file was deleted … ◎ ✎ ⌫ ■ □ ? End ┐
+│                 │ this slide (large; still to appear faint)       │ Next · 4 (or: appears on click 2 of 2)     │
+│                 │ ink drawn here shows on the projector           │ Notes                         A− A+        │
+│                 └ slide strip ─────────────────────────────────────────────────────────────────────────────┘
+│                 Keys: → Space PgDn next · ← PgUp back · 12 Enter · Home End · B / W black / white · L laser ·
+│                 D draw (X clears) · + − notes · ? keys · Esc end. Keys pressed on the audience window work too.
+│                 Elapsed: click pauses, double-click restarts. Pre-flight ⚠ (deleted live figures) never blocks
+├─ P10.9.1 Detour a jump link clicked (in the presenter view or on the projector) shows that place in mille-X on the
+│                 projector (the main window moves there; on one screen it comes to the front), with
+│                 [◀ Back to presentation · slide 7] at the top centre (drag it sideways) · Ctrl+Shift+F5 / ⌫;
+│                 the presenter view says "Detour: Reader · Vlachas 2020 p. 7" [Back]. Back: the window returns
+│                 where it was and the slides come back at the same slide
+├─ P10.9.2 Presented  Present (not Practice) keeps what was shown when it ends: .presented\<date_time>\ (live figures
+│                 frozen, the ink on its slides). ▾ › Presented: each one (when, minutes, slides reached): click to
+│                 view · ⤴ PDF · + New deck from this
 ├─ P10.8 Tray     things gathered for a deck, each with a note. Add to deck… (leader o a, or right-click) on: a
 │                 note's selection, table or picture; a picture or CSV in the notes list; a passage in the Reader
 │                 (and the selection bar's Deck button: a quote with its citation and page); a region of a page

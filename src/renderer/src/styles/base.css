@@ -584,6 +584,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .note-linkbox-row { display: flex; align-items: center; gap: 7px; padding-left: 5px; color: var(--text-2); }
 .note-linkbox-row .fld { flex: 1; min-width: 0; padding: 5px 8px; font-size: 12.5px; }
 .note-linkbox-t { width: 14px; text-align: center; font: 600 13px Georgia, serif; }
+.note-linkbox-places { border-top: 1px solid var(--line); padding-top: 4px; max-height: 260px; overflow: auto; }
+.note-linkbox-places .menu-item { display: flex; align-items: center; gap: 7px; padding: 5px 8px; font-size: 12.5px; }
+.note-linkbox-places .menu-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-linkbox-busy { display: inline-flex; animation: pulse-op 1s ease-in-out infinite alternate; }
 @keyframes pulse-op { from { opacity: 0.35; } to { opacity: 1; } }
 .note-ctx { min-width: 220px; padding: 5px; }

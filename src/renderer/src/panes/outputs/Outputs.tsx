@@ -11,6 +11,9 @@ import { Check, Menu } from '@/components/ui'
 import { DeckEditor } from './deck/DeckEditor'
 import { StageEditor } from './stage/StageEditor'
 import { IconText } from '@/components/icons'
+import { Icon } from '@/components/iconSet'
+import { openCtxMenu } from '@/components/ContextMenu'
+import { renameDeck } from '@/components/RenameItem'
 import type { OutputMeta, Project, TrashedOutput } from '@shared/types'
 import { projectColour } from '@shared/projectColours'
 
@@ -199,16 +202,30 @@ export function Outputs(): ReactNode {
           {shown.map((o, i) => (
             <div key={o.name} style={{ display: 'contents' }}>
             {(i === 0 || i === decks.length) && shown.length > 0 && <div className="grp" style={{ padding: '8px 12px 4px' }}>{i < decks.length ? 'Presentations' : 'Files'}</div>}
-            <div key={o.name} className="list-row" style={{ borderRadius: 0, borderBottom: '1px solid var(--line-soft)', padding: '10px 12px', ...(o.name === sel?.name ? { background: '#1E2630' } : {}) }} onClick={() => set(o.kind === 'Deck' ? { sel: o.name, deck: o.name } : { sel: o.name })} onDoubleClick={() => o.kind !== 'Deck' && api('outputs:open', o.name)}>
+            <div key={o.name} className="list-row" style={{ borderRadius: 0, borderBottom: '1px solid var(--line-soft)', padding: '10px 12px', ...(o.name === sel?.name ? { background: '#1E2630' } : {}) }} onClick={() => set(o.kind === 'Deck' ? { sel: o.name, deck: o.name } : { sel: o.name })} onDoubleClick={() => o.kind !== 'Deck' && api('outputs:open', o.name)}
+              onContextMenu={(e) => {
+                if (o.kind !== 'Deck') return
+                e.preventDefault()
+                const at = (e.currentTarget as HTMLElement).querySelector('.out-name')
+                openCtxMenu(e.clientX, e.clientY, [
+                  { icon: 'pencil', label: 'Rename', run: () => renameDeck(o.name, at) },
+                  { icon: 'bin', label: 'Delete', danger: true, run: () => void remove(o.name) }
+                ], 'P10.7')
+              }}>
               <span className="tag" style={{ color: KIND_COLOUR[o.kind] }}>{o.kind === 'Markdown' ? 'MD' : o.kind.toUpperCase().slice(0, 4)}</span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.name}</span>
+                <span className="out-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.name}</span>
                 <span className="muted row-flex" style={{ fontSize: 11, gap: 6 }}>
                   {o.kind === 'Deck' && <LinkMenu deck={o} projects={projects} small />}
                   {new Date(o.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {Math.max(1, Math.round(o.size / 1024))} KB
                 </span>
               </div>
               <span className="grow" />
+              {o.kind === 'Deck' && (
+                <button className="btn sm ghost row-del" title="Rename" data-spec-id="P10.7" onClick={(e) => { e.stopPropagation(); renameDeck(o.name, (e.currentTarget.parentElement as HTMLElement).querySelector('.out-name')) }}>
+                  <Icon name="pencil" size={12} />
+                </button>
+              )}
               <button className="btn sm ghost row-del" title="Delete (to Recently deleted, 30 days)" onClick={(e) => { e.stopPropagation(); void remove(o.name) }}>×</button>
             </div>
             </div>
