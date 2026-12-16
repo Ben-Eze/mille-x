@@ -84,7 +84,9 @@ export function setMd(el: HTMLElement, md: string): void {
   out.innerHTML = renderMd(md)
   const keepFit = el.querySelector<HTMLElement>(':scope > .mx-md')?.style.fontSize
   if (keepFit) out.style.fontSize = keepFit
-  el.replaceChildren(s, out)
+  // a shape's drawing (P10.5.7) stays behind its text
+  const svg = el.querySelector(':scope > svg.mx-shape')
+  el.replaceChildren(...(svg ? [svg] : []), s, out)
   stamp(el, md)
 }
 

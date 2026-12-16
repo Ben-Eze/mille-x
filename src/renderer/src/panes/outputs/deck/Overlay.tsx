@@ -1,10 +1,20 @@
 // P10.5.1 / P10.5.3 · drawn over the slide, outside its shadow root (so moving things never redraws the slide): the
 // selection (8 handles, the rotate handle, the size under it, as Figma), the outline of what's under the pointer, red
 // smart guides and measured equal gaps, the marquee, Alt's distances, the group being edited, and the ⚠ on live images
-// whose file was deleted (P10.5.10, the editor only).
+// whose file was deleted (P10.5.10, the editor only). A selected line or arrow shows its two ends instead of handles,
+// and while an end is dragged the anchors of the shape under it (P10.5.8); cropping an image shows the whole picture
+// faded round the crop, with the crop's own handles (P10.5.9).
 import type { PointerEvent as RPointerEvent, ReactNode } from 'react'
 import { Icon } from '@/components/iconSet'
 import { H, HANDLES, W, type Gap, type Guide, type Handle, type Rect } from './model'
+import type { Pt } from './shapes'
+
+export interface CropView {
+  /** the whole picture and the part kept, on the slide */
+  full: Rect
+  c: Rect
+  src: string
+}
 
 export interface OverlayBox {
   id: string
@@ -27,7 +37,7 @@ function GapMark({ g, scale }: { g: Gap; scale: number }): ReactNode {
 }
 
 export function Overlay({
-  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, onHandle, onRotate, onWarn
+  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, onHandle, onRotate, onWarn, ends, onEnd, anchors, hot, crop, onCrop
 }: {
   scale: number
   boxes: OverlayBox[]
@@ -45,10 +55,18 @@ export function Overlay({
   onHandle: (e: RPointerEvent, h: Handle) => void
   onRotate: (e: RPointerEvent) => void
   onWarn: (e: RPointerEvent, id: string) => void
+  /** a selected connector's two ends (then no box handles) */
+  ends: Pt[] | null
+  onEnd: (e: RPointerEvent, i: 0 | 1) => void
+  anchors: Pt[]
+  hot: Pt | null
+  crop: CropView | null
+  onCrop: (e: RPointerEvent, h: Handle | 'pan') => void
 }): ReactNode {
   const px = (r: Rect): React.CSSProperties => ({ left: r.l * scale, top: r.t * scale, width: r.w * scale, height: r.h * scale })
   const single = boxes.length === 1 && !bound ? boxes[0] : null
-  const frame = single ? { r: single.r, rot: single.rot } : bound ? { r: bound, rot: 0 } : null
+  const frame = crop || ends ? null : single ? { r: single.r, rot: single.rot } : bound ? { r: bound, rot: 0 } : null
+  const hole = crop ? `path(evenodd, 'M0 0H${crop.full.w * scale}V${crop.full.h * scale}H0Z M${(crop.c.l - crop.full.l) * scale} ${(crop.c.t - crop.full.t) * scale}h${crop.c.w * scale}v${crop.c.h * scale}h${-crop.c.w * scale}Z')` : undefined
   return (
     <div className="deck-overlay" style={{ width: W * scale, height: H * scale }} data-spec-id="P10.5.1">
       {scope && <div className="deck-scope" style={px(scope)} />}
@@ -72,6 +90,23 @@ export function Overlay({
       ))}
       {[...gaps, ...measures].map((g, i) => <GapMark key={`m${i}`} g={g} scale={scale} />)}
       {marquee && <div className="deck-marquee" style={px(marquee)} />}
+      {ends?.map((p, i) => (
+        <span key={`e${i}`} className="deck-end" style={{ left: p[0] * scale, top: p[1] * scale }} title="Drag onto a shape to stick it there (Ctrl: don’t stick)" onPointerDown={(e) => { e.stopPropagation(); onEnd(e, i as 0 | 1) }} />
+      ))}
+      {anchors.map((p, i) => (
+        <span key={`a${i}`} className={`deck-anchor${hot && Math.hypot(hot[0] - p[0], hot[1] - p[1]) < 0.5 ? ' hot' : ''}`} style={{ left: p[0] * scale, top: p[1] * scale }} />
+      ))}
+      {crop && (
+        <>
+          <img className="deck-crop-ghost" src={crop.src} alt="" style={{ ...px(crop.full), clipPath: hole }} onPointerDown={(e) => { e.stopPropagation(); onCrop(e, 'pan') }} draggable={false} />
+          <div className="deck-crop" style={px(crop.c)} onPointerDown={(e) => { e.stopPropagation(); onCrop(e, 'pan') }}>
+            {HANDLES.map((h) => (
+              <span key={h} className={`deck-h deck-ch ${h}`} onPointerDown={(e) => { e.stopPropagation(); onCrop(e, h) }} />
+            ))}
+            {label && <span className="deck-size">{label}</span>}
+          </div>
+        </>
+      )}
       {warns.map((w) => (
         <span
           key={w.id}

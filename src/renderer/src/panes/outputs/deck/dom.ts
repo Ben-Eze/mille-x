@@ -27,10 +27,30 @@ export function ensureIds(doc: Document): void {
   }
 }
 
-/** New ids for a copy (and everything grouped inside it). */
-export function freshIds(el: Element): void {
-  if (el.hasAttribute('data-id')) el.setAttribute('data-id', newId(el.tagName === 'SECTION' ? 's' : 'b'))
-  el.querySelectorAll('[data-id]').forEach((x) => x.setAttribute('data-id', newId('b')))
+/** New ids for a copy (and everything grouped inside it); old id → new. */
+export function freshIds(el: Element, map = new Map<string, string>()): Map<string, string> {
+  const swap = (x: Element, p: string): void => {
+    const n = newId(p)
+    map.set(x.getAttribute('data-id') ?? '', n)
+    x.setAttribute('data-id', n)
+  }
+  if (el.hasAttribute('data-id')) swap(el, el.tagName === 'SECTION' ? 's' : 'b')
+  el.querySelectorAll('[data-id]').forEach((x) => swap(x, 'b'))
+  return map
+}
+
+/** P10.5.8 · copies' connectors stick to the copies of what they stuck to; to anything else, they come loose. */
+export function remapConns(els: Element[], map: Map<string, string>): void {
+  for (const el of els)
+    for (const c of [el, ...el.querySelectorAll('.conn')])
+      for (const a of ['data-from', 'data-to']) {
+        const v = c.getAttribute(a)
+        if (!v) continue
+        const i = v.lastIndexOf(':')
+        const to = map.get(v.slice(0, i))
+        if (to) c.setAttribute(a, `${to}${v.slice(i)}`)
+        else c.removeAttribute(a)
+      }
 }
 
 /** Where a box is on the slide (or in its group), in slide px: from its style, else measured from what's drawn. */

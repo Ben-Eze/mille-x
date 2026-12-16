@@ -383,6 +383,22 @@ Easy wins may be pulled earlier (quick capture, download catch).
   (the Notes extensions, transparent, inheriting the box's font) over the box, `NoteMenus` for its right-click; it's
   the active notes view, so the `notes.*` commands act on it, and `control.ts` `deckMdEditing` lets the size keys work
   while typing. Format commands: `deck.bigger … deck.toMd` in `commands/defaults.ts`.
+- P10.5.7–9 shapes, lines, image tools: `deck/shapes.ts` (pure drawing and routing, `tests/shapes.unit.mts`). A shape
+  is a markdown box with `class="shape" data-shape="rect|round|ellipse|tri|callout"` and an inline
+  `<svg class="mx-shape">` drawn at the box's own px size (so corners, strokes and dashes never stretch) from the CSS
+  variables on the box (`--fill`, `--stroke`, `--sw`) and `data-dash`; `mdBox.setMd` keeps the svg behind the text. A
+  line is `<div class="box conn" data-p="x1,y1 x2,y2" data-from="<id>:<anchor>" data-to=… data-heads data-route>`:
+  `layoutConn()` puts stuck ends on their object's anchor (rotation included; groups add their offset), routes it
+  (straight, or an elbow leaving each end the way its anchor faces), sets the box to the bounds plus a pad and draws a
+  wide transparent `.mx-hit` path (the box itself has `pointer-events: none`, so clicks go to the line) and the heads
+  as polygons. The editor's `place()` / `turn()` redraw shapes and re-lay the lines stuck to what moved (and its
+  children) every frame; moving a line alone or deleting its object unsticks that end; copies (Ctrl+D, Alt-drag, paste,
+  duplicate slide) re-point their lines at the copies (`dom.ts` `freshIds` → map, `remapConns`). On load every shape is
+  redrawn and every line re-laid, written back only if that changed something (Claude edits the variables or boxes).
+  `<style id="mx-shape">` (SHAPE_CSS) goes in the head; `deck:guide` adds the shapes / crop parts to an older DECK.md.
+  Crop: `object-view-box: inset(t r b l)` on the img (Chromium: editor, Present, PDF; other browsers show it uncropped);
+  crop mode keeps the whole picture's rect and the kept part, the box becoming the kept part. Corners, border and
+  shadow are inline `border-radius` / `border` / `box-shadow` (so Copy formatting carries them).
 - P10.8 deck tray: `src/shared/tray.ts` (TrayItem / TrayDraft, labels, starting sizes; `tests/tray.unit.mts`),
   `src/main/deckTray.ts` (`stage\<deck>\tray.json` written atomically + `tray\` for copied files; `tray:decks`,
   `tray:add`, `tray:remove` / `tray:put` (undo), `tray:used`, `tray:clearUsed`, `tray:place` → an image (live ref or a

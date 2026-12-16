@@ -20,7 +20,7 @@ export interface TextLook {
   style: CSSProperties
 }
 
-export function TextEditor({ md, look, selectAll, onChange, onDone }: { md: string; look: TextLook; selectAll?: boolean; onChange: (md: string) => void; onDone: (focus: boolean) => void }): ReactNode {
+export function TextEditor({ md, look, selectAll, caret, onChange, onDone }: { md: string; look: TextLook; selectAll?: boolean; caret?: number; onChange: (md: string) => void; onDone: (focus: boolean) => void }): ReactNode {
   const box = useRef<HTMLDivElement>(null)
   const done = useRef(onDone)
   done.current = onDone
@@ -49,7 +49,7 @@ export function TextEditor({ md, look, selectAll, onChange, onDone }: { md: stri
   const ready = (v: EditorView | null): void => {
     if (!v) return
     v.focus()
-    v.dispatch({ selection: selectAll ? { anchor: 0, head: v.state.doc.length } : { anchor: v.state.doc.length } })
+    v.dispatch({ selection: selectAll ? { anchor: 0, head: v.state.doc.length } : { anchor: Math.min(caret ?? v.state.doc.length, v.state.doc.length) } })
   }
   return (
     <div
