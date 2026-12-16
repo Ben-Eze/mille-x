@@ -1048,6 +1048,31 @@ P10
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   ├─ P10.5.11 Slides   ▭ Layouts (Alt+Shift+P): this slide's layout or a new slide in one: Title · Title + content ·
+   │                    Two columns · Section · Picture + caption · Blank (+ References, P10.5.16). Placeholders are
+   │                    outlined while empty (editor only); a picture's place takes the image picked (double-click),
+   │                    dropped or pasted, fitted. Changing the layout moves only placeholders still where it put
+   │                    them; empty ones it has no room for go. Ctrl+M: a slide in this one's layout (after a title:
+   │                    title + content). 🎨 Theme (Alt+Shift+T): colours (6 palettes, accent), fonts (titles / text),
+   │                    footer (# number, 📅 the deck's date, text; not on title slides; hidden slides aren't
+   │                    numbered), logo in a corner. 👁 Hide slide (Ctrl+Alt+Shift+H): faint in the strip with 👁̸,
+   │                    skipped when presenting. Sections (Ctrl+Alt+Shift+N, or right-click a slide ▸ Start a section
+   │                    here): a named divider in the strip (double-click renames, right-click removes). ▦ Slide sorter
+   │                    (Ctrl+Alt+G): every slide in a grid under its sections; click / Shift / Ctrl select, drag
+   │                    moves, Delete, Ctrl+D, Ctrl+C / X / V, hide act on the selection; Enter or double-click opens
+   │                    one, Esc goes back. Speaker notes under the slide (Alt+Shift+Z opens and types there, again
+   │                    closes): the Notes editor, collapsible, its height dragged; the presenter view shows them.
+   │                    Outputs + New ▾ › New deck from “…” (and right-click a deck ▸ Next week's deck from this,
+   │                    leader o w): a copy of the last deck changed with its date moved on a week (name, title,
+   │                    footer, slides), the tray, history and feedback left behind
+   ├─ P10.5.15 Snapshot 📷 (Alt+Shift+I): tickets (in progress · starred · to do · done this week · high · all open),
+   │                    this week's calendar, coming up (deadlines), a note or one of its sections; into the slide's
+   │                    empty body, or (▭ beside it, Shift+click) on a new slide titled after it. Frozen: "as of
+   │                    16 Dec ↻" under it in the editor; ↻ (Ctrl+Alt+Shift+F) makes it again from the source, one
+   │                    undo step. A table / text box like any other (its keys link back)
+   ├─ P10.5.16 Refs     References slide (Ctrl+Alt+Shift+Y, or ▭ Layouts › 📖): the papers cited on the shown slides
+   │                    (citations, cite: links, reference cards), first cited first (IEEE) or alphabetical, in the
+   │                    Bibliography pane's style (BibTeX there: APA). Again: refreshes it
    ├─ P10.5.12 Builds   right-click ▸ Appears on click (Alt+Shift+N; several selected appear together): a number badge
    │                    on its corner (1, 2, 3…, kept without gaps); ▸ Appears a click earlier / later; Appears on
    │                    click n · remove. While presenting → fades them in, in order, before the next slide

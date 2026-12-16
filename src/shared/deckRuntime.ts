@@ -12,11 +12,16 @@ export const DECK_RUNTIME = `(function () {
   if (!slides.length) return;
   var AUD = /[?&]mode=audience\\b/.test(location.search);
   var W = 1920, H = 1080, i = 0, step = 0, overview = false, jump = '';
+  // P10.5.11: hidden slides are skipped (and not numbered); the footer shows data-n
+  var num = 0;
+  slides.forEach(function (s) { if (s.hasAttribute('data-hidden')) s.removeAttribute('data-n'); else s.setAttribute('data-n', ++num); });
+  function shownFrom(j, d) { while (j >= 0 && j < slides.length && slides[j].hasAttribute('data-hidden')) j += d; return j >= 0 && j < slides.length ? j : -1; }
   var css = document.createElement('style');
   css.textContent = 'html,body{margin:0;height:100%;background:#111;overflow:hidden}' +
     'section.slide aside.notes{display:none}' +
     'body.mx-present section.slide{position:absolute;left:50%;top:50%;transform-origin:0 0;box-shadow:0 0 40px rgba(0,0,0,.5);display:none}' +
     'body.mx-present section.slide.mx-on{display:block}' +
+    'body.mx-overview section.slide[data-hidden]{opacity:.35}' +
     'body.mx-overview{overflow:auto}body.mx-overview section.slide{display:block;position:relative;left:auto;top:auto;margin:20px;cursor:pointer;float:left;transform-origin:0 0}' +
     'section.slide [data-build]{transition:opacity .35s}section.slide .mx-later{opacity:0!important}' +
     '.mx-count{position:fixed;right:16px;bottom:12px;font:13px system-ui;color:#888;opacity:.0;transition:opacity .4s;z-index:9}' +
@@ -25,7 +30,7 @@ export const DECK_RUNTIME = `(function () {
     '.mx-laser{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:radial-gradient(circle,#fff 0 18%,#ff2a2a 30%,rgba(255,30,30,.35) 60%,transparent 70%);box-shadow:0 0 22px 6px rgba(255,40,40,.55);z-index:58;pointer-events:none;display:none}' +
     'svg.mx-ink{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:999;overflow:visible}' +
     'body.mx-audience,body.mx-audience *{cursor:none}body.mx-audience.mx-moved,body.mx-audience.mx-moved *{cursor:default}body.mx-audience.mx-moved a,body.mx-audience.mx-moved [data-go]{cursor:pointer}' +
-    '@media print{html,body{background:none;overflow:visible;height:auto}section.slide{display:block!important;position:relative!important;left:0!important;top:0!important;transform:none!important;box-shadow:none!important;page-break-after:always}section.slide .mx-later{opacity:1!important}.mx-count,.mx-veil,.mx-laser{display:none!important}@page{size:1920px 1080px;margin:0}}';
+    '@media print{html,body{background:none;overflow:visible;height:auto}section.slide{display:block!important;position:relative!important;left:0!important;top:0!important;transform:none!important;box-shadow:none!important;page-break-after:always}section.slide .mx-later{opacity:1!important}section.slide[data-hidden]{display:none!important}.mx-count,.mx-veil,.mx-laser{display:none!important}@page{size:1920px 1080px;margin:0}}';
   document.head.appendChild(css);
   document.body.classList.add('mx-present');
   if (AUD) document.body.classList.add('mx-audience');
@@ -72,8 +77,8 @@ export const DECK_RUNTIME = `(function () {
     count.textContent = (i + 1) + ' / ' + slides.length;
     if (!AUD && history.replaceState) history.replaceState(null, '', '#' + (i + 1));
   }
-  function next() { if (step < buildsOf(slides[i])) { step++; showBuilds(); } else if (i < slides.length - 1) go(i + 1, 0); }
-  function prev() { if (step > 0) { step--; showBuilds(); } else if (i > 0) go(i - 1, buildsOf(slides[i - 1])); }
+  function next() { if (step < buildsOf(slides[i])) { step++; showBuilds(); } else { var j = shownFrom(i + 1, 1); if (j >= 0) go(j, 0); } }
+  function prev() { if (step > 0) { step--; showBuilds(); } else { var j = shownFrom(i - 1, -1); if (j >= 0) go(j, buildsOf(slides[j])); } }
   function setOverview(on) {
     overview = on;
     document.body.classList.toggle('mx-overview', on);
@@ -111,8 +116,8 @@ export const DECK_RUNTIME = `(function () {
     jump = '';
     if (key === 'ArrowRight' || key === 'PageDown' || key === ' ') next();
     else if (key === 'ArrowLeft' || key === 'PageUp' || key === 'Backspace') prev();
-    else if (key === 'Home') go(0);
-    else if (key === 'End') go(slides.length - 1);
+    else if (key === 'Home') go(Math.max(0, shownFrom(0, 1)));
+    else if (key === 'End') go(Math.max(0, shownFrom(slides.length - 1, -1)));
     else if (key === 'b' || key === 'B' || key === '.') setVeil(veil.className.indexOf('black') > 0 ? '' : 'black');
     else if (key === 'w' || key === 'W') setVeil(veil.className.indexOf('white') > 0 ? '' : 'white');
     else if (key === 'f' || key === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
@@ -163,7 +168,7 @@ export const DECK_RUNTIME = `(function () {
     });
   }, 2500);
   fit();
-  go(Math.max(0, (slideNo(location.hash) || 1) - 1));
+  go(location.hash ? Math.max(0, (slideNo(location.hash) || 1) - 1) : Math.max(0, shownFrom(0, 1)));
 })();`
 
 /** The deck's runtime replaced by this version of it (served and exported decks always get the newest). */
@@ -179,14 +184,21 @@ export function buildSteps(slideHtml: string): number {
   return m
 }
 
-/** P10.9 · where → or ← goes from (slide i, step), given each slide's build steps; null at either end. */
-export function stepFrom(steps: number[], i: number, step: number, dir: 1 | -1): { i: number; step: number } | null {
+/** P10.9 · where → or ← goes from (slide i, step), given each slide's build steps; null at either end. Hidden
+ *  slides (P10.5.11) are skipped. */
+export function stepFrom(steps: number[], i: number, step: number, dir: 1 | -1, hidden: boolean[] = []): { i: number; step: number } | null {
+  const skip = (j: number): number => {
+    while (j >= 0 && j < steps.length && hidden[j]) j += dir
+    return j
+  }
   if (dir > 0) {
     if (step < (steps[i] ?? 0)) return { i, step: step + 1 }
-    return i < steps.length - 1 ? { i: i + 1, step: 0 } : null
+    const j = skip(i + 1)
+    return j < steps.length ? { i: j, step: 0 } : null
   }
   if (step > 0) return { i, step: step - 1 }
-  return i > 0 ? { i: i - 1, step: steps[i - 1] ?? 0 } : null
+  const j = skip(i - 1)
+  return j >= 0 ? { i: j, step: steps[j] ?? 0 } : null
 }
 
 /** P10.9.2 · The deck's index.html with each slide's ink drawn on it (an svg inside the slide's section). */

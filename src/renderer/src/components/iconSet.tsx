@@ -210,6 +210,11 @@ const SMALL = {
   sigma: '<path d="M17.5 5.5h-11l6 6.5-6 6.5h11"/>',
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 4 5.5 4 8.5s-4 4-4 8.5M16 3.5c0 4.5-4 5.5-4 8.5s4 4 4 8.5"/>',
   bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  // P10.5.11 / P10.5.15: theme, snapshot, speaker notes, section
+  palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.2-1.5-1.2-2.6 0-.9.7-1.5 1.6-1.5h2.3a4 4 0 0 0 4-4C20.5 6.9 16.7 3.5 12 3.5z"/><circle class="f" cx="7.8" cy="11" r="1.2"/><circle class="f" cx="10.5" cy="7.3" r="1.2"/><circle class="f" cx="15" cy="7.6" r="1.2"/>',
+  snap: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2L9.3 5h5.4l1.6 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.2"/>',
+  spknotes: '<rect x="3.5" y="3.5" width="17" height="10" rx="1.5"/><path d="M4 17h16M4 20.5h10"/>',
+  section: '<path d="M3.5 7h4M16.5 7h4M3.5 17h17"/><path class="f" d="M9 5h6v4H9z"/><path d="M3.5 12h17" opacity=".5"/>',
 } satisfies Record<string, string>
 
 export type IconName = keyof typeof SMALL

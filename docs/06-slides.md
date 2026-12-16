@@ -106,7 +106,7 @@ P10.5   Deck editor (exists)
 ├─ P10.5.13 Jump links    links to places in mille-X (and to other slides)
 ├─ P10.5.14 History       versions (autosaves, commits with a message) compared A → B per deck and per slide
 ├─ P10.5.15 Snapshots     tickets / calendar / note section blocks, frozen when inserted, ↻ Refresh from source
-├─ P10.5.16 References    a references slide made from the papers cited in the deck (bib.ts / citeproc)
+├─ P10.5.16 References    a references slide made from the papers cited in the deck (the Bibliography pane's style)
 ├─ P10.5.17 Sources       where each object came from (paper page / region, note, ticket, file, web), previewed
 │                         on hover and gone back to in one click
 ├─ P10.5.18 Cards         tickets, notes, references, events and clips dragged in show as cards that link back
@@ -293,7 +293,7 @@ bar that re-renders from the source (one undo step). Insert from + Insert ▾ (T
 calendar · Upcoming deadlines · A note / section) or from the tray. Don't build automatic updating for these.
 
 **References slide:** + Slide ▾ › References: the papers cited on the slides (chips, reference cards), formatted with
-the project's citation style (`src/main/bib.ts`). It's a snapshot too, with ↻ Refresh.
+the project's citation style (the Bibliography pane's `format`). It's a snapshot too, with ↻ Refresh.
 
 ### P10.9 · Present and Practice, inside mille-X
 
@@ -442,9 +442,9 @@ Check these in every phase:
 5. **`feat/p10-present`** (done): P10.9 (Present / Practice in mille-X windows, presenter view, pre-flight, presented
    copies), P10.5.13 + P10.9.1 (jump links, detours with Back to presentation), P10.5.12 (builds).
 6. **`feat/p10-feedback`**: P10.10 on the laptop.
-7. **`feat/p10-weekly`**: P10.5.11 (layouts, theme, footer, hide, sections, sorter), P10.5.15 (snapshots),
-   P10.5.16 (references slide), "New deck from last" (+ New ▾ › New deck from… the most recent deck: copies it,
-   date moved on, tray empty).
+7. **`feat/p10-weekly`** (done): P10.5.11 (layouts, theme, footer, hide, sections, sorter, speaker notes), P10.5.15
+   (snapshots), P10.5.16 (references slide), "New deck from last" (+ New ▾ › New deck from… the most recent deck:
+   copies it, date moved on, tray empty).
 8. Later: see § Future work (iPad remote and Pencil feedback, SSH links, .pptx).
 
 For each phase: update `docs/01-interface.md` (P10) and `docs/02-features-and-integrations.md`; add unit tests for the
@@ -461,6 +461,10 @@ commits (spec IDs in messages) and `node scripts/notify.mjs` when a phase is rea
 | O1 | Where does a tray item's note go when used? | Appended to that slide's speaker notes |
 | O2 | Practice feedback | Saved as "Practice feedback · …" only if something was written |
 | O3 | Detour on one screen | Hide the audience window, bring mille-X to the front as it was, pill on top (built) |
+| O4 | Footer numbers with hidden slides | Hidden slides aren't numbered: the audience sees 1, 2, 3… (the strip keeps every slide's place) |
+| O5 | "Date moved on" | The next meeting on the same weekday, on or after today (15 Dec → 22 Dec; weeks missed are skipped); the deck's date is the footer's, else one in its title or name, else when it was saved |
+| O6 | Snapshot "Tickets matching a filter" | Six sets to pick from (in progress · starred · to do · done this week · high priority · all open) rather than a typed filter |
+| O7 | References order | IEEE: first cited first; other styles: alphabetical |
 
 ## Future work (not in the phases above)
 

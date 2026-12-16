@@ -134,7 +134,8 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       setCss(deckCss(doc, r.base))
       setSlides(
         slidesOf(doc).map((s) => {
-          const notes = s.querySelector(`:scope > ${NOTES_SEL}`)?.innerHTML ?? ''
+          // (markdown notes keep their source in a script: only what it renders to is shown)
+          const notes = (s.querySelector(`:scope > ${NOTES_SEL}`)?.innerHTML ?? '').replace(/<script\b[\s\S]*?<\/script>/gi, '')
           s.querySelector(`:scope > ${NOTES_SEL}`)?.remove()
           const html = displayHtml(s, r.base, r.origin, live)
           const title = (s.querySelector('.mx-md, .text:not([data-md])')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
@@ -162,7 +163,15 @@ export function Presenter({ name, from, practice }: { name: string; from: number
   }, [at, veil, laser, tool, ink, drawing, slides])
 
   const go = useCallback((i: number, step = 0) => setAt({ i: Math.max(0, Math.min(slides.length - 1, i)), step }), [slides.length])
-  const move = useCallback((dir: 1 | -1) => setAt((a) => stepFrom(steps, a.i, a.step, dir) ?? a), [steps])
+  const hidden = useMemo(() => slides.map((s) => s.hidden), [slides])
+  // from the beginning: the first slide that isn't hidden (P10.5.11; from a hidden slide on purpose: that one)
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !slides.length) return
+    started.current = true
+    if (from <= 1 && hidden[0]) setAt({ i: Math.max(0, hidden.indexOf(false)), step: 0 })
+  }, [slides, hidden, from])
+  const move = useCallback((dir: 1 | -1) => setAt((a) => stepFrom(steps, a.i, a.step, dir, hidden) ?? a), [steps, hidden])
   const end = (): void => {
     // what was just written in the feedback box goes first
     if (fbT.current) clearTimeout(fbT.current)
@@ -195,8 +204,11 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       if (c === 'ArrowRight' || c === 'ArrowDown' || c === 'PageDown' || c === ' ' || c === 'Enter' || c === 'n') move(1)
       else if (c === 'ArrowLeft' || c === 'ArrowUp' || c === 'PageUp' || c === 'p') move(-1)
       else if (c === 'Backspace') (detour ? back() : move(-1))
-      else if (c === 'Home') go(0)
-      else if (c === 'End') go(slides.length - 1, steps[slides.length - 1] ?? 0)
+      else if (c === 'Home') go(Math.max(0, hidden.indexOf(false)))
+      else if (c === 'End') {
+        const j = Math.max(0, hidden.lastIndexOf(false))
+        go(j, steps[j] ?? 0)
+      }
       else if (c === 'b' || c === 'B' || c === '.') setVeil((v) => (v === 'black' ? null : 'black'))
       else if (c === 'w' || c === 'W') setVeil((v) => (v === 'white' ? null : 'white'))
       else if (c === 'l' || c === 'L') setTool((t) => (t === 'laser' ? null : 'laser'))
@@ -213,7 +225,7 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       } else return false
       return true
     },
-    [jump, move, go, detour, slides.length, steps, cur, tool, veil, help]
+    [jump, move, go, detour, slides.length, steps, hidden, cur, tool, veil, help]
   )
 
   useEffect(() => {
@@ -287,7 +299,7 @@ export function Presenter({ name, from, practice }: { name: string; from: number
     if (cur && ink[cur.id] && !ink[cur.id].length) void api('present:ink', cur.id, '')
   }, [ink])
 
-  const nextAt = stepFrom(steps, at.i, at.step, 1)
+  const nextAt = stepFrom(steps, at.i, at.step, 1, hidden)
   const next = nextAt ? slides[nextAt.i] : undefined
   const elapsed = paused ? paused.total : now - (info?.started ?? now) - offset
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

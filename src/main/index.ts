@@ -405,6 +405,14 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
     console.log(`deck: feedback note ${fb.note} · section ${fbText.includes('## Slide 2 · Two')} · thumbnail ${fs.existsSync(pth.join(fbDir, 'slide-2.png'))} · ink ${fs.existsSync(pth.join(fbDir, 'ink-2.svg'))} · listed ${D2.deckFeedback(name).length === 1}`)
     D2.deleteNote(fb.project, fb.note)
     fs.rmSync(fbDir, { recursive: true, force: true })
+    // P10.5.11 · next week's deck: the footer's date and a date on a slide moved on, no tray, history or feedback
+    const idx = K.indexOf(name)
+    fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('</head>', '<style id="mx-foot" data-show="date" data-date="2026-12-15">section.slide::before { content: "15 Dec 2026"; }</style>\n</head>').replace('First point', 'Meeting 15 Dec'))
+    const next = K.copyForNextWeek(name, new Date(2026, 11, 16))
+    const nx = fs.readFileSync(K.indexOf(next), 'utf8')
+    const extra = ['.history', '.presented', 'tray.json'].filter((f) => fs.existsSync(pth.join(K.deckDir(next), f)))
+    console.log(`deck: next week ${next} · footer ${nx.includes('data-date="2026-12-22"') && nx.includes('"22 Dec 2026"')} · slide ${nx.includes('Meeting 22 Dec')} · fresh ${extra.length === 0}`)
+    fs.rmSync(K.deckDir(next), { recursive: true, force: true })
     fs.rmSync(K.deckDir(name), { recursive: true, force: true })
   }
   {

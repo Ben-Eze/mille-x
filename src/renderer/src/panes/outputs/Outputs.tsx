@@ -13,6 +13,7 @@ import { StageEditor } from './stage/StageEditor'
 import { IconText } from '@/components/icons'
 import { Icon } from '@/components/iconSet'
 import { openCtxMenu } from '@/components/ContextMenu'
+import { newDeckFromLast } from '@/state/tray'
 import { renameDeck } from '@/components/RenameItem'
 import type { OutputMeta, Project, TrashedOutput } from '@shared/types'
 import { projectColour } from '@shared/projectColours'
@@ -97,6 +98,8 @@ export function Outputs(): ReactNode {
     }
   }
   const openDeck = outputs.find((o) => o.name === st.deck && o.kind === 'Deck')
+  // P10.5.11 · the deck "New deck from last" copies: the one changed last
+  const lastDeck = outputs.filter((o) => o.kind === 'Deck' && o.name.endsWith('.deck')).sort((a, b) => b.updated.localeCompare(a.updated))[0]
 
   // Recently deleted (30 days), as in Notes.
   const [trash, setTrash] = useState<TrashedOutput[]>([])
@@ -148,6 +151,12 @@ export function Outputs(): ReactNode {
                 <LibraryMenu onLoad={(ids, label) => { close(); void loadFromLibrary(ids, label) }} />
                 <div className="grp">Slides</div>
                 <div className="menu-item" onClick={() => { close(); void newDeck() }}>New slide deck (classic)</div>
+                {lastDeck && (
+                  <div className="menu-item" data-spec-id="P10.5.11" title="A copy of the last deck you changed: its date moved on a week, the tray empty" onClick={() => { close(); void newDeckFromLast(lastDeck.name) }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>New deck from “{lastDeck.name.replace(/\.deck$/, '')}”</span>
+                    <span className="muted" style={{ marginLeft: 'auto', fontSize: 11, flexShrink: 0 }}>next week</span>
+                  </div>
+                )}
                 <div className="menu-item" onClick={() => { close(); void importPptx() }}>Import PowerPoint (.pptx)…</div>
                 <div className="grp">Slide deck from a thread</div>
                 {threads.map((t) => (
@@ -209,6 +218,7 @@ export function Outputs(): ReactNode {
                 const at = (e.currentTarget as HTMLElement).querySelector('.out-name')
                 openCtxMenu(e.clientX, e.clientY, [
                   { icon: 'pencil', label: 'Rename', run: () => renameDeck(o.name, at) },
+                  ...(o.kind === 'Deck' && o.name.endsWith('.deck') ? [{ icon: 'calendar' as const, label: 'Next week’s deck from this', run: () => void newDeckFromLast(o.name) }] : []),
                   { icon: 'bin', label: 'Delete', danger: true, run: () => void remove(o.name) }
                 ], 'P10.7')
               }}>

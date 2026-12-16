@@ -16,6 +16,12 @@ assert.deepEqual(stepFrom(steps, 2, 1, 1), null)
 assert.deepEqual(stepFrom(steps, 2, 0, -1), { i: 1, step: 2 })
 assert.deepEqual(stepFrom(steps, 1, 1, -1), { i: 1, step: 0 })
 assert.deepEqual(stepFrom(steps, 0, 0, -1), null)
+// P10.5.11: hidden slides are skipped both ways (and a hidden last slide ends the talk one sooner)
+const hid = [false, true, false]
+assert.deepEqual(stepFrom(steps, 0, 0, 1, hid), { i: 2, step: 0 })
+assert.deepEqual(stepFrom(steps, 2, 0, -1, hid), { i: 0, step: 0 })
+assert.deepEqual(stepFrom([0, 0, 0], 0, 0, 1, [false, false, true]), { i: 1, step: 0 })
+assert.deepEqual(stepFrom([0, 0, 0], 1, 0, 1, [false, false, true]), null)
 
 // --- the deck's runtime is replaced by the newest one; a page without one is left alone
 const old = '<body><section class="slide"></section>\n<script id="mx-runtime">\n(function(){ old })()\n</script>\n</body>'

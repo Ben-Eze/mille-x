@@ -8,7 +8,7 @@ import { quoteMarkdown } from '@shared/quote'
 import type { TrayDraft } from '@shared/tray'
 import { STATUS_LABEL, type Ticket } from '@shared/tickets'
 import type { NoteMeta } from '@shared/types'
-import { itemById } from './data'
+import { api, itemById } from './data'
 import { openItem } from './open'
 import { sourceOf } from './clips'
 import { useStore } from './store'
@@ -180,3 +180,17 @@ registerTrayTarget(() => {
   const t = ticketByKey((useStore.getState().panes as Record<string, { sel?: string } | undefined>)[id]?.sel)
   return t ? { draft: ticketDraft(t) } : null
 })
+
+/** P10.5.11 · next week's deck: a copy of the last one changed (or of `from`), its date moved on a week, the tray
+ *  empty; opened in Outputs. */
+export async function newDeckFromLast(from?: string): Promise<void> {
+  const S = useStore.getState()
+  try {
+    const n = await api<string>('deck:fromLast', from)
+    S.openPane('outputs')
+    S.setPane('outputs', { sel: n, deck: n })
+    S.toast(`Next week's deck · ${n.replace(/\.deck$/, '')}`, 'ok')
+  } catch (e) {
+    S.toast(`Couldn't copy it: ${(e as Error).message}`, 'warn')
+  }
+}

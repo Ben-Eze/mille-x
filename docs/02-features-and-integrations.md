@@ -398,6 +398,19 @@ Easy wins may be pulled earlier (quick capture, download catch).
   presenter view sends it as it changes); `present.ts` `writeFeedback` (thumbnails from an offscreen window driven by
   `mxDeck.apply`, the note via `createNote`, `addDeckFeedback` in deck.json, `present:feedbackNote` opens it beside),
   `deck:feedback` lists them for the bar (`FeedbackLink`, `deck.feedback` Ctrl+Alt+F).
+- P10.5.11 slides: the pure parts in `src/shared/deckWeekly.ts` (`slotsOf` / `relayoutPlan` for layouts, `footCss` /
+  `readFoot` / `footAttrs`, `slideNumbers`, `setThemeVars`, `nextWeekly` / `shiftDates` / `dayIn`; `tests/weekly.unit.mts`);
+  the document side in `deck/weekly.ts` (`applyLayout`, `numberSlides` writes `data-n`, `setFoot` keeps
+  `<style id="mx-foot" data-show data-date data-text data-logo data-corner>` and its CSS, `themeSet`, speaker notes
+  `notesMdOf` / `setNotesMd` as a markdown `aside.notes`). Parts: `Sorter.tsx`, `SpeakerNotes.tsx`, `ThemeMenu.tsx`,
+  `weeklyParts.tsx` (`LayoutGlyph`, `SnapMenu`). Hidden slides: `data-hidden`, skipped by the runtime and by `stepFrom`
+  (presenter view); sections: `data-section`. `deckCss` resolves relative `url()`s (the logo) against the deck.
+  Next week's deck: `decks.ts` `copyForNextWeek` (`deck:fromLast`, `deck:last`; `state/tray.ts` `newDeckFromLast`):
+  index.html (dates shifted except `data-snap-at`), assets, DECK.md, tray\ if a slide uses it, the projects; selftest
+  line "deck: next week …".
+- P10.5.15–16 snapshots and references: `deck/snapshots.ts` `snapMd(data-snap)` (tickets from `state/tickets`, the week
+  and deadlines from `calEntries`, a note's section via `notes:read` + `sectionMd`, refs from `deckCitedKeys` +
+  `Bibliography.format` in the Bibliography pane's style); the box keeps `data-snap` / `data-snap-at` (DECK.md says so).
 - P10.5.18 cards: `deck/slideCards.tsx` (`slideCardHTML` for a card line's key, `droppedMd` / `clipMd` for what's
   dropped, `CARD_CSS` written to the deck as `<style id="mx-cards">` once it has one, kept up to date). `Markdown.tsx`
   `withPlainChips(cite, f, card)` takes the slide's card renderer; on a slide an event link alone on its line is a card
