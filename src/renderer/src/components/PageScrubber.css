@@ -3,6 +3,9 @@
 .pscrub.laptop { right: 12px; width: 22px; }
 .pscrub.shown { opacity: 1; }
 .pscrub:not(.shown) .pscrub-thumb { pointer-events: none; }
+/* iPad: the track lets touches through to the page; only the shown handle takes them (wide enough for a finger) */
+.pscrub.ipad { pointer-events: none; }
+.pscrub.ipad.shown .pscrub-thumb { pointer-events: auto; right: 0; width: 30px; justify-content: flex-end; padding-right: 6px; box-sizing: border-box; touch-action: none; }
 .pscrub-line { position: absolute; top: 0; bottom: 0; right: 9px; width: 2px; border-radius: 1px; background: var(--hover-veil); }
 .pscrub.laptop .pscrub-line { right: 6px; }
 .pscrub-thumb { position: absolute; right: 3px; width: 14px; display: flex; justify-content: center; cursor: grab; }

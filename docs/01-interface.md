@@ -574,7 +574,8 @@ match is off screen. Esc closes it and clears the marks.
 **P4.2 page scrubber:** a handle on the right edge of the pages (also on the iPad, D1.3) shows while you scroll and
 when the mouse is at the edge. Drag it to run through the whole paper: a bubble beside it shows `p. 42 / 81` and the
 chapter you're in. Chapters are marked on the track (sections fainter); let go near a mark and it settles on that
-chapter's heading. A click on the track goes there.
+chapter's heading. Only the handle can be taken, and only while it shows: a click or touch on the track does
+nothing (a hand resting on the iPad's edge must not move the paper).
 
 **P4.7 spring:** B (or the spring button) plants a spring where you are reading: a dashed line across the page with a
 spring tag in the margin, and the button shows its page. Scroll or search anywhere; while the spring is off screen a
@@ -908,6 +909,8 @@ Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian 
   above, `Ctrl+Alt+Shift+J` back onto its own line. All of it is one Undo.
   The picture's markdown is never shown in the editor: the cursor steps over a picture, and Backspace / Delete next to
   one removes it whole (Undo brings it back). The markdown is still in the `.md` file.
+  A picture keeps its shape before it has loaded (each picture's size is read once, a note's all when it opens), so
+  scrolling through a note of figures never jumps when one comes into view.
 - **P5.6 LaTeX macros:** Settings › Windows › Notes (or Notes ⋯ › LaTeX macros…, leader `n m`). Each macro is a name and what it
   expands to, with `#1`, `#2` … for arguments: `\vec` → `\mathbf{#1}` makes `$\vec{u}$` show as a bold u. **Global**
   macros are in `macros.json` in the research root (every project, every computer); **project** ones in
