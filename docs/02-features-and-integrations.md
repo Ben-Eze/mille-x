@@ -399,6 +399,37 @@ Easy wins may be pulled earlier (quick capture, download catch).
   naming the file, bounded, nearest first). Right-click previews are generic: `CtxItem.preview` in
   `components/ContextMenu.tsx`. Line ends pinned anywhere: `shapes.ts` `EndAt` = anchor | [fx, fy], `endPt` / `pinOf`
   / `fmtEnd`; the editor's `attachAt` snaps within `SNAP_PX` of an anchor only.
+- P10.9 Present / Practice (`src/main/present.ts`; replaces `shell.openExternal`): `deck:present(name, {from,
+  practice, audienceOnly})` opens the audience window (the deck from the local server with `?mode=audience`, full
+  screen on a second display) and the presenter view (the renderer with `?presenter=<deck>&from=n[&practice=1]`;
+  `main.tsx` renders only `deck/present/Presenter.tsx` there). The presenter view is in charge: `present:apply
+  {i, step, veil, laser, ink}` → main → `window.mxDeck.apply()` in the audience page (re-applied after a reload).
+  Keys on the audience window: `before-input-event` → `present:key`; the runtime also reports keys and clicks as console
+  lines `mx:{…}` (`console-message`) → `present:audience`. Ink is svg paths in slide px per slide id (`present:ink`,
+  kept in main). The runtime (`shared/deckRuntime.ts`, `<script id="mx-runtime">`) is swapped for the newest by
+  `withRuntime()` whenever a deck is served or exported, so old decks get new features; it does builds
+  (`data-build="n"`, `.mx-later` fades), `#slide-n` links, B / W, and in audience mode `mxDeck`. Pre-flight:
+  `preflight(name)` lists live images whose file is gone (shown as their last good copy). A save during the talk
+  (`deckEvents` 'saved') reloads the audience page and the presenter's slides. `endShow()` (Esc, End, a window closed):
+  back from a detour, then (Present only) `savePresented`: `.presented\<YYYY-MM-DD_HHmm>\` = `index.html` (live
+  images frozen into its `assets\` by `freezeLive`, the ink as `<svg class="mx-ink">` in each slide, `withInk`) +
+  `presented.json` {at, ended, minutes, reached, slides}. IPC `deck:presented`, `deck:presentedView`,
+  `deck:presentedPdf` (`exportPdf(name, dir)`), `deck:presentedNew` (a copy as a new deck, ink removed). Copies and
+  exports leave out `.history` and `.presented` (`notCopied`). Unit tests: `tests/present.unit.mts`; `--selftest`
+  presents a sample deck, inks it, ends, checks the copy, and that practice keeps nothing.
+- P10.9.1 detours: `present:detour(href, label)`: main remembers the main window's bounds, hides the audience window,
+  moves the main window onto its display (two screens) and sends `present:go` (the main window's `state/places.ts`
+  `openPlace`) and `present:state` (the `shell/TalkPill.tsx` pill; command `present.back` Ctrl+Shift+F5 / Backspace,
+  `when: inDetour`). `present:back` restores both.
+- P10.5.13 jump links: `state/places.ts` (`placeKind`, `placeLabel`, `openPlace`, `findPlaces` for the link box in
+  `NoteMenus.tsx`, with the open deck's slides via `setSlidePlaces`). Rendered slide text keeps each link's target as
+  `data-go` (`Markdown.tsx` `withPlainChips` → `goLinks`: links, citations `cite:key#page=n`, `[[notes]]` →
+  `note:Title`, tickets, events). Notes' Ctrl+click uses `openPlace` too, so `note:` links work there.
+- P10.5.12 builds: `data-build` on objects; the editor's `toggleBuild` / `shiftBuild` renumber without gaps; badges in
+  `Overlay.tsx` (`builds`). `buildSteps` / `stepFrom` (shared) give the step order for the presenter view.
+- P10.7 rename: `deck:rename(name, title)` renames the folder (closing its watcher first; retries while OneDrive holds
+  it) and the `<title>`; `deck:write` never recreates a folder that's gone. The editor writes unsaved edits first
+  (`control.ts` `deckFlush`); `components/RenameItem.tsx` `renameDeck` shows the box.
 - P10.5.7–9 shapes, lines, image tools: `deck/shapes.ts` (pure drawing and routing, `tests/shapes.unit.mts`). A shape
   is a markdown box with `class="shape" data-shape="rect|round|ellipse|tri|callout"` and an inline
   `<svg class="mx-shape">` drawn at the box's own px size (so corners, strokes and dashes never stretch) from the CSS

@@ -158,3 +158,13 @@
 .src-made:hover { border-color: var(--accent); }
 .src-made code { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .src-btn { display: inline-flex; }
+
+/* P10.9 · Present / Practice / ▾ and the presented copies */
+.deck-present { display: inline-flex; gap: 2px; align-items: center; }
+.deck-present .btn.pri { display: inline-flex; gap: 5px; align-items: center; }
+.deck-presented { display: flex; align-items: center; gap: 8px; }
+.deck-presented .grow { flex: 1; }
+.deck-presented .btn { padding: 2px 5px; }
+.menu-note { padding: 6px 10px 8px; font-size: 12px; }
+/* P10.5.12 · the order something appears on click, on its top-left corner */
+.deck-build { position: absolute; transform: translate(-115%, -115%); min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #8fb6ff; color: #0b1020; font: 700 11px/18px var(--font); text-align: center; pointer-events: none; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }

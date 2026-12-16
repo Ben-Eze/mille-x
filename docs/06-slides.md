@@ -275,7 +275,8 @@ As PowerPoint/Keynote/Figma users expect:
 
 ### P10.5.13 · Jump links
 
-Any text can link (Ctrl+K, as P5.9) to a place in mille-X as well as a URL. Picker: papers (+ page), notes (+ heading),
+Any text can link (the link box, Ctrl+Alt+K, as P5.9: Ctrl+K stays the palette; type words in its address and it
+suggests places) to a place in mille-X as well as a URL. Picker: papers (+ page), notes (+ heading),
 tickets, calendar events, files in Notes, another slide of this deck. Stored as normal links with mille-X schemes,
 reusing what notes already understand: `cite:key#page=7`, `ticket:MX-12`, `[[Note title]]` → `note:…`, `event:…`,
 `#slide-5`. In the editor: Ctrl+click goes there (as in notes). While presenting: see P10.9.1.
@@ -307,8 +308,10 @@ the north star; replace it with mille-X windows, reusing Stage's (`present()` in
   + Enter go to, B black, W white, L laser, D ink (draw on the slide, mirrored to the audience), X clear ink, Esc end.
 - **Present only:** when the talk ends (Esc, or closing the windows), save **P10.9.2 Presented**: a frozen copy in
   `stage\<name>.deck\.presented\2026-12-15_1002\` (index.html + every live image frozen + the ink drawn, as a layer
-  per slide). The editor's ⋯ › Presented lists them: view, export PDF, **New deck from this**. A practice run saves
-  nothing (feedback: see P10.10).
+  per slide). The editor's Present ▾ › Presented lists them: view, export PDF, **New deck from this** (built: next to
+  the ways to present, rather than a separate ⋯). A practice run saves nothing (feedback: see P10.10).
+- Built (phase 5): the presenter view is a mille-X window (React), so P10.10's feedback box can use the Notes editor;
+  keys pressed on the audience window drive it; a save during the talk shows at once on both screens.
 
 ### P10.9.1 · Detours (Back to presentation)
 
@@ -407,7 +410,7 @@ Check these in every phase:
 3. **`feat/p10-deck-text`**: P10.5.5–6 (Notes editor in text boxes, format bar, maths, picture → LaTeX, chips;
    on-disk format; DECK.md updated).
 4. **`feat/p10-deck-shapes`**: P10.5.7–9 (shapes, connectors, image tools, GIF/SVG).
-5. **`feat/p10-present`**: P10.9 (Present / Practice in mille-X windows, presenter view, pre-flight, presented
+5. **`feat/p10-present`** (done): P10.9 (Present / Practice in mille-X windows, presenter view, pre-flight, presented
    copies), P10.5.13 + P10.9.1 (jump links, detours with Back to presentation), P10.5.12 (builds).
 6. **`feat/p10-feedback`**: P10.10 on the laptop.
 7. **`feat/p10-weekly`**: P10.5.11 (layouts, theme, footer, hide, sections, sorter), P10.5.15 (snapshots),
@@ -428,7 +431,7 @@ commits (spec IDs in messages) and `node scripts/notify.mjs` when a phase is rea
 | --- | --- | --- |
 | O1 | Where does a tray item's note go when used? | Appended to that slide's speaker notes |
 | O2 | Practice feedback | Saved as "Practice feedback · …" only if something was written |
-| O3 | Detour on one screen | Hide the audience window, show mille-X maximised, pill on top |
+| O3 | Detour on one screen | Hide the audience window, bring mille-X to the front as it was, pill on top (built) |
 
 ## Future work (not in the phases above)
 

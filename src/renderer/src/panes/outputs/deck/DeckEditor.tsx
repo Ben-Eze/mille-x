@@ -26,9 +26,12 @@ import { Overlay, type CropView, type OverlayBox } from './Overlay'
 import { DeckHistory } from './history/DeckHistory'
 import { goToSource, sourceOf, srcAttrs, type From } from './sources'
 import { SourceButton, SourcePreview } from './SourcePreview'
+import { PresentButtons } from './present/PresentMenu'
+import { renameDeck } from '@/components/RenameItem'
+import { openPlace, placeLabel, setSlidePlaces, slideOfHref } from '@/state/places'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
-import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
+import { deckClip, deckCtl, deckFlush, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
 import { TextEditor, type TextLook } from './TextEditor'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
@@ -1745,6 +1748,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const el = hit(e.clientX, e.clientY)
     const id = el?.getAttribute('data-id') ?? null
     if (editing && id === editing) return // the caret moves inside the text
+    // P10.5.13: Ctrl+click on a link goes there (as in notes)
+    const href = (e.ctrlKey || e.metaKey) && !editing ? linkAt(e.clientX, e.clientY) : null
+    if (href) {
+      e.preventDefault()
+      return followLink(href)
+    }
     if (editing) commitText()
     wrap.current?.focus()
     if (!el || !id) {
@@ -1855,6 +1864,79 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     return k ? keyLabel(k) : undefined
   }
   const item = (a: DeckAction, icon: IconName, label: string, danger = false): CtxItem => ({ icon, label, run: () => run(a), hint: hintOf(a), danger })
+
+  // ---------------------------------------------------------------- P10.9 present · P10.5.12 builds · P10.5.13 links
+  /** Present or practise what's on disk: unsaved edits are written first. */
+  const presentNow = async (o: { from: number; practice?: boolean; audienceOnly?: boolean }): Promise<void> => {
+    if (saveT.current) {
+      clearTimeout(saveT.current)
+      saveT.current = null
+      await write()
+    }
+    await api('deck:present', name, o)
+  }
+  const buildNo = (el: Element): number => Number(el.getAttribute('data-build') ?? 0)
+  /** Builds on the slide numbered 1, 2, 3… again (no gaps), in their order. */
+  const renumberBuilds = (s: Element): void => {
+    const ns = [...new Set([...s.querySelectorAll('[data-build]')].map(buildNo))].sort((a, b) => a - b)
+    s.querySelectorAll('[data-build]').forEach((el) => el.setAttribute('data-build', String(ns.indexOf(buildNo(el)) + 1)))
+  }
+  /** Appears on click: the selection gets the next number on the slide (together), or loses it. */
+  const toggleBuild = (els = selEls()): void => {
+    if (!els.length || !slide) return toast('Select what should appear on click', 'info')
+    checkpoint()
+    const on = !els.every((el) => el.hasAttribute('data-build'))
+    const n = Math.max(0, ...[...slide.querySelectorAll('[data-build]')].filter((x) => !els.includes(x as HTMLElement)).map(buildNo)) + 1
+    for (const el of els) on ? el.setAttribute('data-build', String(n)) : el.removeAttribute('data-build')
+    renumberBuilds(slide)
+    changed()
+    if (on) toast(`Appears on click ${n} · fades in on → while presenting`, 'info')
+  }
+  /** Move the selection's build one click earlier or later (swapping with what's there). */
+  const shiftBuild = (els: HTMLElement[], d: 1 | -1): void => {
+    if (!slide || !els.length) return
+    checkpoint()
+    const from = buildNo(els[0])
+    const to = from + d
+    if (to < 1) return
+    for (const el of slide.querySelectorAll<HTMLElement>(`[data-build="${to}"]`)) if (!els.includes(el)) el.setAttribute('data-build', String(from))
+    for (const el of els) el.setAttribute('data-build', String(to))
+    renumberBuilds(slide)
+    changed()
+  }
+  /** A jump link on a slide (Ctrl+click in the editor): another slide here, or the place in mille-X. */
+  const followLink = (href: string): void => {
+    const n = slideOfHref(href)
+    if (n) return goSlide(n - 1)
+    openPlace(href)
+  }
+  // a rename (P10.7) writes what isn't saved yet first
+  useEffect(() => {
+    const f = async (): Promise<void> => {
+      if (!saveT.current) return
+      clearTimeout(saveT.current)
+      saveT.current = null
+      await write()
+    }
+    deckFlush.set(name, f)
+    return () => void (deckFlush.get(name) === f && deckFlush.delete(name))
+  }, [name])
+  // the link box (Ctrl+Alt+K in a text box) offers this deck's slides
+  useEffect(() => {
+    setSlidePlaces(() =>
+      doc.current
+        ? slidesOf(doc.current).map((s, i) => ({ n: i + 1, title: (s.querySelector('.mx-md, .text:not([data-md])')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) }))
+        : []
+    )
+    return () => setSlidePlaces(null)
+  }, [])
+  const linkAt = (x: number, y: number): string | null => {
+    for (const e of mainRoot.current?.elementsFromPoint(x, y) ?? []) {
+      const a = (e as HTMLElement).closest?.('[data-go],a[href]')
+      if (a) return a.getAttribute('data-go') ?? a.getAttribute('href')
+    }
+    return null
+  }
   const onContextMenu = (e: React.MouseEvent): void => {
     e.preventDefault()
     const el = hit(e.clientX, e.clientY)
@@ -1874,6 +1956,15 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         const img = el.tagName === 'IMG' ? ((drawnOf(id) as HTMLImageElement | null)?.currentSrc ?? undefined) : undefined
         items.unshift({ icon: 'source', label: `Source: ${src.label.length > 34 ? `${src.label.slice(0, 33)}…` : src.label}`, run: () => void goToSource(src), hint: hintOf('source'), preview: () => <SourcePreview s={src} img={img} /> })
       }
+      // P10.5.12 · appears on click, and its place in the order
+      const bEls = selRef.current.includes(id) ? selEls() : [el]
+      const bn = bEls.every((x) => x.hasAttribute('data-build')) ? buildNo(bEls[0]) : 0
+      items.push({ icon: 'play', label: bn ? `Appears on click ${bn} · remove` : 'Appears on click', run: () => toggleBuild(bEls), hint: hintOf('build') })
+      if (bn > 1) items.push({ icon: 'up', label: 'Appears a click earlier', run: () => shiftBuild(bEls, -1) })
+      if (bn && slide && bn < Math.max(...[...slide.querySelectorAll('[data-build]')].map(buildNo))) items.push({ icon: 'down', label: 'Appears a click later', run: () => shiftBuild(bEls, 1) })
+      // P10.5.13 · a jump link under the pointer
+      const href = linkAt(e.clientX, e.clientY)
+      if (href) items.unshift({ icon: 'link', label: `Go to ${placeLabel(href)}`, run: () => followLink(href), hint: 'Ctrl+click' })
       items.push(item('front', 'front', 'Bring to front'), item('back', 'backward', 'Send to back'), item('lock', 'lock', 'Lock'), item('copyStyle', 'copy', 'Copy formatting'))
       if (deckStyleClip) items.push(item('pasteStyle', 'clipboard', 'Paste formatting'))
       items.push(item('delete', 'bin', 'Delete', true))
@@ -1971,8 +2062,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'dupSlide': return dupSlide()
       case 'nextSlide': return goSlide(cur + 1)
       case 'prevSlide': return goSlide(cur - 1)
-      case 'present': return void api('deck:present', name, 1)
-      case 'presentHere': return void api('deck:present', name, cur + 1)
+      case 'present': return void presentNow({ from: 1 })
+      case 'presentHere': return void presentNow({ from: cur + 1 })
+      case 'practice': return void presentNow({ from: 1, practice: true })
+      case 'presentAudience': return void presentNow({ from: cur + 1, audienceOnly: true })
+      case 'build': return toggleBuild()
+      case 'rename': return renameDeck(name, rootEl.current?.querySelector('.deck-name'))
       case 'tray':
         return toggleTray()
       case 'bigger': return stepSize(true)
@@ -2160,17 +2255,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const measures = alt && selVis && hoverBox && !boxes.some((b) => b.id === hoverBox.id) && !drag ? measure(selVis, rotatedBounds(hoverBox.r, hoverBox.rot)) : []
   const sizeLabel = drag?.label ?? (selVis && !drag ? `${Math.round(selVis.w)} × ${Math.round(selVis.h)}` : null)
   const scopeRect = scope && elOf(scope) ? onSlide({ ...rectIn(elOf(scope)!), l: 0, t: 0 }) : null
+  /** Where an object is on the slide (inside a group: plus where the group is). */
+  const elOnSlide = (el: HTMLElement): Rect => {
+    let r = rectIn(el)
+    for (let p = el.parentElement; p && p !== slide; p = p.parentElement) {
+      const pr = rectIn(p)
+      r = { ...r, l: r.l + pr.l, t: r.t + pr.t }
+    }
+    return r
+  }
   const warns = slide
-    ? [...slide.querySelectorAll<HTMLElement>('img[data-live]')].filter(missing).map((img) => {
-        let r = rectIn(img)
-        // inside a group: add where the group is
-        for (let p = img.parentElement; p && p !== slide; p = p.parentElement) {
-          const pr = rectIn(p)
-          r = { ...r, l: r.l + pr.l, t: r.t + pr.t }
-        }
-        return { id: img.getAttribute('data-id') ?? '', r, ref: img.getAttribute('data-live') ?? '' }
-      })
+    ? [...slide.querySelectorAll<HTMLElement>('img[data-live]')].filter(missing).map((img) => ({ id: img.getAttribute('data-id') ?? '', r: elOnSlide(img), ref: img.getAttribute('data-live') ?? '' }))
     : []
+  const builds = slide ? [...slide.querySelectorAll<HTMLElement>('[data-build]')].map((el) => ({ id: el.getAttribute('data-id') ?? '', r: elOnSlide(el), n: buildNo(el) })) : []
   // P10.5.5 · the box being typed in: where the editor goes, and how its text looks there (the box's own font, size,
   // colour, alignment and padding, at the stage's scale; the deck's colours for what the editor draws in them)
   const mdLook = ((): TextLook | null => {
@@ -2255,7 +2352,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     <div className={`deck${narrow ? ' narrow' : ''}${trayOpen && !narrow ? ' tray-open' : ''}`} data-spec-id="P10.5" onKeyDown={onKeyDown} ref={rootEl}>
       <div className="deck-bar">
         <button className="btn ghost sm" onClick={onClose} title="Back to the Outputs list"><IconText icon="back" label="Outputs" size={14} /></button>
-        <strong className="deck-name">{name.replace(/\.deck$/, '')}</strong>
+        <strong className="deck-name" data-spec-id="P10.7" title={`Double-click to rename${hintOf('rename') ? `  (${hintOf('rename')})` : ''}`} onDoubleClick={(e) => renameDeck(name, e.currentTarget)}>{name.replace(/\.deck$/, '')}</strong>
         {narrow && (
           <span className="row-flex" style={{ gap: 2 }}>
             {tb('prevSlide', 'back', 'Previous slide')}
@@ -2306,7 +2403,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         >
           → Talk
         </button>
-        <button className="btn pri sm" onClick={() => run('presentHere')} title={`Present from this slide (${hintOf('presentHere') ?? 'Shift+F5'}) · F full screen, O overview`}>Present ▸</button>
+        <PresentButtons name={name} run={run} hintOf={hintOf} narrow={narrow} />
         <Menu align="right" width={260} trigger={(o) => <button className="btn sm" title="Export" onClick={o}><IconText icon="export" label="Export" size={13} /> ▾</button>}>
           {(close) => (
             <>
@@ -2588,6 +2685,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               badge={isImg && !(first && missing(first)) ? { text: isLive ? '↻ LIVE' : '❄ FROZEN', live: isLive } : null}
               scope={scopeRect}
               warns={editing ? [] : warns}
+              builds={editing || versions ? [] : builds}
               onHandle={startResize}
               onRotate={startRotate}
               ends={ends}

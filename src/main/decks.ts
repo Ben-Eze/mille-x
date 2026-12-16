@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { copyFileSync, cpSync, createWriteStream, existsSync, type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { copyFile, readdir, readFile, rename, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { BrowserWindow, app, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
 import * as D from './data'
@@ -16,7 +17,7 @@ import { broadcast } from './ipc-data'
 import { readZip } from './zip'
 import { log } from './logger'
 import { readConfig } from './config'
-import { DECK_RUNTIME } from '@shared/deckRuntime'
+import { DECK_RUNTIME, withRuntime } from '@shared/deckRuntime'
 import { stageAsset } from './stageAssets'
 import type { Item } from '@shared/types'
 
@@ -97,6 +98,10 @@ A few conventions keep it editable in mille-X (please keep them):
   with \`data-source-label\` (shown to the user) and, for a region cut from a page, \`data-source-region="x,y,w,h"\`
   (fractions of the page). A live image's \`data-live\` is its source already. Keep these when you change an object;
   add them when you put something on a slide that came from somewhere.
+- Builds: \`data-build="1"\`, \`"2"\`… on an object makes it appear on click while presenting, in that order (several
+  with the same number appear together).
+- Links to places in mille-X (followed while presenting): a link's \`href\` / \`data-go\` can be
+  \`cite:<key>#page=7\`, \`note:<note name>\`, \`ticket:<key>\`, \`event:<id>\` or \`#slide-5\`.
 - Theme variables are in \`<style id="theme">\` (\`:root\`).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
@@ -117,6 +122,8 @@ export const linkTo = (projects?: string[] | null): string[] => (projects?.lengt
 export const indexOf = (name: string): string => join(deckDir(name), 'index.html')
 /** What mille-X last wrote, so the watcher can ignore its own saves (and notice Claude's). */
 export const lastWritten = new Map<string, string>()
+/** 'saved' (name): a deck's index.html was written, here or outside (a running talk shows the change). */
+export const deckEvents = new EventEmitter()
 
 function newDeckFolder(title: string, slides: string[], projects?: string[] | null, theme?: string): string {
   const name = D.freeDeckName(`${slugify(title)}.deck`)
@@ -125,6 +132,14 @@ function newDeckFolder(title: string, slides: string[], projects?: string[] | nu
   writeFileSync(join(deckDir(name), 'DECK.md'), DECK_MD)
   writeAtomic(indexOf(name), deckHtml(title, slides, theme))
   return name
+}
+
+/** --selftest: a small deck with a build and a jump link (P10.9, P10.5.12–13). */
+export function sampleDeck(): string {
+  return newDeckFolder('Selftest deck', [
+    titleSlide('Selftest deck', 'made by --selftest'),
+    slide([textBox('<p>First point</p>', 120, 200, 1200, 120), textBox('<p>Appears on click</p>', 120, 400, 1200, 120).replace('<div class="box text"', '<div data-build="1" class="box text"'), textBox('<p><a data-go="#slide-1" href="#slide-1">back to the start</a></p>', 120, 700, 1200, 100)])
+  ])
 }
 
 export function writeAtomic(p: string, s: string): void {
@@ -535,7 +550,7 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
   const st = statSync(file)
   if (dp && basename(file) === 'index.html' && req.method !== 'HEAD') {
     res.writeHead(200, { 'content-type': MIME['.html'], 'last-modified': st.mtime.toUTCString(), 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
-    return void res.end(withGood(readFileSync(file, 'utf8')))
+    return void res.end(withRuntime(withGood(readFileSync(file, 'utf8'))))
   }
   res.writeHead(200, {
     'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
@@ -573,9 +588,8 @@ export const deckUrl = (name: string): string => `${origin}/d/${encodeURICompone
 // ------------------------------------------------------------------------------------------------ export
 
 /** Every image the deck uses, inlined as data: URIs (live images as they are now): one file that works anywhere. */
-export function selfContained(name: string): string {
-  const dir = deckDir(name)
-  const html = withGood(readFileSync(indexOf(name), 'utf8'))
+export function selfContained(name: string, dir = deckDir(name)): string {
+  const html = withRuntime(withGood(readFileSync(join(dir, 'index.html'), 'utf8')))
   const toData = (src: string): string | null => {
     let file: string | null = null
     if (src.startsWith('/@live/')) {
@@ -603,7 +617,7 @@ export function ensureGuide(name: string): void {
   const guide = join(deckDir(name), 'DECK.md')
   let was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
   if (!was) return writeAtomic(guide, DECK_MD)
-  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images'], ['data-source', 'Where things came from']]
+  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images'], ['data-source', 'Where things came from'], ['data-build', 'Builds'], ['data-go', 'Links to places']]
   let changed = false
   for (const [marker, start] of parts) {
     const part = DECK_MD.split('\n- ').find((p) => p.startsWith(start))
@@ -638,14 +652,14 @@ function katexInline(dir: string): string | null {
   })
 }
 
-/** A copy of the deck folder where live images are frozen into assets\ (the link kept as data-origin). */
-function exportFolder(name: string, dest: string): string {
-  const out = join(dest, basename(name))
-  cpSync(deckDir(name), out, { recursive: true })
-  let html = withGood(readFileSync(join(out, 'index.html'), 'utf8'))
-  html = html.replace(/<img\b[^>]*\bdata-live="([^"]+)"[^>]*>/g, (tag, ref: string) => {
+/** The deck's own folders that a copy of it leaves out: its history and its presented copies. */
+export const notCopied = (src: string): boolean => !/[\\/]\.(history|presented)([\\/]|$)/.test(src)
+
+/** Live images frozen: each file copied into out\assets\ and linked there (the link kept as data-origin). */
+export function freezeLive(html: string, out: string): string {
+  return withGood(html).replace(/<img\b[^>]*\bdata-live="([^"]+)"[^>]*>/g, (tag, ref: string) => {
     const file = liveFile(ref)
-    if (!file || !existsSync(file)) return tag
+    if (!file || !existsSync(file)) return tag.replace(/\bdata-live="/, 'data-origin="')
     const dir = join(out, 'assets')
     mkdirSync(dir, { recursive: true })
     let f = basename(file)
@@ -653,19 +667,26 @@ function exportFolder(name: string, dest: string): string {
     copyFileSync(file, join(dir, f))
     return tag.replace(/\bsrc="[^"]*"/, `src="assets/${f}"`).replace(/\bdata-live="/, 'data-origin="')
   })
-  writeFileSync(join(out, 'index.html'), html)
+}
+
+/** A copy of the deck folder where live images are frozen into assets\ (the link kept as data-origin). */
+function exportFolder(name: string, dest: string): string {
+  const out = join(dest, basename(name))
+  cpSync(deckDir(name), out, { recursive: true, filter: notCopied })
+  writeFileSync(join(out, 'index.html'), withRuntime(freezeLive(readFileSync(join(out, 'index.html'), 'utf8'), out)))
   return out
 }
 
-async function exportPdf(name: string): Promise<string> {
-  const html = join(outDir(), `${basename(name, '.deck')} (print).html`)
-  writeFileSync(html, selfContained(name))
+/** A PDF of the deck (or of a presented copy, `dir`), one slide a page, in the current project's outputs\. */
+export async function exportPdf(name: string, dir = deckDir(name), as = basename(name, '.deck')): Promise<string> {
+  const html = join(outDir(), `${as} (print).html`)
+  writeFileSync(html, selfContained(name, dir))
   const w = new BrowserWindow({ show: false, width: 1920, height: 1080, webPreferences: { sandbox: true } })
   try {
     await w.loadFile(html)
     await new Promise((r) => setTimeout(r, 600))
     const pdf = await w.webContents.printToPDF({ printBackground: true, pageSize: { width: 20, height: 11.25 }, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
-    const out = join(outDir(), `${basename(name, '.deck')}.pdf`)
+    const out = join(outDir(), `${as}.pdf`)
     writeFileSync(out, pdf)
     return out
   } finally {
@@ -827,10 +848,12 @@ export function registerDecks(): void {
   })
   ipcMain.handle('deck:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
     // P10.5.14: before a restore, what it replaces is kept; otherwise a version a day at most (and one on close)
+    if (!existsSync(deckDir(name))) return // renamed or deleted meanwhile: never bring the old folder back
     if (o?.snapshot) snapshot(name)
     lastWritten.set(name, html)
     writeAtomic(indexOf(name), html)
     if (!o?.snapshot) autosave(name, 'day')
+    deckEvents.emit('saved', name)
   })
   // P10.5.14: a change made outside while edits here weren't saved yet: theirs is kept as a version, ours is written
   ipcMain.handle('deck:keepOutside', (_e, name: string) => {
@@ -911,10 +934,6 @@ export function registerDecks(): void {
     await ensureServer()
     return deckUrl(name)
   })
-  ipcMain.handle('deck:present', async (_e, name: string, slideNo?: number) => {
-    await ensureServer()
-    await shell.openExternal(`${deckUrl(name)}${slideNo ? `#${slideNo}` : ''}`)
-  })
   ipcMain.handle('deck:exportHtml', (_e, name: string) => {
     const out = join(outDir(), `${basename(name, '.deck')}.html`)
     writeFileSync(out, selfContained(name))
@@ -965,10 +984,44 @@ export function registerDecks(): void {
   // P10.5.14: the editor closed (after its last write): an autosave if it changed; and when mille-X quits with it open
   ipcMain.handle('deck:closed', (_e, name: string) => {
     if (openDeck === name) openDeck = null
+    if (!existsSync(indexOf(name))) return
     autosave(name, 'close')
   })
   app.on('will-quit', () => {
     if (openDeck) autosave(openDeck, 'close')
+  })
+  // Rename a presentation: its folder (history, tray, presented copies go with it) and its <title>
+  ipcMain.handle('deck:rename', async (_e, name: string, title: string) => {
+    const clean = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80)
+    if (!clean) throw new Error('A presentation needs a name')
+    const to = `${clean}.deck`
+    if (to === basename(name)) return name
+    if (existsSync(deckDir(to)) && to.toLowerCase() !== basename(name).toLowerCase()) throw new Error(`There's already a presentation called “${clean}”`)
+    // the folder can't be renamed while it's watched (or while OneDrive holds it for a moment)
+    if (watcher && basename(watcher.name) === basename(name)) {
+      watcher.w.close()
+      watcher = null
+    }
+    for (let i = 0; ; i++) {
+      try {
+        renameSync(deckDir(name), deckDir(to))
+        break
+      } catch (e) {
+        if (i >= 5) throw new Error(`Couldn't rename it: ${(e as Error).message}`)
+        await new Promise((r) => setTimeout(r, 200))
+      }
+    }
+    if (openDeck === name) openDeck = to
+    try {
+      const html = readFileSync(indexOf(to), 'utf8').replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(clean)}</title>`)
+      writeAtomic(indexOf(to), html)
+      lastWritten.set(to, html)
+    } catch {
+      /* a Stage talk or no index yet: the folder's name is enough */
+    }
+    log('info', 'P10.7', `renamed ${name} → ${to}`)
+    broadcast()
+    return to
   })
   ipcMain.handle('deck:watch', (_e, name: string | null) => {
     if (name) openDeck = name
@@ -985,6 +1038,7 @@ export function registerDecks(): void {
           if (now === lastWritten.get(name)) return
           lastWritten.set(name, now)
           for (const win of BrowserWindow.getAllWindows()) win.webContents.send('deck:changed', name)
+          deckEvents.emit('saved', name)
         } catch {
           /* mid-write */
         }

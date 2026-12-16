@@ -60,16 +60,31 @@ let cardRenderer: CardRenderer | null = null
 export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f)
 /** P10.5.5 · render without the desktop's smart chips and cards (a slide's text: plain HTML that works anywhere); a
  *  citation shows as `cite` writes it. */
+/** P10.5.13: every link keeps where it goes as data-go (cite:key#page=7, note:…, ticket:…, event:…, #slide-5, a URL),
+ *  which the presenter follows (a jump link). */
 export function withPlainChips<T>(cite: (key: string, page?: number) => string, f: () => T): T {
-  const was = [chipRenderer, cardRenderer] as const
-  chipRenderer = (kind, key, page, k) => (kind === 'cite' ? <span key={k} className="md-cite" data-cite={key}>{cite(key, page)}</span> : null)
+  const was = [chipRenderer, cardRenderer, goLinks] as const
+  chipRenderer = (kind, key, page, k, day, label) =>
+    kind === 'cite' ? (
+      <span key={k} className="md-cite" data-cite={key} data-go={`cite:${key}${page ? `#page=${page}` : ''}`}>{cite(key, page)}</span>
+    ) : kind === 'ticket' ? (
+      <span key={k} className="md-link" data-go={`ticket:${key}`}>{label ?? key}</span>
+    ) : (
+      <span key={k} className="md-link" data-go={`event:${key}${day ? `#${day}` : ''}`}>{label ?? 'Event'}</span>
+    )
   cardRenderer = null
+  goLinks = true
   try {
     return f()
   } finally {
-    ;[chipRenderer, cardRenderer] = was
+    ;[chipRenderer, cardRenderer, goLinks] = was
   }
 }
+let goLinks = false
+/** A link in a slide's text: a plain <a> that keeps its target. */
+const goLink = (url: string, text: ReactNode, k: string): ReactNode => (
+  <a key={k} className={parseRefUrl(url) ? 'md-reflink' : 'md-link'} href={url} data-go={url}>{text}</a>
+)
 // P5.14: and a link to a note ([[Title]]) on a line of its own, its note's card
 // a ticket's link ([MX-12](ticket:MX-12)) or a note's ([[Title]]) on a line of its own: the card's key
 // a ticket's link, a note's [[link]] or a reference, [@key] (P5.18), on a line of its own: its card
@@ -135,7 +150,7 @@ function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): R
     else if (t.startsWith('[@')) {
       const cm = /^\[@([^,\]\s]+)(?:,\s*(?:p\.|pp\.|page)\s*(\d+))?/i.exec(t)!
       out.push(chipRenderer?.('cite', cm[1], cm[2] ? Number(cm[2]) : undefined, k, quote) ?? <span key={k} className="md-cite" onClick={() => h.onCite?.(cm[1])}>@{cm[1]}{cm[2] ? `, p. ${cm[2]}` : ''}</span>)
-    } else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
+    } else if (t.startsWith('[[')) out.push(<span key={k} className="md-wikilink" data-go={goLinks ? `note:${t.slice(2, -2)}` : undefined} onClick={() => h.onLink?.(t.slice(2, -2))}>{t.slice(2, -2)}</span>)
     else if (t.startsWith('[')) {
       const mm = t.match(/\[([^\]]+)\]\(([^)]+)\)/)!
       const url = mm[2].replace(/^<|>$/g, '')
@@ -149,14 +164,15 @@ function inline(text: string, h: MdHandlers, keyBase: string, quote?: string): R
       if (tabRef) out.push(<TableRefLink key={k} text={mm[1]} url={url} r={tabRef} here={h.tables} />)
       else if (ev) out.push(chipRenderer?.('event', ev[1], undefined, k, ev[2], mm[1]) ?? <span key={k}>{mm[1]}</span>)
       // P5.12: a ticket's link: its chip
-      else if (tk) out.push(chipRenderer?.('ticket', tk, undefined, k) ?? <span key={k}>{mm[1]}</span>)
+      else if (tk) out.push(chipRenderer?.('ticket', tk, undefined, k, undefined, goLinks ? mm[1] : undefined) ?? <span key={k}>{mm[1]}</span>)
+      else if (goLinks) out.push(goLink(url, mm[1], k))
       else if (ref) out.push(<a key={k} className="md-reflink" data-spec-id="P5.13" href="#" title={`@${ref.key}${ref.page ? `, p. ${ref.page}` : ''} · click to open at the passage`} onClick={(e) => { e.preventDefault(); opener?.('cite', ref.key, ref.page, mm[1]) }}>{mm[1]}</a>)
       // a link to a ticket's file (Copy › Markdown link) opens the ticket on the board
       else if (ticket && opener) out.push(<a key={k} className="md-link" href="#" title={`${ticket} · open on the board`} onClick={(e) => { e.preventDefault(); opener?.('ticket', ticket) }}>{mm[1]}</a>)
       // Web links open in mille-X (hover for the default browser); file links open with their app, as before.
       else out.push(isWebUrl(url) ? webLink(url, mm[1], k) : <a key={k} className="md-link" onClick={(e) => { e.preventDefault(); window.millex?.invoke('shell:openExternal', url) }} href={url}>{mm[1]}</a>)
-    } else if (t.startsWith('<')) out.push(webLink(t.slice(1, -1), t.slice(1, -1), k))
-    else if (t.startsWith('http')) out.push(webLink(t, t, k))
+    } else if (t.startsWith('<')) out.push(goLinks ? goLink(t.slice(1, -1), t.slice(1, -1), k) : webLink(t.slice(1, -1), t.slice(1, -1), k))
+    else if (t.startsWith('http')) out.push(goLinks ? goLink(t, t, k) : webLink(t, t, k))
     else if (t.startsWith('@') && chipRenderer) out.push(chipRenderer('cite', t.slice(1), undefined, k) ?? t)
     else if (t.startsWith('@')) {
       const key = t.slice(1)

@@ -6,9 +6,10 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { api, itemById } from '@/state/data'
 import { useStore } from '@/state/store'
+import { deckFlush } from '@/panes/outputs/deck/control'
 
 type Box = { x: number; y: number; w: number; h: number }
-export const useRename = create<{ at: { id: string; box: Box } | null }>(() => ({ at: null }))
+export const useRename = create<{ at: { id: string; box: Box; deck?: string } | null }>(() => ({ at: null }))
 
 /** Rename an item, the box over `over` (the title's element or rect), else near the top of the window. */
 export function renameItem(id: string, over?: Element | DOMRect | null): void {
@@ -17,10 +18,30 @@ export function renameItem(id: string, over?: Element | DOMRect | null): void {
   useRename.setState({ at: { id, box } })
 }
 
+/** P10.7 · rename a presentation (its folder stage\<name>.deck): the box over its name, or near the top. */
+export function renameDeck(name: string, over?: Element | DOMRect | null): void {
+  renameItem('', over)
+  useRename.setState((s) => ({ at: s.at && { ...s.at, deck: name } }))
+}
+
+async function saveDeckName(name: string, title: string): Promise<void> {
+  const s = useStore.getState()
+  try {
+    await deckFlush.get(name)?.()
+    const to = await api<string>('deck:rename', name, title)
+    if (to === name) return
+    const o = useStore.getState().panes.outputs
+    s.setPane('outputs', { sel: o.sel === name ? to : o.sel, deck: o.deck === name ? to : o.deck })
+    s.toast(`Renamed · ${to.replace(/\.deck$/, '')}`, 'ok')
+  } catch (e) {
+    s.toast(String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'warn')
+  }
+}
+
 export function RenameBox(): ReactNode {
   const at = useRename((s) => s.at)
   const input = useRef<HTMLInputElement>(null)
-  const it = at ? itemById(at.id) : undefined
+  const it = at?.deck ? { id: '', title: at.deck.replace(/\.deck$/, '') } : at ? itemById(at.id) : undefined
   useEffect(() => {
     // after the menu that opened it has closed (it hands focus back as it goes)
     const t = setTimeout(() => {
@@ -37,6 +58,7 @@ export function RenameBox(): ReactNode {
     const title = input.current?.value.replace(/\s+/g, ' ').trim() ?? ''
     useRename.setState({ at: null })
     if (!keep || !title || title === it.title) return
+    if (at.deck) return void saveDeckName(at.deck, title)
     void api('item:update', it.id, { title }).then(() => useStore.getState().toast(`Renamed · ${title}`, 'ok'))
   }
   const w = Math.min(innerWidth - 16, Math.max(at.box.w, 320))
@@ -48,7 +70,7 @@ export function RenameBox(): ReactNode {
       className="fld rename-box"
       data-spec-id="P2.7"
       defaultValue={it.title}
-      aria-label="Title"
+      aria-label={at.deck ? 'Name of the presentation' : 'Title'}
       style={{ position: 'fixed', zIndex: 300, left: x, top: at.box.y + at.box.h / 2 - h / 2, width: w, height: h, fontSize: 13, padding: '0 8px', boxShadow: '0 0 0 2px var(--accent), 0 8px 24px rgb(0 0 0 / calc(.4 * var(--sh)))' }}
       onKeyDown={(e) => {
         e.stopPropagation()
