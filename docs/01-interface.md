@@ -641,6 +641,7 @@ P5
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done
 ├─ P5.8 Picture layout: resize (corner handle, Ctrl+Alt+= / -), side by side (drag the grip, Ctrl+Alt+J)
+│   ├─ a click on a picture picks it (outlined; a hand over pictures): Delete / Backspace takes it out, Esc lets go
 │   └─ caption: a picture on a line of only pictures shows its alt text under it as "Figure n. …" (pandoc's figure
 │      caption, numbered down the note like tables; maths and links work in it). Hover › caption button adds one; click
 │      a caption to change it (Enter / leave keeps, Esc doesn't, empty removes). Alt text that's only a stand-in
@@ -1004,7 +1005,9 @@ P10
    │                    front / back) · arrows nudge 1 px (Shift 10) · multi-resize scales the selection as a whole
    ├─ P10.5.3  Guides   while dragging or resizing: red lines at slide edges/centres and other objects' edges/centres,
    │                    equal gaps shown with their size; Ctrl held = no snapping; Shift = one axis; Alt + hover =
-   │                    distances from the selection to what's under the pointer
+   │                    distances from the selection to what's under the pointer. A resize snaps the moving edge
+   │                    within 6 px of a line; a picture's or group's corner (shape kept) snaps its nearer edge and
+   │                    the other side follows
    ├─ P10.5.4  Clipboard Ctrl+X/C/V objects (or slides when the strip has focus), across decks (files brought along);
    │                    paste again offsets 20 px; images and text from other apps paste as an image / a text box;
    │                    Ctrl+D duplicate · Alt-drag leaves a copy · Ctrl+Alt+C / V copy / paste formatting
@@ -1035,7 +1038,7 @@ P10
    │                    again lets go. A selected line shows its two ends to drag. Row 2:
    │                    outline · arrowheads none / end / start / both (Alt+Shift+E) · straight / elbow
    │                    (Alt+Shift+R). Moving a line alone, or deleting its shape, leaves that end loose where it is
-   ├─ P10.5.9  Images   double-click (or Enter, Alt+Shift+X) crops: the whole picture faded round the crop, 8 handles,
+   ├─ P10.5.9  Images   double-click (or Enter, Alt+Shift+X, right-click ▸ Crop) crops: the whole picture faded round the crop, 8 handles,
    │                    drag inside to move the picture under it, Enter / Esc / a click outside ends. Row 2: crop ·
    │                    corners 0 – 50% (Alt+Shift+U) · border width and colour (Alt+Shift+J) · shadow
    │                    (Alt+Shift+K) · replace… (Ctrl+Alt+Shift+I, keeps place and size) · Live / Frozen
@@ -1056,6 +1059,14 @@ P10
    │                    by plot.py:42", which opens it at that line); a click (or Alt+Shift+G) goes there: the
    │                    Reader at the page, the note, the ticket, the file in Code, a web page in Browser; a file
    │                    from outside the folders shows in Explorer
+   ├─ P10.5.18 Cards    a ticket (Board), note (notes list), reference (Library), event (Calendar) dragged onto a slide
+   │                    is a text box showing its card: kind, key / status / date, title, a line under it; a clip
+   │                    from the shelf is its quote with its reference (from a paper) or a link back (a page). The
+   │                    box's markdown is the card's line ([MX-12](ticket:MX-12), [[Note]], [@key], an event link),
+   │                    as in a note, so typing one makes a card too; Ctrl+click (presenting: a click) goes there
+   ├─ P10.5.19 Zoom     Ctrl+wheel or a pinch zooms where the pointer is; Ctrl+= / Ctrl+- step, Ctrl+0 (Shift+1)
+   │                    fits, Shift+2 zooms to the selection. Zoomed in, the wheel moves the slide (Shift: across),
+   │                    as does dragging with Space held or the middle button; the % in the corner fits it again
    └─ P10.5.14 History  🕑 / Ctrl+Alt+H: compare two versions of the deck, as git / VS Code / Office compare do
                         ├─ versions list (left): Now, then the commits with their messages (Ctrl+Shift+S: message,
                         │  Enter; kept for ever) and Changed outside (theirs, when it met edits not saved yet).

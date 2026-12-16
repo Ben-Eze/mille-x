@@ -107,8 +107,10 @@ P10.5   Deck editor (exists)
 ├─ P10.5.14 History       versions (autosaves, commits with a message) compared A → B per deck and per slide
 ├─ P10.5.15 Snapshots     tickets / calendar / note section blocks, frozen when inserted, ↻ Refresh from source
 ├─ P10.5.16 References    a references slide made from the papers cited in the deck (bib.ts / citeproc)
-└─ P10.5.17 Sources       where each object came from (paper page / region, note, ticket, file, web), previewed
-                          on hover and gone back to in one click
+├─ P10.5.17 Sources       where each object came from (paper page / region, note, ticket, file, web), previewed
+│                         on hover and gone back to in one click
+├─ P10.5.18 Cards         tickets, notes, references, events and clips dragged in show as cards that link back
+└─ P10.5.19 Zoom          Ctrl+wheel / pinch / Ctrl+= − 0, Shift+2 to the selection; pan with the wheel or Space-drag
 P10.8   Deck tray        things collected for a deck, with a note each; Add to deck ▸ (everywhere)
 P10.9   Present / Practice  in mille-X: audience window + presenter view; presented copies
 ├─ P10.9.1 Detour        a jump link opens the place in mille-X; ◀ Back to presentation floats until you return
@@ -364,6 +366,23 @@ line. The code viewer (P6.2) shows pictures.
 *Lines (P10.5.8, revised):* an end snaps to an anchor only within 14 px of it; elsewhere it's free. Ctrl pins it to the
 exact point of the object under it (`data-from="<id>:@fx,fy"`, fractions of the unturned box; it leaves by the
 nearest edge for elbows); Ctrl+click or right-click on an end pins it where it is, or lets go.
+
+### P10.5.18 · Cards on slides
+
+*As built:* what's dragged in from mille-X keeps what it is. A ticket, note, reference or event becomes a text box
+whose markdown is its card line (as in a note: `[MX-12](ticket:MX-12)`, `[[Title]]`, `[@key]`, `[Title · when](event:…)`)
+and which renders as a card in plain HTML (kind and colour, key / status / date, title, one line under it), with
+`data-go` to where it came from: Ctrl+click in the editor, a click while presenting. A clip from the shelf is a quote
+with its reference (from a paper; the quote links to the passage) or with a link back (a page); a link clip is the
+reference's card when the library has it. The card shows things as they were when drawn; editing the box draws it
+again.
+
+### P10.5.19 · Zoom
+
+*As built:* Ctrl+wheel / pinch zooms around the pointer (up to 10× the fitted size); Ctrl+= / Ctrl+- step through
+150, 200, 300… %; Ctrl+0 or Shift+1 fits; Shift+2 fits the selection. Zoomed in, the wheel moves the slide, as does
+Space-drag or the middle button; a % button in the corner fits it again. Everything (handles, guides, typing, crop)
+works at any zoom.
 
 ### P10.5.14 · Versions
 

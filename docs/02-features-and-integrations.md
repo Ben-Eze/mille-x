@@ -393,6 +393,14 @@ Easy wins may be pulled earlier (quick capture, download catch).
   place, so ids copied by hand don't matter). `DeckHistory.tsx` covers the deck editor; animation is WAAPI on the
   shadow root's objects (FLIP from A's rect) and on the grid of thumbnails. Its keys are `deck.hist*` with `when:
   deckHistOk` (`control.ts` `deckHistOpen` turns the editor's own keys off while it's open; undo / redo stay).
+- P10.5.18 cards: `deck/slideCards.tsx` (`slideCardHTML` for a card line's key, `droppedMd` / `clipMd` for what's
+  dropped, `CARD_CSS` written to the deck as `<style id="mx-cards">` once it has one, kept up to date). `Markdown.tsx`
+  `withPlainChips(cite, f, card)` takes the slide's card renderer; on a slide an event link alone on its line is a card
+  too. The slide editor's popups (\ menu, @cites) are drawn in `body > .deck-tips` (CodeMirror `tooltips({ parent })`),
+  not inside the clipped, scaled stage.
+- P10.5.19 zoom: `DeckEditor.tsx` `zoom` (× the fitted scale, 1–10) and `pan` (px, a translate on `.deck-stage`,
+  kept within reach by `panIn`); `zoomTo` keeps the slide point under the pointer still. Keys `deck.zoomIn / zoomOut /
+  zoomFit / zoomSel`. Resize snapping with the shape kept: `model.ts` `snapResizeKeep`.
 - P10.5.17 sources: `deck/sources.ts` (`sourceOf(el)` from `data-source*` / `data-live` / `data-origin`, `srcAttrs`,
   `goToSource`), `deck/SourcePreview.tsx` (the preview: a PDF page drawn with PDF.js and the region outlined, a note via
   `notes:read`, a ticket, a live file via `deck:liveFile` and `deck:madeBy`, which walks the code root for scripts

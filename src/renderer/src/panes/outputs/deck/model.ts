@@ -322,6 +322,36 @@ export function snapResize(r: Rect, handle: Handle, others: Rect[], tol: number,
   return { r: out, guides: guidesAt(out, others, slide) }
 }
 
+/** A corner dragged with the shape kept (a picture, a group; Shift otherwise): the moving edge nearest a line of
+ *  another object or the slide snaps to it, and the other side follows, so the shape stays. */
+export function snapResizeKeep(r: Rect, handle: Handle, others: Rect[], tol: number, slide: Rect = { l: 0, t: 0, w: W, h: H }): { r: Rect; guides: Guide[] } {
+  if (handle.length !== 2 || !r.h) return snapResize(r, handle, others, tol, slide)
+  const k = r.w / r.h
+  const near = (v: number, axis: 'x' | 'y'): number | null => {
+    let b: number | null = null
+    for (const ln of lines(others, axis, slide)) if (Math.abs(ln.at - v) <= tol && (b === null || Math.abs(ln.at - v) < Math.abs(b - v))) b = ln.at
+    return b
+  }
+  const east = handle.includes('e')
+  const south = handle.includes('s')
+  const xe = east ? right(r) : r.l
+  const ye = south ? bottom(r) : r.t
+  const sx = near(xe, 'x')
+  const sy = near(ye, 'y')
+  if (sx === null && sy === null) return { r, guides: guidesAt(r, others, slide) }
+  let w = r.w
+  let h = r.h
+  if (sx !== null && (sy === null || Math.abs(sx - xe) <= Math.abs(sy - ye))) {
+    w = Math.max(10, east ? sx - r.l : right(r) - sx)
+    h = w / k
+  } else if (sy !== null) {
+    h = Math.max(10, south ? sy - r.t : bottom(r) - sy)
+    w = h * k
+  }
+  const out = { l: east ? r.l : right(r) - w, t: south ? r.t : bottom(r) - h, w, h }
+  return { r: out, guides: guidesAt(out, others, slide) }
+}
+
 /** Figma's Alt: the distances from `a` to `b` (each side that has a gap; centre lines when one is inside the other). */
 export function measure(a: Rect, b: Rect): Gap[] {
   const out: Gap[] = []

@@ -2,7 +2,7 @@
 // snapping with guides and equal gaps (P10.5.3), resizing turned objects, groups (P10.5.1), live image states (P10.5.10).
 import assert from 'node:assert/strict'
 import {
-  align, bounds, distribute, dragAngle, groupRects, liveState, measure, parseBox, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect, type Rect
+  align, bounds, distribute, dragAngle, groupRects, liveState, measure, parseBox, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, snapResizeKeep, ungroupRect, type Rect
 } from '../src/renderer/src/panes/outputs/deck/model.ts'
 
 const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`)
@@ -66,6 +66,19 @@ const nearR = (a: Rect, b: Rect, eps = 1e-6): void => (['l', 't', 'w', 'h'] as c
   const r = snapResize({ l: 100, t: 100, w: 397, h: 100 }, 'e', [{ l: 500, t: 400, w: 50, h: 50 }], 6)
   assert.equal(r.r.w, 400)
   assert.equal(r.r.l, 100)
+}
+
+// --- a picture's corner (shape kept): the nearer edge snaps, the other follows; the opposite corner stays
+{
+  const o = [{ l: 500, t: 400, w: 50, h: 50 }]
+  const r = snapResizeKeep({ l: 100, t: 100, w: 398, h: 199 }, 'se', o, 6)
+  assert.equal(r.r.w, 400) // right edge to the other's left (500)
+  assert.equal(r.r.h, 200)
+  assert.equal(r.r.l, 100)
+  assert.ok(r.guides.some((g) => g.axis === 'x' && g.at === 500))
+  const nw = snapResizeKeep({ l: 302, t: 401, w: 198, h: 99 }, 'nw', o, 6)
+  assert.equal(nw.r.l + nw.r.w, 500) // the bottom-right corner stays
+  assert.equal(Math.round((nw.r.w / nw.r.h) * 100), 200)
 }
 
 // --- Alt: distances to another object

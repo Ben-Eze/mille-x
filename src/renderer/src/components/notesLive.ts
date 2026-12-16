@@ -668,6 +668,60 @@ function replaceDoc(view: EditorView, next: string): void {
 
 const SNAPS = [25, 33, 50, 66, 75, 100]
 
+/** P5.8 · a picture clicked in a note is picked: an outline round it, the cursor after its line; Delete or Backspace
+ *  takes it out (one undo step), Esc, typing, a click elsewhere or an edit lets it go. */
+let picked: { view: EditorView; wrap: HTMLElement; box: HTMLElement; idx: number } | null = null
+function unpick(): void {
+  picked?.box.classList.remove('picked')
+  picked = null
+}
+function pickImage(view: EditorView, wrap: HTMLElement, box: HTMLElement, idx: number): void {
+  unpick()
+  caretAfter(view, wrap, true)
+  picked = { view, wrap, box, idx }
+  box.classList.add('picked')
+}
+function removePicked(): void {
+  if (!picked) return
+  const { view, wrap, idx } = picked
+  unpick()
+  const { line, imgs } = rowLine(view, wrap)
+  const im = imgs[idx]
+  if (!im) return
+  const rest = (line.text.slice(0, im.from) + line.text.slice(im.to)).trim()
+  if (!rest) return removeLineAt(view, line.from)
+  // (and the space it leaves)
+  let from = line.from + im.from
+  let to = line.from + im.to
+  if (line.text[im.to] === ' ') to++
+  else if (im.from > 0 && line.text[im.from - 1] === ' ') from--
+  view.dispatch({ changes: { from, to }, userEvent: 'delete' })
+  view.focus()
+}
+const imagePick: Extension = [
+  EditorView.domEventHandlers({
+    mousedown: () => void unpick(),
+    blur: () => void unpick(),
+    keydown: (e, view) => {
+      if (!picked) return false
+      if (picked.view !== view || !picked.box.isConnected) return void unpick()
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        removePicked()
+        return true
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        unpick()
+        return true
+      }
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) unpick()
+      return false
+    }
+  }),
+  EditorView.updateListener.of((u) => void (u.docChanged && picked?.view === u.view && unpick()))
+]
+
 function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number): HTMLElement {
   const box = document.createElement('span')
   box.className = 'cm-md-img-box'
@@ -677,6 +731,13 @@ function imageBox(view: EditorView, wrap: HTMLElement, im: RowImg, idx: number):
   img.alt = im.alt
   img.draggable = false
   img.onload = img.onerror = () => view.requestMeasure()
+  // a click picks it (an outline; Delete takes it out)
+  img.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    pickImage(view, wrap, box, idx)
+  })
   box.appendChild(img)
   captionParts(view, wrap, box, im, idx)
 
@@ -1639,7 +1700,8 @@ const liveTheme = EditorView.theme({
   '.caret-here > .card-caret': { display: 'block' },
   '@keyframes card-caret-blink': { '50%': { opacity: '0' } },
   '&:has(.caret-here) .cm-cursor-primary': { display: 'none !important' }, // (a class on view.dom wouldn't last: CodeMirror resets it)
-  '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid var(--line)', display: 'block', cursor: 'text' },
+  '.cm-md-img img': { maxWidth: '100%', maxHeight: '480px', borderRadius: '8px', border: '1px solid var(--line)', display: 'block', cursor: 'pointer' },
+  '.cm-md-img-box.picked img': { outline: '2px solid var(--accent)', outlineOffset: '2px' },
   '.cm-md-img-box:not(.sized)': { flex: '0 1 auto', minWidth: '0' },
   '.cm-md-img-box.sized': { flex: '0 0 auto' },
   '.cm-md-img-box.sized img': { width: '100%', maxHeight: 'none' },
@@ -2073,7 +2135,7 @@ const acceptKeys = Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }
 /** Everything the notes editor adds on top of the plain markdown editor. */
 export function notesLive(): Extension {
   // Prec.high so the notes look (proportional prose) beats the shared code-editor theme.
-  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, urlSugs, urlSugTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
+  return [livePreview, macrosWatch, chipsWatch, refTips, todoMarks, todoTips, urlSugs, urlSugTips, Prec.high(liveTheme), notesKeys, listKeys, cardKeys, dollarWraps, besideCard, imageInput, pendingTitles, linkClicks, ctrlHeld, caretBeside, tableEnter, acceptKeys, Prec.highest(imagePick), EditorView.domEventHandlers({ focus: (_e, view) => void (activeNotes = view) })]
 }
 
 // ------------------------------------------------------------------ formatting commands

@@ -12,12 +12,15 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Markdown, withPlainChips } from '@/components/Markdown'
 import { authorsShort, useData } from '@/state/data'
+import { CARD_CSS, renderSlideCard } from './slideCards'
 
 /** A citation on a slide: (Author Year, p. N), or @key when it isn't in the library. */
 function citeText(key: string, page?: number): string {
   const it = useData.getState().data?.allItems.find((i) => i.key === key)
   if (!it) return `@${key}${page ? `, p. ${page}` : ''}`
-  return `(${authorsShort(it)}${it.year ? ` ${it.year}` : ''}${page ? `, p. ${page}` : ''})`
+  // (a PDF without its authors: its title)
+  const who = it.authors.length ? authorsShort(it) : it.title.length > 40 ? `${it.title.slice(0, 38)}…` : it.title
+  return `(${who}${it.year ? ` ${it.year}` : ''}${page ? `, p. ${page}` : ''})`
 }
 
 export const MD_SCRIPT = 'script[type="text/x-mx-md"]'
@@ -34,7 +37,7 @@ export function mdOf(el: Element): string {
 export function renderMd(md: string): string {
   if (!md.trim()) return ''
   try {
-    return withPlainChips(citeText, () => renderToStaticMarkup(createElement(Markdown, { src: md })))
+    return withPlainChips(citeText, () => renderToStaticMarkup(createElement(Markdown, { src: md })), renderSlideCard)
   } catch (e) {
     const esc = md.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
     console.error('deck markdown', e)
@@ -204,6 +207,14 @@ export function ensureMdHead(doc: Document): boolean {
     st.id = 'mx-md'
     st.textContent = `\n${MD_CSS}\n`
     doc.head.appendChild(st)
+    changed = true
+  }
+  // P10.5.18 · cards' CSS, once the deck has a card (brought up to date when mille-X's changes)
+  const cards = doc.getElementById('mx-cards')
+  if (cards ? cards.textContent?.trim() !== CARD_CSS.trim() : doc.querySelector('.mx-card, .md-quote.ref')) {
+    const st = cards ?? doc.head.appendChild(doc.createElement('style'))
+    st.id = 'mx-cards'
+    st.textContent = `\n${CARD_CSS}\n`
     changed = true
   }
   if (!doc.getElementById('mx-katex')) {

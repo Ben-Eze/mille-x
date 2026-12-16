@@ -62,7 +62,9 @@ export const setCardRenderer = (f: CardRenderer): void => void (cardRenderer = f
  *  citation shows as `cite` writes it. */
 /** P10.5.13: every link keeps where it goes as data-go (cite:key#page=7, note:…, ticket:…, event:…, #slide-5, a URL),
  *  which the presenter follows (a jump link). */
-export function withPlainChips<T>(cite: (key: string, page?: number) => string, f: () => T): T {
+/** P10.5.18: `card`, a slide's own cards (plain HTML that keeps where it goes) for a ticket, note, reference or event
+ *  on a line of its own. */
+export function withPlainChips<T>(cite: (key: string, page?: number) => string, f: () => T, card?: CardRenderer): T {
   const was = [chipRenderer, cardRenderer, goLinks] as const
   chipRenderer = (kind, key, page, k, day, label) =>
     kind === 'cite' ? (
@@ -72,7 +74,7 @@ export function withPlainChips<T>(cite: (key: string, page?: number) => string, 
     ) : (
       <span key={k} className="md-link" data-go={`event:${key}${day ? `#${day}` : ''}`}>{label ?? 'Event'}</span>
     )
-  cardRenderer = null
+  cardRenderer = card ?? null
   goLinks = true
   try {
     return f()
@@ -89,7 +91,15 @@ const goLink = (url: string, text: ReactNode, k: string): ReactNode => (
 // a ticket's link ([MX-12](ticket:MX-12)) or a note's ([[Title]]) on a line of its own: the card's key
 // a ticket's link, a note's [[link]] or a reference, [@key] (P5.18), on a line of its own: its card
 const TICKET_LINE = /^\s*(?:\[[^\]\n]{0,200}\]\(ticket:([A-Z][A-Z0-9]{1,9}-\d{1,5})\)|(\[\[[^\]\n]{1,200}\]\])|(\[@[a-z][\w:.-]*\w\]))\s*$/i
-const cardKey = (l: string): string => { const m = TICKET_LINE.exec(l)!; return m[1] ?? m[2] ?? m[3] }
+/** on a slide (P10.5.18), an event's link on a line of its own is a card too: its key is the link (event:<id>#<day>) */
+const EVENT_LINE = /^\s*\[[^\]\n]{0,200}\]\((event:[^)\s]+)\)\s*$/i
+const isCardLine = (l: string): boolean => !!cardRenderer && (TICKET_LINE.test(l) || (goLinks && EVENT_LINE.test(l)))
+const cardKey = (l: string): string => {
+  const e = goLinks ? EVENT_LINE.exec(l) : null
+  if (e) return e[1]
+  const m = TICKET_LINE.exec(l)!
+  return m[1] ?? m[2] ?? m[3]
+}
 
 /** Plain text, with ticket keys (MX-12) as chips when there's a renderer and the ticket exists. */
 function textWithTickets(t: string, k: string): ReactNode[] {
@@ -387,7 +397,7 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       // P5.13: a reference card (a quote ending in its citation): Ctrl+click it to land on the passage
       const card = parseRefCard(body.join('\n'))
       push(
-        <blockquote key={k} className={`md-quote${card ? ' ref' : ''}`} onClick={card ? (e) => { if ((e.ctrlKey || e.metaKey) && opener) { e.preventDefault(); opener('cite', card.key, card.page, card.passage) } } : undefined}>
+        <blockquote key={k} className={`md-quote${card ? ' ref' : ''}`} data-go={goLinks && card ? `cite:${card.key}${card.page ? `#page=${card.page}` : ''}` : undefined} onClick={card ? (e) => { if ((e.ctrlKey || e.metaKey) && opener) { e.preventDefault(); opener('cite', card.key, card.page, card.passage) } } : undefined}>
           {inline(body.join(' '), h, k, card?.passage)}
         </blockquote>
       )
@@ -427,12 +437,12 @@ export function Markdown({ src, h = {} }: { src: string; h?: MdHandlers }): Reac
       // P5.8: a line of only pictures is a row, side by side, each at its {width=…%}.
       // Their alt text is their caption (pandoc's figures), "Figure n." numbered down the note.
       push(<div key={k} className="md-img-row">{imageRow(l)!.map((im, j) => { const c = captionOf(im); return <NoteImg key={j} im={im} h={h} caption={c} n={c ? ++fig : 0} k={`${k}-${j}`} /> })}</div>)
-    } else if (cardRenderer && TICKET_LINE.test(l) && cardRenderer(cardKey(l), k)) {
+    } else if (isCardLine(l) && cardRenderer!(cardKey(l), k)) {
       const at = i
-      push(cardRenderer(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
+      push(cardRenderer!(cardKey(l), k, h.onDeleteLine ? () => h.onDeleteLine!(at) : undefined))
     } else {
       const para: string[] = [l]
-      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !TASK_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !(cardRenderer && TICKET_LINE.test(lines[i + 1])) && !tables.has(i + 1)) para.push(lines[++i])
+      while (lines[i + 1]?.trim() && !/^(#|>|```|\$\$)/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !TASK_ITEM.test(lines[i + 1]) && !imageRow(lines[i + 1]) && !isCardLine(lines[i + 1]) && !tables.has(i + 1)) para.push(lines[++i])
       push(<p key={k} className="md-p">{inline(para.join(' '), h, k)}</p>)
     }
   }
