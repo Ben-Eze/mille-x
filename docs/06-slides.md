@@ -104,7 +104,7 @@ P10.5   Deck editor (exists)
 │                         slide sorter (grid), speaker notes
 ├─ P10.5.12 Builds        "appears on click" per object (fade), in order; nothing fancier
 ├─ P10.5.13 Jump links    links to places in mille-X (and to other slides)
-├─ P10.5.14 History       versions (.history\, as Stage's P10.6.10): list, preview, restore
+├─ P10.5.14 History       versions (autosaves, commits with a message) compared A → B per deck and per slide
 ├─ P10.5.15 Snapshots     tickets / calendar / note section blocks, frozen when inserted, ↻ Refresh from source
 └─ P10.5.16 References    a references slide made from the papers cited in the deck (bib.ts / citeproc)
 P10.8   Deck tray        things collected for a deck, with a note each; Add to deck ▸ (everywhere)
@@ -351,6 +351,17 @@ As Stage (P10.6.10): an `.history\` snapshot per editing burst (last 100), list 
 Every write atomic (write temp, rename); a change made outside (Claude, VS Code, OneDrive sync from the other
 computer) reloads without losing local unsaved edits (merge by object id, or keep the local version and save the
 outside one as a version, saying so).
+
+*As built (history):* the versions list is a timeline as in VS Code's: Now, then autosaves, commits (Ctrl+Shift+S,
+a message; never pruned), versions changed outside and the state before a restore (`.history\log.json` says which;
+`<ts>.html` each, written atomically). Any two are compared (A old, B new, B = Now by default) as git compares files
+and Office compares documents: per deck (slides matched by `data-id`, order by longest common subsequence, so a move
+is one slide moved; deleted / added / modified / moved / updated / same) and per slide (objects matched by id: where,
+turn, size, look, text, picture). Text is compared word by word on the text as drawn, and the changed words marked
+inside the box as it's drawn (tables, maths and formatting kept). Animate plays A → B (objects and slides moving to
+their new places). Changes are taken back per object, per slide or whole (Restore A), each an ordinary undoable
+edit. Code: `deck/history/` (`diff.ts` pure and unit tested, `extract.ts` the DOM side, `DeckHistory.tsx`). Loading
+a deck gives a slide copied with its ids (Claude duplicating one) ids of its own.
 
 ## Quality: what "super smooth and reliable" means here
 

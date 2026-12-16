@@ -130,18 +130,65 @@ export function writeAtomic(p: string, s: string): void {
 
 const lastSnap = new Map<string, number>()
 export const histDir = (name: string): string => join(deckDir(name), '.history')
-/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing; last 100 kept). */
-export function snapshot(name: string, force = false): void {
-  const p = indexOf(name)
-  if (!existsSync(p)) return
+
+/** What a version is: an autosave (the state before a burst of editing), a commit (saved on purpose, with a message),
+ *  the version changed outside that met unsaved edits, or the state before a Restore. Kept in .history\log.json
+ *  ({ "<ts>": { kind, message } }); a version not in it is an autosave. */
+export type VersionKind = 'auto' | 'commit' | 'outside' | 'restore'
+export interface VersionInfo {
+  ts: number
+  size: number
+  kind: VersionKind
+  message?: string
+}
+const logOf = (name: string): string => join(histDir(name), 'log.json')
+function readLog(name: string): Record<string, { kind: VersionKind; message?: string }> {
+  try {
+    return JSON.parse(readFileSync(logOf(name), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+function noteVersion(name: string, ts: number, kind: VersionKind, message?: string): void {
+  if (kind === 'auto') return
+  const log = readLog(name)
+  log[ts] = message ? { kind, message } : { kind }
+  writeAtomic(logOf(name), JSON.stringify(log, null, 1))
+}
+/** Copies the deck as it is now into .history\ (a fresh timestamp) and records what it is. */
+function keepVersion(name: string, kind: VersionKind, message?: string): number {
+  const dir = histDir(name)
+  mkdirSync(dir, { recursive: true })
+  let ts = Date.now()
+  while (existsSync(join(dir, `${ts}.html`))) ts++
+  copyFileSync(indexOf(name), join(dir, `${ts}.html`))
+  noteVersion(name, ts, kind, message)
+  // the last 100 autosaves are kept; commits and the rest always
+  const log = readLog(name)
+  const autos = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f) && !log[f.slice(0, -5)]).sort()
+  for (const f of autos.slice(0, Math.max(0, autos.length - 100))) rmSync(join(dir, f), { force: true })
+  return ts
+}
+/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing). */
+export function snapshot(name: string, force = false, kind: VersionKind = 'auto'): void {
+  if (!existsSync(indexOf(name))) return
   const now = Date.now()
   if (!force && now - (lastSnap.get(name) ?? 0) < 90_000) return
   lastSnap.set(name, now)
+  keepVersion(name, kind)
+}
+/** The versions, newest first. */
+export function versions(name: string): VersionInfo[] {
   const dir = histDir(name)
-  mkdirSync(dir, { recursive: true })
-  copyFileSync(p, join(dir, `${now}.html`))
-  const all = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f)).sort()
-  for (const f of all.slice(0, Math.max(0, all.length - 100))) rmSync(join(dir, f), { force: true })
+  if (!existsSync(dir)) return []
+  const log = readLog(name)
+  return readdirSync(dir)
+    .filter((f) => /^\d+\.html$/.test(f))
+    .map((f) => {
+      const ts = +f.slice(0, -5)
+      return { ts, size: statSync(join(dir, f)).size, kind: log[ts]?.kind ?? 'auto', ...(log[ts]?.message ? { message: log[ts].message } : {}) }
+    })
+    .sort((a, b) => b.ts - a.ts)
 }
 
 const titleSlide = (title: string, sub: string): string =>
@@ -692,17 +739,13 @@ export function registerDecks(): void {
   })
   ipcMain.handle('deck:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
     // P10.5.14: the version before this burst of editing is kept (one per 90 s; forced before a restore)
-    snapshot(name, !!o?.snapshot)
+    snapshot(name, !!o?.snapshot, o?.snapshot ? 'restore' : 'auto')
     lastWritten.set(name, html)
     writeAtomic(indexOf(name), html)
   })
   // P10.5.14: a change made outside while edits here weren't saved yet: theirs is kept as a version, ours is written
   ipcMain.handle('deck:keepOutside', (_e, name: string) => {
-    const dir = histDir(name)
-    mkdirSync(dir, { recursive: true })
-    const ts = Date.now()
-    copyFileSync(indexOf(name), join(dir, `${ts}.html`))
-    return ts
+    return keepVersion(name, 'outside')
   })
   // P10.5.10 live images: checked in the background, then watched; the last good copy kept in the deck
   ipcMain.handle('deck:ensureKatex', (_e, name: string) => ensureKatex(name))
@@ -814,6 +857,10 @@ export function registerDecks(): void {
   })
   ipcMain.handle('deck:folder', (_e, name: string) => shell.openPath(deckDir(name)))
   ipcMain.handle('deck:guide', (_e, name: string) => ensureGuide(name))
+  // P10.5.14 · history: the versions (newest first), one of them (ts 0: the deck as it is now), and a commit
+  ipcMain.handle('deck:history', (_e, name: string) => versions(name))
+  ipcMain.handle('deck:historyRead', (_e, name: string, ts: number) => readFileSync(ts ? join(histDir(name), `${Math.floor(ts)}.html`) : indexOf(name), 'utf8'))
+  ipcMain.handle('deck:commit', (_e, name: string, message: string) => keepVersion(name, 'commit', message.trim().slice(0, 300) || 'Commit'))
   ipcMain.handle('deck:pickImage', async () => {
     const r = await dialog.showOpenDialog({ title: 'Add an image', defaultPath: D.roots().code, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }], properties: ['openFile'] })
     return r.canceled ? null : r.filePaths[0] ?? null

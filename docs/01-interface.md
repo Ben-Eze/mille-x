@@ -1038,8 +1038,25 @@ P10
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
-   └─ P10.5.14 Versions 🕑 / Ctrl+Alt+H: snapshots in .history\ (as Stage's P10.6.10), preview, Restore (Ctrl+Z
-                        goes back); a change made outside mille-X while you edit is kept as a version too
+   └─ P10.5.14 History  🕑 / Ctrl+Alt+H: compare two versions of the deck, as git / VS Code / Office compare do
+                        ├─ versions list (left): Now, then each version with what it is: Autosave (one per editing
+                        │  burst, last 100), a commit with its message (Ctrl+Shift+S: message, Enter; kept for ever),
+                        │  Changed outside (theirs, when it met edits not saved yet), Before restore. Radio columns
+                        │  A (old) and B (new); B is Now unless picked; A starts at the newest version that differs
+                        ├─ status colours: deleted red · added green · modified yellow · moved blue (with 3 → 5 or an
+                        │  arrow) · updated purple (a live image refreshed from its file) · same grey
+                        ├─ Deck view (V): one row per slide, A | status | B, outlined in its colour; counts as chips;
+                        │  only changed slides (C); a row opens it in Slide view
+                        ├─ Slide view (V): A and B large (side by side, or A above B when narrow); each object
+                        │  outlined by its status, a moved one's old place dashed with an arrow; changed text shows
+                        │  its changed words inside the box (struck red in A, green in B; T on / off); the list of
+                        │  changes below; next / previous change F7 / Shift+F7
+                        ├─ Animate (A): Slide view: the objects change from A to B (move and turn to their new
+                        │  places, deleted fade out, added fade in, changed words come in); click an object or a
+                        │  change to play just it. Deck view: the slides move from their old places to their new ones
+                        └─ take back (B = Now; each an edit, Ctrl+Z goes back): revert an object or the slide (R:
+                           the object picked, else the slide; Remove / Bring back for added / deleted slides) ·
+                           Restore A (Ctrl+Alt+Shift+Z; what it replaces is kept as Before restore) · Esc back
 ├─ P10.7 Shared   presentations live in stage\, not in a project: linked to the projects ticked (deck.json), listed
 │                 in Outputs from every project. Exports (PDF, web page, video, handout) go to the current project's
 │                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into

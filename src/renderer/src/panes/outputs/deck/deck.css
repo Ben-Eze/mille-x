@@ -129,3 +129,13 @@
 .deck-line-opt svg { display: block; }
 .deck-insert { display: inline-flex; align-items: center; gap: 0; }
 .deck-ib.on, .deck-tool.on { background: var(--sel, rgba(76, 141, 255, 0.18)); }
+/* P10.5.5 · the slide editor's popups (slash menu, @cite, previews) are light like the slide: the editor sets --text
+   to the slide's text colour, which the app's dark popups would inherit (dark on dark) */
+.deck-mdedit .cm-tooltip {
+  color-scheme: light;
+  --bg-pane: #ffffff; --bg-raised: #ffffff; --pop-bg: #ffffff; --bg-tip: #ffffff; --bg-sel: #ede6d6; --bg-hover: #f1ede4;
+  --line: #d9d4c8; --line-soft: #e6e2d8; --line-strong: #bdb6a6; --line-veil: rgba(0, 0, 0, 0.03);
+  --text: #23262b; --text-2: #3b4047; --muted: #5b636d; --faint: #8c929a; --accent: #a85f00;
+  --code-bg: #f1eee6; --code-text: #2c3036;
+  color: #23262b; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}

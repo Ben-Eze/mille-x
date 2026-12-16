@@ -5,7 +5,7 @@ import { useStore, activePane, activeType, claudeWeb, normaliseLayout, resolveCo
 import { applyRailKeys, useRail } from '@/state/rail'
 import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
-import { deckCtl, deckEditing, deckKeysOk, deckTextKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
+import { deckCtl, deckEditing, deckHistOk, deckKeysOk, deckTextKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
@@ -559,8 +559,8 @@ export function registerDefaults(): void {
   const dk = (a: DeckAction) => () => deckCtl.active?.(a)
   const deckCmd = (id: DeckAction, title: string, keys: string[], spec = 'P10.5'): Command => ({ id: `deck.${id}`, title: `Deck: ${title}`, group: 'Pane keys', keys, spec, when: deckKeysOk, run: dk(id) })
   cmds.push(
-    deckCmd('undo', 'undo', ['Ctrl+Z']),
-    deckCmd('redo', 'redo', ['Ctrl+Y', 'Ctrl+Shift+Z']),
+    { ...deckCmd('undo', 'undo', ['Ctrl+Z']), when: () => deckKeysOk() || deckHistOk() },
+    { ...deckCmd('redo', 'redo', ['Ctrl+Y', 'Ctrl+Shift+Z']), when: () => deckKeysOk() || deckHistOk() },
     deckCmd('selectAll', 'select everything on the slide', ['Ctrl+A'], 'P10.5.1'),
     deckCmd('nextObj', 'select the next object', ['Tab'], 'P10.5.1'),
     deckCmd('prevObj', 'select the previous object', ['Shift+Tab'], 'P10.5.1'),
@@ -604,7 +604,16 @@ export function registerDefaults(): void {
     deckCmd('present', 'present from the start', ['F5']),
     deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
     deckCmd('tray', 'show / hide the tray (things gathered with Add to deck…)', ['Alt+T'], 'P10.8'),
-    deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14'),
+    { ...deckCmd('versions', 'history: compare versions', ['Ctrl+Alt+H'], 'P10.5.14'), when: () => deckKeysOk() || deckHistOk() },
+    { ...deckCmd('commit', 'history: commit (keep this version, with a message)', ['Ctrl+Shift+S'], 'P10.5.14'), when: () => deckKeysOk() || deckHistOk() },
+    { ...deckCmd('histNext', 'history: next change', ['F7'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histPrev', 'history: previous change', ['Shift+F7'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histView', 'history: deck / slide view', ['V'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histAnimate', 'history: animate the changes', ['A'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histText', 'history: word diff in text on / off', ['T'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histOnly', 'history: only changed slides', ['C'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histRevert', 'history: revert (the object picked, else the slide)', ['R'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histRestore', 'history: restore the old version (A)', ['Ctrl+Alt+Shift+Z'], 'P10.5.14'), when: deckHistOk },
     // P10.5.6 · the text's format (Figma's keys where it has them)
     { ...deckCmd('bigger', 'bigger text', ['Ctrl+Shift+.'], 'P10.5.6'), when: deckTextKeysOk },
     { ...deckCmd('smaller', 'smaller text', ['Ctrl+Shift+,'], 'P10.5.6'), when: deckTextKeysOk },

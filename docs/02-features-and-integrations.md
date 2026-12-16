@@ -383,6 +383,16 @@ Easy wins may be pulled earlier (quick capture, download catch).
   (the Notes extensions, transparent, inheriting the box's font) over the box, `NoteMenus` for its right-click; it's
   the active notes view, so the `notes.*` commands act on it, and `control.ts` `deckMdEditing` lets the size keys work
   while typing. Format commands: `deck.bigger … deck.toMd` in `commands/defaults.ts`.
+- P10.5.14 history: `src/main/decks.ts` keeps `<deck>\.history\<ts>.html` and `log.json` (kind `auto | commit |
+  outside | restore`, commit message; only autosaves are pruned, at 100); IPC `deck:history`, `deck:historyRead`
+  (ts 0 = index.html), `deck:commit`. `deck/history/diff.ts` (pure, `tests/deckdiff.unit.mts`) compares two versions'
+  `SlideInfo[]`: slides by id, kept order by LCS (the rest moved), objects by id (`what`: place, size, turn, look, text,
+  content, picture; a live image's new good copy = updated), text word by word. `extract.ts` reads `SlideInfo` from a
+  version's DOM, builds each side's slide (changed words wrapped in `del.mx-w` / `ins.mx-w` by walking the drawn
+  text in step with the word diff; B also holds A's deleted objects hidden, for the animation) and reverts (by slide
+  place, so ids copied by hand don't matter). `DeckHistory.tsx` covers the deck editor; animation is WAAPI on the
+  shadow root's objects (FLIP from A's rect) and on the grid of thumbnails. Its keys are `deck.hist*` with `when:
+  deckHistOk` (`control.ts` `deckHistOpen` turns the editor's own keys off while it's open; undo / redo stay).
 - P10.5.7–9 shapes, lines, image tools: `deck/shapes.ts` (pure drawing and routing, `tests/shapes.unit.mts`). A shape
   is a markdown box with `class="shape" data-shape="rect|round|ellipse|tri|callout"` and an inline
   `<svg class="mx-shape">` drawn at the box's own px size (so corners, strokes and dashes never stretch) from the CSS
