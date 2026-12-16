@@ -14,17 +14,36 @@ export const isLocked = (el: Element): boolean => el.hasAttribute('data-locked')
 /** The things in a slide (or a group) that the editor moves: its element children but scripts and styles. */
 export const boxesIn = (scope: Element): HTMLElement[] => [...scope.children].filter((c) => c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE') as HTMLElement[]
 
-export function ensureIds(doc: Document): void {
+/** Every slide and object with an id of its own. A copy made outside (Claude duplicating a slide) gets new ids: a
+ *  slide whose id was taken, with everything on it (its connectors following the copies); an object whose id was
+ *  taken, alone. True if anything changed. */
+export function ensureIds(doc: Document): boolean {
+  const seen = new Set<string>()
+  let changed = false
+  const own = (el: Element, p: string): void => {
+    const id = el.getAttribute('data-id')
+    if (!id || seen.has(id)) {
+      el.setAttribute('data-id', newId(p))
+      changed = true
+    }
+    seen.add(el.getAttribute('data-id')!)
+  }
   const walk = (scope: Element): void => {
     for (const c of boxesIn(scope)) {
-      if (!c.getAttribute('data-id')) c.setAttribute('data-id', newId('b'))
+      own(c, 'b')
       if (isGroup(c)) walk(c)
     }
   }
   for (const s of slidesOf(doc)) {
-    if (!s.getAttribute('data-id')) s.setAttribute('data-id', newId('s'))
+    const id = s.getAttribute('data-id')
+    if (id && seen.has(id)) {
+      remapConns(boxesIn(s), freshIds(s))
+      changed = true
+    }
+    own(s, 's')
     walk(s)
   }
+  return changed
 }
 
 /** New ids for a copy (and everything grouped inside it); old id → new. */

@@ -12,6 +12,7 @@ export type DeckAction =
   | 'rect' | 'round' | 'ellipse' | 'tri' | 'callout' | 'line' | 'arrow' | 'table' | 'equation'
   | 'fill' | 'stroke' | 'width' | 'dash' | 'heads' | 'route'
   | 'crop' | 'corners' | 'border' | 'shadow' | 'replace'
+  | 'commit' | 'histNext' | 'histPrev' | 'histView' | 'histAnimate' | 'histText' | 'histOnly' | 'histRevert' | 'histRestore'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
 
@@ -29,9 +30,22 @@ export const setDeckMdEditing = (on: boolean): void => {
 /** The keys that also work while typing in a markdown box (the text's size). */
 export const deckTextKeysOk = (): boolean => deckKeysOk() || (deckMdEditing && !!deckCtl.root?.contains(document.activeElement))
 
+/** P10.5.14 · while the deck's history is open (its own keys apply, not the editor's). */
+export let deckHistOpen = false
+export const setDeckHistOpen = (on: boolean): void => {
+  deckHistOpen = on
+}
+/** Focus in the open history, not in its commit message. */
+export function deckHistOk(): boolean {
+  if (!deckHistOpen || !deckCtl.active || !deckCtl.root) return false
+  const a = document.activeElement as HTMLElement | null
+  if (!a || !deckCtl.root.contains(a)) return false
+  return a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA' && !a.isContentEditable
+}
+
 /** Focus is in the deck editor, not in a field of it (the Ask Claude box) and not editing text. */
 export function deckKeysOk(): boolean {
-  if (!deckCtl.active || !deckCtl.root || deckEditing) return false
+  if (!deckCtl.active || !deckCtl.root || deckEditing || deckHistOpen) return false
   const a = document.activeElement as HTMLElement | null
   if (!a || !deckCtl.root.contains(a)) return false
   return a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA' && !a.isContentEditable

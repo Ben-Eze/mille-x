@@ -23,10 +23,10 @@ import { keyLabel } from '@/commands/keys'
 import { SlideView } from './SlideView'
 import { Thumbs, type Thumb } from './Thumbs'
 import { Overlay, type CropView, type OverlayBox } from './Overlay'
-import { Versions } from './Versions'
+import { DeckHistory } from './history/DeckHistory'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
-import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
+import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
 import { TextEditor, type TextLook } from './TextEditor'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
@@ -188,7 +188,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const [alt, setAlt] = useState(false)
   const [ask, setAsk] = useState('')
   const [dropHot, setDropHot] = useState(false)
-  const [versions, setVersions] = useState(false)
+  // P10.5.14 · the history open (commit: opened to commit, its message field focused)
+  const [versions, setVersions] = useState<false | { commit: boolean }>(false)
+  const histCtl = useRef<((a: DeckAction) => void) | null>(null)
+  useEffect(() => {
+    setDeckHistOpen(!!versions)
+    return () => setDeckHistOpen(false)
+  }, [versions])
   const [warnPop, setWarnPop] = useState<{ id: string; ref: string; x: number; y: number; found: string[] | null } | null>(null)
   const undo = useRef<Step[]>([])
   const redo = useRef<Step[]>([])
@@ -216,11 +222,10 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const load = useCallback(async (keep = false) => {
     const r = await api<{ html: string; base: string; origin: string; dir: string }>('deck:read', name)
     const d = new DOMParser().parseFromString(r.html, 'text/html')
-    ensureIds(d)
+    let fixed = ensureIds(d)
     // P10.5.5 · markdown boxes changed outside (Claude edits the source): rendered again; only their HTML changed: kept
     // as HTML boxes (and logged)
     const mds = [...d.querySelectorAll<HTMLElement>('[data-md]')]
-    let fixed = false
     for (const b of mds) {
       const how = reconcile(b)
       if (how === 'plain') log('info', 'deck', `${name}: box ${b.getAttribute('data-id')} had its HTML changed outside but not its markdown, so it is kept as an HTML box`)
@@ -279,7 +284,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       saveT.current = null
       await api('deck:keepOutside', name)
       await write()
-      toast('Changed outside while you were editing: kept yours · theirs is in Versions', 'info')
+      toast('Changed outside while you were editing: kept yours · theirs is in History', 'info')
       return
     }
     await load(true)
@@ -1921,8 +1926,18 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'shadow': return toggleShadow()
       case 'replace': return void replaceImage()
       case 'versions':
+        if (versions) {
+          setVersions(false)
+          return refocus()
+        }
         flush()
-        return setVersions(true)
+        return setVersions({ commit: false })
+      case 'commit':
+        if (versions) return histCtl.current?.('commit')
+        flush()
+        return setVersions({ commit: true })
+      case 'histNext': case 'histPrev': case 'histView': case 'histAnimate': case 'histText': case 'histOnly': case 'histRevert': case 'histRestore':
+        return histCtl.current?.(a)
     }
   }
   const runRef = useRef(run)
@@ -2181,7 +2196,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             {tray.length > 0 && <span className="deck-badge">{tray.length}</span>}
           </button>
         )}
-        {tb('versions', 'clock', 'Versions')}
+        {tb('versions', 'clock', 'History: compare versions, commit')}
         <button
           className="btn sm"
           data-spec-id="P10.6"
@@ -2524,18 +2539,27 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           )}
         </div>
       </div>
-      {versions && (
-        <Versions
+      {versions && loc && (
+        <DeckHistory
           name={name}
           base={loc.base}
+          origin={loc.origin}
+          nowHtml={() => (doc.current ? serialize(doc.current) : '')}
+          nowVer={ver}
+          ctl={histCtl}
+          commitFirst={versions.commit}
           onClose={() => { setVersions(false); refocus() }}
-          onRestore={(html) => {
+          onApply={(html, said, whole) => {
             checkpoint()
             restore(html)
-            void write({ snapshot: true })
-            setVersions(false)
-            refocus()
-            toast('Restored · Ctrl+Z goes back', 'ok')
+            // connectors follow the objects brought back (a revert can put back one end and not the other)
+            if (doc.current) for (const c of doc.current.querySelectorAll<HTMLElement>('.conn')) layoutConn(c, finder(c))
+            if (whole) {
+              if (saveT.current) clearTimeout(saveT.current)
+              saveT.current = null
+              void write({ snapshot: true })
+            }
+            toast(`${said} · Ctrl+Z goes back`, 'ok')
           }}
         />
       )}
