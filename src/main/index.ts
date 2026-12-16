@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
+import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { isAllowedFile, migrateDecks, onLinkedChange, resetCache } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
@@ -106,7 +106,7 @@ function createWindow(): void {
   win.on('enter-full-screen', () => win?.webContents.send(IPC.command, 'window.enteredFullScreen'))
   win.on('leave-full-screen', () => win?.webContents.send(IPC.command, 'window.leftFullScreen'))
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   // DevTools stay reachable (F12) even though the default menu is removed.
@@ -266,6 +266,13 @@ app.whenReady().then(() => {
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
   Menu.setApplicationMenu(null)
+  // mille-X's own links (ticket:, cite:, note:, event:) are never handed to Windows (which would ask for an app to open
+  // them): a page of mille-X's that follows one by accident goes nowhere; web and mail links open as before
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb, details) => {
+    if (perm !== 'openExternal') return cb(true)
+    const url = (details as { externalURL?: string }).externalURL ?? ''
+    cb(/^(https?|mailto|vscode|obsidian|zotero):/i.test(url))
+  })
   protocol.handle('millex-file', (req) => {
     const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''))
     if (!isAllowedFile(p)) return new Response('Not allowed', { status: 403 })

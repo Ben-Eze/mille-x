@@ -33,7 +33,7 @@ import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
 import { deckClip, deckCtl, deckFlush, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
 import { TextEditor, type TextLook } from './TextEditor'
-import { clipMd, droppedMd, isCardMd } from './slideCards'
+import { clipMd, droppedMd, hasCard, isCardMd } from './slideCards'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, remapConns, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
@@ -2032,6 +2032,25 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
   }
   /** A jump link on a slide (Ctrl+click in the editor): another slide here, or the place in mille-X. */
+  // P10.5.18 · a card's look: auto (follows the slide), light, dark or see-through; black and white on top
+  const CARD_LOOKS = ['', 'light', 'dark', 'clear'] as const
+  const cardEls = (): HTMLElement[] => selEls().filter(hasCard)
+  const lookOf = (el: HTMLElement): { look: string; mono: boolean } => {
+    const t = (el.getAttribute('data-card') ?? '').split(/\s+/)
+    return { look: CARD_LOOKS.find((x) => x && t.includes(x)) ?? '', mono: t.includes('mono') }
+  }
+  const setCardLook = (els: HTMLElement[], f: (was: { look: string; mono: boolean }) => { look: string; mono: boolean }): void => {
+    if (!els.length) return
+    checkpoint()
+    for (const el of els) {
+      const n = f(lookOf(el))
+      const v = [n.look, n.mono ? 'mono' : ''].filter(Boolean).join(' ')
+      if (v) el.setAttribute('data-card', v)
+      else el.removeAttribute('data-card')
+    }
+    if (doc.current) ensureMdHead(doc.current)
+    changed()
+  }
   const followLink = (href: string): void => {
     const n = slideOfHref(href)
     if (n) return goSlide(n - 1)
@@ -2078,6 +2097,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       if (n > 1) items.push(item('group', 'group', 'Group'))
       if (isGroup(el)) items.push(item('ungroup', 'ungroup', 'Ungroup'))
       if (el.tagName === 'IMG' && n === 1) items.push(item('crop', 'crop', 'Crop'))
+      if (hasCard(el)) {
+        const lk = lookOf(el)
+        const els = selRef.current.includes(id) ? selEls().filter(hasCard) : [el]
+        for (const [v, label] of [['', 'Card: as the slide'], ['light', 'Card: light'], ['dark', 'Card: dark'], ['clear', 'Card: see-through']] as const)
+          items.push({ icon: 'fill', label: `${label}${lk.look === v ? '  ✓' : ''}`, run: () => setCardLook(els, (w) => ({ ...w, look: v })), hint: v === '' ? hintOf('cardLook') : undefined })
+        items.push({ icon: 'eye', label: `Card: black & white${lk.mono ? '  ✓' : ''}`, run: () => setCardLook(els, (w) => ({ ...w, mono: !lk.mono })), hint: hintOf('cardMono') })
+      }
       // P10.5.17 · where it came from: a look on hover, a click goes there
       const src = sourceOf(el)
       if (src) {
@@ -2233,6 +2259,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         return setRoute(el && routeOf(el) === 'elbow' ? 'straight' : 'elbow')
       }
       case 'crop': return cropRef.current ? endCrop() : beginCrop()
+      case 'cardLook': {
+        const els = cardEls()
+        if (!els.length) return toast('Select a card (a ticket, note, reference or event dragged onto the slide)', 'info')
+        const i = CARD_LOOKS.indexOf(lookOf(els[0]).look as (typeof CARD_LOOKS)[number])
+        const look = CARD_LOOKS[(i + 1) % CARD_LOOKS.length]
+        return setCardLook(els, (w) => ({ ...w, look }))
+      }
+      case 'cardMono': {
+        const els = cardEls()
+        if (!els.length) return
+        const mono = !lookOf(els[0]).mono
+        return setCardLook(els, (w) => ({ ...w, mono }))
+      }
       case 'zoomIn': return zoomStep(1)
       case 'zoomOut': return zoomStep(-1)
       case 'zoomFit': return zoomTo(1)
@@ -2413,6 +2452,16 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const warns = slide
     ? [...slide.querySelectorAll<HTMLElement>('img[data-live]')].filter(missing).map((img) => ({ id: img.getAttribute('data-id') ?? '', r: elOnSlide(img), ref: img.getAttribute('data-live') ?? '' }))
     : []
+  // P10.5.18 · over a card or a box with one link (selected, or under the pointer): ↗ go there, and the card's look
+  const cardBar = ((): { el: HTMLElement; r: Rect; href: string | null; card: boolean } | null => {
+    if (editing || mdEdit || drag || crop || tool) return null
+    const el = els.length === 1 ? first! : !els.length && hoverEl ? hoverEl : null
+    if (!el) return null
+    const hrefs = [...new Set([...el.querySelectorAll('[data-go]')].map((a) => a.getAttribute('data-go') ?? ''))].filter(Boolean)
+    const card = hasCard(el)
+    if (!card && hrefs.length !== 1) return null
+    return { el, r: rotatedBounds(onSlide(rectIn(el)), rotOfEl(el)), href: hrefs.length === 1 ? hrefs[0] : null, card }
+  })()
   const builds = slide ? [...slide.querySelectorAll<HTMLElement>('[data-build]')].map((el) => ({ id: el.getAttribute('data-id') ?? '', r: elOnSlide(el), n: buildNo(el) })) : []
   // P10.5.5 · the box being typed in: where the editor goes, and how its text looks there (the box's own font, size,
   // colour, alignment and padding, at the stage's scale; the deck's colours for what the editor draws in them)
@@ -2858,6 +2907,30 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               }}
             />
             {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} caret={mdEdit.caret} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
+            {cardBar && (
+              <div
+                className="deck-cardbar"
+                data-spec-id="P10.5.18"
+                style={{ left: (cardBar.r.l + cardBar.r.w) * scale, top: cardBar.r.t * scale }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerMove={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {cardBar.href && (
+                  <button className="deck-cardgo" onClick={() => followLink(cardBar.href!)} title={`Go to ${placeLabel(cardBar.href)} (Ctrl+click)`}>
+                    <Icon name="link" size={13} />
+                  </button>
+                )}
+                {cardBar.card && (
+                  <>
+                    {CARD_LOOKS.map((v) => (
+                      <button key={v || 'auto'} className={`deck-cardlook look-${v || 'auto'}${lookOf(cardBar.el).look === v ? ' on' : ''}`} onClick={() => setCardLook([cardBar.el], (w) => ({ ...w, look: v }))} title={{ '': 'As the slide', light: 'Light', dark: 'Dark', clear: 'See-through' }[v]} />
+                    ))}
+                    <button className={`deck-cardlook look-mono${lookOf(cardBar.el).mono ? ' on' : ''}`} onClick={() => setCardLook([cardBar.el], (w) => ({ ...w, mono: !w.mono }))} title={`Black & white${hintOf('cardMono') ? `  (${hintOf('cardMono')})` : ''}`} />
+                  </>
+                )}
+              </div>
+            )}
           </div>
           {zoom > 1 && (
             <button className="deck-zoom" data-spec-id="P10.5.19" title={`Fit the slide (${hintOf('zoomFit')})`} onClick={() => zoomTo(1)} onPointerDown={(e) => e.stopPropagation()}>

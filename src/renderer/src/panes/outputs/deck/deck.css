@@ -146,6 +146,19 @@
   color: #23262b; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
 }
 
+/* P10.5.18 · over a card (or a box with one link): ↗ go there · its look (as the slide, light, dark, see-through, B&W) */
+.deck-cardbar { position: absolute; z-index: 7; transform: translate(12px, 0); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px; border-radius: 7px; background: var(--bg-pane); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgb(0 0 0 / 0.22); }
+.deck-cardbar::before { content: ''; position: absolute; left: -14px; top: 0; width: 14px; height: 100%; } /* the pointer crossing the gap keeps it */
+.deck-cardgo { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: var(--accent); color: var(--bg, #fff); cursor: pointer; margin-bottom: 2px; }
+.deck-cardgo:hover { filter: brightness(1.1); }
+.deck-cardlook { width: 18px; height: 18px; padding: 0; border-radius: 4px; border: 1px solid var(--line-strong); cursor: pointer; }
+.deck-cardlook.on { box-shadow: 0 0 0 2px var(--accent); }
+.deck-cardlook.look-auto { background: linear-gradient(135deg, #ffffff 50%, #1f2328 50%); }
+.deck-cardlook.look-light { background: #ffffff; }
+.deck-cardlook.look-dark { background: #1f2328; }
+.deck-cardlook.look-clear { background: repeating-conic-gradient(#0000001f 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.deck-cardlook.look-mono { background: linear-gradient(90deg, #000 0 33%, #888 33% 66%, #fff 66%); margin-top: 3px; }
+
 /* P10.5.19 · zoomed in: how far (a click fits the slide again); Space or the middle button held: a hand */
 .deck-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 8; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-pane); color: var(--text-2); font: 600 11.5px var(--mono); cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
 .deck-zoom:hover { color: var(--text); border-color: var(--line-strong); }

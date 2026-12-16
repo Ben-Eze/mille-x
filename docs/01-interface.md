@@ -1066,7 +1066,11 @@ P10
    │                    is a text box showing its card: kind, key / status / date, title, a line under it; a clip
    │                    from the shelf is its quote with its reference (from a paper) or a link back (a page). The
    │                    box's markdown is the card's line ([MX-12](ticket:MX-12), [[Note]], [@key], an event link),
-   │                    as in a note, so typing one makes a card too; Ctrl+click (presenting: a click) goes there
+   │                    as in a note, so typing one makes a card too; Ctrl+click (presenting: a click) goes there.
+   │                    Selected or under the pointer, a strip beside it: ↗ goes there (any box with one link) and the
+   │                    card's look: as the slide · light · dark · see-through, and black & white (also right-click;
+   │                    Alt+Shift+Y cycles, Alt+Shift+Q B&W; kept as data-card on the box). A plain click on a slide's
+   │                    link selects; links never go to Windows
    ├─ P10.5.19 Zoom     Ctrl+wheel or a pinch zooms where the pointer is; Ctrl+= / Ctrl+- step, Ctrl+0 (Shift+1)
    │                    fits, Shift+2 zooms to the selection. Zoomed in, the wheel moves the slide (Shift: across),
    │                    as does dragging with Space held or the middle button; the % in the corner fits it again
