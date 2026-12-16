@@ -647,7 +647,8 @@ export function registerDefaults(): void {
     deckCmd('corners', 'image: next corner rounding', ['Alt+Shift+U'], 'P10.5.9'),
     deckCmd('border', 'image: next border', ['Alt+Shift+J'], 'P10.5.9'),
     deckCmd('shadow', 'image: shadow on / off', ['Alt+Shift+K'], 'P10.5.9'),
-    deckCmd('replace', 'image: replace… (keeps its place and size)', ['Ctrl+Alt+Shift+I'], 'P10.5.9')
+    deckCmd('replace', 'image: replace… (keeps its place and size)', ['Ctrl+Alt+Shift+I'], 'P10.5.9'),
+    deckCmd('source', 'go to where it came from (the paper page, note, ticket, file)', ['Alt+Shift+G'], 'P10.5.17')
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)

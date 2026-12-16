@@ -20,6 +20,9 @@ export type Dash = '' | 'dash' | 'dot'
 export type Heads = 'none' | 'end' | 'start' | 'both'
 export type Route = 'straight' | 'elbow'
 export type Anchor = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+/** Where a line's end is stuck on an object: an anchor, or a point pinned anywhere on it (fractions of its box, as
+ *  if unturned: it keeps its place on the object as that moves, turns or changes size). */
+export type EndAt = Anchor | Pt
 export type Pt = [number, number]
 
 export const SHAPE_KINDS: ShapeKind[] = ['rect', 'round', 'ellipse', 'tri', 'callout']
@@ -73,6 +76,23 @@ export function anchorPt(r: Rect, rot: number, a: Anchor): { p: Pt; d: Pt } {
   const p = rotatePoint(x, y, cx(r), cy(r), rot)
   const d = rotatePoint(dx, dy, 0, 0, rot)
   return { p: [p[0], p[1]], d: [d[0], d[1]] }
+}
+/** A stuck end's point, an anchor or a pinned one; a pinned one leaves by the edge it's nearest. */
+export function endPt(r: Rect, rot: number, a: EndAt): { p: Pt; d: Pt } {
+  if (typeof a === 'string') return anchorPt(r, rot, a)
+  const x = r.l + a[0] * r.w
+  const y = r.t + a[1] * r.h
+  const p = rotatePoint(x, y, cx(r), cy(r), rot)
+  const edges: [number, Pt][] = [[a[0] * r.w, [-1, 0]], [(1 - a[0]) * r.w, [1, 0]], [a[1] * r.h, [0, -1]], [(1 - a[1]) * r.h, [0, 1]]]
+  const [, dir] = edges.reduce((m, e) => (e[0] < m[0] ? e : m))
+  const d = rotatePoint(dir[0], dir[1], 0, 0, rot)
+  return { p: [p[0], p[1]], d: [d[0], d[1]] }
+}
+/** A point on a box (turned `rot`) as the fractions a pinned end keeps (clamped to the box). */
+export function pinOf(r: Rect, rot: number, p: Pt): Pt {
+  const [x, y] = rotatePoint(p[0], p[1], cx(r), cy(r), -rot)
+  const f = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000
+  return [f(r.w ? (x - r.l) / r.w : 0.5), f(r.h ? (y - r.t) / r.h : 0.5)]
 }
 export const anchorsOf = (r: Rect, rot: number): { a: Anchor; p: Pt }[] => ANCHORS.map((a) => ({ a, p: anchorPt(r, rot, a).p }))
 
@@ -183,10 +203,14 @@ export const parsePts = (s: string | null): Pt[] | null => {
 }
 export const fmtPts = (pts: Pt[]): string => pts.map((p) => `${Math.round(p[0])},${Math.round(p[1])}`).join(' ')
 /** data-from="b12:e" → its object and anchor */
-export const parseEnd = (s: string | null): { id: string; a: Anchor } | null => {
+/** `id:anchor` or `id:@fx,fy` (pinned). */
+export const parseEnd = (s: string | null): { id: string; a: EndAt } | null => {
   const m = /^(.+):(nw|ne|se|sw|n|e|s|w)$/.exec(s ?? '')
-  return m ? { id: m[1], a: m[2] as Anchor } : null
+  if (m) return { id: m[1], a: m[2] as Anchor }
+  const p = /^(.+):@(-?[\d.]+),(-?[\d.]+)$/.exec(s ?? '')
+  return p ? { id: p[1], a: [Number(p[2]), Number(p[3])] } : null
 }
+export const fmtEnd = (id: string, a: EndAt): string => (typeof a === 'string' ? `${id}:${a}` : `${id}:@${a[0]},${a[1]}`)
 
 /** Points carried along when a connector's box is moved or scaled from `from` to `to` (both padded by `pad`). */
 export function mapPts(pts: Pt[], from: Rect, to: Rect, pad: number): Pt[] {
@@ -310,7 +334,7 @@ export function layoutConn(el: HTMLElement, find: Finder): boolean {
     const e = parseEnd(el.getAttribute(attr))
     const t = e && find(e.id)
     if (!e || !t) return
-    const ap = anchorPt(t.r, t.rot, e.a)
+    const ap = endPt(t.r, t.rot, e.a)
     ends![i] = ap.p
     dirs[i] = ap.d
   })

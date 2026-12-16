@@ -138,7 +138,8 @@ export function passageDraft(): TrayDraft | null {
 
 /** A region of a PDF page (canvas pixels) as a picture, its citation and page as where it came from. */
 export async function regionDraft(canvas: HTMLCanvasElement, r: { x: number; y: number; w: number; h: number }, page: number, itemId: string): Promise<TrayDraft | null> {
-  const k = canvas.width / canvas.getBoundingClientRect().width
+  const box = canvas.getBoundingClientRect()
+  const k = canvas.width / box.width
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(r.w * k))
   c.height = Math.max(1, Math.round(r.h * k))
@@ -147,7 +148,7 @@ export async function regionDraft(canvas: HTMLCanvasElement, r: { x: number; y: 
   if (!blob) return null
   const it = itemById(itemId)
   const cite = it?.key ? `[@${it.key}, p. ${page}]` : ''
-  return { kind: 'image', bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'png', md: cite || undefined, from: { label: `${it?.title ?? 'paper'}, p. ${page}`, open: `paper:${itemId}#${page}` } }
+  return { kind: 'image', bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'png', md: cite || undefined, from: { label: `${it?.title ?? 'paper'}, p. ${page}`, open: `paper:${itemId}#${page}`, region: [r.x / box.width, r.y / box.height, r.w / box.width, r.h / box.height] } }
 }
 
 // ------------------------------------------------------------------------------------------------ files, tickets

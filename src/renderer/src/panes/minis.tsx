@@ -265,9 +265,11 @@ function CodeMini({ file }: { file: string }): ReactNode {
   const [text, setText] = useState('')
   useEffect(() => {
     setText('')
-    if (file && window.millex) void api<string>('code:read', file).then((t) => setText(t.split('\n').slice(0, 200).join('\n'))).catch(() => {})
+    if (file && window.millex && !/\.(png|jpe?g|gif|svg|webp|bmp)$/i.test(file)) void api<string>('code:read', file).then((t) => setText(t.split('\n').slice(0, 200).join('\n'))).catch(() => {})
   }, [file])
   if (!file) return <div className="mono muted" style={{ padding: 8, fontSize: 10 }}>No file open</div>
+  // a picture (P6.2): shown, not read as text
+  if (/\.(png|jpe?g|gif|svg|webp|bmp)$/i.test(file)) return <div className="code-img mini"><img src={`millex-file://local/${encodeURIComponent(file)}`} alt="" /></div>
   return (
     <div className="mini-list mono mini-code">
       {text.split('\n').map((l, i) => (

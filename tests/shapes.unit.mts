@@ -1,7 +1,7 @@
 // npm test — P10.5.7–8 shapes and connectors (panes/outputs/deck/shapes.ts): drawings, anchors, routing, boxes.
 import assert from 'node:assert/strict'
 import {
-  anchorPt, connBox, connPad, connSvg, dashArray, fmtPts, mapPts, nearestAnchor, parseEnd, parsePts, route, shapeD, shapeSvg
+  anchorPt, endPt, fmtEnd, pinOf, connBox, connPad, connSvg, dashArray, fmtPts, mapPts, nearestAnchor, parseEnd, parsePts, route, shapeD, shapeSvg
 } from '../src/renderer/src/panes/outputs/deck/shapes.ts'
 
 const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`)
@@ -67,5 +67,27 @@ assert.equal(fmtPts([[10.4, 20.6], [1, 2]]), '10,21 1,2')
 assert.deepEqual(parseEnd('b12:ne'), { id: 'b12', a: 'ne' })
 assert.deepEqual(parseEnd('g1:x:w'), { id: 'g1:x', a: 'w' })
 assert.equal(parseEnd('b12:middle'), null)
+
+// --- pinned ends (anywhere on an object, kept as fractions of its box)
+assert.deepEqual(parseEnd('b12:@0.25,0.75'), { id: 'b12', a: [0.25, 0.75] })
+assert.equal(fmtEnd('b12', [0.25, 0.75]), 'b12:@0.25,0.75')
+assert.equal(fmtEnd('b12', 'n'), 'b12:n')
+{
+  const r = { l: 100, t: 100, w: 200, h: 100 }
+  assert.deepEqual(pinOf(r, 0, [150, 175]), [0.25, 0.75])
+  assert.deepEqual(pinOf(r, 0, [0, 500]), [0, 1], 'clamped to the box')
+  const e = endPt(r, 0, [0.25, 0.75])
+  assert.deepEqual(e.p, [150, 175])
+  assert.deepEqual(e.d, [0, 1], 'leaves by the nearest edge (bottom)')
+  // turned 90°: the pin turns with the object, and back again
+  const t = endPt(r, 90, [0.25, 0.75])
+  const back = pinOf(r, 90, t.p)
+  assert.ok(Math.abs(back[0] - 0.25) < 1e-3 && Math.abs(back[1] - 0.75) < 1e-3, `round trip ${back}`)
+  assert.ok(Math.abs(t.p[0] - 175) < 1e-6 && Math.abs(t.p[1] - 100) < 1e-6, `turned ${t.p}`)
+  // the object grows: the pin keeps its place on it
+  assert.deepEqual(endPt({ l: 100, t: 100, w: 400, h: 200 }, 0, [0.25, 0.75]).p, [200, 250])
+  // an anchor still works through endPt
+  assert.deepEqual(endPt(r, 0, 'e').p, anchorPt(r, 0, 'e').p)
+}
 
 console.log('shapes: all passed')

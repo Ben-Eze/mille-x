@@ -199,6 +199,7 @@ const SMALL = {
   replace: '<path d="M4 8.5h12.5M13 5l3.5 3.5L13 12M20 15.5H7.5M11 12l-3.5 3.5L11 19"/>',
   commit: '<circle cx="12" cy="12" r="3.6"/><path d="M3 12h5.4M15.6 12H21"/>',
   slides: '<rect x="3.5" y="4.5" width="7.5" height="6" rx="1"/><rect x="13" y="4.5" width="7.5" height="6" rx="1"/><rect x="3.5" y="13.5" width="7.5" height="6" rx="1"/><rect x="13" y="13.5" width="7.5" height="6" rx="1"/>',
+  source: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M11 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V13"/>',
   textdiff: '<path d="M4 7h7M4 12h5M4 17h8"/><path d="M15 9.5h5M17.5 7v5M15 17h5"/>',
   headrow: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path class="f" d="M3.5 6.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3h-17z"/><path d="M3.5 14.5h17M10 9.5v10"/>',
   headcol: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path class="f" d="M5.5 4.5h4.5v15h-4.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/><path d="M3.5 9.5h17M3.5 14.5h17"/>',

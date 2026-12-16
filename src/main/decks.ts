@@ -6,8 +6,8 @@
 // figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
 import { quiet } from './quiet'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
-import { copyFile, readdir, rename, stat } from 'node:fs/promises'
+import { copyFileSync, cpSync, createWriteStream, existsSync, type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFile, readdir, readFile, rename, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
@@ -89,8 +89,14 @@ A few conventions keep it editable in mille-X (please keep them):
   these and the box's size when it opens the deck, so change those, not the svg. A line or arrow is
   \`<div class="box conn" data-p="x1,y1 x2,y2" data-heads="none|end|start|both" data-route="straight|elbow">\` (ends in
   px, like left/top); \`data-from="<data-id>:<anchor>"\` / \`data-to\` stick an end to an object (anchors: n ne e se s sw w
-  nw) and it follows that object. \`<style id="mx-shape">\` styles them.
+  nw), or \`"<data-id>:@0.25,0.6"\` pins it to that point of the object (fractions of its box), and it follows that
+  object. \`<style id="mx-shape">\` styles them.
 - Cropped images: \`object-view-box: inset(top right bottom left)\` (percentages of the picture) in the img's style.
+- Where things came from: \`data-source\` on an object says where it was taken from, so the user can go back there:
+  \`paper:<library item id>#<page>\`, \`note:<note name>\`, \`ticket:<key>\`, \`file:<absolute path>\` or \`url:<address>\`,
+  with \`data-source-label\` (shown to the user) and, for a region cut from a page, \`data-source-region="x,y,w,h"\`
+  (fractions of the page). A live image's \`data-live\` is its source already. Keep these when you change an object;
+  add them when you put something on a slide that came from somewhere.
 - Theme variables are in \`<style id="theme">\` (\`:root\`).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
@@ -232,6 +238,50 @@ export function liveFile(ref: string): string | null {
   const r = D.roots()
   const base = k === 'code' ? r.code : k === 'research' ? r.research : null
   return base ? safeJoin(base, rest.join(':')) : null
+}
+
+/** P10.5.17 · the scripts in the code folder that name a figure's file (`savefig("err.png")`): what most likely made it,
+ *  nearest the figure first. Source files only, skipping environments and build output; bounded so it stays quick. */
+const SCRIPT_EXT = /\.(py|ipynb|m|jl|r|js|mjs|ts|sh|ps1|tex|cpp|c|f90|rs|go|java|scala|sql)$/i
+const SKIP_DIR = /^(node_modules|\.git|\.venv|venv|env|__pycache__|dist|build|out|\.ipynb_checkpoints|\.millex|site-packages|\.mypy_cache|\.pytest_cache)$/i
+export async function madeBy(ref: string): Promise<{ file: string; line: number; text: string }[]> {
+  const fig = liveFile(ref)
+  const root = D.roots().code
+  if (!fig || !root) return []
+  const name = basename(fig)
+  const hits: { file: string; line: number; text: string; near: number }[] = []
+  let seen = 0
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (depth > 7 || seen > 5000 || hits.length >= 6) return
+    let list: Dirent[]
+    try {
+      list = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const d of list) {
+      const p = join(dir, d.name)
+      if (d.isDirectory()) {
+        if (!SKIP_DIR.test(d.name)) await walk(p, depth + 1)
+        continue
+      }
+      if (!SCRIPT_EXT.test(d.name)) continue
+      seen++
+      try {
+        if ((await stat(p)).size > 1_000_000) continue
+        const text = await readFile(p, 'utf8')
+        const i = text.indexOf(name)
+        if (i < 0) continue
+        const line = text.slice(0, i).split('\n').length
+        const near = relative(dirname(p), dirname(fig)).split(/[\\/]/).filter((x) => x && x !== '.').length
+        hits.push({ file: p, line, text: (text.split('\n')[line - 1] ?? '').trim().slice(0, 160), near })
+      } catch {
+        // unreadable: skipped
+      }
+    }
+  }
+  await walk(root, 0)
+  return hits.sort((a, b) => a.near - b.near).slice(0, 3).map(({ near: _n, ...h }) => h)
 }
 
 /** P10.5.10 · a live image whose file is gone shows its last good copy (data-good), in what's served and exported:
@@ -515,7 +565,7 @@ export function ensureGuide(name: string): void {
   const guide = join(deckDir(name), 'DECK.md')
   let was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
   if (!was) return writeAtomic(guide, DECK_MD)
-  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images']]
+  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images'], ['data-source', 'Where things came from']]
   let changed = false
   for (const [marker, start] of parts) {
     const part = DECK_MD.split('\n- ').find((p) => p.startsWith(start))
@@ -858,6 +908,9 @@ export function registerDecks(): void {
   ipcMain.handle('deck:folder', (_e, name: string) => shell.openPath(deckDir(name)))
   ipcMain.handle('deck:guide', (_e, name: string) => ensureGuide(name))
   // P10.5.14 · history: the versions (newest first), one of them (ts 0: the deck as it is now), and a commit
+  // P10.5.17 · sources: a live ref's file, and the scripts that name it
+  ipcMain.handle('deck:liveFile', (_e, ref: string) => liveFile(ref))
+  ipcMain.handle('deck:madeBy', (_e, ref: string) => madeBy(ref))
   ipcMain.handle('deck:history', (_e, name: string) => versions(name))
   ipcMain.handle('deck:historyRead', (_e, name: string, ts: number) => readFileSync(ts ? join(histDir(name), `${Math.floor(ts)}.html`) : indexOf(name), 'utf8'))
   ipcMain.handle('deck:commit', (_e, name: string, message: string) => keepVersion(name, 'commit', message.trim().slice(0, 300) || 'Commit'))

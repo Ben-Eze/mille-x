@@ -14,8 +14,9 @@ export interface TrayItem {
   src?: { live: string } | { file: string }
   /** text / table / quote / ticket: markdown (maths and citations kept) */
   md?: string
-  /** where it came from: a label, and a place to go back to (see `openFrom` in the renderer) */
-  from?: { label: string; open?: string }
+  /** where it came from: a label, and a place to go back to (see `openFrom` in the renderer); a region of a paper's
+   *  page: x, y, w, h as fractions of the page (P10.5.17) */
+  from?: { label: string; open?: string; region?: number[] }
   /** put on a slide (stays in the tray, faded, until removed or Clear used) */
   used?: boolean
 }
@@ -29,7 +30,7 @@ export interface TrayDraft {
   /** an image's bytes (a pasted picture, a region of a PDF page) */
   bytes?: Uint8Array
   ext?: string
-  from?: { label: string; open?: string }
+  from?: { label: string; open?: string; region?: number[] }
   /** a suggested note (e.g. the ticket's title); the user can change it */
   note?: string
 }

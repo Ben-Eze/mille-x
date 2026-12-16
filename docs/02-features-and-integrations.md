@@ -393,6 +393,12 @@ Easy wins may be pulled earlier (quick capture, download catch).
   place, so ids copied by hand don't matter). `DeckHistory.tsx` covers the deck editor; animation is WAAPI on the
   shadow root's objects (FLIP from A's rect) and on the grid of thumbnails. Its keys are `deck.hist*` with `when:
   deckHistOk` (`control.ts` `deckHistOpen` turns the editor's own keys off while it's open; undo / redo stay).
+- P10.5.17 sources: `deck/sources.ts` (`sourceOf(el)` from `data-source*` / `data-live` / `data-origin`, `srcAttrs`,
+  `goToSource`), `deck/SourcePreview.tsx` (the preview: a PDF page drawn with PDF.js and the region outlined, a note via
+  `notes:read`, a ticket, a live file via `deck:liveFile` and `deck:madeBy`, which walks the code root for scripts
+  naming the file, bounded, nearest first). Right-click previews are generic: `CtxItem.preview` in
+  `components/ContextMenu.tsx`. Line ends pinned anywhere: `shapes.ts` `EndAt` = anchor | [fx, fy], `endPt` / `pinOf`
+  / `fmtEnd`; the editor's `attachAt` snaps within `SNAP_PX` of an anchor only.
 - P10.5.7–9 shapes, lines, image tools: `deck/shapes.ts` (pure drawing and routing, `tests/shapes.unit.mts`). A shape
   is a markdown box with `class="shape" data-shape="rect|round|ellipse|tri|callout"` and an inline
   `<svg class="mx-shape">` drawn at the box's own px size (so corners, strokes and dashes never stretch) from the CSS

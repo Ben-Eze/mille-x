@@ -24,6 +24,8 @@ import { SlideView } from './SlideView'
 import { Thumbs, type Thumb } from './Thumbs'
 import { Overlay, type CropView, type OverlayBox } from './Overlay'
 import { DeckHistory } from './history/DeckHistory'
+import { goToSource, sourceOf, srcAttrs, type From } from './sources'
+import { SourceButton, SourcePreview } from './SourcePreview'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
 import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
@@ -32,8 +34,8 @@ import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, 
 import { log } from '@/state/logs'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, remapConns, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
 import {
-  FILLS, STROKES, WIDTHS, anchorsOf, connHtml, connPad, dashOf, drawShape, ensureShapeHead, fmtPts, headsOf, isConn, isLineTool, isShape, layoutConn, mapPts, nearestAnchor, parseEnd,
-  parsePts, routeOf, shapeHtml, swOf, type Dash, type Finder, type Heads, type Pt, type ShapeKind, type Tool
+  FILLS, STROKES, WIDTHS, anchorsOf, connHtml, connPad, dashOf, drawShape, endPt, ensureShapeHead, fmtEnd, fmtPts, pinOf, headsOf, isConn, isLineTool, isShape, layoutConn, mapPts, nearestAnchor, parseEnd,
+  parsePts, routeOf, shapeHtml, swOf, type Anchor, type Dash, type Finder, type Heads, type Pt, type ShapeKind, type Tool
 } from './shapes'
 import {
   H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect,
@@ -68,7 +70,11 @@ const liveSrcOf = (ref: string): string => {
   return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
 }
 
-type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null; anchors?: Pt[]; hot?: Pt | null }
+type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null; anchors?: Pt[]; hot?: Pt | null; pin?: boolean; hint?: { p: Pt; text: string } | null }
+/** A line's end over the slide: what it sticks to (`id:anchor`, `id:@fx,fy`), where, the anchors shown */
+type Attach = { stick: string | null; p: Pt | null; all: Pt[]; pinned: boolean; over: HTMLElement }
+/** P10.5.8 · how near an anchor (screen px) a line's end must be to snap to it */
+const SNAP_PX = 14
 /** Ctrl+Z steps: the deck as it was, or tray items removed (P10.8) */
 type Step = string | { tray: { item: TrayItem; at: number }[] }
 /** what tray:place gives for an item */
@@ -638,7 +644,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (id && text === 'Text') setTimeout(() => beginMd(id, true), 60)
   }
   /** Add an image: from a path (live when it's in the code / research folder) or bytes (frozen). */
-  const addImage = async (from: { path?: string; bytes?: Uint8Array; ext?: string }, at?: { x: number; y: number }, isLive = true): Promise<void> => {
+  const addImage = async (from: { path?: string; bytes?: Uint8Array; ext?: string }, at?: { x: number; y: number }, isLive = true, source?: From): Promise<void> => {
     if (!loc) return
     const r = await api<{ src: string; live?: string; origin?: string; frozeOutside?: boolean }>('deck:image', name, from, isLive)
     const url = r.src.startsWith('/') ? loc.origin + r.src : loc.base + r.src
@@ -648,7 +654,9 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const h = Math.round(dims.h * k)
     const l = Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2))
     const t = Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
-    addElement(`<img class="box" src="${r.src}"${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
+    // P10.5.17 · a file copied in from outside the code and research folders keeps its path as where it came from
+    const src = r.live || r.origin ? '' : srcAttrs(source ?? (from.path ? { label: from.path.split(/[\\/]/).pop() ?? from.path, open: `file:${from.path}` } : null))
+    addElement(`<img class="box" src="${r.src}"${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''}${src} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
     if (r.live) toast('Linked live: it shows the file as it is now · Freeze in the toolbar copies it in', 'info')
     else if (r.frozeOutside) toast('That file is outside your code / research folders, so it was copied in (frozen)', 'info')
   }
@@ -724,13 +732,15 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const t = fit ? fit.t + (r.img ? (fit.h - h) / 2 : 0) : Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
     const style = `left:${Math.round(l)}px;top:${Math.round(t)}px;width:${w}px;height:${h}px${r.style ? `;${r.style}` : ''}`
     const id = newId('b')
-    if (r.img) return `<img class="box" data-id="${id}" src="${r.img.src}"${r.img.live ? ` data-live="${r.img.live}"` : ''} alt="" style="${style}">`
+    // P10.5.17 · where it came from goes with it (a live image's file is its source already)
+    const src = r.img?.live ? '' : srcAttrs(it.from)
+    if (r.img) return `<img class="box" data-id="${id}" src="${r.img.src}"${r.img.live ? ` data-live="${r.img.live}"` : ''}${src} alt="" style="${style}">`
     // text and tables from notes stay markdown (edited like a note); quotes and tickets are laid out as cards
     if ((it.kind === 'text' || it.kind === 'table') && it.md?.trim()) {
       await ensureMd()
-      return mdBoxHtml(it.md, id, style)
+      return mdBoxHtml(it.md, id, style).replace(/^<div /, `<div${src} `)
     }
-    return `<div class="box ${r.cls}" data-id="${id}" style="${style}">${r.html ?? ''}</div>`
+    return `<div class="box ${r.cls}" data-id="${id}"${src} style="${style}">${r.html ?? ''}</div>`
   }
   /** A tray item's note goes into the slide's speaker notes (appended). */
   const addSpeakerNote = (s: Element, note: string): void => {
@@ -1460,23 +1470,41 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
 
   // ---------------------------------------------------------------- P10.5.7–8 drawing shapes and lines, a line's ends
   /** The object under the pointer a line's end would stick to, its nearest anchor, and all its anchors (slide px). */
-  const attachAt = (x: number, y: number, skip: HTMLElement | null): { id: string; a: string; p: Pt; all: Pt[] } | null => {
-    const t = hit(x, y, false, (el) => !isConn(el) && el !== skip)
-    if (!t) return null
-    const r = slideRect(t)
-    const rot = rotOfEl(t)
+  /** What a line's end at the pointer sticks to (P10.5.8): an object's anchor when the pointer is near one (SNAP_PX
+   *  on screen); with `pin` (Ctrl), the very point of the object under it, kept as it moves (pinned); else nothing,
+   *  with the anchors of the object under it shown. */
+  const attachAt = (x: number, y: number, skip: HTMLElement | null, pin = false): Attach | null => {
     const q = slidePoint(x, y)
-    const n = nearestAnchor(r, rot, [q.x, q.y])
-    return { id: t.getAttribute('data-id') ?? '', a: n.a, p: n.p, all: anchorsOf(r, rot).map((z) => z.p) }
+    const sc = scopeEl()
+    const t = hit(x, y, false, (el) => !isConn(el) && el !== skip)
+    if (pin && t) {
+      const r = slideRect(t)
+      const rot = rotOfEl(t)
+      const a = pinOf(r, rot, [q.x, q.y])
+      return { stick: fmtEnd(t.getAttribute('data-id') ?? '', a), p: endPt(r, rot, a).p, all: [], pinned: true, over: t }
+    }
+    let best: { el: HTMLElement; a: Anchor; p: Pt; dist: number } | null = null
+    for (const el of sc ? boxesIn(sc) : []) {
+      if (isConn(el) || el === skip || isLocked(el)) continue
+      const n = nearestAnchor(slideRect(el), rotOfEl(el), [q.x, q.y])
+      if (!best || n.dist < best.dist) best = { el, ...n }
+    }
+    if (best && best.dist * scale <= SNAP_PX) {
+      const all = anchorsOf(slideRect(best.el), rotOfEl(best.el)).map((z) => z.p)
+      return { stick: fmtEnd(best.el.getAttribute('data-id') ?? '', best.a), p: best.p, all, pinned: false, over: best.el }
+    }
+    if (!t) return null
+    return { stick: null, p: null, all: anchorsOf(slideRect(t), rotOfEl(t)).map((z) => z.p), pinned: false, over: t }
   }
-  /** One end of a line to the pointer: stuck to the anchor of the shape under it (Ctrl: not), Shift: 45° steps. */
+  /** One end of a line to the pointer: stuck to an anchor it's near, pinned where it is with Ctrl, else free;
+   *  Shift: 45° steps. */
   const endTo = (el: HTMLElement, i: 0 | 1, ev: PointerEvent): void => {
     const q = slidePoint(ev.clientX, ev.clientY)
     const o = parentAt(el)
-    const att = ev.ctrlKey ? null : attachAt(ev.clientX, ev.clientY, el)
+    const att = attachAt(ev.clientX, ev.clientY, el, ev.ctrlKey)
     const pts = parsePts(el.getAttribute('data-p')) ?? [[0, 0], [0, 0]]
-    let at: Pt = att ? [att.p[0] - o.l, att.p[1] - o.t] : [q.x - o.l, q.y - o.t]
-    if (!att && ev.shiftKey) {
+    let at: Pt = att?.p ? [att.p[0] - o.l, att.p[1] - o.t] : [q.x - o.l, q.y - o.t]
+    if (!att?.p && ev.shiftKey) {
       const [ox, oy] = pts[1 - i]
       const step = Math.PI / 4
       const ang = Math.round(Math.atan2(at[1] - oy, at[0] - ox) / step) * step
@@ -1486,18 +1514,66 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     pts[i] = at
     el.setAttribute('data-p', fmtPts(pts))
     const attr = i ? 'data-to' : 'data-from'
-    if (att) el.setAttribute(attr, `${att.id}:${att.a}`)
+    if (att?.stick) el.setAttribute(attr, att.stick)
     else el.removeAttribute(attr)
     relayout(el)
-    setDrag({ guides: [], gaps: [], anchors: att?.all ?? [], hot: att?.p ?? null })
+    const hint = att?.pinned ? 'Pinned here' : att?.over && !att.stick ? 'Ctrl: pin here' : null
+    setDrag({ guides: [], gaps: [], anchors: att?.all ?? [], hot: att?.p ?? null, pin: !!att?.pinned, hint: hint ? { p: [q.x, q.y], text: hint } : null })
   }
-  const startEnd = (_e: RPointerEvent, i: 0 | 1): void => {
+  /** A line's end where it is: pinned to the object under it, or let go (P10.5.8). */
+  const pinEnd = (el: HTMLElement, i: 0 | 1, on: boolean): void => {
+    const attr = i ? 'data-to' : 'data-from'
+    if (!on) {
+      checkpoint()
+      el.removeAttribute(attr)
+      changed()
+      return
+    }
+    const pts = parsePts(el.getAttribute('data-p'))
+    if (!pts) return
+    const o = parentAt(el)
+    const p: Pt = [pts[i][0] + o.l, pts[i][1] + o.t]
+    const sc = scopeEl()
+    // the topmost object under the end (the last drawn)
+    const under = (sc ? boxesIn(sc) : []).filter((x) => !isConn(x) && !isLocked(x) && x !== el).reverse().find((x) => {
+      const r = slideRect(x)
+      const [fx, fy] = pinOf(r, rotOfEl(x), p)
+      const back = endPt(r, rotOfEl(x), [fx, fy]).p
+      return Math.hypot(back[0] - p[0], back[1] - p[1]) < 1
+    })
+    if (!under) return toast('Put the end on an object first', 'info')
+    checkpoint()
+    el.setAttribute(attr, fmtEnd(under.getAttribute('data-id') ?? '', pinOf(slideRect(under), rotOfEl(under), p)))
+    relayout(el)
+    changed()
+    toast('Pinned: the end keeps this place on the object', 'ok')
+  }
+  const endKindOf = (el: HTMLElement, i: 0 | 1): 'free' | 'anchor' | 'pin' => {
+    const e = parseEnd(el.getAttribute(i ? 'data-to' : 'data-from'))
+    return !e ? 'free' : typeof e.a === 'string' ? 'anchor' : 'pin'
+  }
+  const endMenu = (e: React.MouseEvent, i: 0 | 1): void => {
+    const el = selEls()[0]
+    if (!el || !isConn(el)) return
+    const k = endKindOf(el, i)
+    openCtxMenu(e.clientX, e.clientY, [
+      k === 'free'
+        ? { icon: 'pin', label: 'Pin here (moves with the object under it)', hint: 'Ctrl+click', run: () => pinEnd(el, i, true) }
+        : { icon: 'unlink', label: k === 'pin' ? 'Unpin' : 'Let go of the object', hint: 'Ctrl+click', run: () => pinEnd(el, i, false) },
+      ...(k === 'anchor' ? [{ icon: 'pin' as const, label: 'Pin here instead of the anchor', run: () => pinEnd(el, i, true) }] : [])
+    ], 'P10.5.8')
+  }
+  const startEnd = (e0: RPointerEvent, i: 0 | 1): void => {
     const el = selEls()[0]
     if (!el || !isConn(el) || isLocked(el)) return
     let moved = false
+    const x0 = e0.clientX
+    const y0 = e0.clientY
     busy.current = true
     track(
       (ev) => {
+        // a click (Ctrl+click pins or lets go) isn't a drag
+        if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return
         if (!moved) checkpoint()
         moved = true
         endTo(el, i, ev)
@@ -1505,6 +1581,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       () => {
         setDrag(null)
         if (moved) changed()
+        else if (e0.ctrlKey) pinEnd(el, i, endKindOf(el, i) === 'free')
         settle()
       }
     )
@@ -1518,9 +1595,9 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     setTool(null)
     let id: string | null
     if (isLineTool(t)) {
-      const att = attachAt(e.clientX, e.clientY, null)
-      const s0: Pt = att ? [att.p[0] - o.l, att.p[1] - o.t] : a
-      id = addLine(t, s0, s0, att ? `${att.id}:${att.a}` : undefined)
+      const att = attachAt(e.clientX, e.clientY, null, e.ctrlKey)
+      const s0: Pt = att?.p ? [att.p[0] - o.l, att.p[1] - o.t] : a
+      id = addLine(t, s0, s0, att?.stick ?? undefined)
     } else id = addShape(t, { l: a[0], t: a[1], w: 8, h: 8 })
     if (!id) return
     let moved = false
@@ -1782,6 +1859,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       items.push(item('cut', 'scissors', 'Cut'), item('copy', 'copy', 'Copy'), item('paste', 'clipboard', 'Paste'), item('duplicate', 'copy', 'Duplicate'))
       if (n > 1) items.push(item('group', 'group', 'Group'))
       if (isGroup(el)) items.push(item('ungroup', 'ungroup', 'Ungroup'))
+      // P10.5.17 · where it came from: a look on hover, a click goes there
+      const src = sourceOf(el)
+      if (src) {
+        const img = el.tagName === 'IMG' ? ((drawnOf(id) as HTMLImageElement | null)?.currentSrc ?? undefined) : undefined
+        items.unshift({ icon: 'source', label: `Source: ${src.label.length > 34 ? `${src.label.slice(0, 33)}…` : src.label}`, run: () => void goToSource(src), hint: hintOf('source'), preview: () => <SourcePreview s={src} img={img} /> })
+      }
       items.push(item('front', 'front', 'Bring to front'), item('back', 'backward', 'Send to back'), item('lock', 'lock', 'Lock'), item('copyStyle', 'copy', 'Copy formatting'))
       if (deckStyleClip) items.push(item('pasteStyle', 'clipboard', 'Paste formatting'))
       items.push(item('delete', 'bin', 'Delete', true))
@@ -1925,6 +2008,10 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       }
       case 'shadow': return toggleShadow()
       case 'replace': return void replaceImage()
+      case 'source': {
+        const s = selEls()[0] ? sourceOf(selEls()[0]) : null
+        return s ? void goToSource(s) : toast('No source recorded for this', 'info')
+      }
       case 'versions':
         if (versions) {
           setVersions(false)
@@ -2053,6 +2140,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   if (!loc || !doc.current) return <div className="muted" style={{ padding: 20 }}>Opening the deck…</div>
   const els = selEls()
   const first = els[0]
+  const firstSrc = first ? sourceOf(first) : null
   const isImg = els.length === 1 && first?.tagName === 'IMG'
   const isLive = !!first?.hasAttribute('data-live')
   const boxes: OverlayBox[] = editing || mdEdit ? [] : els.map((el) => ({ id: el.getAttribute('data-id') ?? '', r: onSlide(rectIn(el)), rot: rotOfEl(el) }))
@@ -2252,6 +2340,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             {tb('back', 'backward', 'Send to back')}
             {els.length > 1 ? tb('group', 'group', 'Group') : first && isGroup(first) ? tb('ungroup', 'ungroup', 'Ungroup') : null}
             {tb('lock', 'lock', 'Lock')}
+            {firstSrc && els.length === 1 && <SourceButton s={firstSrc} hint={hintOf('source')} img={first?.tagName === 'IMG' ? ((drawnOf(first.getAttribute('data-id')) as HTMLImageElement | null)?.currentSrc ?? undefined) : undefined} />}
             {shp.length > 0 && (
               <span className="row-flex" style={{ gap: 0 }} data-spec-id={ln0 && !shp0 ? 'P10.5.8' : 'P10.5.7'}>
                 <span className="deck-sep" />
@@ -2493,9 +2582,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               onHandle={startResize}
               onRotate={startRotate}
               ends={ends}
+              endKinds={connSel ? [endKindOf(connSel, 0), endKindOf(connSel, 1)] : []}
               onEnd={startEnd}
+              onEndMenu={endMenu}
               anchors={drag?.anchors ?? []}
               hot={drag?.hot ?? null}
+              pin={!!drag?.pin}
+              hint={drag?.hint ?? null}
               crop={cropView}
               onCrop={startCrop}
               onWarn={(e, id) => {

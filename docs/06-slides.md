@@ -106,7 +106,9 @@ P10.5   Deck editor (exists)
 ├─ P10.5.13 Jump links    links to places in mille-X (and to other slides)
 ├─ P10.5.14 History       versions (autosaves, commits with a message) compared A → B per deck and per slide
 ├─ P10.5.15 Snapshots     tickets / calendar / note section blocks, frozen when inserted, ↻ Refresh from source
-└─ P10.5.16 References    a references slide made from the papers cited in the deck (bib.ts / citeproc)
+├─ P10.5.16 References    a references slide made from the papers cited in the deck (bib.ts / citeproc)
+└─ P10.5.17 Sources       where each object came from (paper page / region, note, ticket, file, web), previewed
+                          on hover and gone back to in one click
 P10.8   Deck tray        things collected for a deck, with a note each; Add to deck ▸ (everywhere)
 P10.9   Present / Practice  in mille-X: audience window + presenter view; presented copies
 ├─ P10.9.1 Detour        a jump link opens the place in mille-X; ◀ Back to presentation floats until you return
@@ -344,6 +346,21 @@ In the presenter view (Present and Practice), a panel: one page where **typed te
   the user can address it.
 - **Later (U3):** the iPad companion as a remote (current/next slide, next/back) with the same feedback box for the
   Pencil, synced to the presenter view.
+
+### P10.5.17 · Sources
+
+*As built:* an object keeps where it came from: `data-source` (`paper:<id>#<page>`, `note:<name>`, `ticket:<key>`,
+`file:<path>`, `url:<address>`), `data-source-label`, and for a region cut from a page `data-source-region` (x, y, w, h
+as fractions of the page). Set when something is placed from the tray (its `from`) or a file is dropped or copied in
+from outside the folders; a live image's `data-live` (or a frozen one's `data-origin`) is its source already. DECK.md
+tells Claude to keep and add them. Right-click ▸ Source (with a preview beside the menu: `CtxItem.preview`), the ↗
+button in row 2 (preview on hover) and Alt+Shift+G go there. For a figure from the code folder the preview also names
+the script that writes it (the code folder searched for the file's name, nearest first): one click opens it at that
+line. The code viewer (P6.2) shows pictures.
+
+*Lines (P10.5.8, revised):* an end snaps to an anchor only within 14 px of it; elsewhere it's free. Ctrl pins it to the
+exact point of the object under it (`data-from="<id>:@fx,fy"`, fractions of the unturned box; it leaves by the
+nearest edge for elbows); Ctrl+click or right-click on an end pins it where it is, or lets go.
 
 ### P10.5.14 · Versions
 
