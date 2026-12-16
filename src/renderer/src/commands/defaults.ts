@@ -5,7 +5,7 @@ import { useStore, activePane, activeType, claudeWeb, normaliseLayout, resolveCo
 import { applyRailKeys, useRail } from '@/state/rail'
 import * as CW from '@/panes/claude/web'
 import { undock } from '@/state/windows'
-import { deckEditing } from '@/panes/outputs/DeckEditor'
+import { deckCtl, deckEditing, deckKeysOk, deckTextKeysOk, type DeckAction } from '@/panes/outputs/deck/control'
 import { stageCtl, stageKeysOk, type StageAction } from '@/panes/outputs/stage/control'
 import { SCENES } from '@/mock/scenes'
 import type { Item } from '@shared/types'
@@ -20,6 +20,8 @@ import { openLinkEditor } from '@/panes/notes/NoteMenus'
 import * as TK from '@/state/tickets'
 import * as CAL from '@/panes/calendar/Calendar'
 import { backgroundShown, openImgLatex } from '@/state/imgLatexJobs'
+import { addHereToDeck } from '@/state/tray'
+import { REGION_EVENT } from '@/panes/reader/RegionToDeck'
 
 const S = useStore.getState
 const LEADER_PANE: Record<PaneType, string> = { library: 'l', browser: 'b', reader: 'r', notes: 'n', code: 'c', write: 'w', claude: 'k', bib: 'i', outputs: 'o', board: 'j', calendar: 'a' }
@@ -545,6 +547,77 @@ export function registerDefaults(): void {
     stageCmd('fit', 'zoom to fit everything', ['Shift+1'], 'P10.6.3'),
     stageCmd('delBeat', 'delete this beat', ['Ctrl+Backspace'], 'P10.6.5'),
     stageCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.6.10')
+  )
+
+  // P10.8: gather things for a deck from anywhere
+  cmds.push(
+    { id: 'deck.addTo', title: 'Add to deck… (the selected text, table, picture, passage or ticket)', group: 'Research', leader: 'o a', spec: 'P10.8', run: addHereToDeck },
+    { id: 'reader.region', title: 'Add a region of a page to a deck (drag a box)', group: 'Research', leader: 'r d', spec: 'P10.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent(REGION_EVENT)), 60) } }
+  )
+
+  // P10.5: the deck editor (while focus is in it and no text is being edited). Figma's keys where it has them.
+  const dk = (a: DeckAction) => () => deckCtl.active?.(a)
+  const deckCmd = (id: DeckAction, title: string, keys: string[], spec = 'P10.5'): Command => ({ id: `deck.${id}`, title: `Deck: ${title}`, group: 'Pane keys', keys, spec, when: deckKeysOk, run: dk(id) })
+  cmds.push(
+    deckCmd('undo', 'undo', ['Ctrl+Z']),
+    deckCmd('redo', 'redo', ['Ctrl+Y', 'Ctrl+Shift+Z']),
+    deckCmd('selectAll', 'select everything on the slide', ['Ctrl+A'], 'P10.5.1'),
+    deckCmd('nextObj', 'select the next object', ['Tab'], 'P10.5.1'),
+    deckCmd('prevObj', 'select the previous object', ['Shift+Tab'], 'P10.5.1'),
+    deckCmd('delete', 'delete (objects, or the slide in the strip)', ['Delete', 'Backspace'], 'P10.5.1'),
+    deckCmd('duplicate', 'duplicate (objects, or the slide in the strip)', ['Ctrl+D'], 'P10.5.4'),
+    deckCmd('copy', 'copy (objects, or the slide in the strip)', ['Ctrl+C'], 'P10.5.4'),
+    deckCmd('cut', 'cut', ['Ctrl+X'], 'P10.5.4'),
+    deckCmd('paste', 'paste (objects, slides, images, text)', ['Ctrl+V'], 'P10.5.4'),
+    deckCmd('copyStyle', 'copy formatting', ['Ctrl+Alt+C'], 'P10.5.4'),
+    deckCmd('pasteStyle', 'paste formatting', ['Ctrl+Alt+V'], 'P10.5.4'),
+    deckCmd('group', 'group', ['Ctrl+G'], 'P10.5.1'),
+    deckCmd('ungroup', 'ungroup', ['Ctrl+Shift+G'], 'P10.5.1'),
+    deckCmd('lock', 'lock / unlock', ['Ctrl+Shift+L'], 'P10.5.1'),
+    deckCmd('alignLeft', 'align left', ['Alt+A'], 'P10.5.2'),
+    deckCmd('alignCentre', 'align centres (horizontally)', ['Alt+H'], 'P10.5.2'),
+    deckCmd('alignRight', 'align right', ['Alt+D'], 'P10.5.2'),
+    deckCmd('alignTop', 'align top', ['Alt+W'], 'P10.5.2'),
+    deckCmd('alignMiddle', 'align middles (vertically)', ['Alt+V'], 'P10.5.2'),
+    deckCmd('alignBottom', 'align bottom', ['Alt+S'], 'P10.5.2'),
+    deckCmd('distH', 'distribute horizontally', ['Alt+Shift+H'], 'P10.5.2'),
+    deckCmd('distV', 'distribute vertically', ['Alt+Shift+V'], 'P10.5.2'),
+    deckCmd('front', 'bring to front', ['Ctrl+Shift+]'], 'P10.5.2'),
+    deckCmd('forward', 'bring forward', ['Ctrl+]'], 'P10.5.2'),
+    deckCmd('backward', 'send backward', ['Ctrl+['], 'P10.5.2'),
+    deckCmd('back', 'send to back', ['Ctrl+Shift+['], 'P10.5.2'),
+    deckCmd('left', 'nudge left (no selection: previous slide)', ['Left'], 'P10.5.1'),
+    deckCmd('right', 'nudge right (no selection: next slide)', ['Right'], 'P10.5.1'),
+    deckCmd('up', 'nudge up', ['Up'], 'P10.5.1'),
+    deckCmd('down', 'nudge down', ['Down'], 'P10.5.1'),
+    deckCmd('left10', 'nudge left 10 px', ['Shift+Left'], 'P10.5.1'),
+    deckCmd('right10', 'nudge right 10 px', ['Shift+Right'], 'P10.5.1'),
+    deckCmd('up10', 'nudge up 10 px', ['Shift+Up'], 'P10.5.1'),
+    deckCmd('down10', 'nudge down 10 px', ['Shift+Down'], 'P10.5.1'),
+    deckCmd('edit', 'edit the text / enter the group', ['Enter']),
+    deckCmd('text', 'add a text box', ['T']),
+    deckCmd('image', 'add an image…', ['Ctrl+Shift+I']),
+    deckCmd('newSlide', 'new slide', ['Ctrl+M']),
+    deckCmd('dupSlide', 'duplicate the slide', ['Ctrl+Shift+D']),
+    deckCmd('nextSlide', 'next slide', ['PageDown']),
+    deckCmd('prevSlide', 'previous slide', ['PageUp']),
+    deckCmd('present', 'present from the start', ['F5']),
+    deckCmd('presentHere', 'present from this slide', ['Shift+F5']),
+    deckCmd('tray', 'show / hide the tray (things gathered with Add to deck…)', ['Alt+T'], 'P10.8'),
+    deckCmd('versions', 'versions…', ['Ctrl+Alt+H'], 'P10.5.14'),
+    // P10.5.6 · the text's format (Figma's keys where it has them)
+    { ...deckCmd('bigger', 'bigger text', ['Ctrl+Shift+.'], 'P10.5.6'), when: deckTextKeysOk },
+    { ...deckCmd('smaller', 'smaller text', ['Ctrl+Shift+,'], 'P10.5.6'), when: deckTextKeysOk },
+    deckCmd('textLeft', 'text: align left', ['Ctrl+Alt+L'], 'P10.5.6'),
+    deckCmd('textCentre', 'text: centre', ['Ctrl+Alt+T'], 'P10.5.6'),
+    deckCmd('textRight', 'text: align right', ['Ctrl+Alt+Shift+R'], 'P10.5.6'),
+    deckCmd('textJustify', 'text: justify', ['Ctrl+Alt+J'], 'P10.5.6'),
+    deckCmd('anchor', 'text: top / middle / bottom of the box', ['Alt+Shift+A'], 'P10.5.6'),
+    deckCmd('spacing', 'text: line spacing (1 · 1.15 · 1.3 · 1.5)', ['Alt+Shift+L'], 'P10.5.6'),
+    deckCmd('fit', 'text: shrink to fit on / off', ['Alt+Shift+S'], 'P10.5.6'),
+    deckCmd('font', 'text: next font (theme · serif · mono)', ['Alt+Shift+F'], 'P10.5.6'),
+    deckCmd('colour', 'text: next colour (theme · muted · accent…)', ['Alt+Shift+C'], 'P10.5.6'),
+    deckCmd('toMd', 'text: make an older box markdown (edited like a note)', ['Alt+Shift+M'], 'P10.5.5')
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)

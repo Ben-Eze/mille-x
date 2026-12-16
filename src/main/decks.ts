@@ -4,10 +4,13 @@
 // presenter script inline), assets\ (frozen images) and DECK.md (conventions, for Claude). Images are either frozen
 // (copied into assets\) or live (data-live="code:…" / "research:…", served from the file as it is now, so a re-run
 // figure updates). A small local server (127.0.0.1) serves decks and live files for the editor and for presenting.
+import { quiet } from './quiet'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFile, readdir, rename, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { readZip } from './zip'
@@ -72,7 +75,14 @@ A few conventions keep it editable in mille-X (please keep them):
 - Give new slides and boxes a unique \`data-id\` (any short string).
 - Images: frozen ones are in \`assets/\` (\`src="assets/…"\`). Live ones have \`data-live="code:path/in/code/root"\` or
   \`data-live="research:path"\` and \`src="/@live/code/…"\`: they show the file as it is now (e.g. a figure your script
-  regenerates). Keep \`data-live\` on them.
+  regenerates). Keep \`data-live\` on them. \`data-good="assets/live/…"\` is mille-X's last good copy of a live image
+  (shown if the file is deleted); leave it.
+- Markdown text boxes (\`data-md\`) keep their source in \`<script type="text/x-mx-md">\` and its rendering in
+  \`<div class="mx-md">\`. To change one, **edit the script** (markdown, \`$maths$\`, lists, tables): mille-X renders it
+  again when it opens the deck. Leave the \`data-md\` value and the rendered HTML as they are; if only the HTML is
+  changed, the box becomes a plain HTML box (your HTML is kept). For a new one, add
+  \`<div class="box text" data-md data-fit data-id="…" style="…"><script type="text/x-mx-md">…</script></div>\`.
+  \`<style id="mx-md">\` styles them; \`assets/katex/\` is KaTeX for the maths.
 - Theme variables are in \`<style id="theme">\` (\`:root\`).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
@@ -108,6 +118,24 @@ export function writeAtomic(p: string, s: string): void {
   renameSync(p + '.tmp', p)
 }
 
+// ------------------------------------------------------------------------------------------------ versions (P10.5.14, P10.6.10)
+
+const lastSnap = new Map<string, number>()
+export const histDir = (name: string): string => join(deckDir(name), '.history')
+/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing; last 100 kept). */
+export function snapshot(name: string, force = false): void {
+  const p = indexOf(name)
+  if (!existsSync(p)) return
+  const now = Date.now()
+  if (!force && now - (lastSnap.get(name) ?? 0) < 90_000) return
+  lastSnap.set(name, now)
+  const dir = histDir(name)
+  mkdirSync(dir, { recursive: true })
+  copyFileSync(p, join(dir, `${now}.html`))
+  const all = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f)).sort()
+  for (const f of all.slice(0, Math.max(0, all.length - 100))) rmSync(join(dir, f), { force: true })
+}
+
 const titleSlide = (title: string, sub: string): string =>
   slide([textBox(esc(title), 140, 380, 1640, 220, 'text title'), textBox(`<p class="muted">${esc(sub)}</p>`, 140, 620, 1640, 120, 'text')])
 
@@ -131,7 +159,7 @@ function deckFromThread(title: string, ids: string[], projects?: string[] | null
 // ------------------------------------------------------------------------------------------------ live and frozen images
 
 /** A file under the code or research folder can be linked live: 'code:rom/fig.png'. Else null. */
-function liveRef(abs: string): string | null {
+export function liveRef(abs: string): string | null {
   const r = D.roots()
   for (const [k, base] of [['code', r.code], ['research', r.research]] as const) {
     if (!base) continue
@@ -140,18 +168,120 @@ function liveRef(abs: string): string | null {
   }
   return null
 }
-const liveSrc = (ref: string): string => {
+export const liveSrc = (ref: string): string => {
   const [k, ...rest] = ref.split(':')
   return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
 }
-function liveFile(ref: string): string | null {
+export function liveFile(ref: string): string | null {
   const [k, ...rest] = ref.split(':')
   const r = D.roots()
   const base = k === 'code' ? r.code : k === 'research' ? r.research : null
   return base ? safeJoin(base, rest.join(':')) : null
 }
 
-function copyIntoAssets(name: string, from: string | { bytes: Uint8Array; ext: string }): string {
+/** P10.5.10 · a live image whose file is gone shows its last good copy (data-good), in what's served and exported:
+ *  never a missing picture. */
+export function withGood(html: string): string {
+  if (!html.includes('data-good=')) return html
+  return html.replace(/<img\b[^>]*\bdata-live="([^"]+)"[^>]*>/g, (tag, ref: string) => {
+    const good = /\bdata-good="([^"]+)"/.exec(tag)?.[1]
+    const f = liveFile(ref)
+    if (!good || (f && existsSync(f))) return tag
+    return tag.replace(/\bsrc="[^"]*"/, `src="${good}"`)
+  })
+}
+
+/** Where a live image's last good copy goes: one per link (assets/live/<hash>.<ext>), replaced when the file changes. */
+const goodPath = (ref: string): string => `assets/live/${createHash('sha1').update(ref).digest('hex').slice(0, 12)}${extname(ref.split(':').slice(1).join(':')).toLowerCase() || '.png'}`
+
+/** Each linked file: there or not, and when it changed (a few at a time, off the main thread's way). */
+async function liveStat(refs: string[]): Promise<Record<string, { exists: boolean; mtime: number }>> {
+  const out: Record<string, { exists: boolean; mtime: number }> = {}
+  const todo = [...new Set(refs)]
+  const one = async (): Promise<void> => {
+    for (let ref = todo.shift(); ref !== undefined; ref = todo.shift()) {
+      const f = liveFile(ref)
+      try {
+        const st = f ? await stat(f) : null
+        out[ref] = st?.isFile() ? { exists: true, mtime: st.mtimeMs } : { exists: false, mtime: 0 }
+      } catch {
+        out[ref] = { exists: false, mtime: 0 }
+      }
+    }
+  }
+  await Promise.all([one(), one(), one(), one()])
+  return out
+}
+
+/** Linked files of the open deck, watched one folder at a time; a change (a regenerated plot, a deletion) is told to
+ *  the editor as 'deck:live'. Missing ones are looked at again now and then (their folder may be gone too). */
+let liveWatch: { name: string; ws: FSWatcher[]; timer: ReturnType<typeof setInterval> | null } | null = null
+function watchLive(name: string | null, refs: string[]): void {
+  for (const w of liveWatch?.ws ?? []) w.close()
+  if (liveWatch?.timer) clearInterval(liveWatch.timer)
+  liveWatch = null
+  if (!name || !refs.length) return
+  const tell = async (rs: string[]): Promise<void> => {
+    const st = await liveStat(rs)
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('deck:live', [name, st])
+  }
+  const byDir = new Map<string, Map<string, string>>()
+  for (const ref of new Set(refs)) {
+    const f = liveFile(ref)
+    if (!f) continue
+    const d = dirname(f)
+    if (!byDir.has(d)) byDir.set(d, new Map())
+    byDir.get(d)!.set(basename(f).toLowerCase(), ref)
+  }
+  const ws: FSWatcher[] = []
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  for (const [d, files] of byDir) {
+    if (!existsSync(d)) continue
+    try {
+      ws.push(
+        watch(d, (_ev, f) => {
+          const ref = f ? files.get(String(f).toLowerCase()) : undefined
+          if (!ref) return
+          clearTimeout(timers.get(ref))
+          // a script writing the plot fires several events: once it has settled
+          timers.set(ref, setTimeout(() => void tell([ref]), 250))
+        })
+      )
+    } catch (e) {
+      log('warn', 'P10.5.10', `can't watch ${d}: ${(e as Error).message}`)
+    }
+  }
+  const all = [...new Set(refs)]
+  const timer = setInterval(() => void tell(all), 20_000)
+  liveWatch = { name, ws, timer }
+}
+
+/** Files named `file` in the code and research folders (for Relink…): a bounded walk, skipping the usual heavy folders. */
+async function findByName(file: string, limit = 12, budgetMs = 1500): Promise<string[]> {
+  const want = file.toLowerCase()
+  const r = D.roots()
+  const out: string[] = []
+  const end = Date.now() + budgetMs
+  const queue = [r.code, r.research].filter(Boolean) as string[]
+  const skip = /^(\.|node_modules$|__pycache__$|venv$|\.venv$|site-packages$|dist$|build$)/
+  while (queue.length && out.length < limit && Date.now() < end) {
+    const d = queue.shift()!
+    let ents: import('node:fs').Dirent[] = []
+    try {
+      ents = await readdir(d, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const e of ents) {
+      if (e.isDirectory()) {
+        if (!skip.test(e.name)) queue.push(join(d, e.name))
+      } else if (e.name.toLowerCase() === want) out.push(join(d, e.name))
+    }
+  }
+  return out
+}
+
+export function copyIntoAssets(name: string, from: string | { bytes: Uint8Array; ext: string }): string {
   const dir = join(deckDir(name), 'assets')
   mkdirSync(dir, { recursive: true })
   const stem = typeof from === 'string' ? basename(from, extname(from)).replace(/[^\w.-]+/g, '-').slice(0, 40) : 'pasted'
@@ -260,6 +390,10 @@ function serve(req: IncomingMessage, res: ServerResponse): void {
     return void res.end('Not found')
   }
   const st = statSync(file)
+  if (dp && basename(file) === 'index.html' && req.method !== 'HEAD') {
+    res.writeHead(200, { 'content-type': MIME['.html'], 'last-modified': st.mtime.toUTCString(), 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
+    return void res.end(withGood(readFileSync(file, 'utf8')))
+  }
   res.writeHead(200, {
     'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
     'last-modified': st.mtime.toUTCString(),
@@ -298,7 +432,7 @@ export const deckUrl = (name: string): string => `${origin}/d/${encodeURICompone
 /** Every image the deck uses, inlined as data: URIs (live images as they are now): one file that works anywhere. */
 export function selfContained(name: string): string {
   const dir = deckDir(name)
-  const html = readFileSync(indexOf(name), 'utf8')
+  const html = withGood(readFileSync(indexOf(name), 'utf8'))
   const toData = (src: string): string | null => {
     let file: string | null = null
     if (src.startsWith('/@live/')) {
@@ -308,7 +442,9 @@ export function selfContained(name: string): string {
     if (!file || !existsSync(file)) return null
     return `data:${MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`
   }
+  const katex = katexInline(dir)
   return html
+    .replace(/<link\b[^>]*\bid="mx-katex"[^>]*>/, (m) => (katex ? `<style id="mx-katex">${katex}</style>` : m))
     .replace(/(\ssrc=")([^"]+)(")/g, (m, a: string, src: string, b: string) => {
       const d = toData(src)
       return d ? a + d + b : m
@@ -319,11 +455,41 @@ export function selfContained(name: string): string {
     })
 }
 
+/** P10.5.5 · KaTeX's stylesheet and fonts in the deck (assets/katex/), so its maths shows offline and anywhere the
+ *  folder goes. Copied once; the deck links it as <link id="mx-katex">. */
+export function ensureKatex(name: string): void {
+  // decks made before markdown boxes: DECK.md learns about them (the part about them is added at the end)
+  const guide = join(deckDir(name), 'DECK.md')
+  const was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
+  if (!was.includes('data-md')) {
+    const part = DECK_MD.split('\n- ').find((p) => p.startsWith('Markdown text boxes'))
+    if (part) writeAtomic(guide, was ? `${was.trimEnd()}\n\n- ${part.trimEnd()}\n` : DECK_MD)
+  }
+  const to = join(deckDir(name), 'assets', 'katex')
+  if (existsSync(join(to, 'katex.min.css'))) return
+  const from = dirname(require.resolve('katex/dist/katex.min.css'))
+  mkdirSync(join(to, 'fonts'), { recursive: true })
+  for (const f of readdirSync(join(from, 'fonts'))) if (f.endsWith('.woff2')) copyFileSync(join(from, 'fonts', f), join(to, 'fonts', f))
+  // (only the woff2 fonts are copied: every browser that shows the deck reads them)
+  const css = readFileSync(join(from, 'katex.min.css'), 'utf8').replace(/(src:url\(fonts\/[\w-]+\.woff2\) format\("woff2"\))[^;}]*/g, '$1')
+  writeAtomic(join(to, 'katex.min.css'), css)
+}
+
+/** The deck's KaTeX stylesheet with its fonts inside (woff2 only), for the single-file export. */
+function katexInline(dir: string): string | null {
+  const css = join(dir, 'assets', 'katex', 'katex.min.css')
+  if (!existsSync(css)) return null
+  return readFileSync(css, 'utf8').replace(/src:url\(fonts\/([\w-]+)\.woff2\)[^;}]*/g, (m, f: string) => {
+    const p = join(dir, 'assets', 'katex', 'fonts', `${f}.woff2`)
+    return existsSync(p) ? `src:url(data:font/woff2;base64,${readFileSync(p).toString('base64')}) format("woff2")` : m
+  })
+}
+
 /** A copy of the deck folder where live images are frozen into assets\ (the link kept as data-origin). */
 function exportFolder(name: string, dest: string): string {
   const out = join(dest, basename(name))
   cpSync(deckDir(name), out, { recursive: true })
-  let html = readFileSync(join(out, 'index.html'), 'utf8')
+  let html = withGood(readFileSync(join(out, 'index.html'), 'utf8'))
   html = html.replace(/<img\b[^>]*\bdata-live="([^"]+)"[^>]*>/g, (tag, ref: string) => {
     const file = liveFile(ref)
     if (!file || !existsSync(file)) return tag
@@ -506,9 +672,70 @@ export function registerDecks(): void {
     const html = readFileSync(indexOf(name), 'utf8')
     return { html, base: deckUrl(name), origin, dir: deckDir(name) }
   })
-  ipcMain.handle('deck:write', (_e, name: string, html: string) => {
+  ipcMain.handle('deck:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
+    // P10.5.14: the version before this burst of editing is kept (one per 90 s; forced before a restore)
+    snapshot(name, !!o?.snapshot)
     lastWritten.set(name, html)
     writeAtomic(indexOf(name), html)
+  })
+  // P10.5.14: a change made outside while edits here weren't saved yet: theirs is kept as a version, ours is written
+  ipcMain.handle('deck:keepOutside', (_e, name: string) => {
+    const dir = histDir(name)
+    mkdirSync(dir, { recursive: true })
+    const ts = Date.now()
+    copyFileSync(indexOf(name), join(dir, `${ts}.html`))
+    return ts
+  })
+  // P10.5.10 live images: checked in the background, then watched; the last good copy kept in the deck
+  ipcMain.handle('deck:ensureKatex', (_e, name: string) => ensureKatex(name))
+  ipcMain.handle('deck:liveStat', (_e, refs: string[]) => liveStat(refs))
+  ipcMain.handle('deck:liveWatch', (_e, name: string | null, refs: string[]) => watchLive(name, refs))
+  ipcMain.handle('deck:keepGood', async (_e, name: string, ref: string, mtime: number) => {
+    const f = liveFile(ref)
+    if (!f) return null
+    try {
+      const st = await stat(f)
+      if (Math.abs(st.mtimeMs - mtime) > 1) return null // changed again since it was shown: the next load keeps it
+      const rel = goodPath(ref)
+      const to = join(deckDir(name), rel)
+      mkdirSync(dirname(to), { recursive: true })
+      await copyFile(f, to + '.tmp')
+      await rename(to + '.tmp', to)
+      return { good: rel, mtime: st.mtimeMs }
+    } catch {
+      return null
+    }
+  })
+  ipcMain.handle('deck:findByName', (_e, file: string) => findByName(file))
+  // Freeze a missing live image as it was last seen: its good copy becomes an asset of its own
+  ipcMain.handle('deck:freezeGood', (_e, name: string, good: string) => {
+    const f = safeJoin(deckDir(name), good)
+    if (!f || !existsSync(f)) throw new Error('There is no copy of it to keep')
+    return { src: copyIntoAssets(name, f) }
+  })
+  // P10.5.4 pasting into another deck: its frozen images (and good copies) come along
+  ipcMain.handle('deck:copyAsset', (_e, from: string, src: string, to: string) => {
+    if (from === to || /^(https?:|data:|\/)/.test(src)) return src
+    const f = safeJoin(deckDir(from), decodeURIComponent(src.split('?')[0]))
+    if (!f || !existsSync(f)) return src
+    if (src.startsWith('assets/live/')) {
+      const dest = join(deckDir(to), src)
+      mkdirSync(dirname(dest), { recursive: true })
+      if (!existsSync(dest)) copyFileSync(f, dest)
+      return src
+    }
+    return copyIntoAssets(to, f)
+  })
+  // P10.5.4 what the clipboard holds (text, HTML, an image), for paste as a command
+  ipcMain.handle('deck:clipboardRead', async () => {
+    let image: Uint8Array | null = null
+    let html = ''
+    for (const it of await clipboard.read().catch(() => [])) {
+      if (!image && it.types.includes('image/png')) image = new Uint8Array(await ((await it.getType('image/png')) as Blob).arrayBuffer())
+      // hidden test runs keep a private text clipboard (quiet.ts), so the user's real HTML isn't read either
+      if (!html && !quiet && it.types.includes('text/html')) html = await ((await it.getType('text/html')) as Blob).text()
+    }
+    return { text: await clipboard.readText(), html, image }
   })
   // An image for the deck: live (a link to the file) when it's in the code or research folder and `live` is asked
   // for; otherwise frozen (copied into assets\).

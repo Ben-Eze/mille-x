@@ -17,6 +17,7 @@ import { openUrl } from '@/state/open'
 import { openInDefault } from '@/components/LinkOut'
 import { api, useData } from '@/state/data'
 import { useStore } from '@/state/store'
+import { addToDeck, noteDraft, registerTrayTarget } from '@/state/tray'
 
 const EVENT = 'millex:note-link'
 
@@ -46,6 +47,8 @@ interface CtxMenu {
   link: NoteLink | null
   /** show the formatting (not when the menu is for a link the cursor isn't in) */
   format: boolean
+  /** P10.8: a picture right-clicked */
+  img: HTMLImageElement | null
 }
 
 /** Mounted once per Notes pane; handles the editor inside `host`. */
@@ -97,6 +100,19 @@ export function NoteMenus({ host }: { host: RefObject<HTMLElement | null> }): Re
     return () => window.removeEventListener(EVENT, onLink)
   })
 
+  // P10.8 · leader o a: the note's selection, or the table the cursor is in
+  useEffect(
+    () =>
+      registerTrayTarget(() => {
+        const view = activeNotesView()
+        if (!view?.hasFocus) return null
+        const draft = noteDraft(view)
+        const c = draft && view.coordsAtPos(view.state.selection.main.head)
+        return draft ? { draft, x: c?.left, y: c ? c.bottom + 6 : undefined } : null
+      }),
+    []
+  )
+
   // Right-click in the editor
   useEffect(() => {
     const el = host.current
@@ -121,7 +137,8 @@ export function NoteMenus({ host }: { host: RefObject<HTMLElement | null> }): Re
       if (!inSel && !link) view.dispatch({ selection: EditorSelection.cursor(pos) })
       view.focus()
       setBox(null)
-      setMenu({ view, x: x + 2, y: y + 4, link, format: inSel || !link })
+      const img = (e.target as HTMLElement | null)?.closest?.('.cm-md-img-box')?.querySelector('img') ?? null
+      setMenu({ view, x: x + 2, y: y + 4, link, format: (inSel || !link) && !img, img })
     }
     el.addEventListener('contextmenu', onCtx)
     return () => el.removeEventListener('contextmenu', onCtx)
@@ -289,6 +306,7 @@ function ContextMenu({ menu, close, editLink }: { menu: CtxMenu; close: () => vo
     if (over && !/\n/.test(over) && !looksLikeUrl(over) && looksLikeUrl(t)) return writeLink(view, s.from, s.to, over, t)
     view.dispatch(view.state.replaceSelection(t), { scrollIntoView: true, userEvent: 'input.paste' })
   }
+  const draft = noteDraft(view, menu.img)
   const linkLabel = link ? 'Edit link' : sel && looksLikeUrl(sel) ? 'Name this link' : sel ? 'Link this text' : 'Insert link'
 
   return (
@@ -326,6 +344,12 @@ function ContextMenu({ menu, close, editLink }: { menu: CtxMenu; close: () => vo
         <>
           <Item icon="copy" label="Copy link address" onClick={go(() => { void api('clipboard:write', url); toast('Link copied', 'ok') })} />
           <Item icon="unlink" label="Remove link" onClick={go(() => unlink(view, link))} />
+        </>
+      )}
+      {draft && (
+        <>
+          <div className="note-ctx-sep" />
+          <Item icon="slide" label="Add to deck…" keys={keysFor('deck.addTo')[0]} onClick={() => { close(); addToDeck(draft, menu.x, menu.y) }} />
         </>
       )}
       <div className="note-ctx-sep" />

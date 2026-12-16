@@ -90,3 +90,8 @@
 /* P5.13 · a quoted passage you jumped to from a note: lit up, then fading */
 .quote-flash { position: absolute; pointer-events: none; z-index: 3; border-radius: 2px; background: rgba(181, 156, 255, 0.38); box-shadow: 0 0 0 2px rgba(181, 156, 255, 0.25); animation: quote-flash 3.2s ease-out forwards; }
 @keyframes quote-flash { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
+
+/* P10.8 · a region of a page to a deck */
+.region-pick .pdf-page, .region-pick .pdf-page .textLayer, .region-pick .pdf-page .textLayer span { cursor: crosshair !important; }
+.region-pick .pdf-page .textLayer { pointer-events: none; }
+.region-box { position: fixed; z-index: 90; pointer-events: none; border: 1.5px solid #4C8DFF; background: rgba(76, 141, 255, 0.12); border-radius: 2px; }

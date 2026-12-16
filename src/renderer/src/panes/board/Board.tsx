@@ -15,6 +15,7 @@ import { api, useData } from '@/state/data'
 import { TYPE_COLOUR, boardColumns, deleteTicket, draftFromClip, markSeen, promote, toggleStar } from '@/state/tickets'
 import { copyTicketKey } from '@/components/SmartChips'
 import { onCtx } from '@/components/ContextMenu'
+import { addToDeck, ticketDraft } from '@/state/tray'
 import { run, tooltip } from '@/commands/registry'
 import { Keys } from '@/components/ui'
 import { TicketDetail } from './TicketDetail'
@@ -261,6 +262,7 @@ function Card({ t, now, n, sel, open }: { t: Ticket; now: number; n: number; sel
       // D32 · right-click: Copy (pastes into a note as its card) and Delete (to Recently deleted)
       onContextMenu={onCtx(() => [
         { icon: 'copy', label: 'Copy', hint: 'Ctrl+C', run: () => copyTicketKey(t.key) },
+        { icon: 'slide', label: 'Add to deck…', run: () => addToDeck(ticketDraft(t)) },
         { icon: 'bin', label: 'Delete', danger: true, run: () => void deleteTicket(t) }
       ], 'P11.2')}
       // A shelf card dropped on a ticket attaches it as a reference (and quotes it).

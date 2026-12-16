@@ -24,6 +24,7 @@ import { ClipHistory } from './overlays/Clips'
 import { TrashPanel } from './overlays/Trash'
 import { RenameBox } from './components/RenameItem'
 import { CtxMenu } from './components/ContextMenu'
+import { AddToDeck } from './components/AddToDeck'
 import type { OverlayId } from './state/store'
 import { pretty } from './state/env'
 import { api, itemById, useData } from './state/data'
@@ -78,6 +79,7 @@ function WorkspaceShell(): ReactNode {
       <ImgLatexJobs />
       <SmartCard />
       <CtxMenu />
+      <AddToDeck />
       <RenameBox />
       <Toasts />
       <HintBubble />
@@ -237,6 +239,7 @@ function MainShell(): ReactNode {
       <ImgLatexJobs />
       <SmartCard />
       <CtxMenu />
+      <AddToDeck />
       <RenameBox />
       <Toasts />
       <Messages />

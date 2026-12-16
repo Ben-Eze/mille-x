@@ -987,17 +987,61 @@ P10
 │        outputs\.trash\<ms>__<name> for 30 days; [Restore] (renamed -restored if taken) · ✕ delete for good · Empty
 │        A deck in the list previews as it presents: [Edit] [Present ▸] [● ● ▾ its projects: tick / untick, at
 │        least one]. A presentation goes to stage\.trash\ (Recently deleted lists it in every project)
-└─ P10.5 Deck editor (a Deck opens in it)
-         [← Outputs] [+ Text] [+ Image] [A− A+] [↑ ↓ order] [↻ Live / ❄ Frozen] [Delete]
-         [Ask Claude about this slide / element…] [Present ▸] [Export ▾ single HTML · folder copy · PDF · URL]
-         slide thumbnails (click, drag to reorder) [+ Slide] [Dup] [Del] │ the slide: click selects, drag moves (snaps
-         to the centre lines), 8 handles resize (images keep their shape; Shift frees it), double-click edits text
-         (Ctrl+B/I/U), Del, arrows nudge (Shift ×10), Ctrl+D duplicate, Ctrl+Z / Ctrl+Y undo / redo
+└─ P10.5 Deck editor (a Deck opens in it; the whole plan, with phases, is docs/06-slides.md; looks and keys after Figma)
+         row 1: [← Outputs] name · undo redo · [T text] [image] ········ [🕑 versions] [→ Talk] [Present ▸] [Export ▾]
+         row 2 (fixed height, so selecting never moves the slide): the selection's tools, then [Ask Claude about this…]
+         slide thumbnails (click, drag to reorder, right-click: cut / copy / paste / duplicate / delete slide, ⚠ when a
+         slide has a deleted figure) [+] │ the slide; under 640 px wide the strip hides and ‹ n / N › shows instead.
+         Every action is a registered command (Deck: …) with Figma's key where it has one; right-click lists them
+   ├─ P10.5.1  Select   click · Shift+click adds/removes · drag on empty slide = marquee (touching selects; Shift adds)
+   │                    · Ctrl+A · Tab / Shift+Tab next/previous · hover outline · Esc steps out (text → selection →
+   │                    group). Group Ctrl+G / ungroup Ctrl+Shift+G (double-click enters a group) · lock Ctrl+Shift+L
+   │                    (locked: not hit by clicks or marquee; right-click › Unlock) · rotate handle above the
+   │                    frame (Shift 15° steps, settles on 90° multiples) · size label W × H under the frame
+   ├─ P10.5.2  Arrange  align left Alt+A · centres Alt+H · right Alt+D · top Alt+W · middles Alt+V · bottom Alt+S
+   │                    (one object: to the slide) · distribute Alt+Shift+H / V (3+) · order Ctrl+] [ (Shift: to
+   │                    front / back) · arrows nudge 1 px (Shift 10) · multi-resize scales the selection as a whole
+   ├─ P10.5.3  Guides   while dragging or resizing: red lines at slide edges/centres and other objects' edges/centres,
+   │                    equal gaps shown with their size; Ctrl held = no snapping; Shift = one axis; Alt + hover =
+   │                    distances from the selection to what's under the pointer
+   ├─ P10.5.4  Clipboard Ctrl+X/C/V objects (or slides when the strip has focus), across decks (files brought along);
+   │                    paste again offsets 20 px; images and text from other apps paste as an image / a text box;
+   │                    Ctrl+D duplicate · Alt-drag leaves a copy · Ctrl+Alt+C / V copy / paste formatting
+   ├─ P10.5.5  Text     text boxes are markdown, typed in the Notes editor laid over the box (its font, size,
+   │                    colour, alignment): lists, headings, $maths$, @citations (shown on the slide as (Author
+   │                    Year, p. N)), tables, links, picture → LaTeX, the Notes keys (Ctrl+B …) and right-click menu.
+   │                    T adds one with "Text" selected; double-click / Enter edits; Esc or a click elsewhere puts
+   │                    it back (emptied: the box goes). Pasted text, new slides' titles and tray text / tables are
+   │                    markdown boxes too. Older boxes keep in-place editing; Alt+Shift+M (or the bar's note button) makes
+   │                    one markdown
+   ├─ P10.5.6  Format   in the second row when text is selected (object alignment folds into one button there):
+   │                    font Aa (Alt+Shift+F next) · A− size A+ (Ctrl+Shift+, / .; also while typing) · colour A
+   │                    (theme, muted, accent, …; Alt+Shift+C next) · paragraph ≡: text left / centre / right /
+   │                    justify (Ctrl+Alt+L / T / Shift+R / J), top / middle / bottom of the box (Alt+Shift+A),
+   │                    line spacing 1 – 2 (Alt+Shift+L) · shrink to fit (Alt+Shift+S; on for new boxes, shows the
+   │                    % when it shrinks). Highlight: later
+   ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
+   │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
+   │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   └─ P10.5.14 Versions 🕑 / Ctrl+Alt+H: snapshots in .history\ (as Stage's P10.6.10), preview, Restore (Ctrl+Z
+                        goes back); a change made outside mille-X while you edit is kept as a version too
 ├─ P10.7 Shared   presentations live in stage\, not in a project: linked to the projects ticked (deck.json), listed
 │                 in Outputs from every project. Exports (PDF, web page, video, handout) go to the current project's
 │                 outputs\. Older versions kept them in projects\<slug>\outputs\: at every start they move into
 │                 stage\, linked to that project (a name taken gets -2; deleted ones go to stage\.trash\); what moved
 │                 where is in stage\.moved.json
+├─ P10.8 Tray     things gathered for a deck, each with a note. Add to deck… (leader o a, or right-click) on: a
+│                 note's selection, table or picture; a picture or CSV in the notes list; a passage in the Reader
+│                 (and the selection bar's Deck button: a quote with its citation and page); a region of a page
+│                 (leader r d: drag a box; the picture with paper and page as its source); a ticket on the Board.
+│                 Picker: slide decks last edited first, the last one used first and pre-selected (Enter), type to
+│                 narrow, + New deck… (linked to this project); then the note (Enter adds, Esc adds without one);
+│                 toast "Added to …" [Open deck]. In the editor: the tray button (Alt+T, a count on it) shows a
+│                 column beside the thumbnails (open by itself when it has things and the editor is ≥ 1000 px
+│                 wide): rows with a picture or the kind's icon, the note in bold, where it came from (click: go
+│                 there), when. Drag a row onto the slide (put where it's released; the note goes into the slide's
+│                 speaker notes, <aside class="notes">); ▸ makes a slide after this one (title = the note, the item
+│                 fitted below); × removes (Ctrl+Z puts it back). Used rows fade; 🗑 n clears them
 └─ P10.6 Stage: a talk = one world + a path of beats + a script (design and rationale: docs/04-stage.md)
    ├─ P10.6.1 Bar      [←] name {Canvas | Script} [↶ ↷] [+ Insert ▾] [● Rec] [✦ Director ▾] [Ask Claude…]
    │                   [⟲ Versions] [Export ▾ single HTML · handout PDF · video (.webm, paced by the last rehearsal

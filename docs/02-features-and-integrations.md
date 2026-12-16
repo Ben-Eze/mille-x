@@ -358,6 +358,40 @@ Easy wins may be pulled earlier (quick capture, download catch).
   serves `/d/<name>.deck/…` (the older `/d/<project>/<name>.deck/…` still works). `listOutputs` = the project's files +
   every deck; the create calls (`deck:new`, `deck:fromThread`, `deck:importPptx`, `stage:new`, `stage:libraryLoad`)
   take the projects to link; `deck:setProjects` changes them. The watcher refreshes on a `deck.json` change.
+- P10.5 deck editor (plan and phases: `docs/06-slides.md`): `panes/outputs/deck/`: `model.ts` (pure geometry: rects,
+  rotation, resize in the rotated frame, align / distribute, snapping with equal gaps, Alt measure, groups; unit tests
+  in `tests/deck.unit.mts`), `dom.ts` (the deck document: ids, boxes, groups, locks), `SlideView.tsx` (a slide in a
+  shadow root, redrawn only when its HTML changes; dragging moves the drawn element directly), `Overlay.tsx` (frame,
+  handles, guides, gap labels, marquee, ⚠), `Thumbs.tsx`, `Versions.tsx`, `control.ts` (the actions behind the
+  `deck.*` commands; `deckKeysOk` = focus in the editor and not typing). Clipboard: an internal clip plus a marker
+  written to the system clipboard, so a later copy elsewhere wins; `deck:clipboardRead` reads text, HTML and PNG.
+  Live images (P10.5.10): `deck:liveWatch` watches the linked files' folders (debounced 250 ms, re-checked every
+  20 s) and sends `deck:live` `[deck, {ref: {exists, mtime}}]`; each good load is copied to `assets\live\<hash>`
+  (`data-good`), which is served, exported and shown when the file is gone. Versions: `decks.ts` `snapshot()` (also
+  used by Stage) after each write, forced for Restore and when an outside change meets unsaved edits.
+- P10.5.5–6 markdown text boxes: `deck/mdBox.ts` (on disk: `<div class="box text" data-md="<source hash>-<HTML
+  hash>" data-fit>`, the source in `<script type="text/x-mx-md">`, the rendering in `<div class="mx-md">` made by
+  `components/Markdown.tsx` through `renderToStaticMarkup`, with `withPlainChips` so citations are plain "(Author
+  Year, p. N)" and cards stay text). When the deck is read, `reconcile()` compares the hashes: the source changed (or a
+  box written by hand with only a script) → rendered again; only the HTML changed → the box becomes a plain HTML box
+  (script dropped, HTML kept) and it's logged. The deck's head gets `<style id="mx-md">` (MD_CSS, in em of the box's
+  font and the theme's variables) and `<link id="mx-katex" href="assets/katex/katex.min.css">`; `deck:ensureKatex`
+  copies KaTeX's CSS (woff2 only) and fonts into `assets\katex\` and teaches an older DECK.md about markdown boxes;
+  the single-file export inlines that CSS with its fonts. Shrink to fit: after each redraw the drawn box is measured
+  (`fitScale`, binary search 40–100 %) and the scale written to `.mx-md`'s font-size (not part of the hash), so the
+  presented deck needs no script. Editing: `deck/TextEditor.tsx` = `CodeEditor` with `notesLive.ts` `slideText()`
+  (the Notes extensions, transparent, inheriting the box's font) over the box, `NoteMenus` for its right-click; it's
+  the active notes view, so the `notes.*` commands act on it, and `control.ts` `deckMdEditing` lets the size keys work
+  while typing. Format commands: `deck.bigger … deck.toMd` in `commands/defaults.ts`.
+- P10.8 deck tray: `src/shared/tray.ts` (TrayItem / TrayDraft, labels, starting sizes; `tests/tray.unit.mts`),
+  `src/main/deckTray.ts` (`stage\<deck>\tray.json` written atomically + `tray\` for copied files; `tray:decks`,
+  `tray:add`, `tray:remove` / `tray:put` (undo), `tray:used`, `tray:clearUsed`, `tray:place` → an image (live ref or a
+  copy into assets\) or a box's HTML: markdown through `outputs.ts` `mdToHtml` (which now renders pipe tables), a
+  quote as the passage + "— Author Year, p. N" with `data-cite`, a CSV as a table of its first 40 rows; sends
+  `tray:changed`). Renderer: `state/tray.ts` (addToDeck, drafts from a note / file / passage / page region /
+  ticket, the providers behind leader o a, `openFrom`), `components/AddToDeck.tsx` (the picker; one input across its
+  steps so the focus never falls back to the note under it), `panes/reader/RegionToDeck.tsx`, `deck/Tray.tsx`. A
+  table from a live CSV block goes in as its rows at that moment (a live tray table is for later).
 
 ### P11 · Board
 - `src/shared/tickets.ts` (format, keys, commit-message matching; unit tests in `tests/tickets.unit.mts`),

@@ -19,6 +19,7 @@ import { captureVisibleViews, registerViews } from './views'
 import { registerLinks } from './links'
 import { captureSpaces, registerWindows, restoreWindows } from './windows'
 import { registerDecks } from './decks'
+import { registerTray } from './deckTray'
 import { registerStage } from './stage'
 import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
@@ -294,6 +295,7 @@ app.whenReady().then(() => {
   registerVSCodeWeb()
   registerOutputs()
   registerDecks()
+  registerTray()
   registerStage()
   registerMerge()
   registerSearch()
