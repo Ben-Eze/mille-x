@@ -1048,6 +1048,31 @@ P10
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   ├─ P10.5.11 Slides   ▭ Layouts (Alt+Shift+P): this slide's layout or a new slide in one: Title · Title + content ·
+   │                    Two columns · Section · Picture + caption · Blank (+ References, P10.5.16). Placeholders are
+   │                    outlined while empty (editor only); a picture's place takes the image picked (double-click),
+   │                    dropped or pasted, fitted. Changing the layout moves only placeholders still where it put
+   │                    them; empty ones it has no room for go. Ctrl+M: a slide in this one's layout (after a title:
+   │                    title + content). 🎨 Theme (Alt+Shift+T): colours (6 palettes, accent), fonts (titles / text),
+   │                    footer (# number, 📅 the deck's date, text; not on title slides; hidden slides aren't
+   │                    numbered), logo in a corner. 👁 Hide slide (Ctrl+Alt+Shift+H): faint in the strip with 👁̸,
+   │                    skipped when presenting. Sections (Ctrl+Alt+Shift+N, or right-click a slide ▸ Start a section
+   │                    here): a named divider in the strip (double-click renames, right-click removes). ▦ Slide sorter
+   │                    (Ctrl+Alt+G): every slide in a grid under its sections; click / Shift / Ctrl select, drag
+   │                    moves, Delete, Ctrl+D, Ctrl+C / X / V, hide act on the selection; Enter or double-click opens
+   │                    one, Esc goes back. Speaker notes under the slide (Alt+Shift+Z opens and types there, again
+   │                    closes): the Notes editor, collapsible, its height dragged; the presenter view shows them.
+   │                    Outputs + New ▾ › New deck from “…” (and right-click a deck ▸ Next week's deck from this,
+   │                    leader o w): a copy of the last deck changed with its date moved on a week (name, title,
+   │                    footer, slides), the tray, history and feedback left behind
+   ├─ P10.5.15 Snapshot 📷 (Alt+Shift+I): tickets (in progress · starred · to do · done this week · high · all open),
+   │                    this week's calendar, coming up (deadlines), a note or one of its sections; into the slide's
+   │                    empty body, or (▭ beside it, Shift+click) on a new slide titled after it. Frozen: "as of
+   │                    16 Dec ↻" under it in the editor; ↻ (Ctrl+Alt+Shift+F) makes it again from the source, one
+   │                    undo step. A table / text box like any other (its keys link back)
+   ├─ P10.5.16 Refs     References slide (Ctrl+Alt+Shift+Y, or ▭ Layouts › 📖): the papers cited on the shown slides
+   │                    (citations, cite: links, reference cards), first cited first (IEEE) or alphabetical, in the
+   │                    Bibliography pane's style (BibTeX there: APA). Again: refreshes it
    ├─ P10.5.12 Builds   right-click ▸ Appears on click (Alt+Shift+N; several selected appear together): a number badge
    │                    on its corner (1, 2, 3…, kept without gaps); ▸ Appears a click earlier / later; Appears on
    │                    click n · remove. While presenting → fades them in, in order, before the next slide
@@ -1066,7 +1091,11 @@ P10
    │                    is a text box showing its card: kind, key / status / date, title, a line under it; a clip
    │                    from the shelf is its quote with its reference (from a paper) or a link back (a page). The
    │                    box's markdown is the card's line ([MX-12](ticket:MX-12), [[Note]], [@key], an event link),
-   │                    as in a note, so typing one makes a card too; Ctrl+click (presenting: a click) goes there
+   │                    as in a note, so typing one makes a card too; Ctrl+click (presenting: a click) goes there.
+   │                    Selected or under the pointer, a strip beside it: ↗ goes there (any box with one link) and the
+   │                    card's look: as the slide · light · dark · see-through, and black & white (also right-click;
+   │                    Alt+Shift+Y cycles, Alt+Shift+Q B&W; kept as data-card on the box). A plain click on a slide's
+   │                    link selects; links never go to Windows
    ├─ P10.5.19 Zoom     Ctrl+wheel or a pinch zooms where the pointer is; Ctrl+= / Ctrl+- step, Ctrl+0 (Shift+1)
    │                    fits, Shift+2 zooms to the selection. Zoomed in, the wheel moves the slide (Shift: across),
    │                    as does dragging with Space held or the middle button; the % in the corner fits it again
@@ -1104,6 +1133,7 @@ P10
 │                 ┌ PRESENTING 12:04 10:31 3 / 12 [build 1/2] ⚠ 1 figure's file was deleted … ◎ ✎ ⌫ ■ □ ? End ┐
 │                 │ this slide (large; still to appear faint)       │ Next · 4 (or: appears on click 2 of 2)     │
 │                 │ ink drawn here shows on the projector           │ Notes                         A− A+        │
+│                 │                                                 │ Feedback (P10.10)             ✎ ⌫ ↶        │
 │                 └ slide strip ─────────────────────────────────────────────────────────────────────────────┘
 │                 Keys: → Space PgDn next · ← PgUp back · 12 Enter · Home End · B / W black / white · L laser ·
 │                 D draw (X clears) · + − notes · ? keys · Esc end. Keys pressed on the audience window work too.
@@ -1116,6 +1146,15 @@ P10
 ├─ P10.9.2 Presented  Present (not Practice) keeps what was shown when it ends: .presented\<date_time>\ (live figures
 │                 frozen, the ink on its slides). ▾ › Presented: each one (when, minutes, slides reached): click to
 │                 view · ⤴ PDF · + New deck from this
+├─ P10.10 Feedback a page in the presenter view for typed lines and handwriting together (Present and Practice).
+│                 Click on it: a line of text there (or just type while it has the keys; "TODO:" lines show amber);
+│                 P or ✎ (a stylus always): write and draw · E: erase strokes · Ctrl+Z: undo. Each line or stroke is
+│                 filed by the slide shown when it was started; "Slide n" dividers mark where each slide's part
+│                 starts. While it has the keys (amber ring) arrows don't change slides; Esc gives them back. When the
+│                 talk ends and something was written: a note "Feedback · <deck> · 15 Dec" ("Practice feedback · …")
+│                 in the deck's project, a ## Slide n · <title> section per slide (its thumbnail and the ink side by
+│                 side, then the lines; to-dos as P5.17), opened beside the deck. The deck bar then shows ☰ Feedback
+│                 15 Dec (Ctrl+Alt+F) to open the latest
 ├─ P10.8 Tray     things gathered for a deck, each with a note. Add to deck… (leader o a, or right-click) on: a
 │                 note's selection, table or picture; a picture or CSV in the notes list; a passage in the Reader
 │                 (and the selection bar's Deck button: a quote with its citation and page); a region of a page

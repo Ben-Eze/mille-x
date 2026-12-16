@@ -21,7 +21,7 @@ import { openLinkEditor } from '@/panes/notes/NoteMenus'
 import * as TK from '@/state/tickets'
 import * as CAL from '@/panes/calendar/Calendar'
 import { backgroundShown, openImgLatex } from '@/state/imgLatexJobs'
-import { addHereToDeck } from '@/state/tray'
+import { addHereToDeck, newDeckFromLast } from '@/state/tray'
 import { REGION_EVENT } from '@/panes/reader/RegionToDeck'
 
 const S = useStore.getState
@@ -552,6 +552,10 @@ export function registerDefaults(): void {
 
   // P10.8: gather things for a deck from anywhere
   cmds.push(
+    {
+      id: 'deck.fromLast', title: 'New deck from the last one (next week: dates moved on, tray empty)', group: 'Research', leader: 'o w', spec: 'P10.5.11',
+      run: () => void newDeckFromLast()
+    },
     { id: 'deck.addTo', title: 'Add to deck… (the selected text, table, picture, passage or ticket)', group: 'Research', leader: 'o a', spec: 'P10.8', run: addHereToDeck },
     { id: 'reader.region', title: 'Add a region of a page to a deck (drag a box)', group: 'Research', leader: 'r d', spec: 'P10.8', run: () => { ensureOpen('reader'); setTimeout(() => window.dispatchEvent(new CustomEvent(REGION_EVENT)), 60) } }
   )
@@ -652,6 +656,18 @@ export function registerDefaults(): void {
     deckCmd('heads', 'line: arrowheads (none · end · start · both)', ['Alt+Shift+E'], 'P10.5.8'),
     deckCmd('route', 'line: straight / elbow', ['Alt+Shift+R'], 'P10.5.8'),
     deckCmd('crop', 'image: crop (Enter or Esc when done)', ['Alt+Shift+X'], 'P10.5.9'),
+    deckCmd('feedback', 'open the last talk’s feedback note', ['Ctrl+Alt+F'], 'P10.10'),
+    deckCmd('sorter', 'slide sorter (all slides in a grid) on / off', ['Ctrl+Alt+G'], 'P10.5.11'),
+    deckCmd('hideSlide', 'hide the slide (skipped when presenting) / show it', ['Ctrl+Alt+Shift+H'], 'P10.5.11'),
+    deckCmd('section', 'start a section at this slide / rename it', ['Ctrl+Alt+Shift+N'], 'P10.5.11'),
+    deckCmd('layout', 'slide layout…', ['Alt+Shift+P'], 'P10.5.11'),
+    deckCmd('theme', 'theme: colours, fonts, footer, logo…', ['Alt+Shift+T'], 'P10.5.11'),
+    deckCmd('notes', 'speaker notes (open and type there / close)', ['Alt+Shift+Z'], 'P10.5.11'),
+    deckCmd('snap', 'insert a snapshot: tickets, this week, deadlines, a note section…', ['Alt+Shift+I'], 'P10.5.15'),
+    deckCmd('snapRefresh', 'refresh the snapshot from its source', ['Ctrl+Alt+Shift+F'], 'P10.5.15'),
+    deckCmd('refsSlide', 'references slide (the papers cited in the deck)', ['Ctrl+Alt+Shift+Y'], 'P10.5.16'),
+    deckCmd('cardLook', 'card: as the slide · light · dark · see-through', ['Alt+Shift+Y'], 'P10.5.18'),
+    deckCmd('cardMono', 'card: black & white on / off', ['Alt+Shift+Q'], 'P10.5.18'),
     deckCmd('zoomIn', 'zoom in (or Ctrl+wheel, a pinch)', ['Ctrl+=', 'Ctrl+Shift+='], 'P10.5.19'),
     deckCmd('zoomOut', 'zoom out', ['Ctrl+-'], 'P10.5.19'),
     deckCmd('zoomFit', 'zoom to fit the slide', ['Ctrl+0', 'Shift+1'], 'P10.5.19'),

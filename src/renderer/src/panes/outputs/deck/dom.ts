@@ -11,8 +11,9 @@ export const isText = (el: Element): boolean => el.hasAttribute('data-md') || (e
 export const isGroup = (el: Element): boolean => el.classList.contains('group')
 export const isLocked = (el: Element): boolean => el.hasAttribute('data-locked')
 
-/** The things in a slide (or a group) that the editor moves: its element children but scripts and styles. */
-export const boxesIn = (scope: Element): HTMLElement[] => [...scope.children].filter((c) => c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE') as HTMLElement[]
+/** The things in a slide (or a group) that the editor moves: its element children but scripts, styles and the
+ *  speaker notes (aside). */
+export const boxesIn = (scope: Element): HTMLElement[] => [...scope.children].filter((c) => c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'ASIDE') as HTMLElement[]
 
 /** Every slide and object with an id of its own. A copy made outside (Claude duplicating a slide) gets new ids: a
  *  slide whose id was taken, with everything on it (its connectors following the copies); an object whose id was
@@ -99,7 +100,11 @@ export function setRot(el: HTMLElement, deg: number): void {
 /** The deck's CSS, adapted to a shadow root (:root → :host; html/body → the stage). */
 export function deckCss(doc: Document, base: string): string {
   const links = [...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => `@import url("${new URL(l.getAttribute('href') ?? '', base)}");`)
-  const css = [...doc.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n')
+  // relative url()s (the logo, P10.5.11) against the deck's folder: in the editor the page's address is mille-X's
+  const css = [...doc.querySelectorAll('style')]
+    .map((s) => s.textContent ?? '')
+    .join('\n')
+    .replace(/url\((['"]?)(?!(?:https?:|data:|blob:|\/|#))([^)'"]+)\1\)/g, (_m, q: string, p: string) => `url(${q}${new URL(p, base)}${q})`)
   return `${links.join('\n')}\n${css.replace(/:root\b/g, ':host').replace(/(^|[\s,{}])(html|body)(?=[\s,{.:#[])/g, '$1.mx-stage')}`
 }
 

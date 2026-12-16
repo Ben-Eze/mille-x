@@ -18,6 +18,7 @@ import { readZip } from './zip'
 import { log } from './logger'
 import { readConfig } from './config'
 import { DECK_RUNTIME, withRuntime } from '@shared/deckRuntime'
+import { dayIn, dayIso, fmtDay, nextWeekly, shiftDates } from '@shared/deckWeekly'
 import { stageAsset } from './stageAssets'
 import type { Item } from '@shared/types'
 
@@ -102,7 +103,16 @@ A few conventions keep it editable in mille-X (please keep them):
   with the same number appear together).
 - Links to places in mille-X (followed while presenting): a link's \`href\` / \`data-go\` can be
   \`cite:<key>#page=7\`, \`note:<note name>\`, \`ticket:<key>\`, \`event:<id>\` or \`#slide-5\`.
-- Theme variables are in \`<style id="theme">\` (\`:root\`).
+- Theme variables are in \`<style id="theme">\` (\`:root\`: \`--bg\`, \`--fg\`, \`--muted\`, \`--accent\`, \`--font\`, \`--font-head\`).
+- Layouts and slides: \`data-layout="title|content|two|section|picture"\` on a slide says which layout placed its
+  placeholders, each a box with \`data-ph="title|sub|body|left|right|pic|caption"\` (keep them: changing the layout moves
+  the ones still in their place). \`data-hidden\` on a slide skips it when presenting; \`data-section="Results"\` starts
+  a named section at that slide. \`data-n\` is the slide's number (mille-X keeps it), shown by the footer.
+- Footer and logo: \`<style id="mx-foot" data-show="number date text" data-date="2026-12-15" data-text="…"
+  data-logo="assets/…" data-corner="tr">\`; mille-X makes the CSS inside it from those attributes, so change them.
+- Speaker notes: \`<aside class="notes">\` in a slide, markdown like a text box (\`data-md\`, its source in the script).
+- Snapshots: \`data-snap="tickets:doing|week|deadlines|note:<note>#<heading>|refs"\` on a markdown box says what it
+  was made from, \`data-snap-at\` when; mille-X's ↻ Refresh makes it again (refs: the papers cited in the deck).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
 
@@ -134,6 +144,39 @@ function newDeckFolder(title: string, slides: string[], projects?: string[] | nu
   return name
 }
 
+/** P10.5.11 · next week's deck from this one: a copy (slides, theme, pictures, the projects it's linked to) with its
+ *  date moved on to the next meeting on the same weekday (in its name, title, footer and slides); no tray, history,
+ *  feedback or presented copies. The deck's date: the footer's, else one in its title or name, else when it was saved. */
+export function copyForNextWeek(from: string, today = new Date()): string {
+  const src = deckDir(from)
+  const html = readFileSync(indexOf(from), 'utf8')
+  const stem = basename(from, '.deck')
+  const title = /<title>([\s\S]*?)<\/title>/.exec(html)?.[1]?.trim() || stem
+  const year = today.getFullYear()
+  const foot = /<style id="mx-foot"[^>]*\bdata-date="(\d{4}-\d{2}-\d{2})"/.exec(html)?.[1]
+  const last = foot ?? dayIn(title, year) ?? dayIn(stem, year) ?? dayIso(statSync(indexOf(from)).mtime)
+  const next = nextWeekly(last, today)
+  const short = fmtDay(next).replace(/ \d{4}$/, '')
+  const shifted = shiftDates(stem, last, next)
+  const name = D.freeDeckName(`${(shifted !== stem ? shifted : `${stem} ${short}`).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim()}.deck`)
+  const newTitle = shiftDates(title, last, next) !== title ? shiftDates(title, last, next) : `${title} ${short}`
+  mkdirSync(deckDir(name), { recursive: true })
+  for (const f of ['assets', 'DECK.md', ...(html.includes('"tray/') ? ['tray'] : [])])
+    if (existsSync(join(src, f))) cpSync(join(src, f), join(deckDir(name), f), { recursive: true })
+  // every date written as the old meeting's moves on (the footer's too); a snapshot keeps the day it was taken (it's
+  // still that old until refreshed)
+  const asOf: string[] = []
+  const masked = html.replace(/data-snap-at="[^"]*"/g, (m) => `data-snap-at="\u0000${asOf.push(m) - 1}"`)
+  const out = shiftDates(masked, last, next).replace(/data-snap-at="\u0000(\d+)"/g, (_m, i: string) => asOf[Number(i)]).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(newTitle)}</title>`)
+  writeAtomic(indexOf(name), out)
+  D.setDeckProjects(name, D.deckProjects(from))
+  log('info', 'P10.5.11', `${from} → ${name} (${last} → ${next})`)
+  return name
+}
+
+/** The most recently changed presentation (the one "New deck from last" copies). */
+export const lastDeck = (): string | null => D.listDecks().sort((a, b) => b.updated.localeCompare(a.updated))[0]?.name ?? null
+
 /** --selftest: a small deck with a build and a jump link (P10.9, P10.5.12–13). */
 export function sampleDeck(): string {
   return newDeckFolder('Selftest deck', [
@@ -142,7 +185,7 @@ export function sampleDeck(): string {
   ])
 }
 
-export function writeAtomic(p: string, s: string): void {
+export function writeAtomic(p: string, s: string | Uint8Array): void {
   writeFileSync(p + '.tmp', s)
   renameSync(p + '.tmp', p)
 }
@@ -250,8 +293,9 @@ export function versions(name: string): VersionInfo[] {
     .sort((a, b) => b.ts - a.ts)
 }
 
+/** A title slide (P10.5.11: data-layout="title", so the footer leaves it alone). */
 const titleSlide = (title: string, sub: string): string =>
-  slide([textBox(esc(title), 140, 380, 1640, 220, 'text title'), textBox(`<p class="muted">${esc(sub)}</p>`, 140, 620, 1640, 120, 'text')])
+  slide([textBox(esc(title), 140, 380, 1640, 220, 'text title').replace('<div ', '<div data-ph="title" '), textBox(`<p class="muted">${esc(sub)}</p>`, 140, 620, 1640, 120, 'text').replace('<div ', '<div data-ph="sub" ')]).replace('<section class="slide"', '<section class="slide" data-layout="title"')
 
 /** A first deck from a thread: a title slide and one slide per paper (title, authors, abstract). */
 function deckFromThread(title: string, ids: string[], projects?: string[] | null): string {
@@ -617,7 +661,7 @@ export function ensureGuide(name: string): void {
   const guide = join(deckDir(name), 'DECK.md')
   let was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
   if (!was) return writeAtomic(guide, DECK_MD)
-  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images'], ['data-source', 'Where things came from'], ['data-build', 'Builds'], ['data-go', 'Links to places']]
+  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images'], ['data-source', 'Where things came from'], ['data-build', 'Builds'], ['data-go', 'Links to places'], ['data-layout', 'Layouts and slides'], ['mx-foot', 'Footer and logo'], ['aside class="notes"', 'Speaker notes'], ['data-snap', 'Snapshots']]
   let changed = false
   for (const [marker, start] of parts) {
     const part = DECK_MD.split('\n- ').find((p) => p.startsWith(start))
@@ -836,6 +880,14 @@ export function registerDecks(): void {
     broadcast()
     return n
   })
+  ipcMain.handle('deck:fromLast', (_e, from?: string) => {
+    const f = from ?? lastDeck()
+    if (!f) throw new Error('No presentation yet to copy')
+    const n = copyForNextWeek(f)
+    broadcast()
+    return n
+  })
+  ipcMain.handle('deck:last', () => lastDeck())
   ipcMain.handle('deck:fromThread', (_e, title: string, ids: string[], projects?: string[]) => {
     const n = deckFromThread(title, ids, projects)
     broadcast()

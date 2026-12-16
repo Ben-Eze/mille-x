@@ -211,7 +211,7 @@ export function ensureMdHead(doc: Document): boolean {
   }
   // P10.5.18 · cards' CSS, once the deck has a card (brought up to date when mille-X's changes)
   const cards = doc.getElementById('mx-cards')
-  if (cards ? cards.textContent?.trim() !== CARD_CSS.trim() : doc.querySelector('.mx-card, .md-quote.ref')) {
+  if (cards ? cards.textContent?.trim() !== CARD_CSS.trim() : doc.querySelector('.mx-card, .md-quote.ref, [data-card]')) {
     const st = cards ?? doc.head.appendChild(doc.createElement('style'))
     st.id = 'mx-cards'
     st.textContent = `\n${CARD_CSS}\n`

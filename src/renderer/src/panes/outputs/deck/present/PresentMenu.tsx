@@ -4,7 +4,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Menu } from '@/components/ui'
 import { Icon } from '@/components/iconSet'
-import { api } from '@/state/data'
+import { api, useData } from '@/state/data'
+import { useFeedback } from '@/state/present'
 import { useStore } from '@/state/store'
 import type { DeckAction } from '../control'
 
@@ -44,6 +45,40 @@ function PresentedList({ name, close }: { name: string; close: () => void }): Re
         </div>
       ))}
     </>
+  )
+}
+
+interface DeckFeedback {
+  note: string
+  project: string
+  title: string
+  at: string
+  practice: boolean
+}
+/** P10.10 · open a feedback note (in its project: the open one, or say where it is). */
+export function openFeedback(f: DeckFeedback): void {
+  const s = useStore.getState()
+  if (useData.getState().data?.project.slug !== f.project) return s.toast(`“${f.title}” is in the project ${f.project}`, 'info')
+  s.newCopy('notes', 'beside', { note: f.note })
+}
+/** The deck's feedback notes, newest last (again when one is written). */
+export function useDeckFeedback(name: string): DeckFeedback[] {
+  const sig = useFeedback((s) => s.sig)
+  const [list, setList] = useState<DeckFeedback[]>([])
+  useEffect(() => void api<DeckFeedback[]>('deck:feedback', name).then(setList).catch(() => setList([])), [name, sig])
+  return list
+}
+/** P10.10 · "Feedback 15 Dec": the latest talk's feedback note, to work through before the next one. */
+export function FeedbackLink({ name, hint, narrow }: { name: string; hint?: string; narrow: boolean }): ReactNode {
+  const list = useDeckFeedback(name)
+  const last = list[list.length - 1]
+  if (!last) return null
+  const day = new Date(last.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return (
+    <button className="btn sm deck-fb" data-spec-id="P10.10" onClick={() => openFeedback(last)} title={`${last.title}${hint ? `  (${hint})` : ''}`}>
+      <Icon name="review" size={13} />
+      {!narrow && ` ${last.practice ? 'Practice' : 'Feedback'} ${day}`}
+    </button>
   )
 }
 

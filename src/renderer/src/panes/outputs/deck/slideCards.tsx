@@ -116,6 +116,9 @@ export function clipMd(c: Clip): string {
   return c.text
 }
 
+/** A box that shows a card (or a quote with its reference). */
+export const hasCard = (el: Element): boolean => !!el.querySelector('.mx-card, .md-quote.ref')
+
 /** True when the markdown is just a card (a box sized for one). */
 export const isCardMd = (md: string): boolean => /^\s*(\[[^\]\n]*\]\((ticket|event):[^)]+\)|\[\[[^\]\n]+\]\]|\[@[\w:.-]+\])\s*$/.test(md)
 
@@ -137,4 +140,9 @@ export const CARD_CSS = `.mx-md .mx-card-wrap { margin: 0 0 0.4em; }
 .mx-md .mx-card-sub { font-size: 0.62em; color: var(--muted, #6b7280); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .mx-md .mx-card-date { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; padding: 0.15em 0.35em; border-radius: 0.25em; background: var(--c); color: #fff; font-size: 0.85em; text-transform: uppercase; }
 .mx-md .mx-card-date b { font-size: 1.3em; }
-.mx-md .md-quote.ref { padding: 0.45em 0.8em; border-radius: 0 0.4em 0.4em 0; background: rgba(127, 127, 127, 0.07); cursor: pointer; }`
+.mx-md .md-quote.ref { padding: 0.45em 0.8em; border-radius: 0 0.4em 0.4em 0; background: rgba(127, 127, 127, 0.07); cursor: pointer; }
+.box[data-card~="light"] .mx-card, .box[data-card~="light"] .md-quote.ref { background: #ffffff; color: #1f2328; border-color: rgba(0, 0, 0, 0.12); --muted: #6b7280; }
+.box[data-card~="dark"] .mx-card, .box[data-card~="dark"] .md-quote.ref { background: #1f2328; color: #eef0f3; border-color: rgba(255, 255, 255, 0.14); --muted: #a3aab4; }
+.box[data-card~="light"] .mx-card-top, .box[data-card~="light"] .mx-card-sub, .box[data-card~="dark"] .mx-card-top, .box[data-card~="dark"] .mx-card-sub, .box[data-card~="dark"] .md-cite { color: var(--muted); }
+.box[data-card~="clear"] .mx-card, .box[data-card~="clear"] .md-quote.ref { background: transparent; }
+.box[data-card~="mono"] .mx-card, .box[data-card~="mono"] .md-quote.ref { filter: grayscale(1); }`

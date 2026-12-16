@@ -13,6 +13,8 @@ import { SlideView } from '../SlideView'
 import { H, W } from '../model'
 import { deckCss, displayHtml, slidesOf } from '../dom'
 import { NOTES_SEL } from '@shared/tray'
+import { emptyFeedback, type Feedback } from '@shared/feedback'
+import { FeedbackBox } from './Feedback'
 import '../deck.css'
 import './presenter.css'
 
@@ -22,6 +24,7 @@ interface Slide {
   notes: string
   steps: number
   hidden: boolean
+  title: string
 }
 interface Info {
   name: string
@@ -96,6 +99,18 @@ export function Presenter({ name, from, practice }: { name: string; from: number
   const [showMissing, setShowMissing] = useState(false)
   const [help, setHelp] = useState(false)
   const [jump, setJump] = useState('')
+  // P10.10 · the feedback box; main keeps a copy as it changes, and makes the note when the talk ends
+  const [fb, setFb] = useState<Feedback>(emptyFeedback)
+  const fbT = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const changeFb = (f: Feedback): void => {
+    setFb(f)
+    if (fbT.current) clearTimeout(fbT.current)
+    fbT.current = setTimeout(() => void api('present:feedback', { ...f, titles: slidesRef.current.map((s) => s.title) }), 250)
+  }
+  const slidesRef = useRef<Slide[]>([])
+  slidesRef.current = slides
+  const fbRef = useRef(fb)
+  fbRef.current = fb
   const curK = useRef(0.5)
   const curBox = useRef<HTMLDivElement>(null)
 
@@ -119,10 +134,12 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       setCss(deckCss(doc, r.base))
       setSlides(
         slidesOf(doc).map((s) => {
-          const notes = s.querySelector(`:scope > ${NOTES_SEL}`)?.innerHTML ?? ''
+          // (markdown notes keep their source in a script: only what it renders to is shown)
+          const notes = (s.querySelector(`:scope > ${NOTES_SEL}`)?.innerHTML ?? '').replace(/<script\b[\s\S]*?<\/script>/gi, '')
           s.querySelector(`:scope > ${NOTES_SEL}`)?.remove()
           const html = displayHtml(s, r.base, r.origin, live)
-          return { id: s.getAttribute('data-id') ?? '', html, notes, steps: buildSteps(html), hidden: s.hasAttribute('data-hidden') }
+          const title = (s.querySelector('.mx-md, .text:not([data-md])')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+          return { id: s.getAttribute('data-id') ?? '', html, notes, steps: buildSteps(html), hidden: s.hasAttribute('data-hidden'), title }
         })
       )
       document.title = `${name.replace(/\.deck$/, '')} · ${inf?.practice ?? practice ? 'practice' : 'presenter'}`
@@ -146,8 +163,20 @@ export function Presenter({ name, from, practice }: { name: string; from: number
   }, [at, veil, laser, tool, ink, drawing, slides])
 
   const go = useCallback((i: number, step = 0) => setAt({ i: Math.max(0, Math.min(slides.length - 1, i)), step }), [slides.length])
-  const move = useCallback((dir: 1 | -1) => setAt((a) => stepFrom(steps, a.i, a.step, dir) ?? a), [steps])
-  const end = (): void => void api('present:end')
+  const hidden = useMemo(() => slides.map((s) => s.hidden), [slides])
+  // from the beginning: the first slide that isn't hidden (P10.5.11; from a hidden slide on purpose: that one)
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !slides.length) return
+    started.current = true
+    if (from <= 1 && hidden[0]) setAt({ i: Math.max(0, hidden.indexOf(false)), step: 0 })
+  }, [slides, hidden, from])
+  const move = useCallback((dir: 1 | -1) => setAt((a) => stepFrom(steps, a.i, a.step, dir, hidden) ?? a), [steps, hidden])
+  const end = (): void => {
+    // what was just written in the feedback box goes first
+    if (fbT.current) clearTimeout(fbT.current)
+    void api('present:feedback', { ...fbRef.current, titles: slidesRef.current.map((s) => s.title) }).finally(() => void api('present:end'))
+  }
   const back = (): void => void api('present:back')
 
   /** A jump link: a slide of this deck, or a place in mille-X (a detour). */
@@ -175,8 +204,11 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       if (c === 'ArrowRight' || c === 'ArrowDown' || c === 'PageDown' || c === ' ' || c === 'Enter' || c === 'n') move(1)
       else if (c === 'ArrowLeft' || c === 'ArrowUp' || c === 'PageUp' || c === 'p') move(-1)
       else if (c === 'Backspace') (detour ? back() : move(-1))
-      else if (c === 'Home') go(0)
-      else if (c === 'End') go(slides.length - 1, steps[slides.length - 1] ?? 0)
+      else if (c === 'Home') go(Math.max(0, hidden.indexOf(false)))
+      else if (c === 'End') {
+        const j = Math.max(0, hidden.lastIndexOf(false))
+        go(j, steps[j] ?? 0)
+      }
       else if (c === 'b' || c === 'B' || c === '.') setVeil((v) => (v === 'black' ? null : 'black'))
       else if (c === 'w' || c === 'W') setVeil((v) => (v === 'white' ? null : 'white'))
       else if (c === 'l' || c === 'L') setTool((t) => (t === 'laser' ? null : 'laser'))
@@ -193,12 +225,12 @@ export function Presenter({ name, from, practice }: { name: string; from: number
       } else return false
       return true
     },
-    [jump, move, go, detour, slides.length, steps, cur, tool, veil, help]
+    [jump, move, go, detour, slides.length, steps, hidden, cur, tool, veil, help]
   )
 
   useEffect(() => {
     const down = (e: KeyboardEvent): void => {
-      if ((e.target as HTMLElement | null)?.closest?.('input,textarea,[contenteditable="true"]')) return
+      if ((e.target as HTMLElement | null)?.closest?.('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],.fb')) return
       if (key({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey })) e.preventDefault()
     }
     window.addEventListener('keydown', down)
@@ -267,7 +299,7 @@ export function Presenter({ name, from, practice }: { name: string; from: number
     if (cur && ink[cur.id] && !ink[cur.id].length) void api('present:ink', cur.id, '')
   }, [ink])
 
-  const nextAt = stepFrom(steps, at.i, at.step, 1)
+  const nextAt = stepFrom(steps, at.i, at.step, 1, hidden)
   const next = nextAt ? slides[nextAt.i] : undefined
   const elapsed = paused ? paused.total : now - (info?.started ?? now) - offset
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -346,6 +378,7 @@ export function Presenter({ name, from, practice }: { name: string; from: number
             <button onClick={() => setNoteSize((z) => Math.min(48, z + 2))} title="Bigger (+)">A+</button>
           </div>
           <div className="pv-notes" style={{ fontSize: noteSize }} dangerouslySetInnerHTML={{ __html: cur?.notes || '<p class="pv-none">—</p>' }} />
+          <FeedbackBox slide={at.i + 1} value={fb} onChange={changeFb} />
         </aside>
       </main>
       <nav className="pv-strip">
@@ -361,7 +394,7 @@ export function Presenter({ name, from, practice }: { name: string; from: number
           {[
             ['→ Space PgDn', 'next (builds first)'], ['← PgUp', 'back'], ['12 Enter', 'go to slide 12'], ['Home End', 'first, last'],
             ['B / W', 'black / white screen'], ['L', 'laser pointer'], ['D', 'draw on the slide · X clears'], ['+ −', 'notes size'],
-            ['Ctrl+Shift+F5 · ⌫', 'back from a detour'], ['Esc', practice ? 'end the practice' : 'end (keeps a copy of what was shown)']
+            ['Ctrl+Shift+F5 · ⌫', 'back from a detour'], ['click the feedback box', 'type there · P pen · E eraser · Esc back to the slides'], ['Esc', practice ? 'end the practice' : 'end (keeps a copy of what was shown)']
           ].map(([k, v]) => (
             <div key={k}><kbd>{k}</kbd><span>{v}</span></div>
           ))}

@@ -289,7 +289,7 @@ export const saveMap = (slug: string, m: MapState): void => writeJsonAtomic(join
 
 // ------------------------------------------------------------------------------------------------ notes
 
-const notesDir = (slug: string): string => join(projDir(slug), 'notes')
+export const notesDir = (slug: string): string => join(projDir(slug), 'notes')
 const safeName = (n: string): string => basename(n).replace(/[<>:"/\\|?*]/g, '')
 /** P5.1 · a note's or folder's path inside notes\ ("methods/sparse.md"): '/'-separated, never leaving the folder. */
 export const safeRel = (n: string): string =>
@@ -707,6 +707,23 @@ export function setDeckProjects(name: string, projects: string[]): string[] {
   const was = readJson<Record<string, unknown>>(deckJson(name), {})
   writeJsonAtomic(deckJson(name), { ...was, projects: list })
   return list
+}
+
+/** P10.10 · the feedback notes written after a deck's talks (in its deck.json), newest last. */
+export interface DeckFeedback {
+  note: string
+  project: string
+  title: string
+  at: string
+  practice: boolean
+}
+export const deckFeedback = (name: string): DeckFeedback[] => {
+  const f = readJson<{ feedback?: unknown }>(deckJson(name), {}).feedback
+  return Array.isArray(f) ? f.filter((x): x is DeckFeedback => !!x && typeof x === 'object' && typeof (x as DeckFeedback).note === 'string') : []
+}
+export function addDeckFeedback(name: string, fb: DeckFeedback): void {
+  const was = readJson<Record<string, unknown>>(deckJson(name), {})
+  writeJsonAtomic(deckJson(name), { ...was, feedback: [...deckFeedback(name), fb].slice(-50) })
 }
 
 /** A free name in stage\ for `name` (weekly.deck → weekly-2.deck …). */

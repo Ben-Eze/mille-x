@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, shell } from 'electron'
+import { BrowserWindow, Menu, app, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { isAllowedFile, migrateDecks, onLinkedChange, resetCache } from './data'
 import { IPC, type EnvInfo, type LogEvent } from '@shared/api'
@@ -106,7 +106,7 @@ function createWindow(): void {
   win.on('enter-full-screen', () => win?.webContents.send(IPC.command, 'window.enteredFullScreen'))
   win.on('leave-full-screen', () => win?.webContents.send(IPC.command, 'window.leftFullScreen'))
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   // DevTools stay reachable (F12) even though the default menu is removed.
@@ -266,6 +266,13 @@ app.whenReady().then(() => {
   onLog((e) => win?.webContents.send(IPC.mainLog, e))
   log('info', 'main', `mille-X ${isDev ? 'Dev' : 'Stable'} starting (Electron ${process.versions.electron})`)
   Menu.setApplicationMenu(null)
+  // mille-X's own links (ticket:, cite:, note:, event:) are never handed to Windows (which would ask for an app to open
+  // them): a page of mille-X's that follows one by accident goes nowhere; web and mail links open as before
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb, details) => {
+    if (perm !== 'openExternal') return cb(true)
+    const url = (details as { externalURL?: string }).externalURL ?? ''
+    cb(/^(https?|mailto|vscode|obsidian|zotero):/i.test(url))
+  })
   protocol.handle('millex-file', (req) => {
     const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''))
     if (!isAllowedFile(p)) return new Response('Not allowed', { status: 403 })
@@ -388,6 +395,24 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
     await new Promise((r) => setTimeout(r, 800))
     const none = P.endShow()
     console.log(`deck: ${name} presented copy ${stamp} with ink ${copy.includes('mx-ink')} and builds ${copy.includes('data-build="1"')} · practice kept nothing ${none === null && P.presentedList(name).length === 1} · preflight ${P.preflight(name).length} missing`)
+    // P10.10 · the feedback box → a note with the slide's thumbnail and the ink
+    const fb = await P.writeFeedback(
+      { name, practice: false, started: Date.now() - 600000, reached: 2, feedback: { titles: ['One', 'Two'], dividers: [{ slide: 2, y: 4 }], texts: [{ id: 't', slide: 2, x: 10, y: 30, text: 'TODO: bigger axis labels' }], strokes: [{ id: 's', slide: 2, pts: [[10, 60, 0.5], [80, 70, 0.5], [120, 60, 0.5]] }] } },
+      Date.now()
+    )
+    const fbText = D2.readNote(fb.project, fb.note)
+    const fbDir = pth.join(D2.notesDir(fb.project), 'images', /images\/([^/]+)\//.exec(fbText)?.[1] ?? '-')
+    console.log(`deck: feedback note ${fb.note} · section ${fbText.includes('## Slide 2 · Two')} · thumbnail ${fs.existsSync(pth.join(fbDir, 'slide-2.png'))} · ink ${fs.existsSync(pth.join(fbDir, 'ink-2.svg'))} · listed ${D2.deckFeedback(name).length === 1}`)
+    D2.deleteNote(fb.project, fb.note)
+    fs.rmSync(fbDir, { recursive: true, force: true })
+    // P10.5.11 · next week's deck: the footer's date and a date on a slide moved on, no tray, history or feedback
+    const idx = K.indexOf(name)
+    fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('</head>', '<style id="mx-foot" data-show="date" data-date="2026-12-15">section.slide::before { content: "15 Dec 2026"; }</style>\n</head>').replace('First point', 'Meeting 15 Dec'))
+    const next = K.copyForNextWeek(name, new Date(2026, 11, 16))
+    const nx = fs.readFileSync(K.indexOf(next), 'utf8')
+    const extra = ['.history', '.presented', 'tray.json'].filter((f) => fs.existsSync(pth.join(K.deckDir(next), f)))
+    console.log(`deck: next week ${next} · footer ${nx.includes('data-date="2026-12-22"') && nx.includes('"22 Dec 2026"')} · slide ${nx.includes('Meeting 22 Dec')} · fresh ${extra.length === 0}`)
+    fs.rmSync(K.deckDir(next), { recursive: true, force: true })
     fs.rmSync(K.deckDir(name), { recursive: true, force: true })
   }
   {

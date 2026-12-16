@@ -9,6 +9,9 @@
 // where it was and the audience window returns at the same slide.
 // P10.9.2 · Present (not Practice) saves what was shown when it ends: stage\<name>.deck\.presented\<date_time>\ with
 // index.html, the live images frozen and the ink drawn (an svg per slide).
+// P10.10 · the presenter view's feedback box is kept here as it changes; when the talk ends (Present or Practice) and
+// something was written, it becomes a note in the deck's project: a section per slide (its thumbnail, drawn in a
+// hidden window, and the ink as an SVG, in notes\images\feedback-…\), which opens beside the deck.
 import { BrowserWindow, ipcMain, screen, shell, type Rectangle } from 'electron'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -18,6 +21,7 @@ import * as D from './data'
 import { broadcast } from './ipc-data'
 import { deckDir, deckEvents, deckUrl, ensureServer, exportPdf, freezeLive, indexOf, liveFile, notCopied, writeAtomic } from './decks'
 import { withInk, withRuntime } from '@shared/deckRuntime'
+import { fedSlides, feedbackMd, feedbackTitle, hasFeedback, inkSvg, picFolder, type Feedback } from '@shared/feedback'
 
 /** What the presenter view says the audience sees. */
 export interface ShowState {
@@ -42,6 +46,8 @@ interface Show {
   last: ShowState | null
   detour: { bounds: Rectangle; maximized: boolean; full: boolean; label: string } | null
   ended: boolean
+  /** P10.10 · what's in the feedback box */
+  feedback: Feedback | null
 }
 
 let show: Show | null = null
@@ -96,7 +102,7 @@ export async function present(name: string, o: { practice?: boolean; from?: numb
     title: `${title} · audience`,
     ...(full ? { x: at.bounds.x, y: at.bounds.y, width: at.bounds.width, height: at.bounds.height, fullscreen: true } : { width: 1280, height: 720 })
   })
-  const s: Show = { name, practice: !!o.practice, audienceOnly: !!o.audienceOnly, audience, presenter: null, ext: !!ext, started: Date.now(), ink: {}, reached: from, last: null, detour: null, ended: false }
+  const s: Show = { name, practice: !!o.practice, audienceOnly: !!o.audienceOnly, audience, presenter: null, ext: !!ext, started: Date.now(), ink: {}, reached: from, last: null, detour: null, ended: false, feedback: null }
   show = s
   audience.setMenuBarVisibility(false)
   void audience.loadURL(`${deckUrl(name)}?mode=${o.audienceOnly ? 'present' : 'audience'}#${from}`)
@@ -156,6 +162,12 @@ export function endShow(): string | null {
     }
   }
   for (const w of [s.audience, s.presenter]) if (alive(w)) w.destroy()
+  if (hasFeedback(s.feedback)) {
+    void writeFeedback(s, Date.now()).catch((e) => {
+      log('warn', 'P10.10', `writing the feedback note failed: ${(e as Error).message}`)
+      toMain('present:feedbackNote', { error: (e as Error).message })
+    })
+  }
   toMain('present:state', null)
   if (copy) toMain('present:saved', { name: s.name, stamp: copy })
   const m = mainWin()
@@ -260,6 +272,72 @@ export function presentedList(name: string): Presented[] {
 }
 const safeStamp = (stamp: string): string => basename(stamp).replace(/[^\w-]/g, '')
 
+// ------------------------------------------------------------------------------------------------ feedback (P10.10)
+
+/** The slides (1-based) drawn as they look with everything shown, in a hidden window: PNGs 640 px wide. */
+async function thumbnails(name: string, ns: number[]): Promise<Map<number, Buffer>> {
+  const out = new Map<number, Buffer>()
+  if (!ns.length) return out
+  await ensureServer()
+  const w = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, backgroundColor: '#ffffff', webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false } })
+  try {
+    await w.loadURL(`${deckUrl(name)}?mode=audience#1`)
+    await w.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(() => 1) : 1')
+    for (const n of ns) {
+      await w.webContents.executeJavaScript(`window.mxDeck && window.mxDeck.apply({ i: ${n - 1}, step: 999, veil: null, laser: null, ink: '' }), 1`)
+      await new Promise((r) => setTimeout(r, 300))
+      const img = await w.webContents.capturePage()
+      if (!img.isEmpty()) out.set(n, img.resize({ width: 640, quality: 'good' }).toPNG())
+    }
+  } catch (e) {
+    log('warn', 'P10.10', `slide thumbnails for the feedback note: ${(e as Error).message}`)
+  } finally {
+    w.destroy()
+  }
+  return out
+}
+
+const shortWhen = (t: number): string => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** The feedback box as a note in the deck's project (the open one, when the deck is in it): its name. */
+export async function writeFeedback(s: Pick<Show, 'name' | 'practice' | 'started' | 'reached' | 'feedback'>, ended: number): Promise<{ note: string; project: string; title: string }> {
+  const f = s.feedback!
+  const at = new Date(s.started)
+  const deck = basename(s.name, '.deck')
+  const projects = D.deckProjects(s.name)
+  const open = D.currentProject().slug
+  const project = !projects.length || projects.includes(open) ? open : projects[0]
+  const folder = picFolder(deck, at)
+  const dir = join(D.notesDir(project), 'images', folder)
+  const ns = fedSlides(f)
+  const thumbs = await thumbnails(s.name, ns)
+  mkdirSync(dir, { recursive: true })
+  const pics = new Map<number, { thumb?: string; ink?: string }>()
+  for (const n of ns) {
+    const p: { thumb?: string; ink?: string } = {}
+    const png = thumbs.get(n)
+    if (png) {
+      writeAtomic(join(dir, `slide-${n}.png`), png)
+      p.thumb = `images/${folder}/slide-${n}.png`
+    }
+    const ink = inkSvg(f.strokes.filter((x) => x.slide === n))
+    if (ink) {
+      writeAtomic(join(dir, `ink-${n}.svg`), ink.svg)
+      p.ink = `images/${folder}/ink-${n}.svg`
+    }
+    pics.set(n, p)
+  }
+  const minutes = Math.max(1, Math.round((ended - s.started) / 60000))
+  const about = `${s.practice ? 'Practice run' : 'Presented'} ${shortWhen(s.started)} · ${minutes} min · reached slide ${s.reached}`
+  const title = feedbackTitle(deck, at, s.practice)
+  const note = D.createNote(project, title, feedbackMd(f, about, (n) => pics.get(n) ?? {}))
+  D.addDeckFeedback(s.name, { note, project, title, at: at.toISOString(), practice: s.practice })
+  broadcast()
+  toMain('present:feedbackNote', { deck: s.name, note, project, title })
+  log('info', 'P10.10', `feedback from the talk: ${project}\\notes\\${note}`)
+  return { note, project, title }
+}
+
 // ------------------------------------------------------------------------------------------------ windows
 
 let loadRenderer: (w: BrowserWindow, q: Record<string, string>) => void = () => undefined
@@ -295,6 +373,8 @@ export function registerPresent(main: () => BrowserWindow | null, load: (w: Brow
     toMain('present:state', state())
   })
   ipcMain.handle('present:ink', (_e, id: string, paths: string) => setInk(id, paths))
+  ipcMain.handle('present:feedback', (_e, f: Feedback) => void (show && (show.feedback = f)))
+  ipcMain.handle('deck:feedback', (_e, name: string) => D.deckFeedback(name))
   ipcMain.handle('present:end', () => endShow())
   ipcMain.handle('present:state', () => state())
   ipcMain.handle('present:detour', (_e, href: string, label: string) => {

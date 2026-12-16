@@ -26,14 +26,21 @@ import { Overlay, type CropView, type OverlayBox } from './Overlay'
 import { DeckHistory } from './history/DeckHistory'
 import { goToSource, sourceOf, srcAttrs, type From } from './sources'
 import { SourceButton, SourcePreview } from './SourcePreview'
-import { PresentButtons } from './present/PresentMenu'
+import { FeedbackLink, PresentButtons, openFeedback } from './present/PresentMenu'
 import { renameDeck } from '@/components/RenameItem'
 import { openPlace, placeLabel, setSlidePlaces, slideOfHref } from '@/state/places'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
 import { deckClip, deckCtl, deckFlush, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
 import { TextEditor, type TextLook } from './TextEditor'
-import { clipMd, droppedMd, isCardMd } from './slideCards'
+import { clipMd, droppedMd, hasCard, isCardMd } from './slideCards'
+import { LAYOUTS, fmtDay, dayIso, nextLayout, snapKind, type LayoutId } from '@shared/deckWeekly'
+import { applyLayout, isEmptyPh, layoutHtml, layoutOf, notesMdOf, numberSlides, setNotesMd } from './weekly'
+import { Sorter } from './Sorter'
+import { SpeakerNotes } from './SpeakerNotes'
+import { ThemeMenu } from './ThemeMenu'
+import { snapMd } from './snapshots'
+import { LayoutGlyph, SnapMenu } from './weeklyParts'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, remapConns, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
@@ -116,7 +123,9 @@ const cssNorm = (prop: string, v: string): string => {
 }
 /** A new slide's title: a markdown box (P10.5.5). */
 const titleBox = (text: string): string => mdBoxHtml(text, newId('b'), 'left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700')
-const escHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+/** P10.5.11 · in the editor only: empty placeholders outlined (a picture's with a picture in it), hidden slides faint */
+const EDIT_CSS = `section.slide .box[data-ph]:not(:has(.mx-md > *)):not(:has(img)) { outline: 3px dashed rgba(127, 127, 127, 0.5); outline-offset: -3px; }
+section.slide .box[data-ph="pic"]:empty { background: rgba(127, 127, 127, 0.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='1.3'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M4 17l5-4.5 4 3.5 3-2.5 4 3.5'/%3E%3C/svg%3E") center / 120px no-repeat; }`
 
 // P10.5.7–9 · where things are for connectors (from the file's own styles, so it works on any slide, drawn or not)
 /** An object's box on its slide (inside groups: their places added). */
@@ -226,6 +235,17 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const trayOpen = trayPref === 'on' || (trayPref === null && tray.length > 0 && wide)
   const live = useRef(new Map<string, LiveInfo>())
   const [liveTick, setLiveTick] = useState(0)
+  // P10.5.11 · the slide sorter (its selection: slide ids; how many a row holds), speaker notes open, a section being named
+  const [sorter, setSorter] = useState(false)
+  const sorterRef = useRef(sorter)
+  sorterRef.current = sorter
+  const [sortSel, setSortSel] = useState<string[]>([])
+  const sortCols = useRef(4)
+  const sorterEl = useRef<HTMLDivElement | null>(null)
+  const [notesOpen, setNotesOpen] = useState(() => localStorage.getItem('millex.deck.notes') === 'on')
+  useEffect(() => localStorage.setItem('millex.deck.notes', notesOpen ? 'on' : 'off'), [notesOpen])
+  const notesDirty = useRef(false)
+  const [secEdit, setSecEdit] = useState<string | null>(null)
   const pasteN = useRef<{ key: string; n: number }>({ key: '', n: 0 })
 
   // ---------------------------------------------------------------- load / save / reload
@@ -251,6 +271,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (shapes.length && ensureShapeHead(d)) fixed = true
     for (const sh of shapes.filter((x) => !isConn(x))) if (drawShape(sh)) fixed = true
     for (const sh of shapes.filter(isConn)) if (layoutConn(sh, finder(sh))) fixed = true
+    // P10.5.11 · slide numbers for the footer
+    if (numberSlides(d)) fixed = true
     doc.current = d
     setLoc({ base: r.base, origin: r.origin, dir: r.dir })
     if (!keep) {
@@ -355,6 +377,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     redo.current = []
   }
   const changed = (): void => {
+    if (doc.current) numberSlides(doc.current)
     setVer((v) => v + 1)
     save()
   }
@@ -567,7 +590,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     return frozenHtml.current
   }, [slide, loc, ver, liveTick, editing])
   const thumbs: Thumb[] = useMemo(
-    () => (loc ? slides.map((s) => ({ id: s.getAttribute('data-id') ?? '', html: displayHtml(s, loc.base, loc.origin, liveUrl), warn: [...s.querySelectorAll('img[data-live]')].some(missing) })) : []),
+    () => (loc ? slides.map((s) => ({ id: s.getAttribute('data-id') ?? '', html: displayHtml(s, loc.base, loc.origin, liveUrl), warn: [...s.querySelectorAll('img[data-live]')].some(missing), hidden: s.hasAttribute('data-hidden'), section: s.getAttribute('data-section') })) : []),
     [slides, loc, ver, liveTick]
   )
   // after the slide is redrawn, the overlay measures again
@@ -676,6 +699,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const ensureMd = async (): Promise<void> => {
     if (doc.current) ensureMdHead(doc.current)
     await api('deck:ensureKatex', name)
+    // DECK.md tells Claude about layouts, the footer, notes and snapshots too (once)
+    void api('deck:guide', name)
   }
   /** A markdown text box (T, pasted text): edited like a note. */
   const addText = async (at?: { x: number; y: number }, text = 'Text'): Promise<void> => {
@@ -717,14 +742,25 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const r = await api<{ src: string; live?: string; origin?: string; frozeOutside?: boolean }>('deck:image', name, from, isLive)
     const url = r.src.startsWith('/') ? loc.origin + r.src : loc.base + r.src
     const dims = await naturalSize(url)
-    const k = Math.min(1, 900 / dims.w, 700 / dims.h)
+    // P10.5.11 · a picture placeholder (selected, dropped on, or the slide's only empty one) takes it, fitted inside
+    const phs = slide && !scope ? [...slide.querySelectorAll<HTMLElement>(':scope > [data-ph="pic"]')].filter(isEmptyPh) : []
+    const ph = phs.find((p) => selRef.current.includes(p.getAttribute('data-id') ?? '')) ??
+      (at ? phs.find((p) => { const r = rectOf(p); return at.x >= r.l && at.x <= r.l + r.w && at.y >= r.t && at.y <= r.t + r.h }) : phs.length === 1 ? phs[0] : undefined)
+    const box = ph ? rectOf(ph) : null
+    const k = box ? Math.min(box.w / dims.w, box.h / dims.h) : Math.min(1, 900 / dims.w, 700 / dims.h)
     const w = Math.round(dims.w * k)
     const h = Math.round(dims.h * k)
-    const l = Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2))
-    const t = Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
+    const l = box ? Math.round(box.l + (box.w - w) / 2) : Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2))
+    const t = box ? Math.round(box.t + (box.h - h) / 2) : Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2))
     // P10.5.17 · a file copied in from outside the code and research folders keeps its path as where it came from
     const src = r.live || r.origin ? '' : srcAttrs(source ?? (from.path ? { label: from.path.split(/[\\/]/).pop() ?? from.path, open: `file:${from.path}` } : null))
-    addElement(`<img class="box" src="${r.src}"${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''}${src} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
+    const id = addElement(`<img class="box" src="${r.src}"${ph ? ' data-ph="pic"' : ''}${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''}${src} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
+    if (ph && id) {
+      // in the placeholder's place in the order (so a caption over it stays over it)
+      const img = elOf(id)
+      if (img) ph.replaceWith(img)
+      changed()
+    }
     if (r.live) toast('Linked live: it shows the file as it is now · Freeze in the toolbar copies it in', 'info')
     else if (r.frozeOutside) toast('That file is outside your code / research folders, so it was copied in (frozen)', 'info')
   }
@@ -813,14 +849,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   /** A tray item's note goes into the slide's speaker notes (appended). */
   const addSpeakerNote = (s: Element, note: string): void => {
     if (!note.trim() || !doc.current) return
-    let a = s.querySelector(':scope > aside.notes')
-    if (!a) {
-      a = doc.current.createElement('aside')
-      a.className = 'notes'
-      a.setAttribute('style', 'display:none')
-      s.appendChild(a)
-    }
-    a.insertAdjacentHTML('beforeend', `<p>${escHtml(note.trim())}</p>`)
+    const was = notesMdOf(s).trim()
+    setNotesMd(s, `${was ? `${was}\n\n` : ''}${note.trim()}`)
   }
   /** Dropped on the slide (or Enter on it): where it was released. */
   const placeTray = async (it: TrayItem, at?: { x: number; y: number }): Promise<void> => {
@@ -1192,15 +1222,17 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   // ---------------------------------------------------------------- clipboard (P10.5.4)
   const inThumbs = (): boolean => !!thumbsEl.current && thumbsEl.current.contains(document.activeElement)
   const copy = (cut = false): void => {
-    const slidesMode = inThumbs() || !selRef.current.length
-    if (slidesMode && !inThumbs()) return
+    const sorting = sorterRef.current
+    const slidesMode = sorting || inThumbs() || !selRef.current.length
+    if (slidesMode && !inThumbs() && !sorting) return
     const marker = `mille-X deck ${slidesMode ? 'slides' : 'objects'} · ${Date.now().toString(36)}`
-    const html = slidesMode ? (slide ? [slide.outerHTML] : []) : selEls().map((e) => e.outerHTML)
+    const html = slidesMode ? slideTargets().map((x) => x.outerHTML) : selEls().map((e) => e.outerHTML)
     if (!html.length) return
     setDeckClip({ kind: slidesMode ? 'slides' : 'objects', deck: name, slide: slide?.getAttribute('data-id') ?? '', html, marker })
     void api('clipboard:write', marker)
     if (cut) {
-      if (slidesMode) delSlide()
+      if (sorting) delSlides(slideTargets())
+      else if (slidesMode) delSlide()
       else remove()
     }
   }
@@ -1275,19 +1307,150 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     setSel([])
     setScope(null)
   }
-  const addSlide = (): void => {
-    if (!doc.current || !slide) return
+  /** P10.5.11 · a new slide after this one, in a layout (by default this one's; after a title slide, title + content). */
+  const addSlide = (layout?: LayoutId): HTMLElement | null => {
+    if (!doc.current || !slide) return null
     checkpoint()
     const s = doc.current.createElement('section')
     s.className = 'slide'
     s.setAttribute('data-id', newId('s'))
     void ensureMd()
-    s.innerHTML = `\n  ${titleBox('Title')}\n`
+    const l = layout ?? nextLayout(layoutOf(slide))
+    s.innerHTML = layoutHtml(l)
+    if (l !== 'blank') s.setAttribute('data-layout', l)
     slide.after(s)
     changed()
     setCur(cur + 1)
     setSel([])
+    return s
   }
+  /** P10.5.11 · this slide in another layout (only untouched placeholders move). */
+  const setLayout = (to: LayoutId): void => {
+    if (!slide) return
+    checkpoint()
+    void ensureMd()
+    applyLayout(slide, to)
+    setSel([])
+    changed()
+  }
+  /** The slides the slide commands act on: the sorter's selection there, else this one. */
+  const slideTargets = (): HTMLElement[] => {
+    if (sorterRef.current && sortSel.length) return slides.filter((s) => sortSel.includes(s.getAttribute('data-id') ?? ''))
+    return slide ? [slide] : []
+  }
+  /** P10.5.11 · hide (skipped when presenting) or show again. */
+  const toggleHidden = (ss = slideTargets()): void => {
+    if (!ss.length) return
+    checkpoint()
+    const hide = !ss.every((s) => s.hasAttribute('data-hidden'))
+    for (const s of ss) hide ? s.setAttribute('data-hidden', '') : s.removeAttribute('data-hidden')
+    changed()
+    toast(hide ? `${ss.length > 1 ? `${ss.length} slides` : 'Slide'} hidden: skipped when presenting` : 'Shown again', 'info')
+  }
+  /** P10.5.11 · a section starts at this slide (named in the strip), renamed, or removed (null). */
+  const setSection = (s: HTMLElement, label: string | null): void => {
+    checkpoint()
+    if (label === null) s.removeAttribute('data-section')
+    else s.setAttribute('data-section', label.trim() || 'Section')
+    changed()
+  }
+  /** Slides (ids) moved before the slide at `before` (the sorter's drag). */
+  const moveSlides = (ids: string[], before: number): void => {
+    const all = doc.current ? slidesOf(doc.current) : []
+    const moving = all.filter((s) => ids.includes(s.getAttribute('data-id') ?? ''))
+    if (!moving.length) return
+    const anchor = all.slice(before).find((s) => !moving.includes(s)) ?? null
+    checkpoint()
+    if (anchor) for (const m of moving) anchor.before(m)
+    else {
+      // to the end, in order
+      let after: Element | undefined = all.filter((s) => !moving.includes(s)).pop()
+      if (!after) return
+      for (const m of moving) {
+        after.after(m)
+        after = m
+      }
+    }
+    changed()
+    setCur(slidesOf(doc.current!).indexOf(moving[0]))
+  }
+  /** P10.5.15–16 · a snapshot (tickets, the week, deadlines, a note's section, references): into this slide's empty
+   *  body (or a new box); `slide`: on a new slide titled after it. */
+  const insertSnap = async (snap: string, newSlide = false): Promise<void> => {
+    let got: { title: string; md: string }
+    try {
+      got = await snapMd(snap, doc.current)
+    } catch (e) {
+      return toast(`Couldn't make it: ${(e as Error).message}`, 'warn')
+    }
+    await ensureMd()
+    const target = newSlide ? addSlide('content') : slide
+    if (!target || !doc.current) return
+    if (!newSlide) checkpoint()
+    const at = dayIso(new Date())
+    const body = [...target.querySelectorAll<HTMLElement>(':scope > [data-ph]')].find((b) => ['body', 'left', 'right'].includes(b.getAttribute('data-ph') ?? '') && isEmptyPh(b))
+    const title = target.querySelector<HTMLElement>(':scope > [data-ph="title"]')
+    if (newSlide && title && isEmptyPh(title)) setMd(title, got.title)
+    let el = body ?? null
+    if (el) setMd(el, got.md)
+    else {
+      const t = doc.current.createElement('template')
+      t.innerHTML = mdBoxHtml(got.md, newId('b'), 'left:120px;top:280px;width:1680px;height:700px')
+      el = doc.current.importNode(t.content.firstElementChild!, true) as HTMLElement
+      target.appendChild(el)
+    }
+    el.setAttribute('data-snap', snap)
+    el.setAttribute('data-snap-at', at)
+    el.setAttribute('data-fit', '')
+    // (tables are drawn at ¾ of the box's size: 40 px reads from the back of the room; references are long, smaller)
+    el.style.fontSize = snap === 'refs' ? '28px' : snap.startsWith('note') ? '36px' : '40px'
+    setSel([el.getAttribute('data-id') ?? ''])
+    changed()
+  }
+  /** ↻ Refresh: the selected snapshots (or this slide's) made again from their sources, one undo step. */
+  const refreshSnaps = async (els = selEls().filter((e) => snapKind(e.getAttribute('data-snap')))): Promise<void> => {
+    const list = els.length ? els : slide ? [...slide.querySelectorAll<HTMLElement>('[data-snap]')] : []
+    if (!list.length) return toast('No snapshot here: Insert ▸ tickets, the week, deadlines or a note section', 'info')
+    const made: [HTMLElement, string][] = []
+    for (const el of list) {
+      try {
+        made.push([el, (await snapMd(el.getAttribute('data-snap') ?? '', doc.current)).md])
+      } catch (e) {
+        toast(`Couldn't refresh: ${(e as Error).message}`, 'warn')
+      }
+    }
+    if (!made.length) return
+    checkpoint()
+    const at = dayIso(new Date())
+    for (const [el, md] of made) {
+      setMd(el, md)
+      el.setAttribute('data-snap-at', at)
+    }
+    changed()
+    toast(`Refreshed ${made.length > 1 ? `${made.length} snapshots` : ''} · Ctrl+Z goes back`.replace('  ', ' '), 'ok')
+  }
+  /** P10.5.16 · a references slide after this one, or the deck's references slide refreshed if there is one. */
+  const refsSlide = (): void => {
+    const was = doc.current?.querySelector<HTMLElement>('[data-snap="refs"]')
+    if (was) {
+      const s = was.closest('section.slide')
+      if (s) setCur(slidesOf(doc.current!).indexOf(s as HTMLElement))
+      void refreshSnaps([was])
+      return
+    }
+    void insertSnap('refs', true)
+  }
+  /** P10.5.11 · speaker notes typed: kept in the slide (one undo step per stretch of typing). */
+  const commitNotes = (id: string, md: string): void => {
+    const s = doc.current?.querySelector<HTMLElement>(`section.slide[data-id="${CSS.escape(id)}"]`)
+    if (!s || notesMdOf(s) === md) return
+    if (!notesDirty.current) checkpoint()
+    notesDirty.current = true
+    setNotesMd(s, md)
+    changed()
+  }
+  /** Click a trigger in the toolbar (a menu opened by its key). */
+  const openMenu = (m: string): void => rootEl.current?.querySelector<HTMLElement>(`[data-menu="${m}"]`)?.click()
   const dupSlide = (): void => {
     if (!slide) return
     checkpoint()
@@ -1304,6 +1467,31 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
     setCur(Math.max(0, cur - 1))
     setSel([])
+  }
+  /** Several slides (the sorter's selection) deleted; one always stays. */
+  const delSlides = (ss: HTMLElement[]): void => {
+    const go = ss.filter((_, i) => i < slides.length - 1 || ss.length < slides.length)
+    if (!go.length || go.length >= slides.length) return toast('A deck keeps at least one slide', 'info')
+    checkpoint()
+    const first = slides.indexOf(go[0])
+    for (const x of go) x.remove()
+    changed()
+    setSortSel([])
+    setCur(Math.max(0, Math.min(first, slides.length - go.length - 1)))
+  }
+  /** Several slides duplicated, each after itself. */
+  const dupSlides = (ss: HTMLElement[]): void => {
+    if (!ss.length) return
+    checkpoint()
+    const made: string[] = []
+    for (const x of ss) {
+      const c = x.cloneNode(true) as HTMLElement
+      remapConns([c], freshIds(c))
+      x.after(c)
+      made.push(c.getAttribute('data-id') ?? '')
+    }
+    changed()
+    setSortSel(made)
   }
   const moveSlide = useCallback((from: number, to: number): void => {
     const all = doc.current ? slidesOf(doc.current) : []
@@ -1918,6 +2106,11 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       selRef.current = [id]
       return beginCrop()
     }
+    if (el.getAttribute('data-ph') === 'pic' && isEmptyPh(el)) {
+      setSel([id])
+      selRef.current = [id]
+      return run('image')
+    }
     if (!isText(el)) return
     if (isMdBox(el)) beginMd(id)
     else beginText(id)
@@ -2032,6 +2225,25 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
   }
   /** A jump link on a slide (Ctrl+click in the editor): another slide here, or the place in mille-X. */
+  // P10.5.18 · a card's look: auto (follows the slide), light, dark or see-through; black and white on top
+  const CARD_LOOKS = ['', 'light', 'dark', 'clear'] as const
+  const cardEls = (): HTMLElement[] => selEls().filter(hasCard)
+  const lookOf = (el: HTMLElement): { look: string; mono: boolean } => {
+    const t = (el.getAttribute('data-card') ?? '').split(/\s+/)
+    return { look: CARD_LOOKS.find((x) => x && t.includes(x)) ?? '', mono: t.includes('mono') }
+  }
+  const setCardLook = (els: HTMLElement[], f: (was: { look: string; mono: boolean }) => { look: string; mono: boolean }): void => {
+    if (!els.length) return
+    checkpoint()
+    for (const el of els) {
+      const n = f(lookOf(el))
+      const v = [n.look, n.mono ? 'mono' : ''].filter(Boolean).join(' ')
+      if (v) el.setAttribute('data-card', v)
+      else el.removeAttribute('data-card')
+    }
+    if (doc.current) ensureMdHead(doc.current)
+    changed()
+  }
   const followLink = (href: string): void => {
     const n = slideOfHref(href)
     if (n) return goSlide(n - 1)
@@ -2078,6 +2290,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       if (n > 1) items.push(item('group', 'group', 'Group'))
       if (isGroup(el)) items.push(item('ungroup', 'ungroup', 'Ungroup'))
       if (el.tagName === 'IMG' && n === 1) items.push(item('crop', 'crop', 'Crop'))
+      if (hasCard(el)) {
+        const lk = lookOf(el)
+        const els = selRef.current.includes(id) ? selEls().filter(hasCard) : [el]
+        for (const [v, label] of [['', 'Card: as the slide'], ['light', 'Card: light'], ['dark', 'Card: dark'], ['clear', 'Card: see-through']] as const)
+          items.push({ icon: 'fill', label: `${label}${lk.look === v ? '  ✓' : ''}`, run: () => setCardLook(els, (w) => ({ ...w, look: v })), hint: v === '' ? hintOf('cardLook') : undefined })
+        items.push({ icon: 'eye', label: `Card: black & white${lk.mono ? '  ✓' : ''}`, run: () => setCardLook(els, (w) => ({ ...w, mono: !lk.mono })), hint: hintOf('cardMono') })
+      }
       // P10.5.17 · where it came from: a look on hover, a click goes there
       const src = sourceOf(el)
       if (src) {
@@ -2102,13 +2321,42 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     openCtxMenu(e.clientX, e.clientY, items, 'P10.5.4')
   }
   const slideMenu = useCallback((): CtxItem[] => [
-    { icon: 'scissors', label: 'Cut slide', hint: hintOf('cut'), run: () => { thumbsEl.current?.focus(); run('cut') } },
-    { icon: 'copy', label: 'Copy slide', hint: hintOf('copy'), run: () => { thumbsEl.current?.focus(); run('copy') } },
-    { icon: 'clipboard', label: 'Paste slides', hint: hintOf('paste'), run: () => { thumbsEl.current?.focus(); run('paste') } },
-    { icon: 'copy', label: 'Duplicate slide', hint: hintOf('dupSlide'), run: () => run('dupSlide') },
-    { icon: 'slide', label: 'New slide', hint: hintOf('newSlide'), run: () => run('newSlide') },
-    { icon: 'bin', label: 'Delete slide', danger: true, run: () => { thumbsEl.current?.focus(); run('delete') } }
+    { icon: 'scissors', label: 'Cut slide', hint: hintOf('cut'), run: () => { thumbsEl.current?.focus(); runRef.current('cut') } },
+    { icon: 'copy', label: 'Copy slide', hint: hintOf('copy'), run: () => { thumbsEl.current?.focus(); runRef.current('copy') } },
+    { icon: 'clipboard', label: 'Paste slides', hint: hintOf('paste'), run: () => { thumbsEl.current?.focus(); runRef.current('paste') } },
+    { icon: 'copy', label: 'Duplicate slide', hint: hintOf('dupSlide'), run: () => runRef.current('dupSlide') },
+    { icon: 'slide', label: 'New slide', hint: hintOf('newSlide'), run: () => runRef.current('newSlide') },
+    { icon: 'layout', label: 'Layout…', hint: hintOf('layout'), run: () => runRef.current('layout') },
+    { icon: 'eyeOff', label: slidesRef.current[curRef.current]?.hasAttribute('data-hidden') ? 'Show slide' : 'Hide slide', hint: hintOf('hideSlide'), run: () => runRef.current('hideSlide') },
+    slidesRef.current[curRef.current]?.hasAttribute('data-section')
+      ? { icon: 'section', label: 'Remove section', run: () => { const s = slidesRef.current[curRef.current]; if (s) secRef.current(s, null) } }
+      : { icon: 'section', label: 'Start a section here', hint: hintOf('section'), run: () => runRef.current('section') },
+    { icon: 'bin', label: 'Delete slide', danger: true, run: () => { thumbsEl.current?.focus(); runRef.current('delete') } }
   ], [])
+  const secRef = useRef(setSection)
+  secRef.current = setSection
+  const slidesRef = useRef(slides)
+  slidesRef.current = slides
+  const curRef = useRef(cur)
+  curRef.current = cur
+  /** The sorter's right-click: on its selection. */
+  const sortMenu = (): CtxItem[] => {
+    const ss = slideTargets()
+    const n = ss.length > 1 ? ` (${ss.length})` : ''
+    return [
+      { icon: 'slide', label: 'Open', hint: 'Enter', run: () => closeSorter(cur) },
+      { icon: 'copy', label: `Duplicate${n}`, hint: hintOf('duplicate'), run: () => dupSlides(ss) },
+      { icon: 'copy', label: `Copy${n}`, hint: hintOf('copy'), run: () => copy() },
+      { icon: 'scissors', label: `Cut${n}`, hint: hintOf('cut'), run: () => copy(true) },
+      { icon: 'clipboard', label: 'Paste after', hint: hintOf('paste'), run: () => void paste() },
+      { icon: 'eyeOff', label: ss.every((s) => s.hasAttribute('data-hidden')) ? `Show${n}` : `Hide${n}`, hint: hintOf('hideSlide'), run: () => toggleHidden(ss) },
+      ss[0]?.hasAttribute('data-section')
+        ? { icon: 'section', label: 'Remove section', run: () => setSection(ss[0], null) }
+        : { icon: 'section', label: 'Start a section here', run: () => { setSection(ss[0], 'Section'); closeSorter(slides.indexOf(ss[0])); setSecEdit(ss[0].getAttribute('data-id')) } },
+      { icon: 'bin', label: `Delete${n}`, danger: true, hint: hintOf('delete'), run: () => delSlides(ss) }
+    ]
+  }
+  const setSortCols = useCallback((n: number) => void (sortCols.current = n), [])
 
   // ---------------------------------------------------------------- commands (keys, palette, right-click)
   const nudge = (dx: number, dy: number): void => {
@@ -2134,9 +2382,66 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const i = ids.indexOf(selRef.current[0] ?? '')
     setSel([ids[(i + dir + ids.length) % ids.length]])
   }
+  /** The deck's keys in the sorter act on its selection of slides. True if done. */
+  const sorterRun = (a: DeckAction): boolean => {
+    const ids = thumbs.map((t) => t.id)
+    const at = Math.max(0, ids.indexOf(sortSel[sortSel.length - 1] ?? ids[cur]))
+    const step = (d: number): void => {
+      const j = Math.max(0, Math.min(ids.length - 1, at + d))
+      setSortSel([ids[j]])
+      setCur(j)
+    }
+    switch (a) {
+      case 'selectAll': return setSortSel(ids), true
+      case 'delete': return delSlides(slideTargets()), true
+      case 'duplicate': case 'dupSlide': return dupSlides(slideTargets()), true
+      case 'left': return step(-1), true
+      case 'right': return step(1), true
+      case 'up': return step(-sortCols.current), true
+      case 'down': return step(sortCols.current), true
+      case 'edit': return closeSorter(at), true
+      case 'sorter': return closeSorter(at), true
+      default: return false
+    }
+  }
+  const openSorter = (): void => {
+    if (mdEditRef.current) commitMd(false)
+    setSortSel(slide ? [slide.getAttribute('data-id') ?? ''] : [])
+    setSorter(true)
+    setTimeout(() => sorterEl.current?.focus(), 0)
+  }
+  const closeSorter = (i = cur): void => {
+    setSorter(false)
+    goSlide(i)
+    refocus()
+  }
   const run = (a: DeckAction): void => {
+    if (sorterRef.current && sorterRun(a)) return
     const thumbs = inThumbs()
     switch (a) {
+      case 'sorter': return openSorter()
+      case 'hideSlide': return toggleHidden()
+      case 'section': {
+        const s = slideTargets()[0]
+        if (!s) return
+        if (!s.hasAttribute('data-section')) setSection(s, 'Section')
+        return setSecEdit(s.getAttribute('data-id'))
+      }
+      case 'layout': return openMenu('layout')
+      case 'theme': return openMenu('theme')
+      case 'snap': return openMenu('snap')
+      case 'snapRefresh': return void refreshSnaps()
+      case 'refsSlide': return refsSlide()
+      case 'notes': {
+        if (!notesOpen) {
+          setNotesOpen(true)
+          setTimeout(() => rootEl.current?.querySelector<HTMLElement>('.deck-notes .cm-content')?.focus(), 60)
+          return
+        }
+        const inNotes = !!rootEl.current?.querySelector('.deck-notes')?.contains(document.activeElement)
+        if (inNotes) return refocus()
+        return setNotesOpen(false)
+      }
       case 'undo': return undoOnce()
       case 'redo': return redoOnce()
       case 'selectAll': {
@@ -2186,7 +2491,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       }
       case 'text': return void addText()
       case 'image': return void api<string | null>('deck:pickImage').then((f) => { if (f) void addImage({ path: f }) })
-      case 'newSlide': return addSlide()
+      case 'newSlide': return void addSlide()
       case 'dupSlide': return dupSlide()
       case 'nextSlide': return goSlide(cur + 1)
       case 'prevSlide': return goSlide(cur - 1)
@@ -2233,6 +2538,27 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         return setRoute(el && routeOf(el) === 'elbow' ? 'straight' : 'elbow')
       }
       case 'crop': return cropRef.current ? endCrop() : beginCrop()
+      case 'feedback': {
+        void api<{ note: string; project: string; title: string; at: string; practice: boolean }[]>('deck:feedback', name).then((l) => {
+          const last = l[l.length - 1]
+          if (last) openFeedback(last)
+          else toast('No feedback yet: write it in the presenter view while you present (or practise)', 'info')
+        })
+        return
+      }
+      case 'cardLook': {
+        const els = cardEls()
+        if (!els.length) return toast('Select a card (a ticket, note, reference or event dragged onto the slide)', 'info')
+        const i = CARD_LOOKS.indexOf(lookOf(els[0]).look as (typeof CARD_LOOKS)[number])
+        const look = CARD_LOOKS[(i + 1) % CARD_LOOKS.length]
+        return setCardLook(els, (w) => ({ ...w, look }))
+      }
+      case 'cardMono': {
+        const els = cardEls()
+        if (!els.length) return
+        const mono = !lookOf(els[0]).mono
+        return setCardLook(els, (w) => ({ ...w, mono }))
+      }
       case 'zoomIn': return zoomStep(1)
       case 'zoomOut': return zoomStep(-1)
       case 'zoomFit': return zoomTo(1)
@@ -2283,6 +2609,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   // Esc: out of the text, then the selection, then the group (the global keys leave Esc to the pane)
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Escape') return
+    if (sorterRef.current) return closeSorter()
     if (editing) return void drawnOf(editing)?.blur()
     if (tool) return setTool(null)
     if (cropRef.current) return endCrop()
@@ -2413,6 +2740,16 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const warns = slide
     ? [...slide.querySelectorAll<HTMLElement>('img[data-live]')].filter(missing).map((img) => ({ id: img.getAttribute('data-id') ?? '', r: elOnSlide(img), ref: img.getAttribute('data-live') ?? '' }))
     : []
+  // P10.5.18 · over a card or a box with one link (selected, or under the pointer): ↗ go there, and the card's look
+  const cardBar = ((): { el: HTMLElement; r: Rect; href: string | null; card: boolean } | null => {
+    if (editing || mdEdit || drag || crop || tool) return null
+    const el = els.length === 1 ? first! : !els.length && hoverEl ? hoverEl : null
+    if (!el) return null
+    const hrefs = [...new Set([...el.querySelectorAll('[data-go]')].map((a) => a.getAttribute('data-go') ?? ''))].filter(Boolean)
+    const card = hasCard(el)
+    if (!card && hrefs.length !== 1) return null
+    return { el, r: rotatedBounds(onSlide(rectIn(el)), rotOfEl(el)), href: hrefs.length === 1 ? hrefs[0] : null, card }
+  })()
   const builds = slide ? [...slide.querySelectorAll<HTMLElement>('[data-build]')].map((el) => ({ id: el.getAttribute('data-id') ?? '', r: elOnSlide(el), n: buildNo(el) })) : []
   // P10.5.5 · the box being typed in: where the editor goes, and how its text looks there (the box's own font, size,
   // colour, alignment and padding, at the stage's scale; the deck's colours for what the editor draws in them)
@@ -2528,6 +2865,47 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           {tb('arrow', 'sarrow', 'Arrow: drag on the slide; its ends stick to shapes', false, tool === 'arrow')}
           {tb('table', 'table', 'Add a table')}
           {tb('equation', 'sigma', 'Add an equation')}
+          <Menu width={248} trigger={(o) => <button className="btn sm ghost deck-ib" data-menu="snap" data-spec-id="P10.5.15" onClick={o} title={`Snapshot: tickets, this week, deadlines, a note's section (frozen; ↻ refreshes)${hintOf('snap') ? `  (${hintOf('snap')})` : ''}`} aria-label="Snapshot"><Icon name="snap" size={16} /></button>}>
+            {(close) => <SnapMenu close={close} onPick={(snap, asSlide) => { close(); void insertSnap(snap, asSlide); refocus() }} refsHint={hintOf('refsSlide')} onRefs={() => { close(); refsSlide() }} />}
+          </Menu>
+        </span>
+        <span className="deck-sep" />
+        <span className="row-flex" style={{ gap: 0 }} data-spec-id="P10.5.11">
+          <Menu width={236} trigger={(o) => <button className="btn sm ghost deck-ib" data-menu="layout" onClick={o} title={`Layouts: this slide, or a new one${hintOf('layout') ? `  (${hintOf('layout')})` : ''}`} aria-label="Layout"><Icon name="layout" size={16} /></button>}>
+            {(close) => (
+              <div className="deck-layouts">
+                <div className="grp">This slide</div>
+                <div className="deck-layrow">
+                  {LAYOUTS.map((l) => (
+                    <button key={l.id} className={`deck-lay${slide && (layoutOf(slide) ?? 'blank') === l.id ? ' on' : ''}`} title={l.label} aria-label={l.label} onClick={() => { close(); setLayout(l.id); refocus() }}><LayoutGlyph id={l.id} /></button>
+                  ))}
+                </div>
+                <div className="grp">New slide</div>
+                <div className="deck-layrow">
+                  {LAYOUTS.map((l) => (
+                    <button key={l.id} className="deck-lay" title={l.label} aria-label={`New slide: ${l.label}`} onClick={() => { close(); addSlide(l.id); refocus() }}><LayoutGlyph id={l.id} /></button>
+                  ))}
+                  <button className="deck-lay" title={`References: the papers cited in the deck${hintOf('refsSlide') ? `  (${hintOf('refsSlide')})` : ''}`} aria-label="References slide" onClick={() => { close(); refsSlide(); refocus() }}><Icon name="book" size={18} /></button>
+                </div>
+              </div>
+            )}
+          </Menu>
+          <Menu width={300} trigger={(o) => <button className="btn sm ghost deck-ib" data-menu="theme" onClick={o} title={`Theme: colours, fonts, footer, logo${hintOf('theme') ? `  (${hintOf('theme')})` : ''}`} aria-label="Theme"><Icon name="palette" size={16} /></button>}>
+            {() => doc.current && (
+              <ThemeMenu
+                doc={doc.current}
+                apply={(f) => { if (!doc.current) return; checkpoint(); f(doc.current); changed() }}
+                pickLogo={async () => {
+                  const f = await api<string | null>('deck:pickImage')
+                  if (!f) return null
+                  const r = await api<{ src: string }>('deck:image', name, { path: f }, false)
+                  return r.src
+                }}
+              />
+            )}
+          </Menu>
+          {tb('hideSlide', 'eyeOff', slide?.hasAttribute('data-hidden') ? 'Hidden slide: show it again' : 'Hide the slide (skipped when presenting)', false, !!slide?.hasAttribute('data-hidden'))}
+          {tb('sorter', 'slides', 'Slide sorter', false, sorter)}
         </span>
         <span className="grow" />
         {!narrow && (
@@ -2549,6 +2927,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         >
           → Talk
         </button>
+        <FeedbackLink name={name} hint={hintOf('feedback')} narrow={narrow} />
         <PresentButtons name={name} run={run} hintOf={hintOf} narrow={narrow} />
         <Menu align="right" width={260} trigger={(o) => <button className="btn sm" title="Export" onClick={o}><IconText icon="export" label="Export" size={13} /> ▾</button>}>
           {(close) => (
@@ -2770,7 +3149,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       </div>
 
       <div className="deck-body">
-        {!narrow && (
+        {!narrow && !sorter && (
           <Thumbs
             thumbs={thumbs}
             cur={cur}
@@ -2780,14 +3159,39 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             menu={slideMenu}
             onAdd={() => { addSlide(); refocus() }}
             focusRef={(el) => (thumbsEl.current = el)}
+            secEdit={secEdit}
+            onSection={(i, label) => {
+              setSecEdit(null)
+              if (slides[i] && label !== slides[i].getAttribute('data-section')) setSection(slides[i], label)
+              refocus()
+            }}
+            onSecEdit={setSecEdit}
             // with the tray open the strip is 132 px (deck.css): the slides drawn to fit it
             scale={trayOpen ? (132 - 18) / 1920 : 0.092}
           />
         )}
-        {!narrow && trayOpen && loc && (
+        {!narrow && !sorter && trayOpen && loc && (
           <Tray name={name} origin={loc.origin} items={tray} onMakeSlide={(it) => void makeSlideFrom(it)} onRemove={(it) => void removeTray(it)} onClearUsed={() => void clearUsed()} />
         )}
 
+        {sorter && (
+          <Sorter
+            thumbs={thumbs}
+            css={css}
+            sel={sortSel}
+            onSel={(ids) => {
+              setSortSel(ids)
+              const i = thumbs.findIndex((t) => t.id === ids[ids.length - 1])
+              if (i >= 0) setCur(i)
+            }}
+            onOpen={(i) => closeSorter(i)}
+            onMove={moveSlides}
+            menu={sortMenu}
+            onCols={setSortCols}
+            focusRef={(el) => (sorterEl.current = el)}
+          />
+        )}
+        <div className="deck-col" style={sorter ? { display: 'none' } : undefined}>
         <div
           ref={wrap}
           className={`deck-stage-wrap${dropHot ? ' drop' : ''}${panning ? ` pan-${panning}` : ''}`}
@@ -2820,7 +3224,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               if (!el?.closest('[contenteditable="true"]')) e.preventDefault()
             }}
           >
-            {slide && <SlideView html={mainHtml} css={css} scale={scale} editable onRoot={(r) => (mainRoot.current = r)} />}
+            {slide && <SlideView html={mainHtml} css={`${css}\n${EDIT_CSS}`} scale={scale} editable onRoot={(r) => (mainRoot.current = r)} />}
             <Overlay
               scale={scale}
               boxes={boxes}
@@ -2858,6 +3262,40 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               }}
             />
             {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} caret={mdEdit.caret} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
+            {!editing && !mdEdit && slide && [...slide.querySelectorAll<HTMLElement>(':scope > [data-snap]')].map((el) => {
+              const r = elOnSlide(el)
+              const at = el.getAttribute('data-snap-at')
+              return (
+                <div key={el.getAttribute('data-id')} className="deck-snapat" data-spec-id="P10.5.15" style={{ left: r.l * scale, top: (r.t + r.h) * scale + 4 }} onPointerDown={(e) => e.stopPropagation()}>
+                  <span title="A snapshot: frozen when it was made">{at ? `as of ${fmtDay(at).replace(/ \d{4}$/, '')}` : 'snapshot'}</span>
+                  <button onClick={() => void refreshSnaps([el])} title={`Refresh from the source${hintOf('snapRefresh') ? `  (${hintOf('snapRefresh')})` : ''}`} aria-label="Refresh"><Icon name="reload" size={12} /></button>
+                </div>
+              )
+            })}
+            {cardBar && (
+              <div
+                className="deck-cardbar"
+                data-spec-id="P10.5.18"
+                style={{ left: (cardBar.r.l + cardBar.r.w) * scale, top: cardBar.r.t * scale }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerMove={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {cardBar.href && (
+                  <button className="deck-cardgo" onClick={() => followLink(cardBar.href!)} title={`Go to ${placeLabel(cardBar.href)} (Ctrl+click)`}>
+                    <Icon name="link" size={13} />
+                  </button>
+                )}
+                {cardBar.card && (
+                  <>
+                    {CARD_LOOKS.map((v) => (
+                      <button key={v || 'auto'} className={`deck-cardlook look-${v || 'auto'}${lookOf(cardBar.el).look === v ? ' on' : ''}`} onClick={() => setCardLook([cardBar.el], (w) => ({ ...w, look: v }))} title={{ '': 'As the slide', light: 'Light', dark: 'Dark', clear: 'See-through' }[v]} />
+                    ))}
+                    <button className={`deck-cardlook look-mono${lookOf(cardBar.el).mono ? ' on' : ''}`} onClick={() => setCardLook([cardBar.el], (w) => ({ ...w, mono: !w.mono }))} title={`Black & white${hintOf('cardMono') ? `  (${hintOf('cardMono')})` : ''}`} />
+                  </>
+                )}
+              </div>
+            )}
           </div>
           {zoom > 1 && (
             <button className="deck-zoom" data-spec-id="P10.5.19" title={`Fit the slide (${hintOf('zoomFit')})`} onClick={() => zoomTo(1)} onPointerDown={(e) => e.stopPropagation()}>
@@ -2891,6 +3329,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               </div>
             </div>
           )}
+        </div>
+        {!narrow && slide && (
+          <SpeakerNotes
+            key={slide.getAttribute('data-id') ?? cur}
+            md={notesMdOf(slide)}
+            open={notesOpen}
+            hint={hintOf('notes')}
+            onToggle={() => setNotesOpen((o) => !o)}
+            onFocus={() => (notesDirty.current = false)}
+            onCommit={((id) => (md: string) => commitNotes(id, md))(slide.getAttribute('data-id') ?? '')}
+            onEsc={refocus}
+          />
+        )}
         </div>
       </div>
       {versions && loc && (

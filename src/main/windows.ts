@@ -101,7 +101,7 @@ function createSpace(init: Space['init'], bounds: Rectangle, n?: number, maximiz
     win.show()
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   win.webContents.on('before-input-event', (_e, input) => {
