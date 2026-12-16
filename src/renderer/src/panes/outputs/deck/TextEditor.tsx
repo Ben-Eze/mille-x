@@ -3,7 +3,7 @@
 // Esc or a click elsewhere puts it back (DeckEditor renders the markdown into the box); Ctrl+B and the rest are the
 // Notes keys while it has focus (it's the active notes view).
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
-import type { EditorView } from '@codemirror/view'
+import { tooltips, type EditorView } from '@codemirror/view'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { CodeEditor } from '@/components/CodeEditor'
 import { notesMarkdown, slashCompletions, slideText } from '@/components/notesLive'
@@ -20,11 +20,24 @@ export interface TextLook {
   style: CSSProperties
 }
 
+/** The layer the slide editor's popups are drawn in (one, in the window; light like the slide, deck.css). */
+function tipLayer(): HTMLElement {
+  let el = document.querySelector<HTMLElement>('body > .deck-tips')
+  if (!el) {
+    el = document.createElement('div')
+    el.className = 'deck-tips'
+    document.body.appendChild(el)
+  }
+  return el
+}
+
 export function TextEditor({ md, look, selectAll, caret, onChange, onDone }: { md: string; look: TextLook; selectAll?: boolean; caret?: number; onChange: (md: string) => void; onDone: (focus: boolean) => void }): ReactNode {
   const box = useRef<HTMLDivElement>(null)
   const done = useRef(onDone)
   done.current = onDone
-  const ext = useMemo(() => slideText(), [])
+  // its popups (the \ menu, @cites) go in the window, not in the slide: the stage would clip them to a few rows and give
+  // them the slide's big text
+  const ext = useMemo(() => [slideText(), tooltips({ parent: tipLayer() })], [])
   // @ cites from the library, / for the slash menu (as in a note)
   const complete: CompletionSource = (ctx) => {
     const slash = slashCompletions(ctx)

@@ -33,6 +33,7 @@ import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
 import { deckClip, deckCtl, deckFlush, deckStyleClip, setDeckClip, setDeckEditing, setDeckHistOpen, setDeckMdEditing, setDeckStyleClip, type DeckAction } from './control'
 import { TextEditor, type TextLook } from './TextEditor'
+import { clipMd, droppedMd, isCardMd } from './slideCards'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
 import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, remapConns, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
@@ -41,7 +42,7 @@ import {
   parsePts, routeOf, shapeHtml, swOf, type Anchor, type Dash, type Finder, type Heads, type Pt, type ShapeKind, type Tool
 } from './shapes'
 import {
-  H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect,
+  H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, snapResizeKeep, ungroupRect,
   type AlignKind, type Gap, type Guide, type Handle, type Rect
 } from './model'
 import './deck.css'
@@ -425,7 +426,39 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     ro.observe(rootEl.current)
     return () => ro.disconnect()
   }, [!!loc])
-  const scale = Math.max(0.1, Math.min((area.w - 40) / W, (area.h - 40) / H))
+  // P10.5.19 · zoom: 1 is the slide fitted to the pane; zoomed in, `pan` is how far the slide is moved from the middle
+  const fitScale0 = Math.max(0.1, Math.min((area.w - 40) / W, (area.h - 40) / H))
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const scale = fitScale0 * zoom
+  const zv = useRef({ zoom, pan, fit: fitScale0, area })
+  zv.current = { zoom, pan, fit: fitScale0, area }
+  /** The slide kept within reach: its edge can come to the middle of the pane, no further. */
+  const panIn = (p: { x: number; y: number }, s: number): { x: number; y: number } => {
+    const a = zv.current.area
+    const mx = Math.max(0, (W * s - a.w) / 2 + a.w / 3)
+    const my = Math.max(0, (H * s - a.h) / 2 + a.h / 3)
+    return { x: Math.max(-mx, Math.min(mx, p.x)), y: Math.max(-my, Math.min(my, p.y)) }
+  }
+  /** Zoom to `z` (×fit), keeping the slide's point under `at` (the pointer; the middle when none) where it is. */
+  const zoomTo = (z: number, at?: { x: number; y: number }): void => {
+    const { zoom: z0, pan: p0, fit } = zv.current
+    const z2 = Math.max(1, Math.min(10, z))
+    const b = wrap.current?.getBoundingClientRect()
+    if (!b) return
+    const c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+    const p = at ?? c
+    const k = z2 / z0
+    const next = z2 === 1 ? { x: 0, y: 0 } : panIn({ x: p.x - c.x - (p.x - c.x - p0.x) * k, y: p.y - c.y - (p.y - c.y - p0.y) * k }, fit * z2)
+    zv.current = { ...zv.current, zoom: z2, pan: next }
+    setZoom(z2)
+    setPan(next)
+  }
+  const ZOOMS = [1, 1.5, 2, 3, 4, 6, 8, 10]
+  const zoomStep = (dir: 1 | -1): void => {
+    const z = zv.current.zoom
+    zoomTo(dir > 0 ? ZOOMS.find((x) => x > z + 0.01) ?? 10 : [...ZOOMS].reverse().find((x) => x < z - 0.01) ?? 1)
+  }
 
   // ---------------------------------------------------------------- live images (P10.5.10)
   const liveUrl = useCallback((img: Element): string | null => {
@@ -652,6 +685,31 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const id = addElement(mdBoxHtml(text, newId('b'), `left:${l}px;top:${t}px;width:600px;height:${Math.min(600, 80 + 60 * text.split('\n').length)}px`))
     // A new empty box (T) starts in typing, its placeholder selected, as in Figma.
     if (id && text === 'Text') setTimeout(() => beginMd(id, true), 60)
+  }
+  /** P10.5.18 · something dragged in from mille-X (a ticket, note, reference, event, clip): a text box whose markdown
+   *  is its card (or a quote with its source), linked to where it came from. */
+  const addCard = async (at: { x: number; y: number } | undefined, md: string): Promise<void> => {
+    await ensureMd()
+    const card = isCardMd(md)
+    const w = card ? 720 : 860
+    const h = card ? 200 : Math.min(640, 140 + 42 * Math.ceil(md.length / 46))
+    const l = Math.round(Math.max(0, Math.min(W - w, (at?.x ?? W / 2) - w / 2)))
+    const t = Math.round(Math.max(0, Math.min(H - h, (at?.y ?? H / 2) - h / 2)))
+    const id = addElement(mdBoxHtml(md, newId('b'), `left:${l}px;top:${t}px;width:${w}px;height:${h}px;font-size:${card ? 36 : 34}px`))
+    if (doc.current) ensureMdHead(doc.current)
+    // then the box as tall as what it shows
+    setTimeout(() => {
+      const d = drawnOf(id)
+      const el = elOf(id)
+      const out = d?.querySelector<HTMLElement>(':scope > .mx-md')
+      if (!d || !el || !out) return
+      const cs = getComputedStyle(d)
+      const need = Math.ceil(out.scrollHeight + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0))
+      if (need > 20 && Math.abs(need - h) > 4) {
+        el.style.height = `${Math.min(H - t, need)}px`
+        changed()
+      }
+    }, 120)
   }
   /** Add an image: from a path (live when it's in the code / research folder) or bytes (frozen). */
   const addImage = async (from: { path?: string; bytes?: Uint8Array; ext?: string }, at?: { x: number; y: number }, isLive = true, source?: From): Promise<void> => {
@@ -1403,8 +1461,9 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         const keep = keepDefault ? !ev.shiftKey : ev.shiftKey
         let nb = resizeRect(b0, deg, handle, d, keep)
         let guides: Guide[] = []
-        if (!ev.ctrlKey && !deg && !keep) {
-          const s = snapResize(nb, handle, rest, 6 / scale, slideInScope())
+        // snaps to the other objects' and the slide's edges and centres (Ctrl: not); keeping its shape, too
+        if (!ev.ctrlKey && !deg) {
+          const s = (keep ? snapResizeKeep : snapResize)(nb, handle, rest, 6 / scale, slideInScope())
           nb = s.r
           guides = s.guides
         }
@@ -1736,6 +1795,73 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     )
   }
 
+  // P10.5.19 · Ctrl+wheel (a pinch) zooms where the pointer is; zoomed in, the wheel moves the slide (Shift: across)
+  useEffect(() => {
+    const w = wrap.current
+    if (!w) return
+    const onWheel = (e: WheelEvent): void => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        const k = Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.deltaMode === 1 ? 0.05 : 0.0035))
+        return zoomTo(zv.current.zoom * k, { x: e.clientX, y: e.clientY })
+      }
+      if (zv.current.zoom <= 1 || (e.target as HTMLElement).closest?.('.deck-mdedit')) return
+      e.preventDefault()
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY
+      const next = panIn({ x: zv.current.pan.x - dx, y: zv.current.pan.y - dy }, zv.current.fit * zv.current.zoom)
+      zv.current = { ...zv.current, pan: next }
+      setPan(next)
+    }
+    w.addEventListener('wheel', onWheel, { passive: false })
+    return () => w.removeEventListener('wheel', onWheel)
+  }, [!!loc])
+  // Space held (or the middle button): dragging moves the slide, as in Figma
+  const spaceDown = useRef(false)
+  const [panning, setPanning] = useState<'ready' | 'drag' | null>(null)
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (e.code !== 'Space') return
+      const t = e.target as HTMLElement | null
+      const inStage = !!t && !!wrap.current?.contains(t) && !t.closest('[contenteditable="true"], .cm-editor, input, textarea')
+      if (e.type === 'keydown' && inStage && zv.current.zoom > 1) {
+        e.preventDefault()
+        if (!spaceDown.current) setPanning((p) => p ?? 'ready')
+        spaceDown.current = true
+      } else if (e.type === 'keyup' && spaceDown.current) {
+        spaceDown.current = false
+        setPanning((p) => (p === 'drag' ? p : null))
+      }
+    }
+    addEventListener('keydown', key, true)
+    addEventListener('keyup', key, true)
+    return () => {
+      removeEventListener('keydown', key, true)
+      removeEventListener('keyup', key, true)
+    }
+  }, [])
+  const startPan = (e: React.PointerEvent): void => {
+    if (!(e.button === 1 || (e.button === 0 && spaceDown.current))) return
+    e.preventDefault()
+    e.stopPropagation()
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const p0 = zv.current.pan
+    setPanning('drag')
+    const move = (ev: PointerEvent): void => {
+      const next = panIn({ x: p0.x + ev.clientX - x0, y: p0.y + ev.clientY - y0 }, zv.current.fit * zv.current.zoom)
+      zv.current = { ...zv.current, pan: next }
+      setPan(next)
+    }
+    const up = (): void => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      setPanning(spaceDown.current ? 'ready' : null)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+  }
+
   const onPointerDown = (e: RPointerEvent): void => {
     if (e.button !== 0) return
     setWarnPop(null)
@@ -1825,6 +1951,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     } else if (el && md !== mdOf(el)) {
       checkpoint()
       setMd(el, md)
+      if (doc.current) ensureMdHead(doc.current) // (a card's CSS, the first time there's one)
       changed()
     } else setVer((v) => v + 1)
     settle()
@@ -1950,6 +2077,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       items.push(item('cut', 'scissors', 'Cut'), item('copy', 'copy', 'Copy'), item('paste', 'clipboard', 'Paste'), item('duplicate', 'copy', 'Duplicate'))
       if (n > 1) items.push(item('group', 'group', 'Group'))
       if (isGroup(el)) items.push(item('ungroup', 'ungroup', 'Ungroup'))
+      if (el.tagName === 'IMG' && n === 1) items.push(item('crop', 'crop', 'Crop'))
       // P10.5.17 · where it came from: a look on hover, a click goes there
       const src = sourceOf(el)
       if (src) {
@@ -2105,6 +2233,21 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         return setRoute(el && routeOf(el) === 'elbow' ? 'straight' : 'elbow')
       }
       case 'crop': return cropRef.current ? endCrop() : beginCrop()
+      case 'zoomIn': return zoomStep(1)
+      case 'zoomOut': return zoomStep(-1)
+      case 'zoomFit': return zoomTo(1)
+      case 'zoomSel': {
+        const els = selEls()
+        if (!els.length) return zoomTo(1)
+        const r = bounds(els.map((el) => rotatedBounds(onSlide(rectIn(el)), rotOfEl(el))))
+        const { fit, area: a } = zv.current
+        const z = Math.max(1, Math.min(10, Math.min((a.w * 0.7) / (Math.max(r.w, 20) * fit), (a.h * 0.7) / (Math.max(r.h, 20) * fit))))
+        const s = fit * z
+        const next = panIn({ x: -(r.l + r.w / 2 - W / 2) * s, y: -(r.t + r.h / 2 - H / 2) * s }, s)
+        zv.current = { ...zv.current, zoom: z, pan: next }
+        setZoom(z)
+        return setPan(next)
+      }
       case 'corners': return setRadius(next(RADII, RADII.indexOf(imgEls()[0]?.style.borderRadius ?? '')))
       case 'border': {
         const b = borderOf(imgEls()[0])
@@ -2189,14 +2332,17 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       const it = tray.find((x) => x.id === tid)
       return it ? placeTray(it, at) : undefined
     }
-    // Shelf clips: photos link to their file; text becomes a text box.
+    // Shelf clips: photos link to their file; text becomes a quote with its source (P10.5.18)
     const clipId = dt.getData('text/millex-clip')
     if (clipId) {
       const c = useData.getState().data?.shelf.find((x) => x.id === clipId)
       useStore.setState({ dragging: null })
       if (c?.tag === 'IMG' && c.locator) return addImage({ path: c.locator }, at)
-      if (c) return addText(at, c.text)
+      if (c) return addCard(at, clipMd(c))
     }
+    // P10.5.18 · a ticket, note, reference or event: its card
+    const card = droppedMd(dt)
+    if (card) return addCard(at, card)
     const files = [...dt.files]
     if (files.length) {
       for (const f of files) {
@@ -2644,8 +2790,10 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
 
         <div
           ref={wrap}
-          className={`deck-stage-wrap${dropHot ? ' drop' : ''}`}
+          className={`deck-stage-wrap${dropHot ? ' drop' : ''}${panning ? ` pan-${panning}` : ''}`}
           tabIndex={0}
+          onPointerDownCapture={startPan}
+          onAuxClick={(e) => e.button === 1 && e.preventDefault()}
           onPaste={onPaste}
           onDragOver={(e) => {
             e.preventDefault()
@@ -2657,6 +2805,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
           <div
             ref={stage}
             className={`deck-stage${tool ? ' drawing' : ''}`}
+            style={pan.x || pan.y ? { transform: `translate(${pan.x}px, ${pan.y}px)` } : undefined}
             onPointerDown={onPointerDown}
             onPointerMove={onHoverMove}
             onPointerLeave={() => setHover(null)}
@@ -2710,6 +2859,11 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             />
             {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} caret={mdEdit.caret} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
           </div>
+          {zoom > 1 && (
+            <button className="deck-zoom" data-spec-id="P10.5.19" title={`Fit the slide (${hintOf('zoomFit')})`} onClick={() => zoomTo(1)} onPointerDown={(e) => e.stopPropagation()}>
+              {Math.round(zoom * 100)}%
+            </button>
+          )}
           {warnPop && (
             <div className="deck-warnpop" style={{ left: Math.max(4, Math.min(warnPop.x, (rootEl.current?.getBoundingClientRect().right ?? innerWidth) - 272)), top: warnPop.y + 12 }} data-spec-id="P10.5.10" onPointerDown={(e) => e.stopPropagation()}>
               <div className="deck-warnpop-head">File deleted: {warnPop.ref.split(':').slice(1).join(':')}</div>

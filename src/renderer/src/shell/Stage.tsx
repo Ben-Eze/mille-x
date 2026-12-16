@@ -269,7 +269,8 @@ function PaneSlot({ type: id, style, inCutout, reserve, multi }: { type: PaneId;
         onDrop={(e) => {
           const clipId = e.dataTransfer.getData('text/millex-clip')
           setClipOver(false)
-          if (clipId) {
+          // (a pane that took it already, like a slide: not again)
+          if (clipId && !e.defaultPrevented) {
             e.preventDefault()
             useStore.getState().dropClip(id, clipId)
             useStore.setState({ dragging: null })

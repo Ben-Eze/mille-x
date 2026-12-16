@@ -136,7 +136,8 @@
 .deck-ib.on, .deck-tool.on { background: var(--sel, rgba(76, 141, 255, 0.18)); }
 /* P10.5.5 · the slide editor's popups (slash menu, @cite, previews) are light like the slide: the editor sets --text
    to the slide's text colour, which the app's dark popups would inherit (dark on dark) */
-.deck-mdedit .cm-tooltip {
+.deck-tips .cm-tooltip {
+  font-size: 13.5px; font-family: var(--font); line-height: 1.4;
   color-scheme: light;
   --bg-pane: #ffffff; --bg-raised: #ffffff; --pop-bg: #ffffff; --bg-tip: #ffffff; --bg-sel: #ede6d6; --bg-hover: #f1ede4;
   --line: #d9d4c8; --line-soft: #e6e2d8; --line-strong: #bdb6a6; --line-veil: rgba(0, 0, 0, 0.03);
@@ -144,6 +145,12 @@
   --code-bg: #f1eee6; --code-text: #2c3036;
   color: #23262b; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
 }
+
+/* P10.5.19 · zoomed in: how far (a click fits the slide again); Space or the middle button held: a hand */
+.deck-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 8; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-pane); color: var(--text-2); font: 600 11.5px var(--mono); cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
+.deck-zoom:hover { color: var(--text); border-color: var(--line-strong); }
+.deck-stage-wrap.pan-ready, .deck-stage-wrap.pan-ready * { cursor: grab !important; }
+.deck-stage-wrap.pan-drag, .deck-stage-wrap.pan-drag * { cursor: grabbing !important; }
 
 /* P10.5.17 · where an object came from */
 .src-pv { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
