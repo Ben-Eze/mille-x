@@ -109,6 +109,8 @@ export function StageEditor({ name, onClose }: { name: string; onClose: () => vo
       off?.()
       void api('deck:watch', null)
       flush()
+      // P10.5.14: an autosave on close (after the last write), if it changed
+      void api('deck:closed', name)
     }
   }, [name, project])
 

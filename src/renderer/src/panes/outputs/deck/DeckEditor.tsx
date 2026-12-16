@@ -334,6 +334,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         clearTimeout(saveT.current)
         if (doc.current) void api('deck:write', name, serialize(doc.current))
       }
+      // P10.5.14: an autosave on close (after the last write), if it changed
+      void api('deck:closed', name)
       for (const i of live.current.values()) if (i.shown?.startsWith('blob:')) URL.revokeObjectURL(i.shown)
       live.current.clear()
       setDeckEditing(false)
@@ -441,14 +443,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const d = doc.current
     if (!d) return
     const imgs = [...d.querySelectorAll(`img[data-live="${CSS.escape(ref)}"]`)]
-    if (!imgs.length || imgs.every((i) => i.getAttribute('data-good-mtime') === String(Math.round(mtime)) && i.getAttribute('data-good'))) return
-    const r = await api<{ good: string; mtime: number } | null>('deck:keepGood', name, ref, mtime)
+    if (!imgs.length || imgs.every((i) => i.getAttribute('data-good-mtime') === String(Math.round(mtime)) && i.getAttribute('data-good') && i.getAttribute('data-good-hash'))) return
+    const r = await api<{ good: string; mtime: number; hash: string } | null>('deck:keepGood', name, ref, mtime)
     if (!r || doc.current !== d) return
+    let looks = false
     for (const i of d.querySelectorAll(`img[data-live="${CSS.escape(ref)}"]`)) {
+      // P10.5.14: data-good-hash is what the picture looks like (History says "updated" only when it changes)
+      if (i.getAttribute('data-good-hash') !== r.hash || i.getAttribute('data-good') !== r.good) looks = true
       i.setAttribute('data-good', r.good)
       i.setAttribute('data-good-mtime', String(Math.round(r.mtime)))
+      i.setAttribute('data-good-hash', r.hash)
     }
-    save()
+    // only a new time on the same picture: nothing worth saving now (it goes with the next edit)
+    if (looks) save()
   }
   /** Load a version of the file in the background; swap it in only once it has loaded whole (a script rewriting the plot
    *  leaves it half-written for a moment: the previous version stays meanwhile, no warning). */
@@ -969,7 +976,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const r = await api<{ src: string; live?: string; origin?: string }>('deck:image', name, { path: f }, true)
     checkpoint()
     el.setAttribute('src', r.src)
-    for (const a of ['data-live', 'data-good', 'data-good-mtime', 'data-origin']) el.removeAttribute(a)
+    for (const a of ['data-live', 'data-good', 'data-good-mtime', 'data-good-hash', 'data-origin']) el.removeAttribute(a)
     if (r.live) el.setAttribute('data-live', r.live)
     if (r.origin) el.setAttribute('data-origin', r.origin)
     el.style.removeProperty('object-view-box')
@@ -1084,6 +1091,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         el.removeAttribute('data-live')
         el.removeAttribute('data-good')
         el.removeAttribute('data-good-mtime')
+        el.removeAttribute('data-good-hash')
         el.setAttribute('data-origin', liveRef)
         toast('Frozen: copied into the deck (assets/)', 'ok')
       } else {
@@ -1112,6 +1120,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       el.removeAttribute('data-live')
       el.removeAttribute('data-good')
       el.removeAttribute('data-good-mtime')
+      el.removeAttribute('data-good-hash')
     }
     if (r.origin) el.setAttribute('data-origin', r.origin)
     setWarnPop(null)
@@ -2023,7 +2032,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         if (versions) return histCtl.current?.('commit')
         flush()
         return setVersions({ commit: true })
-      case 'histNext': case 'histPrev': case 'histView': case 'histAnimate': case 'histText': case 'histOnly': case 'histRevert': case 'histRestore':
+      case 'histNext': case 'histPrev': case 'histView': case 'histAnimate': case 'histText': case 'histOnly': case 'histAuto': case 'histRevert': case 'histRestore':
         return histCtl.current?.(a)
     }
   }

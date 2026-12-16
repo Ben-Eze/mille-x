@@ -12,7 +12,7 @@ export type DeckAction =
   | 'rect' | 'round' | 'ellipse' | 'tri' | 'callout' | 'line' | 'arrow' | 'table' | 'equation'
   | 'fill' | 'stroke' | 'width' | 'dash' | 'heads' | 'route'
   | 'crop' | 'corners' | 'border' | 'shadow' | 'replace' | 'source'
-  | 'commit' | 'histNext' | 'histPrev' | 'histView' | 'histAnimate' | 'histText' | 'histOnly' | 'histRevert' | 'histRestore'
+  | 'commit' | 'histNext' | 'histPrev' | 'histView' | 'histAnimate' | 'histText' | 'histOnly' | 'histAuto' | 'histRevert' | 'histRestore'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
 

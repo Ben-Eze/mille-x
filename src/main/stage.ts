@@ -8,7 +8,7 @@ import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } 
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { log } from './logger'
-import { deckDir, deckUrl, ensureServer, histDir, indexOf, lastWritten, linkTo, onRecordingDone, outDir, selfContained, slugify, snapshot, writeAtomic } from './decks'
+import { deckDir, deckUrl, ensureServer, histDir, indexOf, lastWritten, linkTo, onRecordingDone, outDir, selfContained, slugify, snapshot, autosave, writeAtomic } from './decks'
 import { STAGE_JS, STAGE_MD } from './stageAssets'
 
 export const isStageHtml = (html: string): boolean => /<meta\s+name="mx-format"\s+content="stage\//i.test(html)
@@ -425,9 +425,10 @@ export function registerStage(): void {
   ipcMain.handle('stage:read', (_e, name: string) => readFileSync(indexOf(name), 'utf8'))
   ipcMain.handle('stage:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
     if (!isStageHtml(html)) throw new Error('Not a Stage talk (missing <meta name="mx-format">)')
-    snapshot(name, !!o?.snapshot)
+    if (o?.snapshot) snapshot(name)
     lastWritten.set(name, html)
     writeAtomic(indexOf(name), html)
+    if (!o?.snapshot) autosave(name, 'day')
   })
   ipcMain.handle('stage:versions', (_e, name: string) => {
     const dir = histDir(name)

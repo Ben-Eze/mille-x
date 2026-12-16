@@ -96,13 +96,23 @@ export function DeckHistory({
   }
 
   // the versions; A: the newest one that differs from now
+  // autosaves (and the state before a restore) hidden unless asked for: commits are the versions that matter
+  const [showAuto, setShowAuto] = useState(() => localStorage.getItem('millex.deck.histAuto') === 'on')
+  const toggleAuto = (): void =>
+    setShowAuto((v) => {
+      localStorage.setItem('millex.deck.histAuto', v ? 'off' : 'on')
+      return !v
+    })
+  const autos = (list ?? []).filter((v) => v.kind === 'auto' || v.kind === 'restore').length
   const loadList = useCallback(async (pickA: boolean): Promise<void> => {
     const l = await api<VersionInfo[]>('deck:history', name)
     setList(l)
     if (!pickA) return
     const now = nowHtml()
     let pick = l[0]?.ts ?? null
-    for (const v of l.slice(0, 8)) {
+    // the newest commit that differs from now; else the newest version that does
+    const order = [...l.filter((v) => v.kind === 'commit'), ...l.filter((v) => v.kind !== 'commit')]
+    for (const v of order.slice(0, 10)) {
       if ((await read(v.ts)).html !== now) {
         pick = v.ts
         break
@@ -258,6 +268,7 @@ export function DeckHistory({
       case 'histAnimate': return animate()
       case 'histText': return setTextDiff((t) => !t)
       case 'histOnly': return setOnly((o) => !o)
+      case 'histAuto': return toggleAuto()
       case 'histRevert': {
         if (view !== 'slide') return
         const e = sel ? r?.els.find((x) => x.id === sel) : undefined
@@ -371,12 +382,17 @@ export function DeckHistory({
           </button>
         </div>
         <div className="dh-cols">
+          {autos > 0 && (
+            <button className={`btn sm ghost dh-autos${showAuto ? ' on' : ''}`} onClick={() => { toggleAuto(); root.current?.focus() }} title={`${showAuto ? 'Hide' : 'Show'} the autosaves (S): kept when the deck is closed, and once a day while it's edited`} aria-label="Show autosaves">
+              <Icon name="clock" size={12} /> {autos}
+            </button>
+          )}
           <span className="grow" />
           <span title="Old (A)">A</span>
           <span title="New (B)">B</span>
         </div>
         <div className="dh-list">
-          {[{ ts: 0, kind: 'now' as const, size: 0 }, ...(list ?? [])].map((v) => (
+          {[{ ts: 0, kind: 'now' as const, size: 0 }, ...(list ?? []).filter((v) => showAuto || v.kind === 'commit' || v.kind === 'outside' || v.ts === aTs || v.ts === bTs)].map((v) => (
             <div key={v.ts} className={`dh-ver k-${v.kind}${aTs === v.ts ? ' a' : ''}${bTs === v.ts ? ' b' : ''}`} onClick={() => v.ts !== bTs && setATs(v.ts)} title={v.ts ? 'Click: compare from this version (A)' : 'The deck as it is now'}>
               <span className="dh-dot" />
               <span className="dh-ver-text">
@@ -387,7 +403,7 @@ export function DeckHistory({
               <input type="radio" name="dh-b" checked={bTs === v.ts} disabled={v.ts === aTs} onChange={() => setBTs(v.ts)} onClick={(e) => e.stopPropagation()} aria-label="New (B)" />
             </div>
           ))}
-          {list?.length === 0 && <div className="muted dh-none">No versions yet: they're kept as you edit (and when you commit).</div>}
+          {list && !list.some((v) => v.kind === 'commit') && <div className="muted dh-none">No commits yet</div>}
         </div>
         <div className="dh-foot">
           <button className="btn sm" disabled={aTs === null} onClick={restoreA} title="Make the deck what A was (Ctrl+Alt+Shift+Z; Ctrl+Z undoes it)">

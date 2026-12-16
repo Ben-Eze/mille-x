@@ -369,8 +369,10 @@ Every write atomic (write temp, rename); a change made outside (Claude, VS Code,
 computer) reloads without losing local unsaved edits (merge by object id, or keep the local version and save the
 outside one as a version, saying so).
 
-*As built (history):* the versions list is a timeline as in VS Code's: Now, then autosaves, commits (Ctrl+Shift+S,
-a message; never pruned), versions changed outside and the state before a restore (`.history\log.json` says which;
+*As built (history):* the versions list is a timeline as in VS Code's: Now, then commits (Ctrl+Shift+S, a message;
+never pruned) and versions changed outside; autosaves (on close, and once a day while edited, only if changed) and the
+state before a restore are hidden unless asked for (S), in grey. A live image's `data-good-hash` (its decoded pixels,
+hashed when its good copy is kept) decides "updated" (`.history\log.json` says which;
 `<ts>.html` each, written atomically). Any two are compared (A old, B new, B = Now by default) as git compares files
 and Office compares documents: per deck (slides matched by `data-id`, order by longest common subsequence, so a move
 is one slide moved; deleted / added / modified / moved / updated / same) and per slide (objects matched by id: where,
