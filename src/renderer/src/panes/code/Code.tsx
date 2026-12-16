@@ -12,6 +12,7 @@ import { ptyWrite } from '@/components/Terminal'
 import { run } from '@/commands/registry'
 import { IconText } from '@/components/icons'
 import { VSCodePane, useVSCodeWeb } from './VSCodePane'
+const fileUrl = (abs: string): string => `millex-file://local/${encodeURIComponent(abs)}`
 
 interface TreeNode {
   name: string
@@ -19,6 +20,9 @@ interface TreeNode {
   dir: boolean
   children?: TreeNode[]
 }
+
+/** Pictures the viewer shows as pictures (P6.2) */
+const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i
 
 export function Code(): ReactNode {
   const [st, set] = usePaneState('code') // ST.5: this copy's state
@@ -59,6 +63,8 @@ export function Code(): ReactNode {
     setErr(null)
     setDraft(null)
     if (!st.file || !window.millex) return setText('')
+    // a picture (a figure a script made) is shown, not read as text
+    if (IMAGE.test(st.file)) return setText('')
     api<string>('code:read', st.file).then(setText).catch((e) => setErr((e as Error).message))
   }, [st.file])
 
@@ -188,7 +194,12 @@ export function Code(): ReactNode {
           )}
           {!st.file && <div className="muted" style={{ padding: 24, lineHeight: 1.6 }}>Pick a file on the left. New code for this project goes in {roots ? pretty(roots.folders[0]) : 'its code folder'} (local, never OneDrive).</div>}
           {err && <div style={{ color: 'var(--bad)', padding: 16 }}>{err}</div>}
-          {st.file && !err && (
+          {st.file && !err && IMAGE.test(st.file) && (
+            <div className="code-img" data-spec-id="P6.2">
+              <img src={fileUrl(st.file)} alt={st.file.split(/[\\/]/).pop()} />
+            </div>
+          )}
+          {st.file && !err && !IMAGE.test(st.file) && (
             <CodeEditor
               value={text}
               language={lang}

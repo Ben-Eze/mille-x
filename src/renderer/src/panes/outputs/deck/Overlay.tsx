@@ -37,7 +37,7 @@ function GapMark({ g, scale }: { g: Gap; scale: number }): ReactNode {
 }
 
 export function Overlay({
-  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, onHandle, onRotate, onWarn, ends, onEnd, anchors, hot, crop, onCrop
+  scale, boxes, bound, hover, guides, gaps, measures, marquee, label, badge, scope, warns, onHandle, onRotate, onWarn, ends, endKinds, onEnd, onEndMenu, anchors, hot, pin, hint, crop, onCrop
 }: {
   scale: number
   boxes: OverlayBox[]
@@ -57,7 +57,15 @@ export function Overlay({
   onWarn: (e: RPointerEvent, id: string) => void
   /** a selected connector's two ends (then no box handles) */
   ends: Pt[] | null
+  /** how each end is held: free, stuck to an anchor, pinned to a point of an object */
+  endKinds: ('free' | 'anchor' | 'pin')[]
   onEnd: (e: RPointerEvent, i: 0 | 1) => void
+  /** right-click on an end: pin it where it is, or let it go */
+  onEndMenu: (e: React.MouseEvent, i: 0 | 1) => void
+  /** the end being dragged is pinned (at `hot`) */
+  pin: boolean
+  /** a word beside the pointer while dragging an end */
+  hint: { p: Pt; text: string } | null
   anchors: Pt[]
   hot: Pt | null
   crop: CropView | null
@@ -91,8 +99,17 @@ export function Overlay({
       {[...gaps, ...measures].map((g, i) => <GapMark key={`m${i}`} g={g} scale={scale} />)}
       {marquee && <div className="deck-marquee" style={px(marquee)} />}
       {ends?.map((p, i) => (
-        <span key={`e${i}`} className="deck-end" style={{ left: p[0] * scale, top: p[1] * scale }} title="Drag onto a shape to stick it there (Ctrl: don’t stick)" onPointerDown={(e) => { e.stopPropagation(); onEnd(e, i as 0 | 1) }} />
+        <span
+          key={`e${i}`}
+          className={`deck-end ${endKinds[i] ?? 'free'}`}
+          style={{ left: p[0] * scale, top: p[1] * scale }}
+          title={endKinds[i] === 'pin' ? 'Pinned to this point of the object · right-click: unpin' : endKinds[i] === 'anchor' ? 'Stuck to the object · right-click: let go' : 'Drag near an anchor to stick it, Ctrl: pin it anywhere on an object · right-click: pin here'}
+          onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); onEnd(e, i as 0 | 1) }}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onEndMenu(e, i as 0 | 1) }}
+        />
       ))}
+      {pin && hot && <span className="deck-pin" style={{ left: hot[0] * scale, top: hot[1] * scale }} />}
+      {hint && <span className="deck-end-hint" style={{ left: hint.p[0] * scale + 14, top: hint.p[1] * scale + 14 }}>{hint.text}</span>}
       {anchors.map((p, i) => (
         <span key={`a${i}`} className={`deck-anchor${hot && Math.hypot(hot[0] - p[0], hot[1] - p[1]) < 0.5 ? ' hot' : ''}`} style={{ left: p[0] * scale, top: p[1] * scale }} />
       ))}

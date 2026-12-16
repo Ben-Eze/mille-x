@@ -616,6 +616,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* D32 · right-click menus */
 .menu-item.danger { color: var(--bad); }
 .ctx-hint { margin-left: auto; padding-left: 16px; font-size: 11px; color: var(--muted); }
+/* a right-click item's preview, beside the menu (CtxItem.preview) */
+.ctx-preview { padding: 10px; width: 300px; box-sizing: border-box; }
 .sc-chip.sc-ticket .sc-t { max-width: 260px; }
 .sc-loz { font: 700 10px/16px var(--font); letter-spacing: 0.03em; text-transform: uppercase; padding: 0 5px; border-radius: 3px; background: rgba(161, 189, 217, 0.12); color: var(--loz-fg); white-space: nowrap; }
 .sc-loz.s-doing { background: var(--loz-doing-bg); color: var(--loz-doing-fg); }
@@ -865,3 +867,8 @@ body.tb-col-resize { user-select: none; }
 .atd-count { font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: var(--line); color: var(--muted); }
 .atd-new { color: var(--muted); border-top: 1px solid var(--line-soft, var(--line)); margin-top: 2px; }
 .atd-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px 6px; font-size: 12px; font-weight: 600; }
+
+/* P6.2 · a picture in the code viewer */
+.code-img { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 16px; background: repeating-conic-gradient(rgb(128 128 128 / 0.08) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.code-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.code-img.mini { padding: 6px; min-height: 80px; }

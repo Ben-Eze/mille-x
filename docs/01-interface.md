@@ -1026,9 +1026,12 @@ P10
    │                    usual size; Enter: one in the middle; Esc puts the tool down). Shapes are markdown boxes
    │                    with their drawing behind: double-click types centred text in them. Row 2 with a shape:
    │                    fill (Alt+Shift+B next) · outline: colour, width, solid / dashed / dotted (Alt+Shift+O / W / D)
-   ├─ P10.5.8  Lines    L line · Shift+L arrow: drag from end to end (Shift: 45° steps). An end dropped on a shape
-   │                    sticks to its nearest anchor (8: corners and edge middles, shown while dragging; Ctrl: don't
-   │                    stick) and follows it when it moves; a selected line shows its two ends to drag. Row 2:
+   ├─ P10.5.8  Lines    L line · Shift+L arrow: drag from end to end (Shift: 45° steps). An end dropped near an
+   │                    anchor of an object (8: corners and edge middles, shown while over it; within 14 px) sticks
+   │                    to it (filled end) and follows it; elsewhere it stays where it's dropped. Ctrl while
+   │                    dropping (or Ctrl+click an end, or right-click it ▸ Pin here) pins it to that very point of
+   │                    the object (ringed end), kept as the object moves, turns or grows; Ctrl+click / right-click
+   │                    again lets go. A selected line shows its two ends to drag. Row 2:
    │                    outline · arrowheads none / end / start / both (Alt+Shift+E) · straight / elbow
    │                    (Alt+Shift+R). Moving a line alone, or deleting its shape, leaves that end loose where it is
    ├─ P10.5.9  Images   double-click (or Enter, Alt+Shift+X) crops: the whole picture faded round the crop, 8 handles,
@@ -1038,6 +1041,13 @@ P10
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove
+   ├─ P10.5.17 Source   where an object came from, kept on it: a paper's page (or the region cut from it), a note,
+   │                    a ticket, a file (live, frozen or copied in), a web address. Right-click ▸ Source: … (first
+   │                    item) and ↗ in row 2: hover shows a preview (the page with the region outlined; the note's
+   │                    first lines; the ticket; the picture as the file is now and the script that names it, "Made
+   │                    by plot.py:42", which opens it at that line); a click (or Alt+Shift+G) goes there: the
+   │                    Reader at the page, the note, the ticket, the file in Code, a web page in Browser; a file
+   │                    from outside the folders shows in Explorer
    └─ P10.5.14 History  🕑 / Ctrl+Alt+H: compare two versions of the deck, as git / VS Code / Office compare do
                         ├─ versions list (left): Now, then each version with what it is: Autosave (one per editing
                         │  burst, last 100), a commit with its message (Ctrl+Shift+S: message, Enter; kept for ever),

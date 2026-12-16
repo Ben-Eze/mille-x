@@ -11,7 +11,7 @@ export type DeckAction =
   | 'bigger' | 'smaller' | 'textLeft' | 'textCentre' | 'textRight' | 'textJustify' | 'anchor' | 'spacing' | 'fit' | 'font' | 'colour' | 'toMd'
   | 'rect' | 'round' | 'ellipse' | 'tri' | 'callout' | 'line' | 'arrow' | 'table' | 'equation'
   | 'fill' | 'stroke' | 'width' | 'dash' | 'heads' | 'route'
-  | 'crop' | 'corners' | 'border' | 'shadow' | 'replace'
+  | 'crop' | 'corners' | 'border' | 'shadow' | 'replace' | 'source'
   | 'commit' | 'histNext' | 'histPrev' | 'histView' | 'histAnimate' | 'histText' | 'histOnly' | 'histRevert' | 'histRestore'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
