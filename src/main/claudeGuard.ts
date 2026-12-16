@@ -2,8 +2,8 @@
 // itself: the app, its dev repo, its settings and its index. Every `claude` started in a mille-X terminal gets
 // `--settings <guard>`: deny rules for the file tools plus a PreToolUse hook that also stops shell commands writing
 // there. Written on each terminal start, so changed roots are picked up.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
 import { roots } from './data'
 
@@ -48,6 +48,31 @@ export function protectedRoots(): string[] {
   return [...new Set(clean.map((p) => p.toLowerCase()))].map((l) => clean.find((p) => p.toLowerCase() === l)!)
 }
 
+const inside = (p: string, root: string): boolean => p.toLowerCase().startsWith(root.toLowerCase().replace(/[\\/]$/, '') + sep)
+
+/** A protected folder that holds a content root (the sandbox: its research root is in its own user-data folder) is
+ *  protected as its other entries, so the content inside it stays Claude's to change. */
+export function carveOut(prot: string[], content: string[], list = (d: string): string[] => readdirSync(d)): string[] {
+  const out: string[] = []
+  const walk = (p: string): void => {
+    const holds = content.filter((c) => inside(c, p))
+    if (!holds.length) return void out.push(p)
+    let names: string[] = []
+    try {
+      names = list(p)
+    } catch {
+      return
+    }
+    for (const n of names) {
+      const q = join(p, n)
+      if (content.some((c) => c.toLowerCase() === q.toLowerCase())) continue
+      walk(q)
+    }
+  }
+  for (const p of prot) walk(p)
+  return out
+}
+
 /** Claude Code's path form for permission rules: C:\a\b → //c/a/b */
 const rulePath = (p: string): string => (process.platform === 'win32' ? '//' + p.replace(/^([A-Za-z]):/, (_m, d: string) => d.toLowerCase()).replace(/\\/g, '/') : '/' + p)
 
@@ -89,14 +114,14 @@ process.stdin.on('end', () => {
 export function writeGuard(): string {
   const dir = join(app.getPath('userData'), 'claude-guard')
   mkdirSync(dir, { recursive: true })
-  const prot = protectedRoots()
+  const r = roots()
+  const content = [r.research, r.code].filter(Boolean).map((p) => resolve(p))
+  const prot = carveOut(protectedRoots(), content)
   const hook = join(dir, 'guard.mjs')
   writeFileSync(hook, HOOK.replace('__ROOTS__', JSON.stringify(prot.map((p) => p.replace(/\\/g, '/').toLowerCase()))))
-  const r = roots()
-  const content = [r.research, r.code].filter(Boolean)
   const settings = {
     permissions: {
-      deny: prot.flatMap((p) => [`Edit(${rulePath(p)}/**)`]),
+      deny: prot.flatMap((p) => [`Edit(${rulePath(p)})`, `Edit(${rulePath(p)}/**)`]),
       allow: content.map((p) => `Edit(${rulePath(p)}/**)`),
       additionalDirectories: content
     },
