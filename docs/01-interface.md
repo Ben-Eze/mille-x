@@ -1104,6 +1104,7 @@ P10
 │                 ┌ PRESENTING 12:04 10:31 3 / 12 [build 1/2] ⚠ 1 figure's file was deleted … ◎ ✎ ⌫ ■ □ ? End ┐
 │                 │ this slide (large; still to appear faint)       │ Next · 4 (or: appears on click 2 of 2)     │
 │                 │ ink drawn here shows on the projector           │ Notes                         A− A+        │
+│                 │                                                 │ Feedback (P10.10)             ✎ ⌫ ↶        │
 │                 └ slide strip ─────────────────────────────────────────────────────────────────────────────┘
 │                 Keys: → Space PgDn next · ← PgUp back · 12 Enter · Home End · B / W black / white · L laser ·
 │                 D draw (X clears) · + − notes · ? keys · Esc end. Keys pressed on the audience window work too.
@@ -1116,6 +1117,15 @@ P10
 ├─ P10.9.2 Presented  Present (not Practice) keeps what was shown when it ends: .presented\<date_time>\ (live figures
 │                 frozen, the ink on its slides). ▾ › Presented: each one (when, minutes, slides reached): click to
 │                 view · ⤴ PDF · + New deck from this
+├─ P10.10 Feedback a page in the presenter view for typed lines and handwriting together (Present and Practice).
+│                 Click on it: a line of text there (or just type while it has the keys; "TODO:" lines show amber);
+│                 P or ✎ (a stylus always): write and draw · E: erase strokes · Ctrl+Z: undo. Each line or stroke is
+│                 filed by the slide shown when it was started; "Slide n" dividers mark where each slide's part
+│                 starts. While it has the keys (amber ring) arrows don't change slides; Esc gives them back. When the
+│                 talk ends and something was written: a note "Feedback · <deck> · 15 Dec" ("Practice feedback · …")
+│                 in the deck's project, a ## Slide n · <title> section per slide (its thumbnail and the ink side by
+│                 side, then the lines; to-dos as P5.17), opened beside the deck. The deck bar then shows ☰ Feedback
+│                 15 Dec (Ctrl+Alt+F) to open the latest
 ├─ P10.8 Tray     things gathered for a deck, each with a note. Add to deck… (leader o a, or right-click) on: a
 │                 note's selection, table or picture; a picture or CSV in the notes list; a passage in the Reader
 │                 (and the selection bar's Deck button: a quote with its citation and page); a region of a page

@@ -26,7 +26,7 @@ import { Overlay, type CropView, type OverlayBox } from './Overlay'
 import { DeckHistory } from './history/DeckHistory'
 import { goToSource, sourceOf, srcAttrs, type From } from './sources'
 import { SourceButton, SourcePreview } from './SourcePreview'
-import { PresentButtons } from './present/PresentMenu'
+import { FeedbackLink, PresentButtons, openFeedback } from './present/PresentMenu'
 import { renameDeck } from '@/components/RenameItem'
 import { openPlace, placeLabel, setSlidePlaces, slideOfHref } from '@/state/places'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
@@ -2233,6 +2233,14 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         return setRoute(el && routeOf(el) === 'elbow' ? 'straight' : 'elbow')
       }
       case 'crop': return cropRef.current ? endCrop() : beginCrop()
+      case 'feedback': {
+        void api<{ note: string; project: string; title: string; at: string; practice: boolean }[]>('deck:feedback', name).then((l) => {
+          const last = l[l.length - 1]
+          if (last) openFeedback(last)
+          else toast('No feedback yet: write it in the presenter view while you present (or practise)', 'info')
+        })
+        return
+      }
       case 'zoomIn': return zoomStep(1)
       case 'zoomOut': return zoomStep(-1)
       case 'zoomFit': return zoomTo(1)
@@ -2549,6 +2557,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         >
           → Talk
         </button>
+        <FeedbackLink name={name} hint={hintOf('feedback')} narrow={narrow} />
         <PresentButtons name={name} run={run} hintOf={hintOf} narrow={narrow} />
         <Menu align="right" width={260} trigger={(o) => <button className="btn sm" title="Export" onClick={o}><IconText icon="export" label="Export" size={13} /> ▾</button>}>
           {(close) => (

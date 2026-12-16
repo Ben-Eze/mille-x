@@ -349,6 +349,12 @@ In the presenter view (Present and Practice), a panel: one page where **typed te
   ticket). Practice runs: the note is titled "Practice feedback · …"; nothing is saved if the box was left empty.
 - **Next week:** the deck editor shows the deck's latest feedback note as a link in its bar ("Feedback 15 Dec"), so
   the user can address it.
+- *As built (phase 6):* the box is a free page (`present/Feedback.tsx`) under the speaker notes; a slide's part starts
+  below everything written so far (its divider is drawn when the first thing is written there; a click above it puts
+  the line just below). Typed lines are plain text (markdown in the note). The note's pictures are in
+  `notes\images\feedback-<deck>-<date_time>\` (slide-n.png, drawn in a hidden window with every build shown;
+  ink-n.svg), so the notes list stays clean; deck.json keeps the list of feedback notes (`feedback`), which the deck
+  bar's button and Ctrl+Alt+F open.
 - **Later (U3):** the iPad companion as a remote (current/next slide, next/back) with the same feedback box for the
   Pencil, synced to the presenter view.
 

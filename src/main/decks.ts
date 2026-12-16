@@ -142,7 +142,7 @@ export function sampleDeck(): string {
   ])
 }
 
-export function writeAtomic(p: string, s: string): void {
+export function writeAtomic(p: string, s: string | Uint8Array): void {
   writeFileSync(p + '.tmp', s)
   renameSync(p + '.tmp', p)
 }

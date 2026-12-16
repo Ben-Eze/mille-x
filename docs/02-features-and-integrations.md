@@ -393,6 +393,11 @@ Easy wins may be pulled earlier (quick capture, download catch).
   place, so ids copied by hand don't matter). `DeckHistory.tsx` covers the deck editor; animation is WAAPI on the
   shadow root's objects (FLIP from A's rect) and on the grid of thumbnails. Its keys are `deck.hist*` with `when:
   deckHistOk` (`control.ts` `deckHistOpen` turns the editor's own keys off while it's open; undo / redo stay).
+- P10.10 feedback: `src/shared/feedback.ts` (pure: `Feedback` = texts, strokes, dividers, titles; `feedbackMd`, `inkSvg`,
+  `feedbackTitle`, `picFolder`; `tests/feedback.unit.mts`), `present/Feedback.tsx` (the page), `present:feedback` (the
+  presenter view sends it as it changes); `present.ts` `writeFeedback` (thumbnails from an offscreen window driven by
+  `mxDeck.apply`, the note via `createNote`, `addDeckFeedback` in deck.json, `present:feedbackNote` opens it beside),
+  `deck:feedback` lists them for the bar (`FeedbackLink`, `deck.feedback` Ctrl+Alt+F).
 - P10.5.18 cards: `deck/slideCards.tsx` (`slideCardHTML` for a card line's key, `droppedMd` / `clipMd` for what's
   dropped, `CARD_CSS` written to the deck as `<style id="mx-cards">` once it has one, kept up to date). `Markdown.tsx`
   `withPlainChips(cite, f, card)` takes the slide's card renderer; on a slide an event link alone on its line is a card

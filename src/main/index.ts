@@ -388,6 +388,16 @@ $$ \frac{dx_i}{dt} = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F $$
     await new Promise((r) => setTimeout(r, 800))
     const none = P.endShow()
     console.log(`deck: ${name} presented copy ${stamp} with ink ${copy.includes('mx-ink')} and builds ${copy.includes('data-build="1"')} · practice kept nothing ${none === null && P.presentedList(name).length === 1} · preflight ${P.preflight(name).length} missing`)
+    // P10.10 · the feedback box → a note with the slide's thumbnail and the ink
+    const fb = await P.writeFeedback(
+      { name, practice: false, started: Date.now() - 600000, reached: 2, feedback: { titles: ['One', 'Two'], dividers: [{ slide: 2, y: 4 }], texts: [{ id: 't', slide: 2, x: 10, y: 30, text: 'TODO: bigger axis labels' }], strokes: [{ id: 's', slide: 2, pts: [[10, 60, 0.5], [80, 70, 0.5], [120, 60, 0.5]] }] } },
+      Date.now()
+    )
+    const fbText = D2.readNote(fb.project, fb.note)
+    const fbDir = pth.join(D2.notesDir(fb.project), 'images', /images\/([^/]+)\//.exec(fbText)?.[1] ?? '-')
+    console.log(`deck: feedback note ${fb.note} · section ${fbText.includes('## Slide 2 · Two')} · thumbnail ${fs.existsSync(pth.join(fbDir, 'slide-2.png'))} · ink ${fs.existsSync(pth.join(fbDir, 'ink-2.svg'))} · listed ${D2.deckFeedback(name).length === 1}`)
+    D2.deleteNote(fb.project, fb.note)
+    fs.rmSync(fbDir, { recursive: true, force: true })
     fs.rmSync(K.deckDir(name), { recursive: true, force: true })
   }
   {

@@ -12,7 +12,7 @@ export type DeckAction =
   | 'rect' | 'round' | 'ellipse' | 'tri' | 'callout' | 'line' | 'arrow' | 'table' | 'equation'
   | 'fill' | 'stroke' | 'width' | 'dash' | 'heads' | 'route'
   | 'crop' | 'corners' | 'border' | 'shadow' | 'replace' | 'source'
-  | 'zoomIn' | 'zoomOut' | 'zoomFit' | 'zoomSel'
+  | 'zoomIn' | 'zoomOut' | 'zoomFit' | 'zoomSel' | 'feedback'
   | 'commit' | 'histNext' | 'histPrev' | 'histView' | 'histAnimate' | 'histText' | 'histOnly' | 'histAuto' | 'histRevert' | 'histRestore'
 
 /** Each open deck editor's "write what isn't saved yet" (before its folder is renamed). */
