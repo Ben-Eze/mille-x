@@ -22,7 +22,7 @@ import { primaryKey } from '@/commands/registry'
 import { keyLabel } from '@/commands/keys'
 import { SlideView } from './SlideView'
 import { Thumbs, type Thumb } from './Thumbs'
-import { Overlay, type OverlayBox } from './Overlay'
+import { Overlay, type CropView, type OverlayBox } from './Overlay'
 import { Versions } from './Versions'
 import { TRAY_DRAG, Tray, useTray } from './Tray'
 import { trayLabel as trayLabelOf, type TrayItem } from '@shared/tray'
@@ -30,7 +30,11 @@ import { deckClip, deckCtl, deckStyleClip, setDeckClip, setDeckEditing, setDeckM
 import { TextEditor, type TextLook } from './TextEditor'
 import { ensureMdHead, fitScale, htmlToMd, isMdBox, mdBoxHtml, mdOf, reconcile, setFit, setMd } from './mdBox'
 import { log } from '@/state/logs'
-import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
+import { STYLE_PROPS, boxesIn, deckCss, displayHtml, ensureIds, freshIds, isGroup, isLocked, isText, newId, rectOf, remapConns, rotOfEl, serialize, setRect, setRot, slidesOf } from './dom'
+import {
+  FILLS, STROKES, WIDTHS, anchorsOf, connHtml, connPad, dashOf, drawShape, ensureShapeHead, fmtPts, headsOf, isConn, isLineTool, isShape, layoutConn, mapPts, nearestAnchor, parseEnd,
+  parsePts, routeOf, shapeHtml, swOf, type Dash, type Finder, type Heads, type Pt, type ShapeKind, type Tool
+} from './shapes'
 import {
   H, W, align, bounds, cx, cy, distribute, dragAngle, groupRects, intersects, measure, resizeRect, rotatedBounds, scaleInto, snapMove, snapResize, ungroupRect,
   type AlignKind, type Gap, type Guide, type Handle, type Rect
@@ -64,7 +68,7 @@ const liveSrcOf = (ref: string): string => {
   return `/@live/${k}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`
 }
 
-type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null }
+type DragView = { guides: Guide[]; gaps: Gap[]; marquee?: Rect | null; label?: string | null; anchors?: Pt[]; hot?: Pt | null }
 /** Ctrl+Z steps: the deck as it was, or tray items removed (P10.8) */
 type Step = string | { tray: { item: TrayItem; at: number }[] }
 /** what tray:place gives for an item */
@@ -104,6 +108,52 @@ const cssNorm = (prop: string, v: string): string => {
 const titleBox = (text: string): string => mdBoxHtml(text, newId('b'), 'left:120px;top:90px;width:1680px;height:150px;font-size:64px;font-weight:700')
 const escHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
+// P10.5.7–9 · where things are for connectors (from the file's own styles, so it works on any slide, drawn or not)
+/** An object's box on its slide (inside groups: their places added). */
+const slideRect = (el: HTMLElement): Rect => {
+  let r = rectOf(el)
+  for (let p = el.parentElement; p && !p.matches('section.slide'); p = p.parentElement) {
+    const pr = rectOf(p)
+    r = { ...r, l: r.l + pr.l, t: r.t + pr.t }
+  }
+  return r
+}
+/** Where an object's parent starts on the slide (the slide: 0, 0). */
+const parentAt = (el: HTMLElement): { l: number; t: number } => {
+  const p = el.parentElement
+  if (!p || p.matches('section.slide')) return { l: 0, t: 0 }
+  const r = slideRect(p)
+  return { l: r.l, t: r.t }
+}
+/** For a connector: the objects its ends stick to, in its parent's px. */
+const finder = (c: HTMLElement): Finder => (id) => {
+  const t = c.closest('section.slide')?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+  if (!t || t === c || isConn(t)) return null
+  const r = slideRect(t)
+  const o = parentAt(c)
+  return { r: { ...r, l: r.l - o.l, t: r.t - o.t }, rot: rotOfEl(t) }
+}
+/** New shapes' sizes (a click without dragging), and a line's length. */
+const SHAPE_SIZE: Record<ShapeKind, [number, number]> = { rect: [480, 270], round: [480, 270], ellipse: [320, 320], tri: [360, 310], callout: [480, 300] }
+const LINE_LEN = 480
+const RADII = ['', '12px', '24px', '48px', '50%']
+const BORDER_W = [0, 2, 4, 8]
+const SHADOW = '0 12px 36px rgba(0, 0, 0, 0.28)'
+const DASHES: Dash[] = ['', 'dash', 'dot']
+const HEADS: Heads[] = ['none', 'end', 'start', 'both']
+const SHAPE_MENU: [Tool, IconName, string][] = [
+  ['rect', 'srect', 'Rectangle'], ['round', 'sround', 'Rounded rectangle'], ['ellipse', 'sellipse', 'Ellipse'], ['tri', 'stri', 'Triangle'],
+  ['callout', 'scallout', 'Callout'], ['line', 'sline', 'Line'], ['arrow', 'sarrow', 'Arrow']
+]
+/** A line's look in a menu (dash or arrowheads). */
+const lineSvg = (dash: Dash, heads: Heads = 'none'): ReactNode => (
+  <svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true">
+    <path d={`M${heads === 'start' || heads === 'both' ? 6 : 2} 6H${heads === 'end' || heads === 'both' ? 24 : 28}`} stroke="currentColor" strokeWidth="2" strokeDasharray={dash === 'dash' ? '5 3' : dash === 'dot' ? '0 4' : undefined} strokeLinecap={dash === 'dot' ? 'round' : 'butt'} fill="none" />
+    {(heads === 'end' || heads === 'both') && <path d="M22 2l7 4-7 4z" fill="currentColor" />}
+    {(heads === 'start' || heads === 'both') && <path d="M8 2L1 6l7 4z" fill="currentColor" />}
+  </svg>
+)
+
 export function DeckEditor({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
   const toast = useStore.getState().toast
   const doc = useRef<Document | null>(null)
@@ -122,11 +172,17 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const [scope, setScope] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   /** P10.5.5 · the markdown box being edited (in the Notes editor laid over it), and what it holds now */
-  const [mdEdit, setMdEdit] = useState<{ id: string; md: string; all?: boolean } | null>(null)
+  const [mdEdit, setMdEdit] = useState<{ id: string; md: string; all?: boolean; caret?: number } | null>(null)
   const mdEditRef = useRef(mdEdit)
   mdEditRef.current = mdEdit
   const mdVal = useRef('')
   const [fontTick, setFontTick] = useState(0)
+  /** P10.5.7–8 · the shape or line drawn by the next drag on the slide (R, O, L…) */
+  const [tool, setTool] = useState<Tool | null>(null)
+  /** P10.5.9 · the image being cropped: the whole picture and the part kept (in its scope's px) */
+  const [crop, setCrop] = useState<{ id: string; full: Rect; c: Rect } | null>(null)
+  const cropRef = useRef(crop)
+  cropRef.current = crop
   const [drag, setDrag] = useState<DragView | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [alt, setAlt] = useState(false)
@@ -174,6 +230,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       if (ensureMdHead(d)) fixed = true
       await api('deck:ensureKatex', name)
     }
+    // P10.5.7–8 · shapes drawn again from their boxes and connectors stuck to where their objects are now (Claude may
+    // have moved or restyled them); written back only if that changed anything
+    const shapes = [...d.querySelectorAll<HTMLElement>('.shape, .conn')]
+    if (shapes.length && ensureShapeHead(d)) fixed = true
+    for (const sh of shapes.filter((x) => !isConn(x))) if (drawShape(sh)) fixed = true
+    for (const sh of shapes.filter(isConn)) if (layoutConn(sh, finder(sh))) fixed = true
     doc.current = d
     setLoc({ base: r.base, origin: r.origin, dir: r.dir })
     if (!keep) {
@@ -488,15 +550,58 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   })
 
   // ---------------------------------------------------------------- element ops
-  const place = (el: HTMLElement, r: Rect): void => {
-    setRect(el, r)
+  /** P10.5.7–8 · what's drawn follows the file for a shape or connector (its style, ends and drawing). */
+  const mirror = (el: HTMLElement): void => {
     const d = drawnOf(el.getAttribute('data-id'))
-    if (d) setRect(d, r)
+    if (!d) return
+    d.setAttribute('style', el.getAttribute('style') ?? '')
+    const p = el.getAttribute('data-p')
+    if (p !== null) d.setAttribute('data-p', p)
+    const svg = el.querySelector(':scope > svg.mx-shape')
+    const old = d.querySelector(':scope > svg.mx-shape')
+    if (svg) {
+      const n = document.importNode(svg, true)
+      if (old) old.replaceWith(n)
+      else d.prepend(n)
+    }
+  }
+  /** A shape drawn again at its size, a connector laid out again (and both shown so). */
+  const relayout = (el: HTMLElement): void => {
+    if (isConn(el)) layoutConn(el, finder(el))
+    else if (isShape(el)) drawShape(el)
+    else return
+    mirror(el)
+  }
+  /** The connectors stuck to `el` (or to anything inside it) follow it. */
+  const rerouteFor = (el: HTMLElement): void => {
+    const s = el.closest('section.slide')
+    if (!s) return
+    const ids = new Set([el, ...el.querySelectorAll('[data-id]')].map((x) => x.getAttribute('data-id')))
+    for (const c of s.querySelectorAll<HTMLElement>('.conn')) {
+      const a = parseEnd(c.getAttribute('data-from'))?.id
+      const b = parseEnd(c.getAttribute('data-to'))?.id
+      if ((a && ids.has(a)) || (b && ids.has(b))) relayout(c)
+    }
+  }
+  const place = (el: HTMLElement, r: Rect): void => {
+    if (isConn(el)) {
+      // its ends carried along with its box
+      const pts = parsePts(el.getAttribute('data-p'))
+      if (pts) el.setAttribute('data-p', fmtPts(mapPts(pts, rectOf(el), r, connPad(swOf(el)))))
+      relayout(el)
+    } else {
+      setRect(el, r)
+      const d = drawnOf(el.getAttribute('data-id'))
+      if (d) setRect(d, r)
+      if (isShape(el)) relayout(el)
+    }
+    rerouteFor(el)
   }
   const turn = (el: HTMLElement, deg: number): void => {
     setRot(el, deg)
     const d = drawnOf(el.getAttribute('data-id'))
     if (d) setRot(d, deg)
+    rerouteFor(el)
   }
   const addElement = (html: string, select = true): string | null => {
     const sc = scopeEl()
@@ -541,6 +646,57 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     addElement(`<img class="box" src="${r.src}"${r.live ? ` data-live="${r.live}"` : ''}${r.origin ? ` data-origin="${r.origin}"` : ''} alt="" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px">`)
     if (r.live) toast('Linked live: it shows the file as it is now · Freeze in the toolbar copies it in', 'info')
     else if (r.frozeOutside) toast('That file is outside your code / research folders, so it was copied in (frozen)', 'info')
+  }
+  // ---------------------------------------------------------------- P10.5.7–8 shapes and connectors
+  /** The deck's head gets the shapes' CSS, and DECK.md the part about them (once). */
+  const ensureShapes = (): void => {
+    if (doc.current) ensureShapeHead(doc.current)
+    void api('deck:guide', name)
+  }
+  /** A shape (a markdown box with its drawing behind: text typed in it is centred). */
+  const addShape = (kind: ShapeKind, r: Rect): string | null => {
+    if (doc.current) ensureMdHead(doc.current)
+    void api('deck:ensureKatex', name)
+    ensureShapes()
+    const id = addElement(shapeHtml(kind, newId('b'), r, (i, st) => mdBoxHtml('', i, st)))
+    const el = elOf(id)
+    if (el) drawShape(el)
+    return id
+  }
+  /** A line or arrow from a to b (its start stuck to `from`, "b12:e", if given). */
+  const addLine = (kind: 'line' | 'arrow', a: Pt, b: Pt, from?: string): string | null => {
+    ensureShapes()
+    const id = addElement(connHtml(kind, newId('b'), a, b, from))
+    const el = elOf(id)
+    if (el) layoutConn(el, finder(el))
+    return id
+  }
+  /** Enter with a tool chosen (or no mouse): one in the middle of the slide. */
+  const insertDefault = (t: Tool): void => {
+    setTool(null)
+    const o = scopeAt()
+    const c: Pt = [W / 2 - o.l, H / 2 - o.t]
+    if (isLineTool(t)) addLine(t, [c[0] - LINE_LEN / 2, c[1]], [c[0] + LINE_LEN / 2, c[1]])
+    else {
+      const [w, h] = SHAPE_SIZE[t]
+      addShape(t, { l: c[0] - w / 2, t: c[1] - h / 2, w, h })
+    }
+    refocus()
+  }
+  /** A table, typed in at once (the Notes editor's tables). */
+  const addTable = (): void => {
+    if (doc.current) ensureMdHead(doc.current)
+    void api('deck:ensureKatex', name)
+    const md = '| Column | Column | Column |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |'
+    const id = addElement(mdBoxHtml(md, newId('b'), 'left:360px;top:340px;width:1200px;height:400px'))
+    if (id) setTimeout(() => beginMd(id, false, 2), 60)
+  }
+  /** An equation: a centred box with $$ $$, the caret between them. */
+  const addEquation = (): void => {
+    if (doc.current) ensureMdHead(doc.current)
+    void api('deck:ensureKatex', name)
+    const id = addElement(mdBoxHtml('$$\n\n$$', newId('b'), 'left:460px;top:390px;width:1000px;height:300px;font-size:72px;text-align:center;justify-content:center'))
+    if (id) setTimeout(() => beginMd(id, false, 3), 60)
   }
   // ---------------------------------------------------------------- P10.8 the tray
   /** A tray item's markup: fitted into `fit` (a picture keeps its shape), or at its own size centred on `at`. */
@@ -634,7 +790,11 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const els = selEls()
     if (!els.length) return
     checkpoint()
+    // connectors stuck to what goes come loose where they are (P10.5.8)
+    const gone = new Set(els.flatMap((el) => [el, ...el.querySelectorAll('[data-id]')].map((x) => x.getAttribute('data-id'))))
     els.forEach((el) => el.remove())
+    for (const c of slide?.querySelectorAll('.conn') ?? [])
+      for (const a of ['data-from', 'data-to']) if (gone.has(parseEnd(c.getAttribute(a))?.id ?? null)) c.removeAttribute(a)
     setSel([])
     changed()
   }
@@ -644,14 +804,18 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (!els.length) return
     checkpoint()
     const ids: string[] = []
+    const map = new Map<string, string>()
+    const copies: { c: HTMLElement; r: Rect }[] = []
     for (const el of els) {
       const c = el.cloneNode(true) as HTMLElement
-      freshIds(c)
-      const r = rectIn(el)
-      setRect(c, { ...r, l: r.l + 20, t: r.t + 20 })
+      freshIds(c, map)
       el.parentElement?.appendChild(c)
+      copies.push({ c, r: rectIn(el) })
       ids.push(c.getAttribute('data-id')!)
     }
+    // copied connectors stick to the copies (P10.5.8)
+    remapConns(copies.map((x) => x.c), map)
+    for (const { c, r } of copies) place(c, { ...r, l: r.l + 20, t: r.t + 20 })
     setSel(ids)
     changed()
   }
@@ -735,6 +899,69 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     changed()
     toast(`Markdown now${els.length > 1 ? ` (${els.length} boxes)` : ''} \u00b7 double-click to edit it like a note`, 'ok')
   }
+  // ---------------------------------------------------------------- P10.5.7–8 the shapes' and lines' look
+  const shapeEls = (): HTMLElement[] => selEls().filter((e) => isShape(e) || isConn(e))
+  /** Each selected shape / line (`only`: of a kind) gets `f`, drawn again; one undo step. */
+  const styleShapes = (f: (el: HTMLElement) => void, only: (el: HTMLElement) => boolean = () => true): void => {
+    const els = shapeEls().filter(only)
+    if (!els.length) return
+    checkpoint()
+    for (const el of els) {
+      f(el)
+      relayout(el)
+      rerouteFor(el)
+    }
+    changed()
+  }
+  const cssVar = (el: HTMLElement | undefined, v: string): string => el?.style.getPropertyValue(v).trim() ?? ''
+  const setFill = (v: string): void => styleShapes((el) => el.style.setProperty('--fill', v), isShape)
+  const setStroke = (v: string): void => styleShapes((el) => el.style.setProperty('--stroke', v))
+  const setWidth = (n: number): void => styleShapes((el) => el.style.setProperty('--sw', String(n)))
+  const setDash = (d: Dash): void => styleShapes((el) => (d ? el.setAttribute('data-dash', d) : el.removeAttribute('data-dash')))
+  const setHeads = (h: Heads): void =>
+    styleShapes((el) => {
+      el.setAttribute('data-heads', h)
+      el.setAttribute('data-shape', h === 'none' ? 'line' : 'arrow')
+    }, isConn)
+  const setRoute = (r: 'straight' | 'elbow'): void => styleShapes((el) => (r === 'elbow' ? el.setAttribute('data-route', 'elbow') : el.removeAttribute('data-route')), isConn)
+
+  // ---------------------------------------------------------------- P10.5.9 the images' look
+  const imgEls = (): HTMLElement[] => selEls().filter((e) => e.tagName === 'IMG')
+  const styleImgs = (f: (el: HTMLElement) => void): void => {
+    const els = imgEls()
+    if (!els.length) return
+    checkpoint()
+    els.forEach(f)
+    changed()
+  }
+  const setRadius = (v: string): void => styleImgs((el) => (v ? el.style.setProperty('border-radius', v) : el.style.removeProperty('border-radius')))
+  const borderOf = (el?: HTMLElement): { w: number; c: string } => {
+    const w = parseFloat(el?.style.borderWidth ?? '') || 0
+    const c = /solid\s+(.+)$/.exec(el?.style.border ?? '')?.[1] ?? 'var(--fg)'
+    return { w, c }
+  }
+  const setBorder = (w: number, c: string): void => styleImgs((el) => (w ? el.style.setProperty('border', `${w}px solid ${c}`) : el.style.removeProperty('border')))
+  const toggleShadow = (): void => {
+    const on = !imgEls().every((el) => el.style.boxShadow)
+    styleImgs((el) => (on ? el.style.setProperty('box-shadow', SHADOW) : el.style.removeProperty('box-shadow')))
+  }
+  /** Another picture in its place and size (the crop goes; a live link follows the new file). */
+  const replaceImage = async (): Promise<void> => {
+    const el = imgEls()[0]
+    if (!el) return
+    const f = await api<string | null>('deck:pickImage')
+    if (!f) return
+    const r = await api<{ src: string; live?: string; origin?: string }>('deck:image', name, { path: f }, true)
+    checkpoint()
+    el.setAttribute('src', r.src)
+    for (const a of ['data-live', 'data-good', 'data-good-mtime', 'data-origin']) el.removeAttribute(a)
+    if (r.live) el.setAttribute('data-live', r.live)
+    if (r.origin) el.setAttribute('data-origin', r.origin)
+    el.style.removeProperty('object-view-box')
+    changed()
+    refocus()
+  }
+
   /** The slide's box, in the scope's coordinates (what aligning one object goes by). */
   const scopeBox = (): Rect => {
     const g = scope ? elOf(scope) : null
@@ -908,17 +1135,20 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (!d || !slide) return
     const t = d.createElement('template')
     const els: HTMLElement[] = []
+    const map = new Map<string, string>()
     for (const h of c.html) {
       t.innerHTML = h
       const el = t.content.firstElementChild as HTMLElement | null
       if (!el) continue
       const imported = d.importNode(el, true) as HTMLElement
-      freshIds(imported)
+      freshIds(imported, map)
       await bringAssets(imported, c.deck)
       els.push(imported)
     }
     if (!els.length) return
+    remapConns(els, map)
     if (els.some((e) => e.matches('[data-md]') || e.querySelector('[data-md]'))) await ensureMd()
+    if (els.some((e) => e.matches('.shape, .conn') || e.querySelector('.shape, .conn'))) ensureShapes()
     checkpoint()
     if (c.kind === 'slides') {
       let after: Element = slide
@@ -938,11 +1168,10 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const off = same ? 20 * pasteN.current.n : 0
     const sc = scopeEl()!
     for (const el of els) {
-      if (off) {
-        const r = rectOf(el)
-        setRect(el, { ...r, l: r.l + off, t: r.t + off })
-      }
+      const r = rectOf(el)
       sc.appendChild(el)
+      if (off) place(el, { ...r, l: r.l + off, t: r.t + off })
+      else if (isConn(el)) relayout(el)
     }
     setSel(els.map((e) => e.getAttribute('data-id') ?? '').filter(Boolean))
     changed()
@@ -978,7 +1207,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     if (!slide) return
     checkpoint()
     const c = slide.cloneNode(true) as HTMLElement
-    freshIds(c)
+    remapConns([c], freshIds(c))
     slide.after(c)
     changed()
     setCur(cur + 1)
@@ -1008,7 +1237,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     return { x: (cx0 - b.left) / scale, y: (cy0 - b.top) / scale }
   }
   /** The thing under the pointer (in the scope, not locked): what a click selects. */
-  const hit = (x: number, y: number, withLocked = false): HTMLElement | null => {
+  const hit = (x: number, y: number, withLocked = false, ok?: (el: HTMLElement) => boolean): HTMLElement | null => {
     const root = mainRoot.current
     const sc = scopeEl()
     if (!root || !sc) return null
@@ -1019,13 +1248,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       if (!n || n.tagName === 'SCRIPT') continue
       if (!withLocked && n.hasAttribute('data-locked')) continue
       const el = elOf(n.getAttribute('data-id'))
-      if (el) return el
+      if (el && (!ok || ok(el))) return el
     }
     return null
   }
   const others = (moving: string[]): Rect[] => {
     const sc = scopeEl()
-    return sc ? boxesIn(sc).filter((e) => !moving.includes(e.getAttribute('data-id') ?? '')).map((e) => rotatedBounds(rectIn(e), rotOfEl(e))) : []
+    return sc ? boxesIn(sc).filter((e) => !isConn(e) && !moving.includes(e.getAttribute('data-id') ?? '')).map((e) => rotatedBounds(rectIn(e), rotOfEl(e))) : []
   }
   const slideInScope = (): Rect => {
     const o = scopeAt()
@@ -1072,11 +1301,19 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         if (!moved) {
           checkpoint()
           moved = true
+          // a connector moved on its own comes loose from what isn't moving with it (P10.5.8)
+          const movingIds = new Set(targets.flatMap((t) => [t, ...t.querySelectorAll('[data-id]')].map((x) => x.getAttribute('data-id'))))
+          for (const t of targets)
+            for (const c of [t, ...t.querySelectorAll('.conn')])
+              for (const a of ['data-from', 'data-to']) if (isConn(c) && !movingIds.has(parseEnd(c.getAttribute(a))?.id ?? null)) c.removeAttribute(a)
           // Alt-drag: a copy stays behind (below), the selection moves on
           if (ev.altKey) {
+            const map = new Map<string, string>()
+            const kept: HTMLElement[] = []
             for (const el of targets) {
               const c = el.cloneNode(true) as HTMLElement
-              freshIds(c)
+              freshIds(c, map)
+              kept.push(c)
               el.before(c)
               const dr = drawnOf(el.getAttribute('data-id'))
               if (dr) {
@@ -1085,6 +1322,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
                 dr.before(dc)
               }
             }
+            remapConns(kept, map)
             targets = [...targets]
           }
         }
@@ -1215,9 +1453,204 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     )
   }
 
+  // ---------------------------------------------------------------- P10.5.7–8 drawing shapes and lines, a line's ends
+  /** The object under the pointer a line's end would stick to, its nearest anchor, and all its anchors (slide px). */
+  const attachAt = (x: number, y: number, skip: HTMLElement | null): { id: string; a: string; p: Pt; all: Pt[] } | null => {
+    const t = hit(x, y, false, (el) => !isConn(el) && el !== skip)
+    if (!t) return null
+    const r = slideRect(t)
+    const rot = rotOfEl(t)
+    const q = slidePoint(x, y)
+    const n = nearestAnchor(r, rot, [q.x, q.y])
+    return { id: t.getAttribute('data-id') ?? '', a: n.a, p: n.p, all: anchorsOf(r, rot).map((z) => z.p) }
+  }
+  /** One end of a line to the pointer: stuck to the anchor of the shape under it (Ctrl: not), Shift: 45° steps. */
+  const endTo = (el: HTMLElement, i: 0 | 1, ev: PointerEvent): void => {
+    const q = slidePoint(ev.clientX, ev.clientY)
+    const o = parentAt(el)
+    const att = ev.ctrlKey ? null : attachAt(ev.clientX, ev.clientY, el)
+    const pts = parsePts(el.getAttribute('data-p')) ?? [[0, 0], [0, 0]]
+    let at: Pt = att ? [att.p[0] - o.l, att.p[1] - o.t] : [q.x - o.l, q.y - o.t]
+    if (!att && ev.shiftKey) {
+      const [ox, oy] = pts[1 - i]
+      const step = Math.PI / 4
+      const ang = Math.round(Math.atan2(at[1] - oy, at[0] - ox) / step) * step
+      const len = Math.hypot(at[0] - ox, at[1] - oy)
+      at = [ox + Math.cos(ang) * len, oy + Math.sin(ang) * len]
+    }
+    pts[i] = at
+    el.setAttribute('data-p', fmtPts(pts))
+    const attr = i ? 'data-to' : 'data-from'
+    if (att) el.setAttribute(attr, `${att.id}:${att.a}`)
+    else el.removeAttribute(attr)
+    relayout(el)
+    setDrag({ guides: [], gaps: [], anchors: att?.all ?? [], hot: att?.p ?? null })
+  }
+  const startEnd = (_e: RPointerEvent, i: 0 | 1): void => {
+    const el = selEls()[0]
+    if (!el || !isConn(el) || isLocked(el)) return
+    let moved = false
+    busy.current = true
+    track(
+      (ev) => {
+        if (!moved) checkpoint()
+        moved = true
+        endTo(el, i, ev)
+      },
+      () => {
+        setDrag(null)
+        if (moved) changed()
+        settle()
+      }
+    )
+  }
+  /** Drag on the slide with a tool: the shape from corner to corner (Shift: square), the line from end to end; a
+   *  click: one of the usual size there. Then the tool is put down, as in Figma. */
+  const startDraw = (e: RPointerEvent, t: Tool): void => {
+    const p0 = slidePoint(e.clientX, e.clientY)
+    const o = scopeAt()
+    const a: Pt = [p0.x - o.l, p0.y - o.t]
+    setTool(null)
+    let id: string | null
+    if (isLineTool(t)) {
+      const att = attachAt(e.clientX, e.clientY, null)
+      const s0: Pt = att ? [att.p[0] - o.l, att.p[1] - o.t] : a
+      id = addLine(t, s0, s0, att ? `${att.id}:${att.a}` : undefined)
+    } else id = addShape(t, { l: a[0], t: a[1], w: 8, h: 8 })
+    if (!id) return
+    let moved = false
+    busy.current = true
+    track(
+      (ev) => {
+        const el = elOf(id)
+        if (!el) return
+        const q = slidePoint(ev.clientX, ev.clientY)
+        const b: Pt = [q.x - o.l, q.y - o.t]
+        if (!moved && Math.hypot(b[0] - a[0], b[1] - a[1]) * scale < 4) return
+        moved = true
+        if (isLineTool(t)) return endTo(el, 1, ev)
+        let w = b[0] - a[0]
+        let h = b[1] - a[1]
+        if (ev.shiftKey) {
+          const m = Math.max(Math.abs(w), Math.abs(h))
+          w = Math.sign(w || 1) * m
+          h = Math.sign(h || 1) * m
+        }
+        place(el, { l: Math.min(a[0], a[0] + w), t: Math.min(a[1], a[1] + h), w: Math.max(8, Math.abs(w)), h: Math.max(8, Math.abs(h)) })
+        setDrag({ guides: [], gaps: [], label: `${Math.round(Math.abs(w))} × ${Math.round(Math.abs(h))}` })
+      },
+      () => {
+        const el = elOf(id)
+        if (el && !moved) {
+          if (isLineTool(t)) {
+            const pts = parsePts(el.getAttribute('data-p')) ?? [a, a]
+            el.setAttribute('data-p', fmtPts([pts[0], [pts[0][0] + LINE_LEN, pts[0][1]]]))
+            relayout(el)
+          } else {
+            const [w, h] = SHAPE_SIZE[t]
+            place(el, { l: a[0] - w / 2, t: a[1] - h / 2, w, h })
+          }
+        }
+        setDrag(null)
+        changed()
+        settle()
+        refocus()
+      }
+    )
+  }
+
+  // ---------------------------------------------------------------- P10.5.9 cropping an image
+  /** object-view-box: inset(t r b l) as fractions */
+  const insetOf = (el: HTMLElement): [number, number, number, number] => {
+    const m = /inset\(\s*([^)]*)\)/.exec(el.style.getPropertyValue('object-view-box'))
+    if (!m) return [0, 0, 0, 0]
+    const v = m[1].trim().split(/\s+/).map((x) => (parseFloat(x) || 0) / 100)
+    const [t, r = t, b = t, l = r] = v
+    return [t, r, b, l]
+  }
+  /** The kept part `c` of the whole picture `full`: the box becomes `c` (the picture stays where it was). */
+  const applyCrop = (el: HTMLElement, full: Rect, c: Rect): void => {
+    place(el, c)
+    const ins = [(c.t - full.t) / full.h, (full.l + full.w - c.l - c.w) / full.w, (full.t + full.h - c.t - c.h) / full.h, (c.l - full.l) / full.w].map((x) => Math.max(0, Math.round(x * 10000) / 100))
+    const v = ins.every((x) => x < 0.01) ? '' : `inset(${ins.map((x) => `${x}%`).join(' ')})`
+    for (const x of [el, drawnOf(el.getAttribute('data-id'))]) {
+      if (!x) continue
+      if (v) x.style.setProperty('object-view-box', v)
+      else x.style.removeProperty('object-view-box')
+    }
+  }
+  const beginCrop = (): void => {
+    const el = selEls()[0]
+    if (!el || el.tagName !== 'IMG' || selRef.current.length !== 1 || isLocked(el)) return
+    if (rotOfEl(el)) return toast('Turn it back to 0° to crop it', 'info')
+    const id = el.getAttribute('data-id') ?? ''
+    const d = drawnOf(id) as HTMLImageElement | null
+    const nw = d?.naturalWidth ?? 0
+    const nh = d?.naturalHeight ?? 0
+    if (!nw || !nh) return toast('The picture hasn’t loaded yet', 'info')
+    const B = rectIn(el)
+    const [t, r, b, l] = insetOf(el)
+    // what shows now (the box fits the kept part's shape inside it), and the whole picture round it
+    const k = (nw * (1 - l - r)) / (nh * (1 - t - b))
+    const vw = B.w / B.h > k ? B.h * k : B.w
+    const vh = B.w / B.h > k ? B.h : B.w / k
+    const V: Rect = { l: B.l + (B.w - vw) / 2, t: B.t + (B.h - vh) / 2, w: vw, h: vh }
+    const fw = V.w / (1 - l - r)
+    const fh = V.h / (1 - t - b)
+    const full: Rect = { l: V.l - l * fw, t: V.t - t * fh, w: fw, h: fh }
+    checkpoint()
+    busy.current = true
+    setCrop({ id, full, c: V })
+    applyCrop(el, full, V)
+  }
+  const endCrop = (): void => {
+    if (!cropRef.current) return
+    cropRef.current = null
+    setCrop(null)
+    changed()
+    settle()
+    refocus()
+  }
+  /** A crop handle drags the kept part's edge (within the picture); inside, the picture moves under it. */
+  const startCrop = (e: RPointerEvent, h: Handle | 'pan'): void => {
+    const cr = cropRef.current
+    const el = cr ? elOf(cr.id) : null
+    if (!cr || !el) return
+    const p0 = slidePoint(e.clientX, e.clientY)
+    const { full: f0, c: c0 } = cr
+    const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+    track(
+      (ev) => {
+        const q = slidePoint(ev.clientX, ev.clientY)
+        const dx = q.x - p0.x
+        const dy = q.y - p0.y
+        let full = f0
+        let c = c0
+        if (h === 'pan') full = { ...f0, l: clamp(f0.l + dx, c0.l + c0.w - f0.w, c0.l), t: clamp(f0.t + dy, c0.t + c0.h - f0.h, c0.t) }
+        else {
+          const n = resizeRect(c0, 0, h, [dx, dy], ev.shiftKey)
+          const l = Math.max(f0.l, n.l)
+          const t = Math.max(f0.t, n.t)
+          c = { l, t, w: Math.max(20, Math.min(f0.l + f0.w, n.l + n.w) - l), h: Math.max(20, Math.min(f0.t + f0.h, n.t + n.h) - t) }
+        }
+        cropRef.current = { id: cr.id, full, c }
+        setCrop(cropRef.current)
+        applyCrop(el, full, c)
+        setDrag({ guides: [], gaps: [], label: `${Math.round(c.w)} × ${Math.round(c.h)}` })
+      },
+      () => setDrag(null)
+    )
+  }
+
   const onPointerDown = (e: RPointerEvent): void => {
     if (e.button !== 0) return
     setWarnPop(null)
+    // a press outside the crop ends it; with a tool, it draws
+    if (cropRef.current) return endCrop()
+    if (tool) {
+      wrap.current?.focus()
+      return startDraw(e, tool)
+    }
     const el = hit(e.clientX, e.clientY)
     const id = el?.getAttribute('data-id') ?? null
     if (editing && id === editing) return // the caret moves inside the text
@@ -1254,18 +1687,23 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       setSel([])
       return
     }
+    if (el.tagName === 'IMG') {
+      setSel([id])
+      selRef.current = [id]
+      return beginCrop()
+    }
     if (!isText(el)) return
     if (isMdBox(el)) beginMd(id)
     else beginText(id)
   }
   /** P10.5.5 · a markdown box opens in the Notes editor, laid over it (`all`: its text selected, for a new box). */
-  const beginMd = (id: string, all = false): void => {
+  const beginMd = (id: string, all = false, caret?: number): void => {
     const el = elOf(id)
     if (!el || !isMdBox(el)) return
     if (editing) commitText()
     setSel([id])
     mdVal.current = mdOf(el)
-    setMdEdit({ id, md: mdVal.current, all })
+    setMdEdit({ id, md: mdVal.current, all, caret })
     setDeckMdEditing(true)
     busy.current = true
   }
@@ -1278,7 +1716,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     setDeckMdEditing(false)
     const el = elOf(me.id)
     const md = mdVal.current.replace(/\s+$/, '')
-    if (el && !md.trim()) {
+    // (a shape keeps its box when its text is emptied)
+    if (el && !md.trim() && !isShape(el)) {
       checkpoint()
       el.remove()
       setSel([])
@@ -1419,10 +1858,13 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'down10': return nudge(0, 10)
       case 'edit': {
         const el = selEls()[0]
+        if (tool) return insertDefault(tool)
+        if (cropRef.current) return endCrop()
         if (el && isGroup(el)) {
           setScope(el.getAttribute('data-id'))
           setSel([])
-        } else if (el && isMdBox(el)) beginMd(el.getAttribute('data-id') ?? '')
+        } else if (el?.tagName === 'IMG') beginCrop()
+        else if (el && isMdBox(el)) beginMd(el.getAttribute('data-id') ?? '')
         else if (el && isText(el)) beginText(el.getAttribute('data-id') ?? '')
         return
       }
@@ -1451,6 +1893,33 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
       case 'font': return setFont(next(FONTS, FONTS.findIndex((f) => cssNorm('font-family', f.v) === (textEls()[0]?.style.fontFamily ?? ''))).v)
       case 'colour': return setColour(next(COLOURS, COLOURS.findIndex((c) => cssNorm('color', c.v) === (textEls()[0]?.style.color ?? ''))).v)
       case 'toMd': return void toMd()
+      case 'rect': case 'round': case 'ellipse': case 'tri': case 'callout': case 'line': case 'arrow':
+        return setTool(tool === a ? null : a)
+      case 'table': return addTable()
+      case 'equation': return addEquation()
+      case 'fill': {
+        const el = shapeEls().find(isShape)
+        return setFill(next(FILLS, FILLS.findIndex((f) => f.v === cssVar(el, '--fill'))).v)
+      }
+      case 'stroke': return setStroke(next(STROKES, STROKES.findIndex((f) => f.v === cssVar(shapeEls()[0], '--stroke'))).v)
+      case 'width': return setWidth(next(WIDTHS, WIDTHS.indexOf(shapeEls()[0] ? swOf(shapeEls()[0]) : 4)))
+      case 'dash': return setDash(next(DASHES, DASHES.indexOf(shapeEls()[0] ? dashOf(shapeEls()[0]) : '')))
+      case 'heads': {
+        const el = shapeEls().find(isConn)
+        return setHeads(next(HEADS, HEADS.indexOf(el ? headsOf(el) : 'none')))
+      }
+      case 'route': {
+        const el = shapeEls().find(isConn)
+        return setRoute(el && routeOf(el) === 'elbow' ? 'straight' : 'elbow')
+      }
+      case 'crop': return cropRef.current ? endCrop() : beginCrop()
+      case 'corners': return setRadius(next(RADII, RADII.indexOf(imgEls()[0]?.style.borderRadius ?? '')))
+      case 'border': {
+        const b = borderOf(imgEls()[0])
+        return setBorder(next(BORDER_W, BORDER_W.indexOf(b.w)), b.c)
+      }
+      case 'shadow': return toggleShadow()
+      case 'replace': return void replaceImage()
       case 'versions':
         flush()
         return setVersions(true)
@@ -1466,6 +1935,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Escape') return
     if (editing) return void drawnOf(editing)?.blur()
+    if (tool) return setTool(null)
+    if (cropRef.current) return endCrop()
     if (warnPop) return setWarnPop(null)
     if (versions) { setVersions(false); return refocus() }
     if (selRef.current.length) return setSel([])
@@ -1481,7 +1952,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const img = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'))
     if (img) {
       e.preventDefault()
-      void img.arrayBuffer().then((b) => addImage({ bytes: new Uint8Array(b), ext: img.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png' }))
+      void img.arrayBuffer().then((b) => addImage({ bytes: new Uint8Array(b), ext: img.type.split('/')[1]?.replace('jpeg', 'jpg').replace('+xml', '') ?? 'png' }))
       return
     }
     const text = e.clipboardData.getData('text/plain')
@@ -1632,6 +2103,35 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
     const m = /^var\((--[\w-]+)\)$/.exec(v)
     return m ? cs.getPropertyValue(m[1]).trim() || v : v
   }
+  /** any colour as it shows on this deck (its theme's variables, color-mix…), for a swatch */
+  const resolveColour = (v: string): string => {
+    if (!v || v === 'none') return 'transparent'
+    const sl = mainRoot.current?.querySelector('section.slide')
+    if (!sl) return v
+    const i = document.createElement('i')
+    i.style.color = v
+    sl.appendChild(i)
+    const c = getComputedStyle(i).color
+    i.remove()
+    return c
+  }
+  // P10.5.7–9 · what the selection's shape / line / image tools show
+  const shp = els.filter((e) => isShape(e) || isConn(e))
+  const shp0 = shp.find(isShape)
+  const ln0 = shp.find(isConn)
+  const connSel = els.length === 1 && first && isConn(first) && !isLocked(first) ? first : null
+  const ends = connSel && !mdEdit ? (parsePts(connSel.getAttribute('data-p')) ?? []).map((p): Pt => {
+    const o = parentAt(connSel)
+    return [p[0] + o.l, p[1] + o.t]
+  }) : null
+  const cropView: CropView | null = crop ? { full: onSlide(crop.full), c: onSlide(crop.c), src: (drawnOf(crop.id) as HTMLImageElement | null)?.currentSrc ?? '' } : null
+  const swatches = (list: { label: string; v: string }[], cur: string, set: (v: string) => void, close: () => void): ReactNode => (
+    <div className="deck-swatches wide">
+      {list.map((c) => (
+        <button key={c.label} className={`deck-sw${c.v === 'none' ? ' none' : ''}${cur === c.v ? ' on' : ''}`} title={c.label} aria-label={c.label} style={c.v === 'none' ? undefined : { background: resolveColour(c.v) }} onClick={() => { close(); set(c.v); refocus() }} />
+      ))}
+    </div>
+  )
   const fitPct = tx ? Math.round((parseFloat(tx.querySelector<HTMLElement>(':scope > .mx-md')?.style.fontSize ?? '') || 100)) : 100
   const tb = (a: DeckAction, icon: IconName, title: string, disabled = false, on = false): ReactNode => (
     <button className={`btn sm ghost deck-ib${on ? ' on' : ''}`} disabled={disabled} onClick={() => { run(a); refocus() }} title={`${title}${hintOf(a) ? `  (${hintOf(a)})` : ''}`} aria-label={title}>
@@ -1655,8 +2155,25 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         {tb('undo', 'undo', 'Undo', !undo.current.length)}
         {tb('redo', 'redo', 'Redo', !redo.current.length)}
         <span className="deck-sep" />
-        {tb('text', 'textbox', 'Add a text box (or paste text)')}
-        {tb('image', 'image', 'Add an image (or drop / paste one)')}
+        <span className="deck-insert" data-spec-id="P10.5.7">
+          {tb('text', 'textbox', 'Add a text box (or paste text)')}
+          {tb('image', 'image', 'Add an image (or drop / paste one)')}
+          <Menu width={230} trigger={(o) => (
+            <button className={`btn sm ghost deck-ib${tool && !isLineTool(tool) ? ' on' : ''}`} onClick={o} title="Shapes: pick one, then drag on the slide (Enter: one in the middle)" aria-label="Shapes">
+              <Icon name={tool && tool !== 'arrow' ? SHAPE_MENU.find((m) => m[0] === tool)![1] : 'shapes'} size={16} />
+            </button>
+          )}>
+            {(close) => SHAPE_MENU.map(([t, icon, label]) => (
+              <div key={t} className={`menu-item${tool === t ? ' on' : ''}`} onClick={() => { close(); run(t as DeckAction); refocus() }}>
+                <Icon name={icon} size={15} /> {label}
+                {hintOf(t as DeckAction) && <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>{hintOf(t as DeckAction)}</span>}
+              </div>
+            ))}
+          </Menu>
+          {tb('arrow', 'sarrow', 'Arrow: drag on the slide; its ends stick to shapes', false, tool === 'arrow')}
+          {tb('table', 'table', 'Add a table')}
+          {tb('equation', 'sigma', 'Add an equation')}
+        </span>
         <span className="grow" />
         {!narrow && (
           <button className={`btn sm ghost deck-ib deck-tray-btn${trayOpen ? ' on' : ''}`} data-spec-id="P10.8" onClick={() => { run('tray'); refocus() }} title={`Tray: what you gathered for this deck with Add to deck… (right-click, or leader o a, anywhere)${hintOf('tray') ? `  (${hintOf('tray')})` : ''}`}>
@@ -1720,6 +2237,82 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             {tb('back', 'backward', 'Send to back')}
             {els.length > 1 ? tb('group', 'group', 'Group') : first && isGroup(first) ? tb('ungroup', 'ungroup', 'Ungroup') : null}
             {tb('lock', 'lock', 'Lock')}
+            {shp.length > 0 && (
+              <span className="row-flex" style={{ gap: 0 }} data-spec-id={ln0 && !shp0 ? 'P10.5.8' : 'P10.5.7'}>
+                <span className="deck-sep" />
+                {shp0 && (
+                  <Menu width={200} trigger={(o) => (
+                    <button className="btn sm ghost deck-ib" onClick={o} title={`Fill${hintOf('fill') ? `  (${hintOf('fill')} next)` : ''}`} aria-label="Fill" style={{ boxShadow: `inset 0 -3px 0 ${resolveColour(cssVar(shp0, '--fill'))}` }}>
+                      <Icon name="fill" size={16} />
+                    </button>
+                  )}>
+                    {(close) => swatches(FILLS, cssVar(shp0, '--fill'), setFill, close)}
+                  </Menu>
+                )}
+                <Menu width={200} trigger={(o) => (
+                  <button className="btn sm ghost deck-ib" onClick={o} title={`Outline: colour, width, dashes${hintOf('stroke') ? `  (${hintOf('stroke')} next colour)` : ''}`} aria-label="Outline" style={{ boxShadow: `inset 0 -3px 0 ${resolveColour(cssVar(shp[0], '--stroke'))}` }}>
+                    <Icon name="stroke" size={16} />
+                  </button>
+                )}>
+                  {(close) => (
+                    <div>
+                      {swatches(STROKES, cssVar(shp[0], '--stroke'), setStroke, close)}
+                      <div className="deck-menurow" title={`Width  (${hintOf('width') ?? ''} next)`}>
+                        {WIDTHS.map((w) => (
+                          <button key={w} className={`btn sm ghost deck-sp${swOf(shp[0]) === w ? ' on' : ''}`} onClick={() => setWidth(w)}>{w}</button>
+                        ))}
+                      </div>
+                      <div className="deck-menurow" title={`Dashes  (${hintOf('dash') ?? ''} next)`}>
+                        {DASHES.map((d) => (
+                          <button key={d || 'solid'} className={`btn sm ghost deck-line-opt${dashOf(shp[0]) === d ? ' on' : ''}`} onClick={() => setDash(d)} aria-label={d || 'solid'}>{lineSvg(d)}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Menu>
+                {ln0 && (
+                  <Menu width={190} trigger={(o) => <button className="btn sm ghost deck-ib" onClick={o} title={`Arrowheads${hintOf('heads') ? `  (${hintOf('heads')} next)` : ''}`} aria-label="Arrowheads"><Icon name="heads" size={16} /></button>}>
+                    {(close) => (
+                      <div className="deck-menurow" onClick={close}>
+                        {HEADS.map((h) => (
+                          <button key={h} className={`btn sm ghost deck-line-opt${headsOf(ln0) === h ? ' on' : ''}`} onClick={() => setHeads(h)} aria-label={h}>{lineSvg('', h)}</button>
+                        ))}
+                      </div>
+                    )}
+                  </Menu>
+                )}
+                {ln0 && tb('route', routeOf(ln0) === 'elbow' ? 'elbow' : 'sline', routeOf(ln0) === 'elbow' ? 'Elbow (click: straight)' : 'Straight (click: elbow)', false, routeOf(ln0) === 'elbow')}
+              </span>
+            )}
+            {isImg && first && (
+              <span className="row-flex" style={{ gap: 0 }} data-spec-id="P10.5.9">
+                <span className="deck-sep" />
+                {tb('crop', 'crop', crop ? 'Done cropping' : 'Crop (or double-click the picture)', false, !!crop)}
+                <Menu width={200} trigger={(o) => <button className={`btn sm ghost deck-ib${first.style.borderRadius ? ' on' : ''}`} onClick={o} title={`Round corners${hintOf('corners') ? `  (${hintOf('corners')} next)` : ''}`} aria-label="Round corners"><Icon name="corners" size={16} /></button>}>
+                  {(close) => (
+                    <div className="deck-menurow" onClick={close}>
+                      {RADII.map((r) => (
+                        <button key={r || '0'} className={`btn sm ghost deck-sp${(first.style.borderRadius || '') === r ? ' on' : ''}`} onClick={() => setRadius(r)}>{r ? r.replace('px', '') : '0'}</button>
+                      ))}
+                    </div>
+                  )}
+                </Menu>
+                <Menu width={200} trigger={(o) => <button className={`btn sm ghost deck-ib${borderOf(first).w ? ' on' : ''}`} onClick={o} title={`Border${hintOf('border') ? `  (${hintOf('border')} next)` : ''}`} aria-label="Border"><Icon name="border" size={16} /></button>}>
+                  {(close) => (
+                    <div>
+                      <div className="deck-menurow">
+                        {BORDER_W.map((w) => (
+                          <button key={w} className={`btn sm ghost deck-sp${borderOf(first).w === w ? ' on' : ''}`} onClick={() => setBorder(w, borderOf(first).c)}>{w}</button>
+                        ))}
+                      </div>
+                      {swatches(STROKES.filter((c) => c.v !== 'none'), borderOf(first).c, (c) => setBorder(borderOf(first).w || 4, c), close)}
+                    </div>
+                  )}
+                </Menu>
+                {tb('shadow', 'shadow', 'Shadow', false, !!first.style.boxShadow)}
+                {tb('replace', 'replace', 'Replace image… (keeps its place and size)')}
+              </span>
+            )}
             {tx && (
               <span className="row-flex deck-fmt" data-spec-id="P10.5.6">
                 <span className="deck-sep" />
@@ -1831,6 +2424,8 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
             menu={slideMenu}
             onAdd={() => { addSlide(); refocus() }}
             focusRef={(el) => (thumbsEl.current = el)}
+            // with the tray open the strip is 132 px (deck.css): the slides drawn to fit it
+            scale={trayOpen ? (132 - 18) / 1920 : 0.092}
           />
         )}
         {!narrow && trayOpen && loc && (
@@ -1851,7 +2446,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
         >
           <div
             ref={stage}
-            className="deck-stage"
+            className={`deck-stage${tool ? ' drawing' : ''}`}
             onPointerDown={onPointerDown}
             onPointerMove={onHoverMove}
             onPointerLeave={() => setHover(null)}
@@ -1882,6 +2477,12 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
               warns={editing ? [] : warns}
               onHandle={startResize}
               onRotate={startRotate}
+              ends={ends}
+              onEnd={startEnd}
+              anchors={drag?.anchors ?? []}
+              hot={drag?.hot ?? null}
+              crop={cropView}
+              onCrop={startCrop}
               onWarn={(e, id) => {
                 const w = warns.find((x) => x.id === id)
                 if (!w) return
@@ -1892,7 +2493,7 @@ export function DeckEditor({ name, onClose }: { name: string; onClose: () => voi
                 void api<string[]>('deck:findByName', file).then((found) => setWarnPop((p) => (p && p.id === id ? { ...p, found } : p)))
               }}
             />
-            {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
+            {mdEdit && mdLook && <TextEditor key={mdEdit.id} md={mdEdit.md} look={mdLook} selectAll={mdEdit.all} caret={mdEdit.caret} onChange={(v) => void (mdVal.current = v)} onDone={commitMd} />}
           </div>
           {warnPop && (
             <div className="deck-warnpop" style={{ left: Math.max(4, Math.min(warnPop.x, (rootEl.current?.getBoundingClientRect().right ?? innerWidth) - 272)), top: warnPop.y + 12 }} data-spec-id="P10.5.10" onPointerDown={(e) => e.stopPropagation()}>

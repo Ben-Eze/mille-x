@@ -9,6 +9,9 @@ export type DeckAction =
   | 'left' | 'right' | 'up' | 'down' | 'left10' | 'right10' | 'up10' | 'down10'
   | 'edit' | 'text' | 'image' | 'newSlide' | 'dupSlide' | 'nextSlide' | 'prevSlide' | 'present' | 'presentHere' | 'versions' | 'tray'
   | 'bigger' | 'smaller' | 'textLeft' | 'textCentre' | 'textRight' | 'textJustify' | 'anchor' | 'spacing' | 'fit' | 'font' | 'colour' | 'toMd'
+  | 'rect' | 'round' | 'ellipse' | 'tri' | 'callout' | 'line' | 'arrow' | 'table' | 'equation'
+  | 'fill' | 'stroke' | 'width' | 'dash' | 'heads' | 'route'
+  | 'crop' | 'corners' | 'border' | 'shadow' | 'replace'
 
 export const deckCtl: { active: ((a: DeckAction) => void) | null; root: HTMLElement | null } = { active: null, root: null }
 

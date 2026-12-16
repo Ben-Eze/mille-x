@@ -83,6 +83,14 @@ A few conventions keep it editable in mille-X (please keep them):
   changed, the box becomes a plain HTML box (your HTML is kept). For a new one, add
   \`<div class="box text" data-md data-fit data-id="…" style="…"><script type="text/x-mx-md">…</script></div>\`.
   \`<style id="mx-md">\` styles them; \`assets/katex/\` is KaTeX for the maths.
+- Shapes and lines: a shape is \`<div class="box shape text" data-shape="rect|round|ellipse|tri|callout" data-md …>\`,
+  its drawing an inline \`<svg class="mx-shape">\` behind its markdown text. Its look is in CSS variables on the box:
+  \`--fill\`, \`--stroke\`, \`--sw\` (outline width, px), and \`data-dash="dash|dot"\`. mille-X draws the svg again from
+  these and the box's size when it opens the deck, so change those, not the svg. A line or arrow is
+  \`<div class="box conn" data-p="x1,y1 x2,y2" data-heads="none|end|start|both" data-route="straight|elbow">\` (ends in
+  px, like left/top); \`data-from="<data-id>:<anchor>"\` / \`data-to\` stick an end to an object (anchors: n ne e se s sw w
+  nw) and it follows that object. \`<style id="mx-shape">\` styles them.
+- Cropped images: \`object-view-box: inset(top right bottom left)\` (percentages of the picture) in the img's style.
 - Theme variables are in \`<style id="theme">\` (\`:root\`).
 - \`<script id="mx-runtime">\` at the end is the presenter (keys, scaling, live images). Leave it last; you can add
   your own scripts before it.
@@ -455,16 +463,26 @@ export function selfContained(name: string): string {
     })
 }
 
+/** Decks made before a convention existed: DECK.md learns it (each missing part is added at the end). */
+export function ensureGuide(name: string): void {
+  const guide = join(deckDir(name), 'DECK.md')
+  let was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
+  if (!was) return writeAtomic(guide, DECK_MD)
+  const parts: [string, string][] = [['data-md', 'Markdown text boxes'], ['mx-shape', 'Shapes and lines'], ['object-view-box', 'Cropped images']]
+  let changed = false
+  for (const [marker, start] of parts) {
+    const part = DECK_MD.split('\n- ').find((p) => p.startsWith(start))
+    if (was.includes(marker) || !part) continue
+    was = `${was.trimEnd()}\n\n- ${part.trimEnd()}\n`
+    changed = true
+  }
+  if (changed) writeAtomic(guide, was)
+}
+
 /** P10.5.5 · KaTeX's stylesheet and fonts in the deck (assets/katex/), so its maths shows offline and anywhere the
  *  folder goes. Copied once; the deck links it as <link id="mx-katex">. */
 export function ensureKatex(name: string): void {
-  // decks made before markdown boxes: DECK.md learns about them (the part about them is added at the end)
-  const guide = join(deckDir(name), 'DECK.md')
-  const was = existsSync(guide) ? readFileSync(guide, 'utf8') : ''
-  if (!was.includes('data-md')) {
-    const part = DECK_MD.split('\n- ').find((p) => p.startsWith('Markdown text boxes'))
-    if (part) writeAtomic(guide, was ? `${was.trimEnd()}\n\n- ${part.trimEnd()}\n` : DECK_MD)
-  }
+  ensureGuide(name)
   const to = join(deckDir(name), 'assets', 'katex')
   if (existsSync(join(to, 'katex.min.css'))) return
   const from = dirname(require.resolve('katex/dist/katex.min.css'))
@@ -795,6 +813,7 @@ export function registerDecks(): void {
     return n
   })
   ipcMain.handle('deck:folder', (_e, name: string) => shell.openPath(deckDir(name)))
+  ipcMain.handle('deck:guide', (_e, name: string) => ensureGuide(name))
   ipcMain.handle('deck:pickImage', async () => {
     const r = await dialog.showOpenDialog({ title: 'Add an image', defaultPath: D.roots().code, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] }], properties: ['openFile'] })
     return r.canceled ? null : r.filePaths[0] ?? null

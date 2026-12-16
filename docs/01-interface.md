@@ -1020,6 +1020,21 @@ P10
    │                    justify (Ctrl+Alt+L / T / Shift+R / J), top / middle / bottom of the box (Alt+Shift+A),
    │                    line spacing 1 – 2 (Alt+Shift+L) · shrink to fit (Alt+Shift+S; on for new boxes, shows the
    │                    % when it shrinks). Highlight: later
+   ├─ P10.5.7  Shapes   insert bar (row 1): Text · Image · Shapes ▾ · Arrow · Table (Ctrl+Alt+Shift+T) · Equation
+   │                    (Ctrl+Shift+E: a centred $$ $$ box). Pick a shape (R rectangle · Shift+R rounded · O ellipse
+   │                    · Shift+T triangle · Shift+C callout), then drag on the slide (Shift: square; a click: the
+   │                    usual size; Enter: one in the middle; Esc puts the tool down). Shapes are markdown boxes
+   │                    with their drawing behind: double-click types centred text in them. Row 2 with a shape:
+   │                    fill (Alt+Shift+B next) · outline: colour, width, solid / dashed / dotted (Alt+Shift+O / W / D)
+   ├─ P10.5.8  Lines    L line · Shift+L arrow: drag from end to end (Shift: 45° steps). An end dropped on a shape
+   │                    sticks to its nearest anchor (8: corners and edge middles, shown while dragging; Ctrl: don't
+   │                    stick) and follows it when it moves; a selected line shows its two ends to drag. Row 2:
+   │                    outline · arrowheads none / end / start / both (Alt+Shift+E) · straight / elbow
+   │                    (Alt+Shift+R). Moving a line alone, or deleting its shape, leaves that end loose where it is
+   ├─ P10.5.9  Images   double-click (or Enter, Alt+Shift+X) crops: the whole picture faded round the crop, 8 handles,
+   │                    drag inside to move the picture under it, Enter / Esc / a click outside ends. Row 2: crop ·
+   │                    corners 0 – 50% (Alt+Shift+U) · border width and colour (Alt+Shift+J) · shadow
+   │                    (Alt+Shift+K) · replace… (Ctrl+Alt+Shift+I, keeps place and size) · Live / Frozen
    ├─ P10.5.10 Live     an image from the code or research folder follows its file; a copy of the last good version
    │                    is kept (assets\live\); file deleted → that copy shows, ⚠ on the image and its thumbnail;
    │                    the ⚠ opens: files of the same name found nearby · Relink… · Freeze as is · Remove

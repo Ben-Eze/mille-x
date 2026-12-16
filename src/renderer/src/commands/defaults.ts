@@ -617,7 +617,28 @@ export function registerDefaults(): void {
     deckCmd('fit', 'text: shrink to fit on / off', ['Alt+Shift+S'], 'P10.5.6'),
     deckCmd('font', 'text: next font (theme · serif · mono)', ['Alt+Shift+F'], 'P10.5.6'),
     deckCmd('colour', 'text: next colour (theme · muted · accent…)', ['Alt+Shift+C'], 'P10.5.6'),
-    deckCmd('toMd', 'text: make an older box markdown (edited like a note)', ['Alt+Shift+M'], 'P10.5.5')
+    deckCmd('toMd', 'text: make an older box markdown (edited like a note)', ['Alt+Shift+M'], 'P10.5.5'),
+    // P10.5.7–9 · shapes, lines and arrows (drag on the slide to draw; Enter: put one in the middle), images
+    deckCmd('rect', 'draw a rectangle', ['R'], 'P10.5.7'),
+    deckCmd('round', 'draw a rounded rectangle', ['Shift+R'], 'P10.5.7'),
+    deckCmd('ellipse', 'draw an ellipse', ['O'], 'P10.5.7'),
+    deckCmd('tri', 'draw a triangle', ['Shift+T'], 'P10.5.7'),
+    deckCmd('callout', 'draw a callout', ['Shift+C'], 'P10.5.7'),
+    deckCmd('line', 'draw a line (its ends stick to shapes)', ['L'], 'P10.5.8'),
+    deckCmd('arrow', 'draw an arrow (its ends stick to shapes)', ['Shift+L'], 'P10.5.8'),
+    deckCmd('table', 'add a table', ['Ctrl+Alt+Shift+T'], 'P10.5.5'),
+    deckCmd('equation', 'add an equation', ['Ctrl+Shift+E'], 'P10.5.5'),
+    deckCmd('fill', 'shape: next fill', ['Alt+Shift+B'], 'P10.5.7'),
+    deckCmd('stroke', 'shape / line: next outline colour', ['Alt+Shift+O'], 'P10.5.7'),
+    deckCmd('width', 'shape / line: next outline width', ['Alt+Shift+W'], 'P10.5.7'),
+    deckCmd('dash', 'shape / line: solid · dashed · dotted', ['Alt+Shift+D'], 'P10.5.7'),
+    deckCmd('heads', 'line: arrowheads (none · end · start · both)', ['Alt+Shift+E'], 'P10.5.8'),
+    deckCmd('route', 'line: straight / elbow', ['Alt+Shift+R'], 'P10.5.8'),
+    deckCmd('crop', 'image: crop (Enter or Esc when done)', ['Alt+Shift+X'], 'P10.5.9'),
+    deckCmd('corners', 'image: next corner rounding', ['Alt+Shift+U'], 'P10.5.9'),
+    deckCmd('border', 'image: next border', ['Alt+Shift+J'], 'P10.5.9'),
+    deckCmd('shadow', 'image: shadow on / off', ['Alt+Shift+K'], 'P10.5.9'),
+    deckCmd('replace', 'image: replace… (keeps its place and size)', ['Ctrl+Alt+Shift+I'], 'P10.5.9')
   )
 
   // ---------------------------------------------------------------- pane keys (when not typing)

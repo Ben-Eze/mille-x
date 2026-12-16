@@ -191,6 +191,14 @@ spacing share a paragraph menu, so the row fits a 700 px editor. Citations rende
 source hash and the rendering hash are kept in `data-md` to tell which one was changed outside. Highlight is left for
 later.
 
+*As built (phase 4):* shapes are drawn with a tool, as in Figma: pick it (R, O, L, Shift+L… or Shapes ▾ / Arrow in
+the insert bar), drag on the slide; a click gives the usual size, Enter puts one in the middle. Shapes are markdown
+boxes (text in them is P10.5.5), the svg redrawn at the box's size from `--fill` / `--stroke` / `--sw` / `data-dash`.
+Lines and arrows are the connectors (one kind of object): ends in `data-p`, stuck ends in `data-from` / `data-to`; a
+line not stuck anywhere is just a free line. Crop uses `object-view-box` (exports to PDF correctly; only Chromium
+browsers show it cropped outside mille-X). Image corners / border / shadow and shape fill / outline are menus in row
+2. The thumbnail strip now scales its slides to fit when the tray narrows it (a phase 2 bug).
+
 ### P10.5.10 · Live images (the main live link)
 
 Today: `data-live="code:…"` / `"research:…"`, served from `/@live/…`, ❄ Freeze copies it into `assets\`

@@ -13,9 +13,11 @@ export interface Thumb {
 }
 
 export const Thumbs = memo(function Thumbs({
-  thumbs, cur, css, onGo, onMove, menu, onAdd, focusRef
+  thumbs, cur, css, onGo, onMove, menu, onAdd, focusRef, scale = 0.092
 }: {
   thumbs: Thumb[]
+  /** the slides' scale (smaller when the tray shares the column's room) */
+  scale?: number
   cur: number
   css: string
   onGo: (i: number) => void
@@ -49,7 +51,7 @@ export const Thumbs = memo(function Thumbs({
               <Icon name="warn" size={12} />
             </span>
           )}
-          <SlideView html={t.html} css={css} scale={0.092} />
+          <SlideView html={t.html} css={css} scale={scale} />
         </div>
       ))}
       <button className="btn sm ghost deck-add-slide" onClick={onAdd} title="New slide (Ctrl+M)">
