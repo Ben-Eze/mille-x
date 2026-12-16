@@ -612,6 +612,7 @@ export function registerDefaults(): void {
     { ...deckCmd('histAnimate', 'history: animate the changes', ['A'], 'P10.5.14'), when: deckHistOk },
     { ...deckCmd('histText', 'history: word diff in text on / off', ['T'], 'P10.5.14'), when: deckHistOk },
     { ...deckCmd('histOnly', 'history: only changed slides', ['C'], 'P10.5.14'), when: deckHistOk },
+    { ...deckCmd('histAuto', 'history: show / hide the autosaves', ['S'], 'P10.5.14'), when: deckHistOk },
     { ...deckCmd('histRevert', 'history: revert (the object picked, else the slide)', ['R'], 'P10.5.14'), when: deckHistOk },
     { ...deckCmd('histRestore', 'history: restore the old version (A)', ['Ctrl+Alt+Shift+Z'], 'P10.5.14'), when: deckHistOk },
     // P10.5.6 · the text's format (Figma's keys where it has them)

@@ -17,7 +17,7 @@
 .dh-commit { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
 .dh-commit .fld { flex: 1; min-width: 0; padding: 4px 8px; font-size: 12px; }
 .dh-commit .btn { display: inline-flex; align-items: center; gap: 4px; }
-.dh-cols { display: flex; gap: 0; padding: 6px 10px 2px; font-size: 10px; color: var(--faint); letter-spacing: 0.06em; }
+.dh-cols { display: flex; align-items: center; gap: 0; padding: 6px 10px 2px; font-size: 10px; color: var(--faint); letter-spacing: 0.06em; }
 .dh-cols span:not(.grow) { width: 22px; text-align: center; }
 .dh-list { flex: 1; overflow-y: auto; padding: 0 4px 8px; }
 .dh-ver { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; position: relative; }
@@ -107,3 +107,10 @@
 .dh-change:hover, .dh-change.on { background: var(--bg-hover); }
 .dh-change-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
 .dh-change-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* autosaves (shown on asking): grey, below the commits in weight */
+.dh-ver.k-auto, .dh-ver.k-restore { opacity: 0.62; }
+.dh-ver.k-auto.a, .dh-ver.k-auto.b, .dh-ver.k-restore.a, .dh-ver.k-restore.b { opacity: 1; }
+.dh-ver.k-auto .dh-ver-msg, .dh-ver.k-restore .dh-ver-msg { color: var(--faint); font-weight: 400; }
+.dh-autos { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; padding: 1px 6px; color: var(--faint); }
+.dh-autos.on { background: var(--bg-sel); color: var(--text); }

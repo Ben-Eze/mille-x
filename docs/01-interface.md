@@ -1049,12 +1049,15 @@ P10
    │                    Reader at the page, the note, the ticket, the file in Code, a web page in Browser; a file
    │                    from outside the folders shows in Explorer
    └─ P10.5.14 History  🕑 / Ctrl+Alt+H: compare two versions of the deck, as git / VS Code / Office compare do
-                        ├─ versions list (left): Now, then each version with what it is: Autosave (one per editing
-                        │  burst, last 100), a commit with its message (Ctrl+Shift+S: message, Enter; kept for ever),
-                        │  Changed outside (theirs, when it met edits not saved yet), Before restore. Radio columns
-                        │  A (old) and B (new); B is Now unless picked; A starts at the newest version that differs
+                        ├─ versions list (left): Now, then the commits with their messages (Ctrl+Shift+S: message,
+                        │  Enter; kept for ever) and Changed outside (theirs, when it met edits not saved yet).
+                        │  Autosaves (when the deck is closed, and once a day while it's edited, each only if it
+                        │  changed; last 100) and Before restore are hidden: 🕑 n (or S) shows them, in grey. Radio
+                        │  columns A (old) and B (new); B is Now unless picked; A starts at the newest commit that
+                        │  differs (else the newest version that does)
                         ├─ status colours: deleted red · added green · modified yellow · moved blue (with 3 → 5 or an
-                        │  arrow) · updated purple (a live image refreshed from its file) · same grey
+                        │  arrow) · updated purple (a live image whose picture changed: compared by its pixels, so a
+                        │  re-run that writes the same figure isn't a change) · same grey
                         ├─ Deck view (V): one row per slide, A | status | B, outlined in its colour; counts as chips;
                         │  only changed slides (C); a row opens it in Slide view
                         ├─ Slide view (V): A and B large (side by side, or A above B when narrow); each object

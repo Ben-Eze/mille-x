@@ -10,7 +10,7 @@ import { copyFileSync, cpSync, createWriteStream, existsSync, type Dirent, mkdir
 import { copyFile, readdir, readFile, rename, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
-import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, app, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
 import * as D from './data'
 import { broadcast } from './ipc-data'
 import { readZip } from './zip'
@@ -132,10 +132,25 @@ export function writeAtomic(p: string, s: string): void {
   renameSync(p + '.tmp', p)
 }
 
+/** P10.5.14 · what a picture looks like, as a short hash: its decoded pixels (and size), so a figure written again the
+ *  same (a re-run, a sync touching the file) hashes the same; an SVG by its text without its metadata (dates). */
+export function pictureHash(f: string): string {
+  const buf = readFileSync(f)
+  const h = createHash('sha1')
+  const img = /\.svg$/i.test(f) ? null : nativeImage.createFromBuffer(buf)
+  if (img && !img.isEmpty()) {
+    const s = img.getSize()
+    h.update(`${s.width}x${s.height}:`)
+    h.update(img.toBitmap())
+  } else h.update(buf.toString('utf8').replace(/<metadata[\s\S]*?<\/metadata>/gi, '').replace(/<!--[\s\S]*?-->/g, ''))
+  return h.digest('hex').slice(0, 16)
+}
+
 // ------------------------------------------------------------------------------------------------ versions (P10.5.14, P10.6.10)
 
-const lastSnap = new Map<string, number>()
 export const histDir = (name: string): string => join(deckDir(name), '.history')
+/** the deck open in the editor (an autosave when mille-X quits) */
+let openDeck: string | null = null
 
 /** What a version is: an autosave (the state before a burst of editing), a commit (saved on purpose, with a message),
  *  the version changed outside that met unsaved edits, or the state before a Restore. Kept in .history\log.json
@@ -175,13 +190,36 @@ function keepVersion(name: string, kind: VersionKind, message?: string): number 
   for (const f of autos.slice(0, Math.max(0, autos.length - 100))) rmSync(join(dir, f), { force: true })
   return ts
 }
-/** Before overwriting, keep the previous index.html as a version (at most one per 90 s of editing). */
-export function snapshot(name: string, force = false, kind: VersionKind = 'auto'): void {
-  if (!existsSync(indexOf(name))) return
-  const now = Date.now()
-  if (!force && now - (lastSnap.get(name) ?? 0) < 90_000) return
-  lastSnap.set(name, now)
-  keepVersion(name, kind)
+/** The newest version kept (any kind), if any. */
+function newest(name: string): { ts: number; file: string } | null {
+  const dir = histDir(name)
+  if (!existsSync(dir)) return null
+  const ts = readdirSync(dir).filter((f) => /^\d+\.html$/.test(f)).map((f) => +f.slice(0, -5)).sort((a, b) => b - a)[0]
+  return ts ? { ts, file: join(dir, `${ts}.html`) } : null
+}
+/** The deck differs from its newest version (or has none). */
+function changedSince(name: string): boolean {
+  const n = newest(name)
+  if (!existsSync(indexOf(name))) return false
+  return !n || readFileSync(n.file, 'utf8') !== readFileSync(indexOf(name), 'utf8')
+}
+const dayOf = (ts: number): string => new Date(ts).toDateString()
+/** P10.5.14 · autosaves are few: when the deck is closed, and once a day while it's edited, each only if it changed
+ *  since the last version kept. Commits (with a message) are the versions that matter. */
+export function autosave(name: string, why: 'close' | 'day'): void {
+  try {
+    if (why === 'day') {
+      const n = newest(name)
+      if (n && dayOf(n.ts) === dayOf(Date.now())) return
+    }
+    if (changedSince(name)) keepVersion(name, 'auto')
+  } catch (e) {
+    log('warn', 'P10.5.14', `autosave of ${name}: ${(e as Error).message}`)
+  }
+}
+/** Before a restore overwrites the deck: what it replaces is kept. */
+export function snapshot(name: string, kind: VersionKind = 'restore'): void {
+  if (existsSync(indexOf(name)) && changedSince(name)) keepVersion(name, kind)
 }
 /** The versions, newest first. */
 export function versions(name: string): VersionInfo[] {
@@ -788,10 +826,11 @@ export function registerDecks(): void {
     return { html, base: deckUrl(name), origin, dir: deckDir(name) }
   })
   ipcMain.handle('deck:write', (_e, name: string, html: string, o?: { snapshot?: boolean }) => {
-    // P10.5.14: the version before this burst of editing is kept (one per 90 s; forced before a restore)
-    snapshot(name, !!o?.snapshot, o?.snapshot ? 'restore' : 'auto')
+    // P10.5.14: before a restore, what it replaces is kept; otherwise a version a day at most (and one on close)
+    if (o?.snapshot) snapshot(name)
     lastWritten.set(name, html)
     writeAtomic(indexOf(name), html)
+    if (!o?.snapshot) autosave(name, 'day')
   })
   // P10.5.14: a change made outside while edits here weren't saved yet: theirs is kept as a version, ours is written
   ipcMain.handle('deck:keepOutside', (_e, name: string) => {
@@ -801,6 +840,10 @@ export function registerDecks(): void {
   ipcMain.handle('deck:ensureKatex', (_e, name: string) => ensureKatex(name))
   ipcMain.handle('deck:liveStat', (_e, refs: string[]) => liveStat(refs))
   ipcMain.handle('deck:liveWatch', (_e, name: string | null, refs: string[]) => watchLive(name, refs))
+  ipcMain.handle('deck:pictureHash', (_e, ref: string) => {
+    const f = liveFile(ref)
+    return f && existsSync(f) ? pictureHash(f) : null
+  })
   ipcMain.handle('deck:keepGood', async (_e, name: string, ref: string, mtime: number) => {
     const f = liveFile(ref)
     if (!f) return null
@@ -812,7 +855,7 @@ export function registerDecks(): void {
       mkdirSync(dirname(to), { recursive: true })
       await copyFile(f, to + '.tmp')
       await rename(to + '.tmp', to)
-      return { good: rel, mtime: st.mtimeMs }
+      return { good: rel, mtime: st.mtimeMs, hash: pictureHash(to) }
     } catch {
       return null
     }
@@ -919,7 +962,16 @@ export function registerDecks(): void {
     return r.canceled ? null : r.filePaths[0] ?? null
   })
   // Watch the open deck: a change that isn't mille-X's own save (Claude Code, VS Code…) reloads the editor.
+  // P10.5.14: the editor closed (after its last write): an autosave if it changed; and when mille-X quits with it open
+  ipcMain.handle('deck:closed', (_e, name: string) => {
+    if (openDeck === name) openDeck = null
+    autosave(name, 'close')
+  })
+  app.on('will-quit', () => {
+    if (openDeck) autosave(openDeck, 'close')
+  })
   ipcMain.handle('deck:watch', (_e, name: string | null) => {
+    if (name) openDeck = name
     watcher?.w.close()
     watcher = null
     if (!name || !existsSync(deckDir(name))) return
