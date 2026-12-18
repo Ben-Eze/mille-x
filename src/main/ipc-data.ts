@@ -270,6 +270,11 @@ export const dataHandlers: Record<string, Handler> = {
     if (names.length) broadcast()
     return names
   },
+  'notes:rename': (name: string, title: string) => {
+    const n = D.renameNote(D.currentProject().slug, name, title)
+    broadcast()
+    return n
+  },
   'notes:renameFile': (name: string, typed: string) => {
     const n = D.renameNoteFile(D.currentProject().slug, name, typed)
     broadcast()

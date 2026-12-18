@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep 
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_RESEARCH, type ActivitySpan, type Annotations, type Clip, type Item, type MapState, type NoteMeta, type OutputMeta, type Project, type ProjectData, type ResearchSettings, type Theme, type TrailEvent, type TrashedNote, type TrashedOutput } from '@shared/types'
 import { parseTicket, type Ticket } from '@shared/tickets'
-import { fileTitle, isLink, kindOf, LINK, renamed, splitName, subNotesOf } from '@shared/noteFiles'
+import { fileTitle, isLink, kindOf, LINK, relinkNote, renamed, retitle, splitName, subNotesOf } from '@shared/noteFiles'
 import { isAbs, storedToAbs, toPortable } from '@shared/paths'
 import { cleanMacros, mergeMacros, type Macros } from '@shared/macros'
 import { isFollow } from '@shared/journeys'
@@ -481,6 +481,27 @@ export function renameNoteFile(slug: string, name: string, typed: string): strin
   const f = parentOf(name)
   if (o[f]) saveNoteOrder(slug, { ...o, [f]: o[f].map((e) => (e === basename(name) ? basename(to) : e)) })
   return to
+}
+
+/** P5.1 · Renames a note: its first line becomes `title`; [[links]] to it in this project's other notes follow. Returns
+ *  how many other notes were changed. The file keeps its name (so its sub-notes folder and outside links stay put). */
+export function renameNote(slug: string, name: string, title: string): number {
+  name = safeRel(name)
+  const text = readNote(slug, name)
+  const old = noteTitle(text, name)
+  const next = retitle(text, title)
+  const now = noteTitle(next, name)
+  if (now === old) return 0
+  writeNote(slug, name, next)
+  let n = 0
+  for (const m of listNotes(slug)) {
+    if (m.kind !== 'note' || m.name === name || isLink(m.name)) continue
+    const t = relinkNote(readNote(slug, m.name), old, now)
+    if (t === null) continue
+    writeNote(slug, m.name, t)
+    n++
+  }
+  return n
 }
 
 /** Creates a note (in `folder` of notes\, or at the top); returns its name. */

@@ -24,6 +24,7 @@ import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
 import { noteMarkdown } from './NotePrint'
+import { HIDE_BELOW, listWidth, useListEdge } from './ListEdge'
 
 interface NoteFull {
   name: string
@@ -153,6 +154,12 @@ export function Notes(): ReactNode {
   const cited = kind !== 'note' ? [] : [...new Set([...text.matchAll(/@([a-z][\w-]*\d{2,4}[\w-]*)/gi)].map((m) => m[1]))].map((k) => data?.allItems.find((i) => i.key === k)).filter(Boolean) as Item[]
   const roomForList = ctx.width > 620 && !ctx.inCutout
   const showList = roomForList && (st.list || trashView)
+  const paneBody = useRef<HTMLDivElement>(null)
+  const listW = listWidth(st.listW, ctx.width)
+  const { dragW, edge, corner } = useListEdge({ shown: showList, width: listW, room: ctx.width, body: paneBody, set: (p) => set(p) })
+  // while the edge is dragged the list follows it (shown even from hidden; hides on letting go if too thin)
+  const listShown = showList || (roomForList && dragW !== null && dragW > 0)
+  const listAt = dragW ?? listW
   const showSide = ctx.width > 980 && !ctx.reserve
 
   // Images: paths are relative to the note (pasted ones go to notes\images\), or to the research root for photos
@@ -208,8 +215,38 @@ export function Notes(): ReactNode {
     toast(`Duplicated “${n.title}”`, 'ok')
   }
   const beside = (n: { name: string }): void => void useStore.getState().newCopy('notes', 'beside', { note: n.name, preview: st.preview })
-  const noteMenu = (n: { name: string; title: string }) =>
+  // P5.2 · a double-click in the preview edits there: on a block, at that block (the word double-clicked selected);
+  // anywhere below the text, or beside it, at the block nearest above (below the end: the end of the note)
+  const previewing = !!st.preview && !trashView && !!name && kind === 'note'
+  const editFromPreview = (e: React.MouseEvent): void => {
+    const t = e.target as HTMLElement
+    if (t.closest('a, .md-cite, .md-wikilink, .md-task, button, input')) return
+    let line = Number(t.closest<HTMLElement>('[data-line]')?.dataset.line ?? -1)
+    let word = (window.getSelection()?.toString() ?? '').trim()
+    if (line < 0) {
+      const blocks = [...(bodyRef.current?.querySelectorAll<HTMLElement>('.md > [data-line]') ?? [])]
+      const above = blocks.filter((b) => b.getBoundingClientRect().top <= e.clientY)
+      const last = blocks[blocks.length - 1]
+      line = last && e.clientY > last.getBoundingClientRect().bottom ? text.split('\n').length - 1 : Number(above[above.length - 1]?.dataset.line ?? 0)
+      word = ''
+    }
+    editAt.current = { line, word: /\n/.test(word) ? '' : word }
+    set({ preview: false })
+  }
+  // P5.1 · rename a note (right-click › Rename): its first line, and [[links]] to it in the other notes
+  const renameNote = async (n: { name: string; title: string }, typed: string): Promise<void> => {
+    const t = typed.replace(/\s+/g, ' ').trim()
+    if (!t || t === n.title) return
+    const open = n.name === name
+    if (open) await flush()
+    const k = await api<number>('notes:rename', n.name, t).catch((e) => (toast(`Couldn't rename: ${(e as Error).message}`, 'warn'), -1))
+    if (k < 0) return
+    if (open) setText(await api<string>('notes:read', n.name))
+    toast(`Renamed to “${t}”${k ? ` · links in ${k} other note${k > 1 ? 's' : ''} updated` : ''}`, 'ok')
+  }
+  const noteMenu = (n: { name: string; title: string }, rename?: () => void) =>
     onCtx(() => [
+      ...(rename ? [{ icon: 'pencil' as const, label: 'Rename', run: rename }] : []),
       { icon: 'copy', label: 'Copy', run: () => copyNote(n) },
       { icon: 'newnote', label: 'Duplicate', run: () => void duplicate(n) },
       // P5.1: a page's sub-notes are in the folder of its name ("plan.md" → "plan/"); create() opens the new one
@@ -256,7 +293,6 @@ export function Notes(): ReactNode {
         ]}
         actions={
           <>
-            {roomForList && !showList && <button className="btn" data-spec-id="P5.1" title={tooltip('notes.list')} onClick={() => set({ list: true })}>☰</button>}
             {name && !trashView && kind === 'note' && !st.preview && !ctx.tiny && <FormatBar compact={ctx.width < 760} />}
             {name && !trashView && meta?.link && <LinkMenu meta={meta} onCopied={(n) => set({ note: n })} />}
             {name && !trashView && (kind === 'note' || kind === 'csv') && <button className={`btn${st.preview ? '' : ' on'}`} onClick={() => set({ preview: !st.preview })} title={st.preview ? 'Edit' : 'Preview'}><IconText icon={st.preview ? 'pencil' : 'eye'} label={st.preview ? 'Edit' : 'Preview'} /></button>}
@@ -274,12 +310,14 @@ export function Notes(): ReactNode {
           </>
         }
       />
-      <div className="pane-body" style={{ flexDirection: 'row' }}>
-        {showList && (
-          <div data-spec-id="P5.1" style={{ width: 210, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
+      <div ref={paneBody} className="pane-body" style={{ flexDirection: 'row' }}>
+        {roomForList && corner}
+        {roomForList && edge}
+        {listShown && (
+          <div data-spec-id="P5.1" className={`notes-list${dragW !== null && dragW < HIDE_BELOW ? ' hiding' : ''}`} style={{ width: listAt, borderRight: '1px solid var(--line)', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, flexShrink: 0, overflow: 'auto' }}>
             {trashView ? (
               <>
-                <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginBottom: 4 }} onClick={() => { setTrashView(false); setTrashSel(null) }}>← Notes</button>
+                <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginBottom: 4, marginLeft: 28 }} onClick={() => { setTrashView(false); setTrashSel(null) }}>← Notes</button>
                 <strong style={{ fontSize: 13, padding: '0 4px' }}>Recently deleted</strong>
                 <span className="muted" style={{ fontSize: 11, padding: '0 4px 6px', lineHeight: 1.4 }}>Deleted notes are kept for 30 days, then removed for good.</span>
                 {trash.length === 0 && <span className="muted" style={{ fontSize: 12, padding: '6px 4px' }}>Nothing here.</span>}
@@ -308,13 +346,20 @@ export function Notes(): ReactNode {
               noteMenu={noteMenu}
               openTrash={() => setTrashView(true)}
               flush={flush}
+              rename={(n, t) => void renameNote(n, t)}
             />
               </>
             )}
           </div>
         )}
-        <div ref={bodyRef} className="grow scroll" data-spec-id="P5.2" style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}>
-          {ctx.reserve && ctx.reserve.corner !== 'strip' && st.preview && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (showList ? 220 : 20)), height: ctx.reserve.h - 70 }} />}
+        <div
+          ref={bodyRef}
+          className="grow scroll"
+          data-spec-id="P5.2"
+          style={{ padding: ctx.inCutout ? '12px 14px' : '22px 32px', position: 'relative' }}
+          onDoubleClick={previewing ? editFromPreview : undefined}
+        >
+          {ctx.reserve && ctx.reserve.corner !== 'strip' && st.preview && <div className="reserve-float" style={{ width: Math.max(0, ctx.reserve.w - (listShown ? listAt + 10 : 20)), height: ctx.reserve.h - 70 }} />}
           {trashView ? (
             sel ? (
               <div className="col-flex" style={{ gap: 14 }}>
@@ -339,17 +384,7 @@ export function Notes(): ReactNode {
           ) : kind !== 'note' && meta ? (
             loadedFor === name || kind === 'image' ? <FileView key={name} meta={meta} text={text} url={noteImageUrl(name)} preview={!!st.preview} onChange={write} /> : null
           ) : st.preview ? (
-            <div
-              title="Double-click to edit"
-              onDoubleClick={(e) => {
-                const t = e.target as HTMLElement
-                if (t.closest('a, .md-cite, .md-wikilink, .md-task')) return
-                const line = Number(t.closest<HTMLElement>('[data-line]')?.dataset.line ?? 0)
-                const word = (window.getSelection()?.toString() ?? '').trim()
-                editAt.current = { line, word: /\n/.test(word) ? '' : word }
-                set({ preview: false })
-              }}
-            >
+            <div title="Double-click to edit">
             <Markdown
               src={text}
               h={{

@@ -122,3 +122,34 @@ export function pageOf(name: string, has: (n: string) => boolean): string | null
   const page = `${name.slice(0, i)}.md`
   return has(page) ? page : null
 }
+
+// P5.1 · Renaming a note: its title is its first line, so that line changes (a heading stays a heading of the same
+// level); [[links]] to it in other notes follow, so they keep working.
+
+/** The note's text with `title` as its first line. */
+export function retitle(text: string, title: string): string {
+  const t = title.replace(/\s+/g, ' ').trim()
+  if (!t) return text
+  const lines = text.split('\n')
+  const i = lines.findIndex((l) => l.trim())
+  if (i < 0) return `# ${t}\n`
+  const h = /^(\s*#{1,6}\s+)/.exec(lines[i])
+  lines[i] = h ? `${h[1]}${t}` : t
+  return lines.join('\n')
+}
+
+/** The text with [[from]] (and [[from|shown as]]) pointing at `to`; null when nothing links to it. Not in code. */
+export function relinkNote(text: string, from: string, to: string): string | null {
+  const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`\\[\\[\\s*${esc}\\s*(\\|[^\\]]*)?\\]\\]`, 'gi')
+  let fence = false
+  let changed = false
+  const out = text.split('\n').map((l) => {
+    if (/^\s*```/.test(l)) fence = !fence
+    if (fence || !re.test(l)) return l
+    re.lastIndex = 0
+    changed = true
+    return l.replace(re, (_m, alias?: string) => `[[${to}${alias ?? ''}]]`)
+  })
+  return changed ? out.join('\n') : null
+}

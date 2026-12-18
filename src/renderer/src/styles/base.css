@@ -875,3 +875,12 @@ body.tb-col-resize { user-select: none; }
 .code-img { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 16px; background: repeating-conic-gradient(rgb(128 128 128 / 0.08) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
 .code-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .code-img.mini { padding: 6px; min-height: 80px; }
+
+/* P5.1 · the notes list's corner button (always in the same place, faint until pointed at) and its drag edge */
+.notes-corner { position: absolute; top: 9px; left: 8px; z-index: 6; width: 26px; justify-content: center; opacity: 0.3; transition: opacity 0.15s; }
+.notes-corner:hover, .notes-corner:focus-visible { opacity: 1; }
+.notes-edge { position: absolute; top: 0; bottom: 0; width: 7px; z-index: 5; cursor: col-resize; touch-action: none; }
+.notes-edge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background 0.15s; }
+.notes-edge:hover::after, .notes-edge.dragging::after { background: var(--accent, #7fb8ff); }
+.notes-edge.closed { width: 8px; left: 0 !important; }
+.notes-list.hiding { opacity: 0.45; }
