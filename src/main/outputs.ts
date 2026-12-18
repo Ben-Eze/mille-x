@@ -1,6 +1,6 @@
 // P10 · Outputs: web pages from notes, slide decks from threads, PDFs (printToPDF). Files go in projects\<slug>\outputs\.
 // Maths is rendered as MathML (KaTeX), which Chromium displays natively, so outputs work offline with no CSS bundle.
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { quiet } from './quiet'
@@ -119,10 +119,39 @@ blockquote.clip{border-color:#7fb8ff;background:#f2f6fb;padding:10px 14px;border
 .cite{color:#8a6a2e}.wl{color:#2b5da8}.math{text-align:center;margin:1em 0}.refs{font-size:14px;color:#333}@media print{body{margin:0;background:#fff}}`
 
 function page(title: string, body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body>${body}<footer style="margin-top:3em;font-size:12px;color:#999">Made with mille-X</footer></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body>${body}</body></html>`
 }
 
 const outName = (title: string, ext: string): string => `${D.slugify(title) || 'output'}.${ext}`
+
+// P5.5 · a hidden mille-X window that draws one note (renderer: ?print=<note>, panes/notes/NotePrint.tsx)
+let printLoad: ((w: BrowserWindow, q: Record<string, string>) => void) | null = null
+let printOptions: () => Electron.BrowserWindowConstructorOptions = () => ({})
+export function setNotePrinter(load: (w: BrowserWindow, q: Record<string, string>) => void, options: () => Electron.BrowserWindowConstructorOptions): void {
+  printLoad = load
+  printOptions = options
+}
+const printReady = new Map<number, () => void>()
+ipcMain.on('print:ready', (e) => printReady.get(e.sender.id)?.())
+
+async function printNote(note: string): Promise<Buffer> {
+  if (!printLoad) throw new Error('No window to print with')
+  const o = printOptions()
+  // A4 at 96 dpi less the margins (@page in NotePrint): the page is laid out at the width it prints at
+  const w = new BrowserWindow({ ...o, backgroundColor: '#ffffff', show: false, width: 680, height: 960, paintWhenInitiallyHidden: true, webPreferences: { ...o.webPreferences, backgroundThrottling: false } })
+  try {
+    const ready = new Promise<void>((res, rej) => {
+      printReady.set(w.webContents.id, res)
+      setTimeout(() => rej(new Error('The note took too long to draw')), 30000)
+    })
+    printLoad(w, { print: note })
+    await ready
+    return await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })
+  } finally {
+    printReady.delete(w.webContents.id)
+    w.destroy()
+  }
+}
 
 async function printPdf(htmlPath: string, pdfPath: string, landscape = false): Promise<void> {
   const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
@@ -231,16 +260,34 @@ export function registerOutputs(): void {
     broadcast()
     return name
   })
+  // P5.5 · the note as the Notes preview draws it (cards, tables, pictures, maths), light, frozen as it is now
   ipcMain.handle('outputs:notePdf', async (_e, note: string) => {
     const d = D.projectData()
     const md = D.readNote(d.project.slug, note)
     const title = md.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? note
-    const html = join(D.outputsDir(d.project.slug), outName(title, 'html'))
-    writeFileSync(html, page(title, mdToHtml(md, d.allItems)))
-    const pdf = html.replace(/\.html$/, '.pdf')
-    await printPdf(html, pdf)
+    const pdf = join(D.outputsDir(d.project.slug), outName(title, 'pdf'))
+    writeFileSync(pdf, await printNote(note))
+    log('info', 'P5.5', `note printed: ${basename(pdf)}`)
     broadcast()
     return pdf
+  })
+  // P5.5 · the note as portable markdown (made in the renderer, which knows the cards and live tables), pictures copied
+  // into a folder beside it
+  ipcMain.handle('outputs:noteMd', (_e, title: string, md: string, images: { from: string; to: string }[]) => {
+    const dir = D.outputsDir(D.currentProject().slug)
+    const file = join(dir, outName(title, 'md'))
+    for (const im of images) {
+      const to = join(dir, im.to)
+      if (!to.startsWith(dir) || !existsSync(im.from)) continue
+      mkdirSync(dirname(to), { recursive: true })
+      copyFileSync(im.from, to)
+    }
+    const tmp = `${file}.tmp`
+    writeFileSync(tmp, md)
+    renameSync(tmp, file)
+    log('info', 'P5.5', `note as markdown: ${basename(file)} (${images.length} pictures)`)
+    broadcast()
+    return file
   })
   ipcMain.handle('outputs:deck', (_e, threadName: string, itemIds: string[]) => {
     const n = buildDeck(threadName, itemIds)

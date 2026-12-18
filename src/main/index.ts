@@ -24,7 +24,7 @@ import { registerTray } from './deckTray'
 import { registerStage } from './stage'
 import { registerTerminals } from './terminals'
 import { registerVSCodeWeb } from './vscode-web'
-import { registerOutputs } from './outputs'
+import { registerOutputs, setNotePrinter } from './outputs'
 import { serverInfo, startServer } from './server'
 import { registerMerge } from './merge'
 import { registerSearch } from './search'
@@ -304,6 +304,7 @@ app.whenReady().then(() => {
   registerOutputs()
   registerDecks()
   registerPresent(() => win, (w, q) => load(w, 'index', q), windowOptions) // P10.9
+  setNotePrinter((w, q) => load(w, 'index', q), windowOptions) // P5.5: a note's PDF
   registerTray()
   registerStage()
   registerMerge()
