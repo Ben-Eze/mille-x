@@ -5,7 +5,6 @@
 import { useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import type { NoteMeta } from '@shared/types'
 import type { NoteSort, PaneStates } from '@/state/store'
-import { tooltip } from '@/commands/registry'
 import { api } from '@/state/data'
 import { useStore } from '@/state/store'
 import { Menu } from '@/components/ui'
@@ -74,7 +73,9 @@ export interface NoteListProps {
   daily: () => void
   beside: (n: NoteMeta) => void
   remove: (n: NoteMeta) => void
-  noteMenu: (n: NoteMeta) => (e: MouseEvent) => void
+  noteMenu: (n: NoteMeta, rename?: () => void) => (e: MouseEvent) => void
+  /** P5.1: rename a note (its title, i.e. its first line) */
+  rename: (n: NoteMeta, title: string) => void
   openTrash: () => void
   /** writes the open note's unsaved text now (before it moves) */
   flush: () => Promise<void>
@@ -149,6 +150,12 @@ export function NoteList(p: NoteListProps): ReactNode {
     if (from === name) await p.flush()
     const to = await api<string>('notes:renameFile', from, typed).catch((e) => (alert(errText(e)), from))
     if (from === name) set({ note: to })
+  }
+  /** the rename box is done: a note's title, or a file's name */
+  const done = (n: NoteMeta, typed: string): void => {
+    if (n.kind !== 'note') return void renameFile(n.name, typed)
+    setRenaming(null)
+    p.rename(n, typed)
   }
   const fileMenu = (n: NoteMeta) =>
     onCtx((): CtxItem[] => [
@@ -306,7 +313,7 @@ export function NoteList(p: NoteListProps): ReactNode {
       {...dragProps({ kind: 'note', note: n })}
       onClick={(e) => (e.shiftKey ? p.beside(n) : set({ note: n.name, folder: parentOf(n.name) }))}
       onAuxClick={(e) => e.button === 1 && p.beside(n)}
-      onContextMenu={n.kind === 'note' ? p.noteMenu(n) : fileMenu(n)}
+      onContextMenu={n.kind === 'note' ? p.noteMenu(n, () => setRenaming(n.name)) : fileMenu(n)}
     >
       {sub && (
         <span
@@ -333,14 +340,14 @@ export function NoteList(p: NoteListProps): ReactNode {
             autoFocus
             defaultValue={n.title}
             style={{ padding: '1px 5px', fontSize: 13, minWidth: 0 }}
-            onFocus={(e) => e.currentTarget.setSelectionRange(0, n.title.lastIndexOf('.') > 0 ? n.title.lastIndexOf('.') : n.title.length)}
+            onFocus={(e) => e.currentTarget.setSelectionRange(0, n.kind !== 'note' && n.title.lastIndexOf('.') > 0 ? n.title.lastIndexOf('.') : n.title.length)}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void renameFile(n.name, e.currentTarget.value)
+              if (e.key === 'Enter') done(n, e.currentTarget.value)
               if (e.key === 'Escape') setRenaming(null)
               e.stopPropagation()
             }}
-            onBlur={(e) => void renameFile(n.name, e.currentTarget.value)}
+            onBlur={(e) => done(n, e.currentTarget.value)}
           />
         ) : (
           <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, maxWidth: '100%' }}>
@@ -409,7 +416,8 @@ export function NoteList(p: NoteListProps): ReactNode {
   return (
     <>
       <div className="row-flex" data-spec-id="P5.1" style={{ gap: 1, marginBottom: 6 }}>
-        <button className="btn sm ghost on" title={tooltip('notes.list')} onClick={() => set({ list: false })}>☰</button>
+        {/* room for the pane's corner button (☰ show / hide the list, ListEdge.tsx), which stays where it is */}
+        <span style={{ width: 26, flexShrink: 0 }} />
         <button className="btn sm ghost" title={`New note${where}`} onClick={() => p.newNote(target)}><Icon name="newnote" size={15} /></button>
         <button className="btn sm ghost" title="Today's daily note" onClick={p.daily}><Icon name="calendar" size={15} /></button>
         <Menu

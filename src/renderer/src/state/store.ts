@@ -71,7 +71,7 @@ export interface PaneStates {
   /** list: the notes list (P5.1) is shown; remembered across restarts */
   /** P5.1: sort = the list's order (default last edited), rev = reversed, closed = folded folders, folder = where New
    *  note / New folder go ('' = the top); P5.16: kinds = the file types shown (none: all) */
-  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null; sort?: NoteSort; rev?: boolean; closed?: string[]; folder?: string; kinds?: NoteKind[] }
+  notes: { note: string; preview: boolean; kind: string; atMenu: boolean; list: boolean; trash?: boolean; trashSel?: string | null; sort?: NoteSort; rev?: boolean; closed?: string[]; folder?: string; kinds?: NoteKind[]; listW?: number }
   code: { file: string; side: 'Projects' | 'Repos' | 'Snippets'; sel: [number, number] | null; out: boolean; mode?: 'vscode' | 'simple' }
   write: { citeMenu: boolean; synced: string; cited: string[] }
   claude: { tab: 'code' | 'web'; ctxOpen: boolean; chat: 0 | 1 | 2; term: 0 | 1 }
@@ -434,9 +434,9 @@ export const useStore = create<State>((set, get) => ({
     const t = typeOf(id)
     if (t === 'reader' && 'side' in patch) saveJson('millex.readerSide', (patch as Partial<PaneStates['reader']>).side)
     if (t === 'notes' && 'list' in patch) saveJson('millex.notesList', (patch as Partial<PaneStates['notes']>).list)
-    if (t === 'notes' && ('sort' in patch || 'rev' in patch || 'closed' in patch || 'kinds' in patch)) {
+    if (t === 'notes' && ('sort' in patch || 'rev' in patch || 'closed' in patch || 'kinds' in patch || 'listW' in patch)) {
       const n = { ...(get().panes[id] as PaneStates['notes'] | undefined), ...(patch as Partial<PaneStates['notes']>) }
-      saveJson('millex.notesView', { sort: n.sort, rev: n.rev, closed: n.closed, kinds: n.kinds })
+      saveJson('millex.notesView', { sort: n.sort, rev: n.rev, closed: n.closed, kinds: n.kinds, listW: n.listW })
     }
     set((s) => ({ panes: { ...s.panes, [id]: { ...((s.panes[id] as object | undefined) ?? structuredClone(DEFAULT_PANES[t])), ...patch } } }))
     if (id.includes('#')) saveCopies(get().panes, get().layout)

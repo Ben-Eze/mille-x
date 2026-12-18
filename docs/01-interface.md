@@ -619,8 +619,13 @@ Also opens web snapshots, markdown, text, and saved videos (P3.5). Annotations i
 ```
 P5
 ├─ P5.1 List     {Item | Thread | Free | Ink | Daily}
-│   toolbar     [☰ hide list] [new note] [daily] [add file ▾ (P5.16)] [new folder] … [Sort by ▾]  above the filter
-│               (☰ shows the list again from the pane header when it's hidden)
+│   toolbar     [new note] [daily] [add file ▾ (P5.16)] [new folder] … [Sort by ▾]  above the filter
+│   corner      ☰ in the pane's top-left corner shows / hides the list (Ctrl+Shift+L); it stays in that place either
+│               way and is faint until pointed at
+│   edge        drag the list's right edge to make it wider or narrower (remembered; double-click: back to 210 px);
+│               let go thinner than 120 px and it hides. Hidden, the edge waits at the pane's left side: drag it out
+│   rename      right-click a note › Rename: its title (first line) changes, and [[links]] to it in the other notes
+│               follow; the file keeps its name
 │   filter      [Filter …] [notes only] [types ▾: Notes · Code · CSV · Images] (P5.16; kept)
 │   folders     real folders in notes\ (nested; fold/unfold, persisted); right-click › New note here · New folder here ·
 │               Rename · Delete (its notes → Recently deleted, restored back into the folder). New note / folder go
@@ -633,7 +638,8 @@ P5
 │   Sort by ▾   Name · Date created · Last edited (default) · Custom; Reverse order (not for Custom). Folders first,
 │               except in Custom. Custom: drag notes and folders to reorder (notes\.order.json, per folder); in any
 │               order, drag onto a folder to move into it, onto the empty list to move to the top
-├─ P5.2 Editor   markdown + LaTeX maths, preview toggle, code blocks, images
+├─ P5.2 Editor   markdown + LaTeX maths, preview toggle, code blocks, images · preview: double-click edits there
+│                (below the text: at its end)
 │                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
 ├─ P5.3 Backlinks what links here; map location
 ├─ P5.4 Ink page  iPad pages (D1.3), searchable once handwriting OCR exists
@@ -830,7 +836,7 @@ P5
 ```
 Notes are plain `.md` files in the project's `notes\` (open in VS Code/Obsidian too).
 
-- **P5.1 list:** hide or show it with the header ☰ or `Ctrl+Shift+L` (remembered across restarts). Delete a note with
+- **P5.1 list:** hide or show it with the corner ☰, by dragging its edge, or `Ctrl+Shift+L` (remembered across restarts). Delete a note with
   the × on its row (shown on hover) or ⋯ › Delete this note.
 - **P5.1 Recently deleted** (bottom of the list, or ⋯): deleting moves a note to `notes\.trash\<ms>__<name>.md`. There
   you can preview it, **Restore** it (renamed `-restored` if the name is taken again) or **Delete forever**. Notes
