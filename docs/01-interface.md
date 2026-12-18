@@ -637,7 +637,11 @@ P5
 │                [[ link item/note · @ cite (autocomplete from library → citation key) · drop clip → embed + backlink
 ├─ P5.3 Backlinks what links here; map location
 ├─ P5.4 Ink page  iPad pages (D1.3), searchable once handwriting OCR exists
-├─ P5.5 [Export ▾] .md · PDF · → P10 as web page
+├─ P5.5 [Export ▾] Copy as markdown · PDF → Outputs: the note as the preview draws it (cards, chips, tables, live
+│                tables as they are now, pictures, maths), light theme, A4 · Markdown (.md) → Outputs: plain markdown
+│                anyone can edit (*bold* → **bold**, citations → (Author 2020, p. 7) + References, ticket / note /
+│                event chips → text, live tables → their rows, table settings dropped, LaTeX macros written out),
+│                pictures copied into <name>-images\ beside it. Neither says "Made with mille-X"
 ├─ P5.6 LaTeX macros (Settings › Windows › Notes, or ⋯ › LaTeX macros…): global + per project
 ├─ P5.7 Image → LaTeX (toolbar ▣→∑, Ctrl+Alt+T, \imglatex): picture of maths → editable LaTeX + preview
 │   └─ P5.7.1 Keep writing: while it reads, the panel shrinks into a chip at the cursor; the maths replaces it when done

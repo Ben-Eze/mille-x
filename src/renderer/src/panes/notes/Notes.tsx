@@ -23,6 +23,7 @@ import { subNotesOf, type NoteKind } from '@shared/noteFiles'
 import { onCtx, openCtxMenu, type CtxItem } from '@/components/ContextMenu'
 import { deletedToast } from '@/state/trash'
 import { copyNoteCard } from '@/components/noteCards'
+import { noteMarkdown } from './NotePrint'
 
 interface NoteFull {
   name: string
@@ -159,6 +160,28 @@ export function Notes(): ReactNode {
   const imgUrl = noteImageUrl
   setNoteImages(data ? { resolve: imgUrl, save: (bytes, ext) => api<string>('notes:saveImage', bytes, ext) } : null)
 
+  // P5.5 · exports for someone else: the PDF as Notes draws it, or portable markdown
+  const noteTitle = (): string => meta?.title ?? name.replace(/\.md$/, '')
+  const exportPdf = async (close: () => void): Promise<void> => {
+    close()
+    toast('Making the PDF…', 'info')
+    try {
+      await flush()
+      const pdf = await api<string>('outputs:notePdf', name)
+      toast(`PDF written: ${pdf.split(/[\\/]/).pop()}`, 'ok', { label: 'Show', run: () => window.millex?.showInFolder(pdf) })
+    } catch (e) {
+      toast(`Couldn't make the PDF: ${(e as Error).message}`, 'warn')
+    }
+  }
+  const exportMd = async (close: () => void): Promise<void> => {
+    close()
+    await flush()
+    const slug = noteTitle().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note'
+    const { md, images } = await noteMarkdown(text, `${slug}-images`)
+    const file = await api<string>('outputs:noteMd', noteTitle(), md, images)
+    toast(`Markdown written: ${file.split(/[\\/]/).pop()}${images.length ? ` (+ ${images.length} pictures)` : ''}`, 'ok', { label: 'Show', run: () => window.millex?.showInFolder(file) })
+  }
+
   const create = async (t: string, body = '', folder = ''): Promise<void> => {
     const n = await api<string>('notes:create', t, body, folder)
     set({ note: n, preview: false })
@@ -242,8 +265,8 @@ export function Notes(): ReactNode {
                 {(close) => (
                   <>
                     <div className="menu-item" onClick={() => { void api('clipboard:write', text); toast('Markdown copied', 'ok'); close() }}>Copy as markdown</div>
-                    <div className="menu-item" onClick={async () => { await api('outputs:fromNote', name); toast('Web page written to outputs\\', 'ok'); close() }}>Web page → Outputs</div>
-                    <div className="menu-item" onClick={async () => { await api('outputs:notePdf', name); toast('PDF written to outputs\\', 'ok'); close() }}>PDF → Outputs</div>
+                    <div className="menu-item" onClick={() => void exportPdf(close)}>PDF → Outputs</div>
+                    <div className="menu-item" title="Plain markdown anyone can edit: cards, chips and live tables written out as text, pictures copied beside it" onClick={() => void exportMd(close)}>Markdown (.md) → Outputs</div>
                   </>
                 )}
               </Menu>

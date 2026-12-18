@@ -19,6 +19,7 @@ import { installErrorHooks, log } from './state/logs'
 import { App } from './App'
 import { installPresentSync } from './state/present'
 import { Presenter } from './panes/outputs/deck/present/Presenter'
+import { NotePrint } from './panes/notes/NotePrint'
 import { installShots } from './shots'
 import { loadEnv } from './state/env'
 import { installDataSync, itemById, shortLabel, useData } from './state/data'
@@ -39,7 +40,19 @@ if (PRESENTER) {
   const q = new URLSearchParams(location.search)
   installDataSync()
   void loadEnv().finally(() => createRoot(document.getElementById('root')!).render(<Presenter name={PRESENTER} from={Number(q.get('from') ?? 1)} practice={q.get('practice') === '1'} />))
+} else if (new URLSearchParams(location.search).get('print')) {
+  // P5.5 · a note drawn for its PDF: the Notes preview alone, light, in a hidden window (main prints it)
+  const note = new URLSearchParams(location.search).get('print')!
+  installRenderers()
+  installDataSync()
+  void loadEnv().finally(() => createRoot(document.getElementById('root')!).render(<NotePrint name={note} />))
 } else startApp()
+
+/** P5.12 chips · P5.12 tickets · P5.14 notes · P5.18 references: how cards and chips draw in markdown. */
+function installRenderers(): void {
+  setChipRenderer(renderChip, openSmart)
+  setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : key.startsWith('[@') ? renderPaperCard(key.slice(2, -1), k, del) : renderTicketCard(key, k, del)))
+}
 
 function startApp(): void {
   registerDefaults()
@@ -49,8 +62,7 @@ function startApp(): void {
   installTextDrag() // selected text drags in notes and text boxes (no macOS hold delay)
   installKeepInView() // bars, menus and popovers nudged back into view when they'd draw outside it
   installRefIndex()
-  setChipRenderer(renderChip, openSmart)
-  setCardRenderer((key, k, del) => (key.startsWith('[[') ? renderNoteCard(key.slice(2, -2), k, del) : key.startsWith('[@') ? renderPaperCard(key.slice(2, -1), k, del) : renderTicketCard(key, k, del))) // P5.12 tickets · P5.14 notes · P5.18 references
+  installRenderers()
   installWindows() // ST.6
   // D32: a calendar entry dragged into a note: an event as its chip, a ticket's date as the ticket's card
   setEntryNoteDrag((e) => {
